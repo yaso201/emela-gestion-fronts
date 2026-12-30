@@ -18,6 +18,8 @@ jobs:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Écrans sincères (aucun succès annoncé avant la réponse du serveur)
+        run: pnpm test:statique
       - name: Typecheck (.astro)
         run: pnpm -r check
       - name: Build
