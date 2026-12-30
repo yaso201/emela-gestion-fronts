@@ -82,6 +82,10 @@ test('[P02] création puis renouvellement : deux brouillons en base, le second l
   await page.getByRole('button', { name: `Voir le contrat ${premier.name}` }).click();
   await page.getByRole('button', { name: 'Renouveler' }).click();
   await expect(page.getByLabel('Date de début')).toHaveValue('2027-07-01');
+  // Sans terme, le serveur refuse le renouvellement : la raison s'affiche, rien n'est en base.
+  await page.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
+  await attendreRefus(page, /date de fin/i);
+  expect(await contrats({ parent_contract: premier.name })).toHaveLength(0);
   await page.getByLabel('Date de fin').fill('2027-12-31');
   await page.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
   await expect(page.locator('#ctr-cree')).toContainText('enregistré en brouillon');

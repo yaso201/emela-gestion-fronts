@@ -106,3 +106,24 @@ test('[P04] refus au responsable : au-delà de son seuil, la raison s’affiche 
   await expect(ligne.getByRole('button', { name: /^Approuver/ })).toBeEnabled();
   expect((await demandes('2027-05-03'))[0]).toMatchObject({ status: 'Open', docstatus: 0 });
 });
+
+test('[P04] refus au responsable : une demande déjà tranchée ailleurs ne se refuse pas une seconde fois', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie');
+  await demander(salarie, '2027-05-24', '2027-05-25');
+  await expect(salarie.locator('.hr-toast.ok')).toBeVisible();
+  const [demande] = await demandes('2027-05-24');
+
+  // La page reste ouverte pendant que la demande est acceptée par une autre voie.
+  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+  const ligne = responsable.locator(`[data-demande="${demande.name}"]`);
+  await expect(ligne).toBeVisible();
+  const autreVoie = await Base.ouvrir('responsable');
+  await autreVoie.appeler('benin_hr.api.self_requests.decide_conge', { name: demande.name, approve: 1 });
+  await autreVoie.fermer();
+
+  await ligne.getByRole('button', { name: /^Refuser/ }).click();
+  await attendreRefus(responsable, /déjà été traité/);
+  expect((await demandes('2027-05-24'))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+});
