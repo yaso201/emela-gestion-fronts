@@ -16,14 +16,14 @@ const { title, page = '' } = Astro.props;
 const USER = await getCurrentUser();
 
 // Arborescence de navigation de l'espace personnel.
-type NavItem = { item: string; icon: string; page: string; href: string; counter?: string };
+type NavItem = { item: string; icon: string; page: string; href: string };
 type NavNode = NavItem | { group: string; children: NavItem[] };
 const NAV: NavNode[] = [
   { item: 'Tableau de bord', icon: 'i-gauge', page: 'dashboard', href: '/' },
   {
     group: 'Mon temps',
     children: [
-      { item: 'Mes congés', icon: 'i-plane', page: 'conges', href: '/conges', counter: '1' },
+      { item: 'Mes congés', icon: 'i-plane', page: 'conges', href: '/conges' },
       { item: 'Calendrier', icon: 'i-cal', page: 'calendrier', href: '/calendrier' },
     ],
   },
@@ -43,7 +43,7 @@ const NAV: NavNode[] = [
 // Aplatissement pour le rendu (label de groupe + items).
 type NavRow =
   | { type: 'label'; label: string }
-  | { type: 'item'; item: string; icon: string; page: string; href: string; counter?: string; sub: boolean };
+  | { type: 'item'; item: string; icon: string; page: string; href: string; sub: boolean };
 const navRows: NavRow[] = [];
 for (const node of NAV) {
   if ('group' in node) {
@@ -72,9 +72,7 @@ for (const node of NAV) {
       <button class="nav-burger" aria-label="Menu" data-nav-toggle><Icon name="i-menu" /></button>
       <span class="mark">emela<span>.</span></span>
       <div class="nav-mbar-actions">
-        <button class="nav-mbar-btn" data-mbar="notif" aria-label="Notifications"
-          ><Icon name="i-bell" /><span class="nub"></span></button
-        >
+        <a class="nav-mbar-btn" href="/#notifications" aria-label="Voir mes notifications"><Icon name="i-bell" /></a>
         <button class="nav-mbar-btn" data-mbar="logout" aria-label="Se déconnecter"><Icon name="i-signout" /></button>
       </div>
     </div>
@@ -93,7 +91,6 @@ for (const node of NAV) {
               <a class:list={['nav-item', { 'is-sub': row.sub, 'is-active': row.page === page }]} href={row.href}>
                 <Icon name={row.icon} />
                 <span class="lbl">{row.item}</span>
-                {row.counter && <span class="em-counter">{row.counter}</span>}
               </a>
             ),
           )
@@ -112,5 +109,10 @@ for (const node of NAV) {
     <slot />
 
     <script is:inline src="/scripts/shell.js"></script>
+    <script>
+      // Geste d'envoi commun aux deux applications → window.EmelaEnvoi.
+      import { installerEnvoi } from '../../../../packages/shared/src/navigateur/envoi';
+      installerEnvoi();
+    </script>
   </body>
 </html>

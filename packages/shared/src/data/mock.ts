@@ -365,11 +365,12 @@ export const notifications: Notification[] = [
 
 export const contract: Contract = {
   reference: 'CTRX-2019-00318',
+  kind: 'CDI',
   payProfile: 'Enseignant-chercheur',
-  startDate: '1ᵉʳ octobre 2019',
-  trialPeriod: 'Terminée',
+  startDate: '01/10/2019',
+  endDate: '',
+  trialPeriod: '',
   baseSalary: 485000,
-  seniority: '6 ans 8 mois',
   history: [
     {
       kind: 'CDI',

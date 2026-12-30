@@ -45,9 +45,14 @@ export async function frappeLogin(usr: string, pwd: string): Promise<string | nu
     body: new URLSearchParams({ usr, pwd }),
   });
   if (!res.ok) return null;
-  // Récupère le sid depuis Set-Cookie. undici/Workers exposent getSetCookie() (liste) ;
-  // sinon header brut éventuellement concaténé par des virgules → on cherche `sid=`
-  // après début, `;` OU `,` pour rester robuste au multi-cookies.
+  return sidDeReponse(res);
+}
+
+/** `sid` ouvert par une réponse Frappe (login, changement de mot de passe), ou null. */
+export function sidDeReponse(res: Response): string | null {
+  // undici/Workers exposent getSetCookie() (liste) ; sinon header brut éventuellement
+  // concaténé par des virgules → on cherche `sid=` après début, `;` OU `,` pour rester
+  // robuste au multi-cookies.
   const candidates: string[] = (res.headers as any).getSetCookie?.() ?? [res.headers.get('set-cookie') ?? ''];
   const m = /(?:^|[;,]\s*)sid=([^;,]+)/.exec(candidates.join(', '));
   return m && m[1] && m[1] !== 'Guest' ? m[1] : null;

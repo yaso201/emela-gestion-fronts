@@ -32,6 +32,7 @@ import type {
   Holiday,
 } from '../types';
 import { authHeaders } from '../session';
+import { exigerOk } from '../erreurs';
 
 const BASE = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 const COCKPIT = 'benin_hr.api.cockpit';
@@ -42,7 +43,7 @@ async function method<T>(path: string, params: Record<string, string> = {}): Pro
   const res = await fetch(`${BASE}/api/method/${path}${qs ? `?${qs}` : ''}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
-  if (!res.ok) throw new Error(`benin_hr ${path} → ${res.status}`);
+  await exigerOk(res, path);
   return (await res.json()).message as T;
 }
 
@@ -62,7 +63,7 @@ async function resource<T = any[]>(
   const res = await fetch(`${BASE}/api/resource/${encodeURIComponent(doctype)}?${qs}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
-  if (!res.ok) throw new Error(`benin_hr ${doctype} → ${res.status}`);
+  await exigerOk(res, doctype);
   return ((await res.json()).data ?? []) as T;
 }
 
@@ -71,7 +72,7 @@ async function doc<T = any>(doctype: string, name: string): Promise<T> {
   const res = await fetch(`${BASE}/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
-  if (!res.ok) throw new Error(`benin_hr ${doctype}/${name} → ${res.status}`);
+  await exigerOk(res, `${doctype}/${name}`);
   return (await res.json()).data as T;
 }
 
@@ -82,6 +83,11 @@ const SELF = 'benin_hr.api.self_requests';
  *  courante puis on l'attache à la requête. L'`employee` n'est JAMAIS envoyé :
  *  il est résolu côté serveur depuis la session. */
 async function writeMethod<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  return (await (await postMethod(path, body)).json()).message as T;
+}
+
+/** Le même POST, qui rend la réponse brute (utile quand Frappe y pose un cookie). */
+export async function postMethod(path: string, body: Record<string, unknown>): Promise<Response> {
   const csrf = (await method<{ csrf_token: string }>(`${COCKPIT}.get_csrf_token`))?.csrf_token;
   const res = await fetch(`${BASE}/api/method/${path}`, {
     method: 'POST',
@@ -93,8 +99,7 @@ async function writeMethod<T>(path: string, body: Record<string, unknown>): Prom
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`benin_hr ${path} → ${res.status}`);
-  return (await res.json()).message as T;
+  return exigerOk(res, path);
 }
 
 export type CreatedRequest = { name: string; status: string };
@@ -170,7 +175,23 @@ const initials = (s: string) =>
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
 
+/** Filtre « mes dossiers à moi ». Les droits du back ne suffisent pas : un salarié qui est
+ *  aussi RH ou responsable lit les dossiers des autres, qui passeraient ici pour les siens. */
+const aMoi = async (): Promise<{ employee: string }> => {
+  const moi = await method<{ employee: string | null }>(`${COCKPIT}.get_my_employee_context`);
+  if (!moi?.employee) throw new Error('Aucun dossier salarié pour ce compte.');
+  return { employee: moi.employee };
+};
+
+/** "2027-02-01" → "01/02/2027" ; vide si la date manque. */
+const dateFr = (iso?: string | null): string => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
+
 const REQUEST_STATUS: Record<string, HrRequest['status']> = {
+  Open: 'pending',
+  Approved: 'approved',
+  Rejected: 'rejected',
+  Cancelled: 'cancelled',
+  Delivree: 'issued',
   Demande: 'pending',
   Saisie: 'pending',
   Brouillon: 'pending',
@@ -233,49 +254,75 @@ export const frappeSource: DataSource = {
     );
   },
 
-  // Congés : détail via REST Leave Application (HRMS gère le scope salarié).
+  // Congés : détail via REST Leave Application, restreint au salarié connecté.
   getLeaveRequests: async () => {
     const rows = await resource<any[]>(
       'Leave Application',
       ['name', 'leave_type', 'from_date', 'to_date', 'total_leave_days', 'status'],
-      {},
+      await aMoi(),
       'from_date desc',
     );
     const ST: Record<string, LeaveRequest['status']> = {
       Open: 'pending',
       Approved: 'approved',
       Rejected: 'rejected',
-      Cancelled: 'rejected',
+      Cancelled: 'cancelled',
     };
     return rows.map(
       (r): LeaveRequest => ({
         id: r.name,
         type: r.leave_type,
-        period: `${r.from_date} → ${r.to_date}`,
+        period: `${dateFr(r.from_date)} → ${dateFr(r.to_date)}`,
+        end: r.to_date ?? '',
         days: r.total_leave_days ?? 0,
         status: ST[r.status] ?? 'pending',
       }),
     );
   },
 
-  // Demandes : fusion des doctypes self-service (scopés « soi » par les permissions).
+  // Demandes : fusion des doctypes self-service, de la plus récente à la plus ancienne.
   getRequests: async () => {
-    const [acomptes, frais, hsup] = await Promise.all([
-      resource<any[]>('Acompte', ['name', 'amount', 'request_date', 'status'], {}, 'request_date desc'),
+    const moi = await aMoi();
+    const [conges, attestations, acomptes, frais, hsup] = await Promise.all([
+      resource<any[]>(
+        'Leave Application',
+        ['name', 'leave_type', 'from_date', 'to_date', 'total_leave_days', 'posting_date', 'status'],
+        moi,
+        'posting_date desc',
+      ),
+      getMyAttestations(),
+      resource<any[]>('Acompte', ['name', 'amount', 'request_date', 'status'], moi, 'request_date desc'),
       resource<any[]>(
         'Note De Frais',
         ['name', 'amount', 'category', 'expense_date', 'status'],
-        {},
+        moi,
         'expense_date desc',
       ),
       resource<any[]>(
         'Heures Supplementaires',
-        ['name', 'amount', 'period_month', 'period_year', 'status'],
-        {},
-        'modified desc',
+        ['name', 'amount', 'period_month', 'period_year', 'creation', 'status'],
+        moi,
+        'creation desc',
       ),
     ]);
     const out: HrRequest[] = [];
+    for (const c of conges)
+      out.push({
+        id: c.name,
+        subject: c.leave_type,
+        detail: `Du ${dateFr(c.from_date)} au ${dateFr(c.to_date)} — ${c.total_leave_days ?? 0} j`,
+        category: 'leave',
+        date: c.posting_date,
+        status: mapReqStatus(c.status),
+      });
+    for (const t of attestations ?? [])
+      out.push({
+        id: t.name,
+        subject: `Attestation — ${t.attestation_type}`,
+        category: 'attestation',
+        date: t.request_date ?? '',
+        status: mapReqStatus(t.status),
+      });
     for (const a of acomptes)
       out.push({
         id: a.name,
@@ -298,12 +345,12 @@ export const frappeSource: DataSource = {
       out.push({
         id: h.name,
         subject: `Heures supplémentaires ${h.period_month}/${h.period_year}`,
-        category: 'expense',
-        date: `${h.period_year}-${h.period_month}`,
+        category: 'overtime',
+        date: h.creation ?? '',
         amount: h.amount,
         status: mapReqStatus(h.status),
       });
-    return out;
+    return out.sort((a, b) => b.date.localeCompare(a.date)).map((r) => ({ ...r, date: dateFr(r.date) }));
   },
 
   // Bulletins : méthode cockpit qui joint la période/statut du run côté serveur.
@@ -316,7 +363,8 @@ export const frappeSource: DataSource = {
         period: s.period_year ? `${s.period_month}/${s.period_year}` : '',
         issuedOn: '',
         gross: s.gross_salary ?? 0,
-        deductions: (s.its_amount ?? 0) + (s.other_deductions ?? 0),
+        // Brut − net : la liste ne reçoit pas la part CNSS, l'additionner serait faux.
+        deductions: (s.gross_salary ?? 0) - (s.net_salary ?? 0),
         incomeTax: s.its_amount ?? 0,
         net: s.net_salary ?? 0,
         status: s.run_status === 'Generee' || s.run_status === 'Transmise ERPNext' ? 'available' : 'archived',
@@ -342,11 +390,15 @@ export const frappeSource: DataSource = {
       .filter((c: any) => c.kind !== 'Retenue')
       .map((c: any) => ({ label: c.label, amount: c.amount }));
     const deductionLines: PayslipLine[] = [
-      { label: 'CNSS salariale', employee: s.cnss_employee ?? 0 },
+      { label: 'CNSS vieillesse', employee: s.cnss_employee ?? 0, employer: s.cnss_employer ?? 0 },
+      { label: 'Prestations familiales', employer: s.pf_employer ?? 0 },
+      { label: 'Risques professionnels', employer: s.rp_employer ?? 0 },
+      { label: 'VPS (versement patronal sur salaires)', employer: s.vps_employer ?? 0 },
       { label: 'ITS', employee: s.its_amount ?? 0 },
       { label: 'Autres retenues', employee: s.other_deductions ?? 0 },
     ];
     const deductionsTotal = (s.cnss_employee ?? 0) + (s.its_amount ?? 0) + (s.other_deductions ?? 0);
+    const partPatronale = deductionLines.reduce((t, l) => t + (l.employer ?? 0), 0);
     return {
       id: s.name,
       period: '',
@@ -362,7 +414,8 @@ export const frappeSource: DataSource = {
       employerCost: s.employer_total_cost ?? 0,
       earnings,
       deductionLines,
-      totals: { employee: deductionsTotal, employer: s.employer_total_cost ?? 0 },
+      // La part patronale n'est pas le coût employeur : celui-ci comprend aussi le brut.
+      totals: { employee: deductionsTotal, employer: partPatronale },
       journal,
     };
   },
@@ -372,10 +425,14 @@ export const frappeSource: DataSource = {
     return (n.notifications ?? []).map(
       (x: any, i: number): Notification => ({
         id: x.id ?? String(i),
-        icon: x.type === 'payroll_slip_available' ? 'i-file' : 'i-leave',
+        icon: x.type === 'payroll_slip_available' ? 'i-file' : 'i-plane',
         tone: x.type === 'payroll_slip_available' ? 'pay' : 'leave',
         title: x.title ?? x.label ?? '',
-        detail: x.detail ?? x.message ?? '',
+        // Le back y laisse le statut anglais et des dates ISO.
+        detail: String(x.detail ?? x.message ?? '')
+          .replace(/\best Approved\b/, 'est approuvée')
+          .replace(/\best Rejected\b/, 'est refusée')
+          .replace(/\b\d{4}-\d\d-\d\d\b/g, (d) => dateFr(d)),
       }),
     );
   },
@@ -383,23 +440,41 @@ export const frappeSource: DataSource = {
   getContract: async () => {
     const rows = await resource<any[]>(
       'Localized Contract',
-      ['name', 'contract_type', 'start_date', 'probation_end_date', 'base_salary', 'payroll_profile', 'status'],
-      { status: 'Actif' },
+      [
+        'name',
+        'contract_type',
+        'start_date',
+        'end_date',
+        'probation_end_date',
+        'base_salary',
+        'payroll_profile',
+        'status',
+      ],
+      // Un brouillon n'engage personne : il n'apparaît pas dans l'espace du salarié.
+      { ...(await aMoi()), status: ['!=', 'Brouillon'] },
       'start_date desc',
     );
-    const c = rows[0] ?? {};
+    const ST: Record<string, { label: string; variant: string }> = {
+      Actif: { label: 'Actif', variant: 'success' },
+      Suspendu: { label: 'Suspendu', variant: 'warning' },
+      Resilie: { label: 'Résilié', variant: 'error' },
+      Expire: { label: 'Expiré', variant: 'neutral' },
+    };
+    // Pas de contrat actif → référence vide : la page le dit, au lieu d'en montrer un faux.
+    const c = rows.find((r) => r.status === 'Actif') ?? {};
     return {
       reference: c.name ?? '',
+      kind: c.contract_type ?? '',
       payProfile: c.payroll_profile ?? '',
-      startDate: c.start_date ?? '',
-      trialPeriod: c.probation_end_date ?? '',
+      startDate: dateFr(c.start_date),
+      endDate: dateFr(c.end_date),
+      trialPeriod: dateFr(c.probation_end_date),
       baseSalary: c.base_salary ?? 0,
-      seniority: '',
       history: rows.map((r) => ({
         kind: r.contract_type ?? '',
-        period: r.start_date ?? '',
-        status: r.status ?? '',
-        statusVariant: 'ink',
+        period: r.end_date ? `${dateFr(r.start_date)} → ${dateFr(r.end_date)}` : `Depuis le ${dateFr(r.start_date)}`,
+        status: ST[r.status]?.label ?? r.status ?? '',
+        statusVariant: ST[r.status]?.variant ?? 'neutral',
       })),
     };
   },
@@ -411,16 +486,20 @@ export const frappeSource: DataSource = {
   },
 
   getCalendarEvents: async () => {
+    const moi = await aMoi();
     const [leaves, hols] = await Promise.all([
-      resource<any[]>('Leave Application', ['from_date', 'to_date', 'leave_type', 'status'], {}, 'from_date asc'),
+      resource<any[]>('Leave Application', ['from_date', 'to_date', 'leave_type', 'status'], moi, 'from_date asc'),
       method<any[]>(`${COCKPIT}.get_holidays`),
     ]);
-    const ev: CalendarEvent[] = leaves.map((l) => ({
-      start: l.from_date,
-      end: l.to_date,
-      label: l.leave_type,
-      kind: l.status === 'Approved' ? 'leave' : 'pending',
-    }));
+    // Une demande refusée ou annulée n'est pas une absence.
+    const ev: CalendarEvent[] = leaves
+      .filter((l) => l.status === 'Approved' || l.status === 'Open')
+      .map((l) => ({
+        start: l.from_date,
+        end: l.to_date,
+        label: l.leave_type,
+        kind: l.status === 'Approved' ? 'leave' : 'pending',
+      }));
     for (const h of hols ?? [])
       ev.push({ start: h.holiday_date, end: h.holiday_date, label: h.holiday_name, kind: 'hol' });
     return ev;

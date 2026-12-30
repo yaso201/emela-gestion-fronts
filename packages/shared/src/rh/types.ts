@@ -69,7 +69,8 @@ export interface PayrollRun {
   totalGross: number;
   totalNet: number;
   totalEmployerCost: number;
-  slipCount: number;
+  /** Le back ne le porte pas sur la campagne : compter ses bulletins (getPayrollSlips). */
+  slipCount?: number;
   erpTransmissionDate: string | null;
 }
 

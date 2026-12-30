@@ -65,8 +65,18 @@ export {
   getHrLetterTemplates,
   createHrLetter,
   transitionHrLetter,
+  createContract,
+  getEmployeeFile,
+  getHeadcountBy,
+  getHolidays,
 } from '../client/frappe';
+export type { Contract, DirectoryEmployee, PayrollRun, PayrollRunStatus, PayrollSlipRow } from '../types';
+export { repondre, repondreRefus } from '../../erreurs';
 export type {
+  ContractInput,
+  EmployeeFile,
+  HeadcountGroup,
+  PublicHoliday,
   DecisionResult,
   PendingValidations,
   PendingRow,

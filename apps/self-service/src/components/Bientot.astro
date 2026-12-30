@@ -1,0 +1,21 @@
+---
+import Icon from './Icon.astro';
+
+// Bouton d'une fonction qui n'existe pas encore : inactif, et il le dit.
+// Règle : jamais de message de succès pour ce que le serveur ne fait pas.
+interface Props {
+  /** icône du bouton, ex. "i-download" */
+  icon?: string;
+  /** variante du DS : primary · secondary · ghost */
+  variant?: string;
+  sm?: boolean;
+}
+const { icon, variant = 'secondary', sm = false } = Astro.props;
+---
+
+<span style="display:inline-flex;align-items:center;gap:var(--space-3);flex-wrap:wrap" data-bientot>
+  <button type="button" class:list={['em-btn', `em-btn--${variant}`, sm && 'em-btn--sm']} disabled>
+    {icon && <Icon name={icon} cls="ico-sm" />}<slot />
+  </button>
+  <span class="em-badge em-badge--neutral em-badge--sm">Bientôt disponible</span>
+</span>

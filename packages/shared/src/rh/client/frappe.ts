@@ -31,6 +31,7 @@ import type {
   PayrollRunStatus,
 } from '../types';
 import { authHeaders } from '../../session';
+import { exigerOk } from '../../erreurs';
 
 // Base API : relatif par défaut (même origine, ex. reverse-proxy sous le domaine
 // Frappe) ; surchargeable en cross-origin via PUBLIC_FRAPPE_URL.
@@ -42,7 +43,7 @@ async function method<T>(path: string, params: Record<string, string> = {}): Pro
   const res = await fetch(`${BASE}/method/${path}${qs ? `?${qs}` : ''}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
-  if (!res.ok) throw new Error(`benin_hr ${path} → ${res.status}`);
+  await exigerOk(res, path);
   return (await res.json()).message as T;
 }
 
@@ -61,8 +62,27 @@ async function resource<T = any[]>(
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}?${qs}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
   });
-  if (!res.ok) throw new Error(`benin_hr ${doctype} → ${res.status}`);
+  await exigerOk(res, doctype);
   return ((await res.json()).data ?? []) as T;
+}
+
+/** Noms des salariés par matricule. Un profil sans droit sur `Employee` n'en reçoit
+ *  aucun : la page montre alors le matricule, elle ne tombe pas. */
+async function nomsDesSalaries(ids: string[]): Promise<Record<string, string>> {
+  const uniques = [...new Set(ids.filter(Boolean))];
+  if (!uniques.length) return {};
+  // Par lots : la liste voyage dans l'adresse, dont le serveur borne la longueur.
+  const lots = Array.from({ length: Math.ceil(uniques.length / 80) }, (_, i) => uniques.slice(i * 80, i * 80 + 80));
+  try {
+    const rows = (
+      await Promise.all(
+        lots.map((lot) => resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', lot] })),
+      )
+    ).flat();
+    return Object.fromEntries(rows.map((e) => [e.name, e.employee_name]));
+  } catch {
+    return {};
+  }
 }
 
 const SELF = 'benin_hr.api.self_requests';
@@ -80,7 +100,7 @@ async function writeMethod<T>(path: string, body: Record<string, unknown>): Prom
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`benin_hr ${path} → ${res.status}`);
+  await exigerOk(res, path);
   return (await res.json()).message as T;
 }
 
@@ -456,7 +476,7 @@ async function resourceCreate<T = any>(doctype: string, doc: Record<string, unkn
     },
     body: JSON.stringify(doc),
   });
-  if (!res.ok) throw new Error(`benin_hr ${doctype} POST → ${res.status}`);
+  await exigerOk(res, `${doctype} POST`);
   return (await res.json()).data as T;
 }
 
@@ -473,7 +493,7 @@ async function resourceUpdate<T = any>(doctype: string, name: string, patch: Rec
     },
     body: JSON.stringify(patch),
   });
-  if (!res.ok) throw new Error(`benin_hr ${doctype}/${name} PUT → ${res.status}`);
+  await exigerOk(res, `${doctype}/${name} PUT`);
   return (await res.json()).data as T;
 }
 
@@ -524,6 +544,96 @@ export const setBeneficiaireStatut = async (
   const saved = await resourceUpdate<BeneficiaireExterne>(BENEF, name, { statut_beneficiaire });
   return { name: saved.name, statut_beneficiaire: saved.statut_beneficiaire };
 };
+
+// ---- Contrats de travail (Localized Contract) : création REST + CSRF ----
+/** Un contrat naît toujours en « Brouillon » : il ne compte pas tant qu'un
+ *  gestionnaire RH ne l'a pas activé. Le back contrôle (terme du CDD, durée totale,
+ *  filiation d'un renouvellement) et calcule la fin d'essai. */
+export type ContractInput = {
+  employee: string;
+  contract_type: ContractType;
+  start_date: string;
+  end_date?: string;
+  probation_duration_months?: number;
+  payroll_profile?: string;
+  base_salary?: number;
+  /** Renouvellement : contrat précédent du même salarié. */
+  parent_contract?: string;
+};
+
+export const createContract = async (input: ContractInput): Promise<{ name: string; status: string }> => {
+  const saved = await resourceCreate<any>('Localized Contract', { ...input, status: 'Brouillon' });
+  return { name: saved.name, status: saved.status };
+};
+
+// ---- Dossier d'un salarié (Employee) ----
+/** Ce que la fiche montre. Un champ vide dans le dossier reste vide à l'écran. */
+export type EmployeeFile = {
+  id: string;
+  employeeName: string;
+  initials: string;
+  department: string;
+  designation: string;
+  status: EmployeeStatus;
+  dateOfBirth: string;
+  gender: string;
+  familySituation: string;
+  nationalityStatus: string;
+  companyEmail: string;
+  phone: string;
+  address: string;
+  salaryCategory: string;
+  riskRegime: string;
+  cnssNumber: string;
+  seniorityDate: string;
+  joiningDate: string;
+  isProtected: boolean;
+  protectionType: string;
+  protectionEnd: string;
+};
+
+/** Dossier d'un salarié, ou null s'il n'existe pas ou n'est pas visible par le compte. */
+export const getEmployeeFile = async (id: string): Promise<EmployeeFile | null> => {
+  const res = await fetch(`${BASE}/resource/Employee/${encodeURIComponent(id)}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  });
+  if (res.status === 404 || res.status === 403) return null;
+  await exigerOk(res, 'Employee');
+  const e = (await res.json()).data ?? {};
+  return {
+    id: e.name,
+    employeeName: e.employee_name ?? '',
+    initials: initials(e.employee_name ?? ''),
+    department: e.department ?? '',
+    designation: e.designation ?? '',
+    status: (e.status ?? 'Active') as EmployeeStatus,
+    dateOfBirth: e.date_of_birth ?? '',
+    gender: e.gender ?? '',
+    familySituation: e.custom_family_situation ?? '',
+    nationalityStatus: e.custom_worker_nationality_status ?? '',
+    companyEmail: e.company_email ?? '',
+    phone: e.cell_number ?? '',
+    address: e.current_address ?? '',
+    salaryCategory: e.custom_salary_category ?? '',
+    riskRegime: e.custom_professional_risk_regime ?? '',
+    cnssNumber: e.custom_cnss_number ?? '',
+    seniorityDate: e.custom_seniority_date ?? '',
+    joiningDate: e.date_of_joining ?? '',
+    isProtected: Boolean(e.custom_is_protected),
+    protectionType: e.custom_protection_type ?? '',
+    protectionEnd: e.custom_protection_end_date ?? '',
+  };
+};
+
+// ---- Effectif actif, groupé (tableau de bord) ----
+export type HeadcountGroup = { key: string; count: number };
+export const getHeadcountBy = async (group_by: 'department' | 'category'): Promise<HeadcountGroup[]> =>
+  (await method<{ groups: HeadcountGroup[] }>('benin_hr.api.analytics.headcount', { group_by }))?.groups ?? [];
+
+// ---- Jours fériés (référentiel Public Holiday) ----
+export type PublicHoliday = { holiday_name: string; holiday_date: string };
+export const getHolidays = (year: string): Promise<PublicHoliday[]> =>
+  method('benin_hr.api.cockpit.get_holidays', { year });
 
 // ---- Étape 3 : réquisitions d'embauche (demande → validation → création) ----
 const ONB = 'benin_hr.api.onboarding';
@@ -678,6 +788,15 @@ export const frappeSource: RhDataSource = {
       'status',
       'company_email',
     ]);
+    // Le type de contrat vient du contrat actif ; un profil sans droit sur les
+    // contrats (responsable d'équipe) voit l'annuaire sans cette colonne.
+    let types: Record<string, ContractType> = {};
+    try {
+      const actifs = await resource<any[]>('Localized Contract', ['employee', 'contract_type'], { status: 'Actif' });
+      types = Object.fromEntries(actifs.map((c) => [c.employee, c.contract_type]));
+    } catch {
+      types = {};
+    }
     return rows.map(
       (e): DirectoryEmployee => ({
         id: e.name,
@@ -685,7 +804,7 @@ export const frappeSource: RhDataSource = {
         department: e.department ?? '',
         designation: e.designation ?? '',
         status: (e.status ?? 'Active') as EmployeeStatus,
-        contractType: null,
+        contractType: types[e.name] ?? null,
         initials: initials(e.employee_name ?? ''),
         companyEmail: e.company_email ?? '',
       }),
@@ -712,22 +831,28 @@ export const frappeSource: RhDataSource = {
   },
 
   getContracts: async () => {
-    const rows = await resource<any[]>('Localized Contract', [
-      'name',
-      'employee',
-      'contract_type',
-      'start_date',
-      'end_date',
-      'probation_end_date',
-      'payroll_profile',
-      'base_salary',
-      'status',
-    ]);
+    const rows = await resource<any[]>(
+      'Localized Contract',
+      [
+        'name',
+        'employee',
+        'contract_type',
+        'start_date',
+        'end_date',
+        'probation_end_date',
+        'payroll_profile',
+        'base_salary',
+        'status',
+      ],
+      {},
+      'start_date desc, creation desc',
+    );
+    const noms = await nomsDesSalaries(rows.map((c) => c.employee));
     return rows.map(
       (c): Contract => ({
         id: c.name,
         employee: c.employee,
-        employeeName: '',
+        employeeName: noms[c.employee] ?? c.employee,
         contractType: c.contract_type as ContractType,
         startDate: c.start_date,
         endDate: c.end_date ?? null,
@@ -742,7 +867,16 @@ export const frappeSource: RhDataSource = {
   getPayrollRuns: async () => {
     const rows = await resource<any[]>(
       'Payroll Run',
-      ['name', 'period_month', 'period_year', 'status', 'total_gross', 'total_net'],
+      [
+        'name',
+        'period_month',
+        'period_year',
+        'status',
+        'total_gross',
+        'total_net',
+        'total_employer_cost',
+        'erp_transmission_date',
+      ],
       {},
       'period_year desc, period_month desc',
     );
@@ -754,9 +888,8 @@ export const frappeSource: RhDataSource = {
         status: r.status as PayrollRunStatus,
         totalGross: r.total_gross ?? 0,
         totalNet: r.total_net ?? 0,
-        totalEmployerCost: 0,
-        slipCount: 0,
-        erpTransmissionDate: null,
+        totalEmployerCost: r.total_employer_cost ?? 0,
+        erpTransmissionDate: r.erp_transmission_date ?? null,
       }),
     );
   },
@@ -780,11 +913,12 @@ export const frappeSource: RhDataSource = {
       ],
       { payroll_run: runId },
     );
+    const noms = await nomsDesSalaries(rows.map((s) => s.employee));
     return rows.map(
       (s): PayrollSlipRow => ({
         id: s.name,
         employee: s.employee,
-        employeeName: '',
+        employeeName: noms[s.employee] ?? s.employee,
         grossSalary: s.gross_salary ?? 0,
         cnssEmployee: s.cnss_employee ?? 0,
         cnssEmployer: s.cnss_employer ?? 0,
@@ -837,7 +971,7 @@ export const frappeSource: RhDataSource = {
   // câblé en F3 via une méthode dédiée. La liste d'historique reste sans source (vide).
   getSeparations: async (): Promise<Separation[]> => [],
 
-  // BACK-GAP : pas de modèles de documents côté benin_hr.
+  // Les modèles vivent dans `HR Letter Template` : voir getHrLetterTemplates().
   getDocumentTemplates: async (): Promise<DocumentTemplate[]> => [],
 
   getPayrollParameters: async () => {

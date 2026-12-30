@@ -80,12 +80,15 @@ export {
   getMyLetters,
 } from '../client/frappe';
 export type { CreatedRequest, MyAttestation, MyLetter } from '../client/frappe';
+export { repondre, repondreRefus } from '../erreurs';
+export { changePassword } from '../client/mot-de-passe';
 
 // ---- Tables de présentation (statut/catégorie → variante DS + libellé) ----
 export const REQUEST_STATUS: Record<RequestStatus, { variant: string; label: string }> = {
   pending: { variant: 'warning', label: 'En attente' },
   approved: { variant: 'success', label: 'Approuvée' },
   rejected: { variant: 'error', label: 'Refusée' },
+  cancelled: { variant: 'neutral', label: 'Annulée' },
   reimbursed: { variant: 'success', label: 'Remboursée' },
   issued: { variant: 'success', label: 'Délivrée' },
 };
@@ -94,6 +97,7 @@ export const REQUEST_CATEGORY: Record<RequestCategory, { variant: string; label:
   leave: { variant: 'info', label: 'Congé' },
   advance: { variant: 'accent', label: 'Acompte' },
   expense: { variant: 'neutral', label: 'Frais' },
+  overtime: { variant: 'neutral', label: 'Heures sup.' },
   attestation: { variant: 'info', label: 'Attestation', icon: 'i-stamp' },
 };
 
@@ -102,6 +106,7 @@ export const CATEGORY_ICON: Record<RequestCategory, string> = {
   leave: 'i-plane',
   advance: 'i-list',
   expense: 'i-receipt',
+  overtime: 'i-clock',
   attestation: 'i-stamp',
 };
 
@@ -110,6 +115,7 @@ export const LEAVE_STATUS: Record<LeaveRequestStatus, { variant: string; label: 
   approved: { variant: 'success', label: 'Approuvé' },
   completed: { variant: 'neutral', label: 'Terminé' },
   rejected: { variant: 'error', label: 'Refusé' },
+  cancelled: { variant: 'neutral', label: 'Annulé' },
 };
 
 /** Couleur (barre/anneau) + variante de badge selon la tonalité d'un solde. */

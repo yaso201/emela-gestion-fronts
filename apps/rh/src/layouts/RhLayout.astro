@@ -93,7 +93,6 @@ const NAV = [
         page: 'validation',
         href: '/validation',
         roles: 'manager finance dir admin',
-        counter: '2',
       },
       {
         item: 'Déclarations',
@@ -142,7 +141,7 @@ const NAV = [
 
 type NavRow =
   | { type: 'label'; label: string }
-  | { type: 'item'; item: string; icon: string; page: string; href: string; roles: string; counter?: string };
+  | { type: 'item'; item: string; icon: string; page: string; href: string; roles: string };
 const navRows: NavRow[] = [];
 for (const node of NAV) {
   const visible = node.children.filter((c) => canSee(c.roles));
@@ -189,7 +188,6 @@ for (const node of NAV) {
               >
                 <Icon name={row.icon} />
                 <span class="lbl">{row.item}</span>
-                {row.counter && <span class="em-counter">{row.counter}</span>}
               </a>
             ),
           )
@@ -207,5 +205,10 @@ for (const node of NAV) {
     <slot />
 
     <script is:inline src="/scripts/shell.js"></script>
+    <script>
+      // Geste d'envoi commun aux deux applications → window.EmelaEnvoi.
+      import { installerEnvoi } from '../../../../packages/shared/src/navigateur/envoi';
+      installerEnvoi();
+    </script>
   </body>
 </html>

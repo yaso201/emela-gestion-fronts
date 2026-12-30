@@ -2,7 +2,7 @@
    emela — Espace personnel : comportement du châssis (slim, a11y).
    Barre latérale + barre mobile rendues SSR par le Layout.
    Ici : menu mobile, tiroirs (focus-trap + scroll-lock + inert),
-   toasts (aria-live), cloche & déconnexion.
+   toasts (aria-live) & déconnexion.
    ============================================================ */
 (function () {
   // Format FCFA (miroir de @emela/shared/fcfa pour le JS runtime).
@@ -106,11 +106,6 @@
       });
     });
 
-    var notif = document.querySelector('[data-mbar="notif"]');
-    if (notif)
-      notif.addEventListener('click', function () {
-        hrToast('2 notifications non lues');
-      });
     var logout = document.querySelector('[data-mbar="logout"]');
     if (logout)
       logout.addEventListener('click', function () {

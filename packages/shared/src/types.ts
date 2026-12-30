@@ -48,23 +48,26 @@ export interface LeaveBalance {
   note?: string;
 }
 
-export type LeaveRequestStatus = 'pending' | 'approved' | 'completed' | 'rejected';
+export type LeaveRequestStatus = 'pending' | 'approved' | 'completed' | 'rejected' | 'cancelled';
 
 /** Une demande de congé (vue détaillée de la page Congés). */
 export interface LeaveRequest {
   id: string;
   type: string;
   period: string;
+  /** Dernier jour, au format ISO (pour trier « à venir » de « passé »). */
+  end?: string;
   days: number;
   status: LeaveRequestStatus;
 }
 
-export type RequestCategory = 'leave' | 'advance' | 'expense' | 'attestation';
+export type RequestCategory = 'leave' | 'advance' | 'expense' | 'overtime' | 'attestation';
 
 export type RequestStatus =
   | 'pending' // En attente
   | 'approved' // Approuvée
   | 'rejected' // Refusée
+  | 'cancelled' // Annulée
   | 'reimbursed' // Remboursée
   | 'issued'; // Délivrée (attestation)
 
@@ -152,12 +155,17 @@ export interface ContractItem {
 
 /** Le contrat de travail en cours + historique. */
 export interface Contract {
+  /** Vide si aucun contrat n'est actif. */
   reference: string;
+  /** Type du contrat actif (CDI, CDD…). */
+  kind: string;
   payProfile: string;
   startDate: string;
+  /** Vide pour un contrat sans terme. */
+  endDate: string;
+  /** Fin de la période d'essai, vide si elle n'est pas renseignée. */
   trialPeriod: string;
   baseSalary: number;
-  seniority: string;
   history: ContractItem[];
 }
 
