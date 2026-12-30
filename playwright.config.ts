@@ -5,11 +5,13 @@ import { defineConfig } from '@playwright/test';
 /**
  * Parcours d'écran : un navigateur, les deux applications, un back Frappe de développement.
  *
- * Ils ne tournent pas en CI, qui n'a pas de back. Avant `pnpm test:ecrans` :
- *   1. les deux applications servies contre le back (4321 salarié, 4322 RH) ;
- *   2. EMELA_COMPTES = chemin d'un fichier JSON { "salarie": "…", "responsable": "…", … },
- *      hors dépôt : les mots de passe des comptes fictifs `rf-g-<clé>@exemple.test` ;
- *   3. au besoin EMELA_ESS_URL, EMELA_RH_URL, EMELA_FRAPPE_URL et EMELA_FRAPPE_SITE.
+ * Ils ne tournent pas en CI, qui n'a pas de back. Sur un bench de développement :
+ *   1. le back, depuis le bench : `bench --site gestion-dev serve --port 8001 --noreload`
+ *      (sans `--site`, un PDF demandé à 127.0.0.1 n'est pas servi) ;
+ *   2. les comptes et les données fictives : `tests/ecrans/banc/donnees.py`, qui dit comment le lancer ;
+ *   3. les deux applications, construites et servies : `bash tests/ecrans/banc/servir.sh` ;
+ *   4. les parcours : `EMELA_COMPTES=/chemin/hors-depot/comptes.json pnpm test:ecrans`.
+ * Au besoin : EMELA_ESS_URL, EMELA_RH_URL, EMELA_FRAPPE_URL et EMELA_FRAPPE_SITE.
  */
 export default defineConfig({
   testDir: 'tests/ecrans',
