@@ -2,7 +2,14 @@
    @emela/shared — Ce que l'écran du paiement dit aux personnes.
    ============================================================ */
 import { RefusServeur } from '../erreurs';
-import type { ModePaiement, NumeroCheque, Ordre, ReponsePaiement, StatutCheque } from './client/paiement';
+import type {
+  CorpsPaiement,
+  ModePaiement,
+  NumeroCheque,
+  Ordre,
+  ReponsePaiement,
+  StatutCheque,
+} from './client/paiement';
 import type { RefusDit } from './paie-textes';
 
 const entier = new Intl.NumberFormat('fr-FR');
@@ -46,26 +53,38 @@ export const chequeModifiable = (n: NumeroCheque): boolean =>
 
 // --------------------------------------------------------------------- réponses
 
-const FAIT: Record<string, (r: ReponsePaiement) => string> = {
+// Un message d'argent se relit avec cette question : si la banque a déjà payé, que se passe-t-il quand on obéit ?
+const FAIT: Record<string, (r: ReponsePaiement, c: CorpsPaiement) => string> = {
   payer: (r) => `Paiement noté : écriture ${r.journal_entry}`,
   verser: (r) => `Versement noté : écriture ${r.journal_entry}`,
   enregistrer_cheques: (r) => (r.count === 1 ? 'Chèque enregistré' : `${r.count} chèques enregistrés`),
   gacher: (r) => `Chèque ${r.number} noté gâché`,
-  annuler_cheque: (r) =>
-    r.status === 'given_back' ? `Numéro ${r.number} rendu : il peut servir` : `Chèque ${r.number} annulé`,
+  annuler_cheque: (r, c) =>
+    r.status !== 'given_back'
+      ? `Chèque ${r.number} annulé`
+      : c.ecriture
+        ? `Numéro ${r.number} rendu : notez le même chèque avec son bon numéro, sans en refaire un`
+        : `Numéro ${r.number} rendu : il peut servir`,
   preparer_ordre: (r) => `Ordre ${r.transfer_order} préparé`,
   payer_ordre: (r) => `Ordre ${r.transfer_order} noté payé`,
   annuler_ordre: (r) => `Ordre ${r.transfer_order} annulé`,
-  annuler_paiement: () => 'Paiement annulé : ces personnes sont de nouveau à payer',
+  annuler_paiement: (r, c) =>
+    c.ordre
+      ? `Écriture annulée. L’ordre ${c.ordre} attend de nouveau la banque : ne payez pas ces personnes autrement`
+      : r.acomptes && !r.payroll_slips
+        ? 'Versement annulé : à verser de nouveau. Si l’argent est parti, notez-le sans le renvoyer'
+        : c.campagne
+          ? 'Paiement annulé : à payer de nouveau. Si l’argent est parti, notez-le sans le renvoyer'
+          : 'Paiement annulé. Ouvrez le mois de ces personnes avant de payer : un ordre attend peut-être encore la banque',
   noter_rejet: () => 'Rejet noté : cette personne est de nouveau à payer',
 };
 /** Ce que le serveur a fait, y compris quand il n'a rien eu à faire. */
-export const direFaitPaiement = (geste: string, r: ReponsePaiement): string =>
+export const direFaitPaiement = (geste: string, r: ReponsePaiement, c: CorpsPaiement): string =>
   r.status === 'already_paid'
     ? 'C’était déjà payé : rien de plus n’a été écrit'
     : r.status === 'already_prepared'
       ? `L’ordre ${r.transfer_order} couvre déjà ces personnes`
-      : FAIT[geste](r);
+      : FAIT[geste](r, c);
 
 /** Un refus du paiement → la phrase de l'écran. La raison du serveur nomme ce qui bloque : elle passe entière. */
 export function direRefusPaiement(e: RefusServeur): RefusDit {

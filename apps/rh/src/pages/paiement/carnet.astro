@@ -141,6 +141,7 @@ const json = JSON.stringify;
                             data-ouvre="annuler_cheque"
                             data-valeurs={json({
                               cheque: n.cheque,
+                              ecriture: n.journal_entry ?? '',
                               ...(n.status === 'Servi' ? {} : { cas: 'numero' }),
                             })}
                             data-sujet={`Chèque ${n.number}`}
@@ -191,8 +192,16 @@ const json = JSON.stringify;
             </span>
             <div role="radiogroup" aria-labelledby="cas-titre" data-obligatoire data-libelle="ce qui s’est passé">
               {[
-                ['perdu', 'Perdu, volé ou refusé', 'La personne redevient à payer. Ce numéro ne servira plus.'],
-                ['numero', 'Numéro mal noté', 'Le chèque est bon. Son numéro est rendu : notez ensuite le bon.'],
+                [
+                  'perdu',
+                  'Perdu, volé ou refusé',
+                  'Faites d’abord opposition à la banque. La personne redevient à payer ; ce numéro ne servira plus.',
+                ],
+                [
+                  'numero',
+                  'Numéro mal noté',
+                  'Le chèque est bon : notez-le ensuite avec son bon numéro, sans en refaire un.',
+                ],
                 [
                   'rendu',
                   'Payé, puis rendu par la banque',

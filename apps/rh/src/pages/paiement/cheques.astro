@@ -10,6 +10,7 @@ import {
   estPayeur,
   francs,
   getCampagne,
+  getCarnet,
   moisCourant,
   moisDemande,
   personnes,
@@ -28,6 +29,7 @@ let refus = '';
 let refusNumero = '';
 let campagne = '';
 let payeur = false;
+let connus: string[] = []; // les numéros que le carnet porte déjà : aucun chèque ne les reçoit
 let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
 try {
   payeur = await estPayeur();
@@ -46,6 +48,10 @@ try {
       refusNumero = direRefusPaiement(e).error;
       p = await proposerCheques(cible);
     }
+  if (p?.first_number && payeur)
+    connus = (await getCarnet()).books.flatMap((b) =>
+      b.numbers.filter((n) => n.status !== 'Rendu').map((n) => n.number),
+    );
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
@@ -150,6 +156,8 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
             data-campagne={campagne}
             data-empreinte={p.fingerprint}
             data-retour={retour}
+            data-depart={p.first_number}
+            data-connus={JSON.stringify(connus)}
             data-acomptes={JSON.stringify(acomptes)}
           >
             <div class="bloc-tete">
@@ -159,7 +167,8 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
             </div>
             {numerote && (
               <p class="bloc-note decocher">
-                Décochez un chèque que vous ne remplissez pas maintenant : la personne reste à payer.
+                Décochez un chèque que vous ne remplissez pas maintenant : la personne reste à payer. Corrigez un numéro
+                : les suivants repartent de lui.
               </p>
             )}
             <ul class="lignes">
@@ -204,6 +213,15 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
                           aria-label={`Chèque gâché en l’écrivant pour ${l.employee_name}`}
                         >
                           Gâché
+                        </button>
+                      )}
+                      {payeur && possibles.includes(l.piece) && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-nouveau
+                          aria-label={`Nouveau carnet à partir d’ici : ${l.employee_name}`}
+                        >
+                          Nouveau carnet à partir d’ici
                         </button>
                       )}
                     </span>
@@ -287,10 +305,10 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
 
 <script>
   import { faire } from '../../components/paiement/navigateur';
+  import { doublon, memeNumero, numeroter } from '../../components/paiement/numeros';
 
   const zone = document.querySelector<HTMLElement>('[data-cheques]');
   const gabarit = document.getElementById('explication') as HTMLTemplateElement;
-  const suivant = (n: string) => (/^\d+$/.test(n) ? String(BigInt(n) + 1n).padStart(n.length, '0') : '');
 
   type Trou = { du: string | number; au: string | number; neuf: string };
   function expliquer(trou?: Trou, quoi = ''): HTMLElement {
@@ -320,14 +338,58 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
   }
 
   if (zone?.querySelector('[data-rempli]')) {
-    const lignes = [...zone.querySelectorAll<HTMLElement>('[data-piece]')].map((li) => ({
+    type Ligne = {
+      piece: string;
+      rempli: HTMLInputElement;
+      numero: HTMLInputElement;
+      gache: HTMLButtonElement | null;
+      nouveau: HTMLButtonElement | null;
+      /** Écrit par la personne : la suite repart de là. */
+      ecrit?: string;
+      /** L'explication « un nouveau carnet commence », née de cette ligne. */
+      carnet?: HTMLElement;
+    };
+    const lignes: Ligne[] = [...zone.querySelectorAll<HTMLElement>('[data-piece]')].map((li) => ({
       piece: li.dataset.piece!,
       rempli: li.querySelector<HTMLInputElement>('[data-rempli]')!,
-      numero: li.querySelector<HTMLInputElement>('[data-numero]'),
+      numero: li.querySelector<HTMLInputElement>('[data-numero]')!,
       gache: li.querySelector<HTMLButtonElement>('[data-gache]'),
+      nouveau: li.querySelector<HTMLButtonElement>('[data-nouveau]'),
     }));
     const liste = zone.querySelector<HTMLElement>('[data-explications]');
     const enregistrer = zone.querySelector<HTMLButtonElement>('[data-enregistrer]');
+    const lire = (bloc: HTMLElement, champ: string) =>
+      bloc.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-${champ}]`)!;
+
+    /** Les numéros notés gâchés, lus dans les explications telles qu'elles sont écrites à l'instant. */
+    const gaches = (): string[] =>
+      [...(liste?.querySelectorAll<HTMLElement>('[data-explication]') ?? [])].flatMap((bloc) => {
+        const [du, au] = [
+          lire(bloc, 'du').value.trim(),
+          lire(bloc, 'au').value.trim() || lire(bloc, 'du').value.trim(),
+        ];
+        if (lire(bloc, 'quoi').value !== 'gache' || !/^\d{1,18}$/.test(du) || !/^\d{1,18}$/.test(au)) return [];
+        const nombre = Number(BigInt(au) - BigInt(du)) + 1;
+        return nombre > 0 && nombre <= 100
+          ? Array.from({ length: nombre }, (_, i) => String(BigInt(du) + BigInt(i)))
+          : [];
+      });
+    const connus: string[] = JSON.parse(zone.dataset.connus!);
+    const redonner = () => {
+      const numeros = numeroter(
+        zone.dataset.depart!,
+        lignes.map((l) => ({ coche: l.rempli.checked, ecrit: l.ecrit })),
+        gaches(),
+        connus,
+      );
+      lignes.forEach((l, i) => {
+        if (l.numero.value !== numeros[i]) {
+          l.numero.value = numeros[i];
+          if (document.activeElement === l.numero) l.numero.select(); // sinon la frappe s'ajouterait au bout
+        }
+        for (const c of [l.numero, l.gache, l.nouveau]) if (c) c.disabled = !l.rempli.checked;
+      });
+    };
 
     zone.querySelectorAll<HTMLElement>('[data-trou]').forEach((attente) => {
       attente.replaceWith(expliquer(JSON.parse(attente.dataset.trou!)));
@@ -335,48 +397,42 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
     zone.querySelector('[data-ajouter]')?.addEventListener('click', () => {
       const bloc = expliquer();
       liste!.append(bloc);
-      bloc.querySelector<HTMLElement>('select')!.focus();
+      lire(bloc, 'quoi').focus();
     });
+    // Toute explication changée ou ôtée redonne les numéros : ces écoutes passent après celles du bloc lui-même.
+    liste?.addEventListener('change', redonner);
+    liste?.addEventListener('click', redonner);
 
-    /** Les chèques se suivent dans le carnet : un numéro de moins, ou de plus, décale tous ceux d'après. */
-    const remplis = (rang: number) => lignes.slice(rang).filter((l) => l.rempli.checked && l.numero);
-    const poser = (cibles: typeof lignes, numeros: string[]) =>
-      cibles.forEach((l, i) => (l.numero!.value = numeros[i] ?? suivant(cibles[i - 1]?.numero!.value ?? '')));
-
-    lignes.forEach((l, rang) => {
+    for (const l of lignes) {
+      l.rempli.addEventListener('change', redonner);
+      l.numero.addEventListener('change', () => {
+        const lu = l.numero.value.trim();
+        l.ecrit = undefined;
+        redonner();
+        // Le numéro qu'il aurait de toute façon n'est pas une correction : il continue de suivre les autres.
+        if (lu && lu !== l.numero.value) l.ecrit = lu;
+        if (l.carnet?.isConnected) lire(l.carnet, 'du').value = l.ecrit ?? '';
+        redonner();
+      });
       l.gache?.addEventListener('click', () => {
-        const suite = remplis(rang);
-        if (suite[0] !== l) return;
-        const numeros = suite.map((s) => s.numero!.value);
         const bloc = expliquer(undefined, 'gache');
-        for (const c of ['du', 'au']) bloc.querySelector<HTMLInputElement>(`[data-${c}]`)!.value = numeros[0];
+        for (const c of ['du', 'au']) lire(bloc, c).value = l.numero.value;
         liste!.append(bloc);
-        poser(suite, [...numeros.slice(1), suivant(numeros.at(-1)!)]);
-        // Un clic de trop : ôter l'explication rend le numéro, et la suite reprend sa place.
-        bloc.querySelector('[data-oter]')!.addEventListener('click', () => {
-          const rendus = remplis(rang);
-          poser(rendus, [numeros[0], ...rendus.slice(0, -1).map((s) => s.numero!.value)]);
-        });
-        bloc.querySelector<HTMLInputElement>('[data-motif]')!.focus();
+        redonner();
+        lire(bloc, 'motif').focus();
       });
-      l.rempli.addEventListener('change', () => {
-        const { numero } = l;
-        if (!numero) return;
-        const apres = remplis(rang + 1);
-        const numeros = apres.map((s) => s.numero!.value);
-        if (l.rempli.checked) {
-          const avant = lignes.slice(0, rang).filter((s) => s.rempli.checked);
-          numero.value = numeros[0] ?? suivant(avant.at(-1)?.numero?.value ?? '') ?? '';
-          numero.value ||= numero.defaultValue;
-          poser(apres, [...numeros.slice(1), suivant(numeros.at(-1) ?? '')]);
-        } else {
-          poser(apres, [numero.value, ...numeros.slice(0, -1)]);
-          numero.value = '';
+      l.nouveau?.addEventListener('click', () => {
+        if (!l.carnet?.isConnected) {
+          const bloc = expliquer(undefined, 'carnet');
+          l.carnet = bloc;
+          lire(bloc, 'du').addEventListener('change', () => (l.ecrit = lire(bloc, 'du').value.trim() || undefined));
+          bloc.querySelector('[data-oter]')!.addEventListener('click', () => (l.ecrit = undefined));
+          lire(bloc, 'du').value = l.ecrit ?? '';
+          liste!.append(bloc);
         }
-        numero.disabled = !l.rempli.checked;
-        if (l.gache) l.gache.disabled = numero.disabled;
+        lire(l.carnet, 'du').focus();
       });
-    });
+    }
 
     enregistrer?.addEventListener('click', () => {
       const refuser = (texte: string, champ?: HTMLElement | null) => {
@@ -385,21 +441,21 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
       };
       const choisis = lignes.filter((l) => l.rempli.checked);
       if (!choisis.length) return refuser('Aucun chèque n’est coché.');
-      const vide = choisis.find((l) => !l.numero!.value.trim());
+      const vide = choisis.find((l) => !l.numero.value.trim());
       if (vide) return refuser('Il manque un numéro.', vide.numero);
+      const double = doublon(choisis.map((l) => l.numero.value));
+      if (double)
+        return refuser(
+          `Le numéro ${double} est écrit pour deux personnes. Relisez le papier.`,
+          choisis.findLast((l) => l.numero.value === double)?.numero,
+        );
       const explications = [...liste!.querySelectorAll<HTMLElement>('[data-explication]')].map((bloc) => {
-        const lire = (s: string) => bloc.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-${s}]`)!;
-        return {
-          bloc,
-          quoi: lire('quoi').value,
-          du: lire('du').value,
-          au: lire('au').value,
-          motif: lire('motif').value,
-        };
+        const [quoi, du, au, motif] = ['quoi', 'du', 'au', 'motif'].map((c) => lire(bloc, c).value.trim());
+        return { bloc, quoi, du, au, motif };
       });
-      const flou = explications.find((x) => !x.quoi || !x.du.trim() || !x.motif.trim());
+      const flou = explications.find((x) => !x.quoi || !x.du || !x.motif);
       if (flou) {
-        const manque = !flou.quoi ? 'quoi' : !flou.du.trim() ? 'du' : 'motif';
+        const manque = !flou.quoi ? 'quoi' : !flou.du ? 'du' : 'motif';
         return refuser(
           manque === 'quoi'
             ? 'Dites ce que sont devenus ces numéros : gâchés, ou un nouveau carnet ?'
@@ -409,6 +465,15 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
           flou.bloc.querySelector<HTMLElement>(`[data-${manque}]`),
         );
       }
+      // Un carnet annoncé que personne ne commence : les chèques garderaient les numéros de l'ancien. Son premier chèque
+      // peut avoir été gâché.
+      const portes = [...choisis.map((l) => l.numero.value), ...gaches()];
+      const ailleurs = explications.find((x) => x.quoi === 'carnet' && !portes.some((n) => memeNumero(n, x.du)));
+      if (ailleurs)
+        return refuser(
+          `Aucun chèque ne porte le numéro ${ailleurs.du}. Écrivez-le à la ligne où le nouveau carnet commence.`,
+          lire(ailleurs.bloc, 'du'),
+        );
       const acomptes: string[] = JSON.parse(zone.dataset.acomptes!);
       const payes = choisis.map((l) => l.piece);
       void faire(
@@ -418,7 +483,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
           campagne: zone.dataset.campagne,
           empreinte: zone.dataset.empreinte,
           date: zone.querySelector<HTMLInputElement>('[name="date"]')!.value,
-          cheques: choisis.map((l) => ({ piece: l.piece, number: l.numero!.value })),
+          cheques: choisis.map((l) => ({ piece: l.piece, number: l.numero.value })),
           explications: explications.map(({ bloc: _bloc, ...x }) => x),
         },
         acomptes.length

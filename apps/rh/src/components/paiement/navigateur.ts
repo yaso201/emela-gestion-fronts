@@ -59,10 +59,14 @@ function ouvrir(bouton: HTMLButtonElement): void {
     if (c instanceof HTMLInputElement && (c.type === 'checkbox' || c.type === 'radio')) c.checked = c.defaultChecked;
     else if (c instanceof HTMLSelectElement) c.selectedIndex = 0;
     else c.value = c.defaultValue;
+    if ('readOnly' in c) c.readOnly = false;
   }
   tiroir.dataset.valeurs = bouton.dataset.valeurs ?? '{}';
   for (const [nom, valeur] of Object.entries(JSON.parse(tiroir.dataset.valeurs)))
-    tiroir.querySelectorAll<Champ>(`[name="${nom}"]:not([type="radio"])`).forEach((c) => (c.value = String(valeur)));
+    tiroir.querySelectorAll<Champ>(`[name="${nom}"]:not([type="radio"])`).forEach((c) => {
+      c.value = String(valeur);
+      if ('readOnly' in c) c.readOnly = true; // ouvert sur cette écriture-là : on n'en tape pas une autre par-dessus
+    });
   montrerTraits(tiroir, (bouton.dataset.traits ?? '').split(' '));
   const sujet = tiroir.querySelector<HTMLElement>('[data-sujet]')!;
   sujet.textContent = bouton.dataset.sujet ?? '';

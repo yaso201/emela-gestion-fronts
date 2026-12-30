@@ -48,9 +48,10 @@ try {
   const enAttente = runs.find((r) => r.status === 'Transmise ERPNext') ?? runs.find((r) => r.status === 'Generee');
   mois ??= enAttente ? { annee: enAttente.periodYear, mois: enAttente.periodMonth } : moisCourant();
   const lue = await getCampagne(mois);
+  payeur = nominatif && (await estPayeur());
   if (lue.exists) [campagne, statut] = [lue.payroll_run, lue.status];
   if (['Generee', 'Transmise ERPNext'].includes(statut)) {
-    if (nominatif) [nets, ordres, payeur] = await Promise.all([getNets(campagne), getOrdres(campagne), estPayeur()]);
+    if (nominatif) [nets, ordres] = await Promise.all([getNets(campagne), getOrdres(campagne)]);
     else resume = await getResumePaiement(campagne);
   }
 } catch {
@@ -117,6 +118,7 @@ const etat = (l: LignePaiement) =>
     : l.transfer_order
       ? { variant: 'info', label: `Dans l’ordre ${l.transfer_order}` }
       : { variant: 'warning', label: 'À payer' };
+const ordreDe = (ecriture: string) => ordres.find((o) => o.journal_entry === ecriture);
 const json = JSON.stringify;
 const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 'Mode inconnu';
 ---
@@ -241,7 +243,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           </div>
           <p class="bloc-note">
             Ces paiements ont été annulés ou corrigés en comptabilité, hors de la paie. Annulez chacun ici, avec un
-            motif.
+            motif. Si l’argent est parti, notez-le ensuite de nouveau avec sa référence, sans refaire le virement.
           </p>
           <ul class="lignes">
             {nets.touched_payments.map((ecriture) => (
@@ -253,7 +255,8 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                   <button
                     class="em-btn em-btn--secondary em-btn--sm"
                     data-ouvre="annuler_paiement"
-                    data-valeurs={json({ ecriture })}
+                    data-valeurs={json({ ecriture, campagne })}
+                    data-traits={ordreDe(ecriture) ? 'ordre' : ''}
                   >
                     Annuler ce paiement
                   </button>
@@ -370,7 +373,10 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                     class="em-btn em-btn--primary"
                     data-ouvre="preparer_ordre"
                     data-valeurs={json({ campagne })}
-                    data-sujet="Tous les virements qui restent à faire, toutes banques réunies"
+                    data-sujet={groupes
+                      .filter((g) => g.due_count > 0)
+                      .map((g) => `${nomGroupe(g)} : ${personnes(g.due_count)}, ${francs(g.due_total)}`)
+                      .join(' · ')}
                   >
                     Préparer l’ordre de virement
                   </button>
@@ -426,7 +432,12 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                               <button
                                 class="em-btn em-btn--ghost em-btn--sm"
                                 data-ouvre="noter_rejet"
-                                data-valeurs={json({ bulletin: l.payroll_slip })}
+                                data-valeurs={json({
+                                  campagne,
+                                  bulletin: l.payroll_slip,
+                                  ecriture: l.payment_journal_entry,
+                                })}
+                                data-traits={mode === 'Cash' ? 'especes' : 'compte'}
                                 data-sujet={`${l.employee_name}, ${francs(l.amount)}`}
                                 aria-label={`${mode === 'Cash' ? 'Pas remis' : 'Noter un rejet'} : ${l.employee_name}`}
                               >
@@ -486,7 +497,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           {ecritures.size > 0 ? (
             <ul class="lignes">
               {[...ecritures].map(([ecriture, n]) => {
-                const ordre = ordres.find((o) => o.journal_entry === ecriture);
+                const ordre = ordreDe(ecriture);
                 return (
                   <li>
                     <span class="qui">
@@ -497,8 +508,9 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                       <button
                         class="em-btn em-btn--destructive-ghost em-btn--sm"
                         data-ouvre="annuler_paiement"
-                        data-valeurs={json({ ecriture })}
-                        data-sujet={personnes(n)}
+                        data-valeurs={json({ ecriture, campagne })}
+                        data-sujet={personnes(n) + (ordre ? `, par l’ordre ${ordre.transfer_order}` : '')}
+                        data-traits={ordre ? 'ordre' : ''}
                         aria-label={`Annuler ce paiement : ${ecriture}`}
                       >
                         Annuler ce paiement
@@ -511,14 +523,17 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           ) : (
             <p class="bloc-note">Aucun, sauf les chèques, qui se lisent et s’annulent au carnet.</p>
           )}
-          {peutPayer && (
-            <div class="actions">
-              <button class="em-btn em-btn--ghost em-btn--sm" data-ouvre="annuler_paiement">
-                Annuler un autre paiement, par son numéro
-              </button>
-            </div>
-          )}
         </section>
+      )
+    }
+    {
+      // Un paiement d'un autre mois, ou un acompte versé : même quand ce mois-ci n'a rien à payer.
+      payeur && (
+        <p class="mois-liens">
+          <button class="em-btn em-btn--ghost em-btn--sm" data-ouvre="annuler_paiement">
+            Annuler un paiement ou un acompte, par numéro
+          </button>
+        </p>
       )
     }
   </main>
@@ -619,14 +634,20 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           sous="Cette personne redevient à payer. Les autres restent payées."
           bouton="Noter le rejet"
         >
-          <p class="tiroir-texte">Corrigez ensuite son compte dans sa fiche, avant de la payer de nouveau.</p>
-          <Champ nom="date" libelle="Jour du rejet" sorte="date" />
+          <p class="tiroir-texte" data-si="compte">
+            Seulement si la banque ou l’opérateur a rendu l’argent. Corrigez ensuite le compte de cette personne dans sa
+            fiche, avant de la payer de nouveau.
+          </p>
+          <p class="tiroir-texte" data-si="especes">
+            Seulement si l’argent n’a pas été remis, ou s’il est revenu en caisse.
+          </p>
+          <Champ nom="date" libelle="Constaté le" sorte="date" />
           <MotifPaiement />
         </Tiroir>
-        <AnnulerPaiement />
       </>
     )
   }
+  {payeur && <AnnulerPaiement />}
 </Layout>
 
 <script>

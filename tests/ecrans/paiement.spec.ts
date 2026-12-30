@@ -62,6 +62,8 @@ async function numeroter(ecran: Page): Promise<string[]> {
   await expect(ecran.locator('[data-numero]').first()).toBeVisible();
   return ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value));
 }
+const numeros = (ecran: Page) =>
+  ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value));
 const plus = (n: string, k = 1) => String(BigInt(n) + BigInt(k)).padStart(n.length, '0');
 
 test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis un perdu et refait', async ({ browser }) => {
@@ -76,13 +78,17 @@ test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis u
   // Un clic de trop se défait : le numéro revient, et la suite avec lui.
   await ecran.locator('[data-gache]').nth(2).click();
   await ecran.getByRole('button', { name: 'Ôter' }).click();
-  expect(await ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value))).toEqual(
-    proposes,
-  );
+  expect(await numeros(ecran)).toEqual(proposes);
+  // Deux gâchés, le premier rendu : la suite reste croissante, aucun chèque n'en prend un autre (verdict PC2, R2).
+  await ecran.locator('[data-gache]').nth(4).click();
+  await ecran.locator('[data-gache]').nth(2).click();
+  await ecran.getByRole('button', { name: 'Ôter' }).first().click();
+  expect(await numeros(ecran)).toEqual([...proposes.slice(0, 2), ...proposes.slice(3), plus(proposes[9])]);
+  await ecran.getByRole('button', { name: 'Ôter' }).click();
 
   // Le troisième chèque est raturé : la suite se décale d'un numéro, et le motif est exigé.
   await ecran.locator('[data-gache]').nth(2).click();
-  const decales = await ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value));
+  const decales = await numeros(ecran);
   expect(decales).toEqual([...proposes.slice(0, 2), ...proposes.slice(3), plus(proposes[9])]);
   await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
   await attendreRefus(ecran, /Dites pourquoi/);
@@ -190,8 +196,15 @@ test('[P13] deux chèques intervertis : les numéros se rendent, puis se notent 
   for (const [l, numero] of [
     [a, b.cheque],
     [b, a.cheque],
-  ] as const)
-    await ecran.locator(`[data-piece="${l.payroll_slip}"] [data-numero]`).fill(numero);
+  ] as const) {
+    // Comme au clavier : entrer dans le champ, écrire par-dessus, sortir.
+    const champ = ecran.locator(`[data-piece="${l.payroll_slip}"] [data-numero]`);
+    await champ.focus();
+    await champ.selectText();
+    await ecran.keyboard.type(numero);
+    await ecran.keyboard.press('Tab');
+    await expect(champ).toHaveValue(numero);
+  }
   await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
   const apres = await lignes(campagne);
@@ -206,6 +219,9 @@ test('[P13] un ordre de virement : préparé, téléchargé, compte changé, pay
   const campagne = await mars();
   const ecran = await ouvrir(browser, RH, 'finance', PAGE);
   await ecran.getByRole('button', { name: 'Préparer l’ordre de virement' }).click();
+  await expect(tiroir(ecran)).toContainText(
+    /Banque d’essai A : 2 personnes, [\d\s]+F · Banque d’essai B : 1 personne, /,
+  );
   await tiroir(ecran).getByRole('button', { name: 'Préparer' }).dblclick();
   await expect.poll(async () => (await ordres(campagne)).filter((o) => o.status === 'Prepare').length).toBe(1);
   const [{ transfer_order: ordre, count }] = (await ordres(campagne)).filter((o) => o.status === 'Prepare');
@@ -238,9 +254,12 @@ test('[P13] un ordre de virement : préparé, téléchargé, compte changé, pay
 
   // L'écriture annulée, l'ordre attend de nouveau la banque ; il s'annule si l'on a vérifié qu'il n'est pas parti.
   await ecran.getByRole('button', { name: /^Annuler ce paiement/ }).click();
+  await expect(tiroir(ecran)).toContainText('Ne payez pas ces personnes autrement');
+  await expect(tiroir(ecran).getByLabel('Numéro de l’écriture')).not.toBeEditable();
   await tiroir(ecran).getByLabel('Pourquoi ?').fill('Noté trop tôt');
   await tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' }).click();
   await expect.poll(() => payees(campagne, 'Virement')).toBe(0);
+  await expect(ecran.getByText(`L’ordre ${ordre} attend de nouveau la banque`)).toBeVisible();
   await expect(ecran.getByText('En attente de la banque')).toBeVisible();
   await ecran.getByRole('button', { name: 'Annuler l’ordre' }).click();
   await tiroir(ecran).getByLabel('Pourquoi ?').fill('Pas encore parti');
@@ -313,6 +332,9 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
   await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
   await expect.poll(() => payees(campagne, 'Especes')).toBe(1);
+  await ecran.getByRole('button', { name: /^Pas remis/ }).click();
+  await expect(tiroir(ecran)).toContainText('Seulement si l’argent n’a pas été remis');
+  await expect(tiroir(ecran)).not.toContainText('Corrigez ensuite le compte', { useInnerText: true });
 });
 
 /** Un acompte versé ne se supprime pas : oublié, il rougirait d'autres parcours. Ses versements s'annulent, puis il se refuse. */
@@ -365,7 +387,10 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
     await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
     // Le serveur ne rend plus un acompte versé : l'écran donne le numéro qui sert à l'annuler.
     await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
+    // Cette page n'annule que l'écriture qu'elle vient de noter : jamais celle d'un salaire, tapée par erreur.
+    await expect(ecran.locator('[data-ouvre="annuler_paiement"]')).toHaveCount(1);
     await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
+    await expect(tiroir(ecran).getByLabel('Numéro de l’écriture')).not.toBeEditable();
     await tiroir(ecran).getByLabel('Pourquoi ?').fill('Pas remis');
     await tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' }).click();
     await expect.poll(verse).toBeNull();
@@ -568,4 +593,106 @@ test('[P13] réseau lent : un bouton n’attend jamais son script en silence', a
   await expect(enregistrer).toHaveCSS('opacity', '0.5');
   await enregistrer.click();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
+});
+
+test('[P13] un carnet fini en route se dit sur la ligne : les chèques prennent les numéros du nouveau', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const campagne = await mars();
+  const ecran = await ouvrir(browser, RH, 'finance', CHEQUES);
+  const proposes = await numeroter(ecran);
+  const neuf = plus(proposes[0], 2000);
+  const enregistrer = ecran.getByRole('button', { name: 'Enregistrer ces chèques' });
+  // Annoncé sans ligne : rien ne part, les cinq derniers garderaient les numéros de l'ancien carnet.
+  await ecran.getByRole('button', { name: 'Expliquer un autre numéro' }).click();
+  const bloc = ecran.locator('[data-explication]');
+  await bloc.locator('[data-quoi]').selectOption('carnet');
+  await bloc.locator('[data-du]').fill(neuf);
+  await bloc.locator('[data-motif]').fill('Carnet fini');
+  await enregistrer.click();
+  await attendreRefus(ecran, /Aucun chèque ne porte le numéro/);
+  await ecran.getByRole('button', { name: 'Ôter' }).click();
+
+  await ecran
+    .getByRole('button', { name: /^Nouveau carnet à partir d’ici/ })
+    .nth(5)
+    .click();
+  await bloc.locator('[data-du]').fill(neuf);
+  await bloc.locator('[data-motif]').fill('Carnet fini');
+  expect(await numeros(ecran)).toEqual([...proposes.slice(0, 5), ...[0, 1, 2, 3, 4].map((k) => plus(neuf, k))]);
+  // Et le tout premier du nouveau carnet est raté : le carnet s'ouvre quand même sur lui.
+  await ecran.locator('[data-gache]').nth(5).click();
+  await bloc.nth(1).locator('[data-motif]').fill('Rature');
+  const attendus = [...proposes.slice(0, 5), ...[1, 2, 3, 4, 5].map((k) => plus(neuf, k))];
+  expect(await numeros(ecran)).toEqual(attendus);
+  await enregistrer.click();
+  await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
+  const cheques = (await lignes(campagne)).filter((l) => l.cheque).map((l) => l.cheque);
+  expect(cheques.sort()).toEqual([...attendus].sort());
+});
+
+test('[P13] deux onglets : une page périmée ne défait pas le bon paiement', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const campagne = await mars();
+  const base = await Base.ouvrir('finance');
+  const ecran = await ouvrir(browser, RH, 'finance', PAGE);
+  await ecran.getByRole('button', { name: /Noter un virement Banque d’essai A/ }).click();
+  await tiroir(ecran).getByLabel('Référence de l’opération').fill('VIR-1');
+  await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
+  await expect(ecran.getByRole('button', { name: 'Noter un rejet : Rf-g Virement 2' })).toBeVisible();
+  const de = async (nom: string) => (await lignes(campagne)).find((l) => l.employee_name === nom)!;
+  const vise = await de('Rf-g Virement 2');
+
+  // Ailleurs, le virement est rejeté, puis refait. La page ouverte ne le sait pas.
+  await base.appeler(`${PAIEMENT}.release_slip_payment`, { payroll_slip: vise.payroll_slip, reason: 'Rejeté' });
+  const { groups } = await base.appeler(`${PAIEMENT}.get_net_payment_list`, { payroll_run: campagne });
+  const groupe = groups.find((g: any) => g.bank_name === vise.bank_name);
+  await base.appeler(`${PAIEMENT}.record_payroll_payment`, {
+    payroll_run: campagne,
+    payment_mode: 'Bank',
+    bank_name: groupe.bank_name,
+    fingerprint: groupe.fingerprint,
+    reference: 'VIR-2',
+  });
+  const second = (await de('Rf-g Virement 2')).payment_journal_entry;
+  expect(second).not.toBe(vise.payment_journal_entry);
+  await ecran.getByRole('button', { name: 'Noter un rejet : Rf-g Virement 2' }).click();
+  await tiroir(ecran).getByLabel('Pourquoi ?').fill('Rejeté');
+  await tiroir(ecran).getByRole('button', { name: 'Noter le rejet' }).click();
+  await attendreRefus(ecran, /ce paiement a changé depuis que vous l’avez lu/);
+  expect((await de('Rf-g Virement 2')).payment_journal_entry).toBe(second);
+
+  // Un numéro de chèque rendu, puis donné à une autre personne : l'ancienne page n'annule pas le chèque de celle-ci.
+  await ecran.goto(RH + CHEQUES);
+  await numeroter(ecran);
+  await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
+  await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
+  const [a, b] = (await lignes(campagne)).filter((l) => l.cheque);
+  await ecran.goto(`${RH}/paiement/carnet#n-${a.cheque}`);
+  const nomDe = async (numero: string) => (await carnet()).find((n) => n.number === numero).cheque;
+  for (const l of [a, b])
+    await base.appeler(`${PIECES}.cancel_cheque`, {
+      cheque: await nomDe(l.cheque),
+      reason: 'Intervertis',
+      wrong_number: 1,
+    });
+  const { fingerprint } = await base.appeler(`${PIECES}.propose_cheques`, { payroll_run: campagne });
+  await base.appeler(`${PIECES}.record_cheques`, {
+    payroll_run: campagne,
+    fingerprint,
+    cheque_list: [
+      { piece: a.payroll_slip, number: b.cheque },
+      { piece: b.payroll_slip, number: a.cheque },
+    ],
+  });
+  await ecran.getByRole('button', { name: `Annuler le chèque ${a.cheque}` }).click();
+  await tiroir(ecran)
+    .getByLabel(/Perdu, volé ou refusé/)
+    .check();
+  await tiroir(ecran).getByLabel('Pourquoi ?').fill('Perdu');
+  await tiroir(ecran).getByRole('button', { name: 'Confirmer' }).click();
+  await attendreRefus(ecran, /ce paiement a changé depuis que vous l’avez lu/);
+  expect(await payees(campagne, 'Cheque')).toBe(10);
+  await base.fermer();
 });

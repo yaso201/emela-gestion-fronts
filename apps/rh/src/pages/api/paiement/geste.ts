@@ -4,6 +4,8 @@ import {
   direRefusPaiement,
   faireGestePaiement,
   gestePaiementComplet,
+  getOrdres,
+  paiementRemplace,
   RefusServeur,
   repondre,
   SANS_CONFIRMATION,
@@ -68,10 +70,26 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!gestePaiementComplet(lu?.geste, corps))
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
+    if (await paiementRemplace(lu.geste, corps))
+      return repondre(
+        {
+          type: 'PaymentChangedError',
+          recharger: true,
+          error:
+            'Rien n’a été écrit : ce paiement a changé depuis que vous l’avez lu. Rechargez la page, puis relisez.',
+        },
+        400,
+      );
+    // Une écriture née d'un ordre s'annule, mais l'ordre reste à la banque : il faut le savoir avant, pour le dire après.
+    if (lu.geste === 'annuler_paiement') {
+      const ordres = corps.campagne ? await getOrdres(corps.campagne).catch(() => null) : null;
+      corps.ordre = ordres?.find((o) => o.journal_entry === corps.ecriture)?.transfer_order;
+      if (!ordres) corps.campagne = undefined; // on ne sait pas : le message le dira
+    }
     const rep = await faireGestePaiement(lu.geste, corps);
     // Déjà payé : le serveur rend une liste. Une seule écriture : c'est elle qu'on annulerait.
     const ecriture = rep.journal_entry ?? (rep.journal_entries?.length === 1 ? rep.journal_entries[0] : undefined);
-    return repondre({ dit: direFaitPaiement(lu.geste, rep), ecriture, statut: rep.status });
+    return repondre({ dit: direFaitPaiement(lu.geste, rep, corps), ecriture, statut: rep.status });
   } catch (e) {
     if (e instanceof RefusServeur && e.status < 500) {
       console.error('[api/paiement/geste]', lu.geste, e.message, e.type);

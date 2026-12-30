@@ -8,7 +8,7 @@ import Tiroir from './Tiroir.astro';
 <Tiroir
   geste="annuler_paiement"
   titre="Annuler un paiement"
-  sous="Toutes les personnes de cette écriture redeviennent à payer."
+  sous="Une écriture notée à tort : toutes ses personnes à la fois."
   bouton="Annuler ce paiement"
   defait
 >
@@ -16,10 +16,14 @@ import Tiroir from './Tiroir.astro';
     <div class="em-alert-body">
       <div class="em-alert-title">Seulement si l’argent n’est pas parti.</div>
       <div class="em-alert-text">
-        Si la banque a payé, une seule personne rejetée se note par « Noter un rejet », sans annuler les autres.
+        Sinon, notez-le de nouveau ensuite, sans le renvoyer. Une seule personne rejetée se note par « Noter un rejet »,
+        sans annuler les autres.
       </div>
     </div>
   </div>
+  <p class="tiroir-texte" data-si="ordre">
+    L’ordre, lui, n’est pas annulé : il attendra de nouveau la banque. Ne payez pas ces personnes autrement.
+  </p>
   <Champ nom="ecriture" libelle="Numéro de l’écriture" aide="Il commence par ACC-JV. Il est au contrôle du mois." />
   <MotifPaiement />
 </Tiroir>

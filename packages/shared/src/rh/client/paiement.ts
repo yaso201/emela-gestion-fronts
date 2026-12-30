@@ -177,6 +177,8 @@ export type ReponsePaiement = {
   transfer_order?: string;
   number?: string;
   count?: number;
+  payroll_slips?: number;
+  acomptes?: number;
 };
 
 /** Un geste de l'écran → la fonction du serveur, et ce qu'il doit porter pour partir. */
@@ -261,10 +263,25 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
   ],
   noter_rejet: [
     `${PAIEMENT}.release_slip_payment`,
-    ['bulletin', 'motif'],
-    (c) => ({ payroll_slip: c.bulletin, reason: c.motif, rejection_date: c.date }),
+    ['campagne', 'bulletin', 'ecriture', 'motif'],
+    // `expected_entry` : le serveur l'ignore avant G14, puis refuse lui-même, sous son verrou.
+    (c) => ({ payroll_slip: c.bulletin, reason: c.motif, rejection_date: c.date, expected_entry: c.ecriture }),
   ],
 };
+/** Un bulletin ou un chèque se défait par son nom, et ce nom survit au paiement : rejeté puis repayé, ou rendu puis resservi,
+ *  il porte un autre paiement. Vrai si celui que la page montrait n'est plus le sien. */
+export async function paiementRemplace(geste: string, c: CorpsPaiement): Promise<boolean> {
+  let actuelle: string | null | undefined;
+  if (geste === 'noter_rejet') {
+    const { groups, incomplete } = await getNets(c.campagne!);
+    const lignes = [...groups.flatMap((g) => g.lines), ...incomplete];
+    actuelle = lignes.find((l) => l.payroll_slip === c.bulletin)?.payment_journal_entry;
+  } else if (geste === 'annuler_cheque') {
+    const numeros = (await getCarnet()).books.flatMap((b) => b.numbers);
+    actuelle = numeros.find((n) => n.cheque === c.cheque)?.journal_entry;
+  } else return false;
+  return (actuelle ?? '') !== (c.ecriture ?? '');
+}
 /** Le geste existe, et porte ce qu'il lui faut. */
 export const gestePaiementComplet = (geste: unknown, corps: CorpsPaiement): geste is string =>
   typeof geste === 'string' &&
