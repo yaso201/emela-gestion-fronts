@@ -147,9 +147,7 @@ for (const s of STATUTS)
       const { allowed_actions } = await base.lire('benin_hr.api.payroll_cycle.get_cycle', { payroll_run: campagne });
       await base.fermer();
       const ecran = await ouvrir(browser, RH, role, page(AVRIL));
-      const vus = await ecran
-        .locator('[data-geste]')
-        .evaluateAll((l) => l.map((b) => b.getAttribute('data-geste')).filter((g) => !/transmit/.test(g ?? '')));
+      const vus = await ecran.locator('[data-geste]').evaluateAll((l) => l.map((b) => b.getAttribute('data-geste')));
       expect([...new Set(vus)].sort(), `${role}, ${s}`).toEqual([...allowed_actions].sort());
 
       // Un appel forcé rend le refus du serveur, lisible, et ne change rien.
