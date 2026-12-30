@@ -66,20 +66,20 @@ const ACTION_VARIANT: Record<string, string> = {
       margin: 0;
     }
   </style>
-  <main class="hr-page">
+  <main class="rh-page">
     <PageHead
       title="Audit des accès"
-      sub="Accès privilégiés journalisés et revus périodiquement (ISO 27001 A.8.2, NIST AC-6(2)). Le System Manager garde la vue totale, mais c'est une exception tracée."
+      sub="Qui dispose d'accès étendus, et ce qui a été consulté. À revoir régulièrement."
     />
 
     {
       fetchError || !review ? (
         <Card>
-          <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-            <Icon name="i-warning" cls="ico-lg" />
-            <p style="margin-top:var(--space-3);font-size:var(--text-sm)">
-              Impossible de charger l'audit des accès pour le moment.
-            </p>
+          <div class="em-empty">
+            <span class="em-empty-icon">
+              <Icon name="i-warning" cls="ico-lg" />
+            </span>
+            <p class="em-empty-desc">Impossible de charger l'audit des accès pour le moment.</p>
           </div>
         </Card>
       ) : (
@@ -88,7 +88,6 @@ const ACTION_VARIANT: Record<string, string> = {
           <Card title="Revue des accès privilégiés" icon="i-shieldcheck">
             <div class="ag-banner">
               <span
-                class="hr-stat-ic"
                 style={`width:44px;height:44px;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:center;flex-shrink:0;background:${review.overdue ? 'var(--error-50,#fde8e8)' : 'var(--success-50,#e8f5ec)'}`}
               >
                 <Icon name={review.overdue ? 'i-warning' : 'i-shieldcheck'} cls="ico-lg" />
@@ -170,11 +169,11 @@ const ACTION_VARIANT: Record<string, string> = {
           {/* --- Journal des accès privilégiés --- */}
           <Card title={`Journal des accès privilégiés (${events.length})`} icon="i-eye">
             {events.length === 0 ? (
-              <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-                <Icon name="i-eye" cls="ico-lg" />
-                <p style="margin-top:var(--space-3);font-size:var(--text-sm)">
-                  Aucun accès privilégié journalisé pour le moment.
-                </p>
+              <div class="em-empty">
+                <span class="em-empty-icon">
+                  <Icon name="i-eye" cls="ico-lg" />
+                </span>
+                <p class="em-empty-desc">Aucun accès privilégié journalisé pour le moment.</p>
               </div>
             ) : (
               <div class="em-table-wrap">

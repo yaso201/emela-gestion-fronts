@@ -4,6 +4,12 @@
    que les styles. Consomme uniquement les tokens du DS.
    ============================================================ */
 
+/* Une icône prend la couleur du texte qui l’entoure : claire sur un bouton sombre. */
+.ico,
+.ico-sm,
+.ico-lg {
+  fill: currentColor;
+}
 .ico {
   width: 18px;
   height: 18px;

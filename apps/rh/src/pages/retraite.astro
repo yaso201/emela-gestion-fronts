@@ -26,7 +26,7 @@ try {
   cohort = await getRetirementCohort();
 } catch (e) {
   console.error('[retraite] cohorte indisponible', e);
-  cohortError = 'Cohorte indisponible (erreur back) — le statut individuel reste fonctionnel.';
+  cohortError = 'La liste n’a pas pu être lue. Le statut de chaque salarié reste consultable ci-dessous.';
 }
 const fmtFr = (s?: string) => {
   if (!s) return '—';
@@ -228,6 +228,9 @@ const fmtFr = (s?: string) => {
       flex-wrap: wrap;
     }
     .rt-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       padding: var(--space-13) var(--space-7);
       text-align: center;
       color: var(--text-tertiary);
@@ -289,7 +292,7 @@ const fmtFr = (s?: string) => {
       <div>
         <h1>Retraite</h1>
         <p class="sub">
-          Suivi des départs · régime CNSS (âge légal <b>60 ans</b>) · le SIRH <b>suit</b>, la CNSS <b>calcule</b> la pension
+          Suivi des départs. Âge légal : <b>60 ans</b>, régime CNSS.
         </p>
       </div>
     </div>
@@ -298,22 +301,16 @@ const fmtFr = (s?: string) => {
       <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span>
       <div class="em-alert-body">
         <span class="em-alert-text"
-          >Consultation <b>HR-administrée</b> : statut et relevé de carrière de n'importe quel salarié, réservés RH / paie
-          / direction. Le montant de la pension n'est <b>pas</b> calculé ici — il relève de la CNSS (réf. A7).</span
+          >Statut et relevé de carrière de chaque salarié, visibles par les RH, la paie et la direction. Le montant de
+          la pension n'est <b>pas</b> calculé ici : il relève de la CNSS.</span
         >
       </div>
     </div>
 
     <!-- Cohorte d'approche — M0-⑦ : alimentée par retirement_cohort (seuil = paramètre back) -->
     <p class="rh-section-label">
-      <svg class="ico-sm"><use href="#i-flag"></use></svg>Cohorte d'approche{
-        cohort.alert_months_before != null && (
-          <>
-            {' '}
-            — fenêtre <b>{cohort.alert_months_before} mois</b>{' '}
-            <span class="mono-sm">(RETIREMENT.ALERT_MONTHS_BEFORE)</span>
-          </>
-        )
+      <svg class="ico-sm"><use href="#i-flag"></use></svg>Départs à venir{
+        cohort.alert_months_before != null && ` dans les ${cohort.alert_months_before} mois`
       }
     </p>
     {
@@ -325,15 +322,10 @@ const fmtFr = (s?: string) => {
             </svg>
           </span>
           <div>
-            <div class="g-tt">Cohorte indisponible</div>
+            <div class="g-tt">Départs à venir indisponibles</div>
             <p>
-              {cohortError || (
-                <>
-                  Réponse back (pattern L6a) : <span class="mono-sm">{cohort.error}</span>. Renseigner les paramètres
-                  retraite (<span class="mono-sm">{(cohort.missing ?? []).join(', ')}</span>) dans Payroll Parameter —
-                  la page reste fonctionnelle, aucune alerte n'est fabriquée.
-                </>
-              )}
+              {cohortError ||
+                'Des réglages de retraite manquent. Un administrateur doit les compléter ; aucune alerte n’est affichée d’ici là.'}
             </p>
           </div>
         </div>
@@ -355,7 +347,7 @@ const fmtFr = (s?: string) => {
                 {cohort.alertes.length === 0 && (
                   <tr>
                     <td colspan="4" style="color:var(--text-tertiary)">
-                      Aucun salarié actif dans la fenêtre d'alerte.
+                      Aucun départ prévu dans cette période.
                     </td>
                   </tr>
                 )}
@@ -393,8 +385,8 @@ const fmtFr = (s?: string) => {
               </span>
               <div class="em-alert-body">
                 <span class="em-alert-text">
-                  <b>{cohort.incomplets.length}</b> dossier(s) actif(s) sans date de naissance — invisibles de la
-                  cohorte tant que le dossier n'est pas complété :{' '}
+                  <b>{cohort.incomplets.length}</b> dossier(s) actif(s) sans date de naissance : ces personnes
+                  n'apparaissent pas ci-dessus tant que leur dossier n'est pas complété :{' '}
                   {cohort.incomplets.map((i) => i.employee_name || i.employee).join(', ')}.
                 </span>
               </div>
@@ -414,11 +406,7 @@ const fmtFr = (s?: string) => {
               </svg>
               Annuaire indisponible
             </span>
-            <span>
-              Annuaire non lisible pour votre profil (permission Employee absente) — la consultation par la liste est
-              indisponible. Frontière de permission, pas une panne. Élargissement éventuel = décision de la matrice des
-              rôles (CH-RÔLES).
-            </span>
+            <span>Votre profil n'a pas accès à l'annuaire : la recherche d'un salarié n'est pas disponible ici.</span>
           </>
         </div>
       )
@@ -455,7 +443,7 @@ const fmtFr = (s?: string) => {
                   <>
                     <span class="nm">{e.employeeName}</span>
                     <span class="mt">
-                      {e.designation} · {e.department}
+                      {[e.designation, e.department].filter((x) => x && x !== '—').join(' · ') || e.id}
                     </span>
                   </>
                 </span>
@@ -526,7 +514,7 @@ const fmtFr = (s?: string) => {
       }
       function badge(s) {
         if (s.error)
-          return '<span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>Paramètre manquant</span>';
+          return '<span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>À compléter</span>';
         if (s.retired)
           return '<span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Âge légal atteint</span>';
         if (
@@ -582,11 +570,11 @@ const fmtFr = (s?: string) => {
         if (s.error) {
           box.innerHTML =
             head +
-            '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Statut indisponible</div><span class="em-alert-text">Réponse back : <span class="mono-sm">{ "employee": "' +
-            esc(s.employee || id) +
-            '", "error": "' +
-            esc(s.error) +
-            '" }</span>. Le dossier salarié doit être complété avant tout suivi retraite (pattern L6a — la page affiche l\'erreur sans planter).</span></div></div></div>';
+            '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Statut indisponible</div><span class="em-alert-text">' +
+            (/naissance/.test(s.error)
+              ? 'La date de naissance manque au dossier. Complétez-le pour suivre la retraite de ce salarié.'
+              : 'Des réglages de retraite manquent. Un administrateur doit les compléter.') +
+            '</span></div></div></div>';
           return;
         }
         var facts =
@@ -625,7 +613,7 @@ const fmtFr = (s?: string) => {
           window.fcfa(c.total_cnss_salarie || 0) +
           '</div></div>' +
           '</div>' +
-          '<div class="em-alert em-alert--neutral" style="margin-top:var(--space-5)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span><div class="em-alert-body"><span class="em-alert-text">Le <b>montant de pension</b> n\'est pas calculé par le SIRH : ces éléments pré-constituent le dossier CNSS, source officielle du calcul.</span></div></div>' +
+          '<div class="em-alert em-alert--neutral" style="margin-top:var(--space-5)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span><div class="em-alert-body"><span class="em-alert-text">Le <b>montant de pension</b> n\'est pas calculé ici : ces éléments préparent le dossier de la CNSS, qui fait le calcul.</span></div></div>' +
           '</div>';
         box.innerHTML = head + facts + career;
       }

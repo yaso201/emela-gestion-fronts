@@ -11,7 +11,7 @@ try {
   factures = await getFacturesExternes();
 } catch (e) {
   console.error('[factures-externes]', e);
-  loadError = 'Impossible de charger les factures (back indisponible ou accès refusé).';
+  loadError = 'Les factures n’ont pas pu être lues. Rechargez la page dans un instant.';
 }
 
 const STATUTS = ['Soumise', 'A transmettre', 'Transmise', 'Rejetee'] as const;
@@ -71,8 +71,7 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
       <div>
         <h1>Factures externes</h1>
         <p class="sub">
-          Guichet unique de soumission — vacataires &amp; prestataires (DEC-38). La validation transmet à la
-          comptabilité (UF) ; <b>le paiement est traité côté finance</b>.
+          Factures des vacataires et des prestataires. Une facture validée part à la comptabilité, <b>qui la paie</b>.
         </p>
       </div>
     </div>
@@ -135,9 +134,7 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
                   <td class="fx-benef">
                     <>
                       <div class="t">{f.beneficiaire_nom}</div>
-                      <div class="m">
-                        {f.type_beneficiaire || '—'} · {f.beneficiaire}
-                      </div>
+                      <div class="m">{[f.type_beneficiaire, f.beneficiaire].filter(Boolean).join(' · ')}</div>
                     </>
                   </td>
                   <td>{f.periode}</td>
@@ -182,12 +179,12 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
                           <svg class="ico-sm">
                             <use href="#i-arrowright" />
                           </svg>
-                          Transmettre à UF
+                          Transmettre à la comptabilité
                         </button>
                       )}
                       {f.statut === 'Transmise' && (
                         <span style="font-size:var(--text-xs);color:var(--text-tertiary)">
-                          Transmise le {fmtDate(f.transmis_le)} — suite côté finance
+                          Transmise le {fmtDate(f.transmis_le)} : à la comptabilité de la payer
                         </span>
                       )}
                     </div>
@@ -230,7 +227,8 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
               return;
             }
             rhToast(
-              'Transmise à UF' + (d.purchase_invoice ? ' — PI ' + d.purchase_invoice + ' (brouillon)' : ''),
+              'Transmise à la comptabilité' +
+                (d.purchase_invoice ? ' : facture ' + d.purchase_invoice + ', en brouillon' : ''),
               true,
             );
           } else {

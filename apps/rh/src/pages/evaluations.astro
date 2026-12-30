@@ -11,15 +11,13 @@ import Card from '../components/Card.astro';
 ---
 
 <Layout title="Évaluations — emela RH" page="evaluations">
-  <main class="hr-page">
+  <main class="rh-page">
     <PageHead title="Évaluations" sub="Campagnes d'entretien annuel et comptes-rendus." />
     <Card>
-      <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-        <Icon name="i-star" cls="ico-lg" />
-        <h2 style="margin:var(--space-4) 0 var(--space-2);font-size:var(--text-md);color:var(--text-secondary)">
-          Module à venir
-        </h2>
-        <p style="font-size:var(--text-sm);max-width:46ch;margin:0 auto">
+      <div class="em-empty">
+        <span class="em-empty-icon"><Icon name="i-star" cls="ico-lg" /></span>
+        <h2 class="em-empty-title">Module à venir</h2>
+        <p class="em-empty-desc">
           La gestion des entretiens annuels d'évaluation (campagnes, auto-évaluations, comptes-rendus et
           contresignatures) sera disponible prochainement.
         </p>

@@ -248,6 +248,7 @@ export const periodLabel = (month: string, year: string): string =>
   `${MONTHS_FR[parseInt(month, 10)] ?? month} ${year}`;
 
 /** Format monétaire FCFA. */
+export { dateFr } from '../../dates';
 export const fcfa = (n: number): string => new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
 
 /** Format compact (M / k) pour les KPIs. */

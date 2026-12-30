@@ -2,7 +2,7 @@
 import Layout from '../layouts/SelfServiceLayout.astro';
 import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
-import { getMyAttestations, getMyLetters } from '@emela/shared/data';
+import { dateFr, getMyAttestations, getMyLetters } from '@emela/shared/data';
 import type { MyAttestation, MyLetter } from '@emela/shared/data';
 
 let attestations: MyAttestation[] = [];
@@ -66,6 +66,16 @@ const REQUESTABLE = [
       gap: var(--space-3);
       flex-shrink: 0;
     }
+    @media (max-width: 560px) {
+      /* Les boutons passent dessous : le texte garde toute la largeur. */
+      .doc-row {
+        flex-wrap: wrap;
+      }
+      .doc-row .side {
+        flex-basis: 100%;
+        justify-content: flex-end;
+      }
+    }
   </style>
 
   <main class="hr-page">
@@ -75,21 +85,21 @@ const REQUESTABLE = [
     <div class="em-card" style="margin-bottom:var(--space-9)">
       {
         fetchError ? (
-          <div style="padding:var(--space-8);text-align:center;color:var(--text-tertiary)">
+          <div class="em-empty">
             <>
-              <Icon name="i-info" cls="ico-lg" />
-              <p style="margin-top:var(--space-2);font-size:var(--text-sm)">
-                Impossible de charger vos documents pour le moment.
-              </p>
+              <span class="em-empty-icon">
+                <Icon name="i-info" cls="ico-lg" />
+              </span>
+              <p class="em-empty-desc">Impossible de charger vos documents pour le moment.</p>
             </>
           </div>
         ) : attestations.length === 0 ? (
-          <div style="padding:var(--space-8);text-align:center;color:var(--text-tertiary)">
+          <div class="em-empty">
             <>
-              <Icon name="i-badge" cls="ico-lg" />
-              <p style="margin-top:var(--space-2);font-size:var(--text-sm)">
-                Aucune attestation pour le moment. Demandez-en une ci-dessous.
-              </p>
+              <span class="em-empty-icon">
+                <Icon name="i-badge" cls="ico-lg" />
+              </span>
+              <p class="em-empty-desc">Aucune attestation pour le moment. Demandez-en une ci-dessous.</p>
             </>
           </div>
         ) : (
@@ -105,7 +115,7 @@ const REQUESTABLE = [
                     <div class="t">{TYPE_LABEL[a.attestation_type] ?? a.attestation_type}</div>
                     <div class="m">
                       Réf. {a.name}
-                      {a.request_date ? ` · demandée le ${a.request_date}` : ''}
+                      {a.request_date ? ` · demandée le ${dateFr(a.request_date)}` : ''}
                     </div>
                   </>
                 </div>
@@ -132,12 +142,12 @@ const REQUESTABLE = [
     <div class="em-card" style="margin-bottom:var(--space-9)">
       {
         lettres.length === 0 ? (
-          <div style="padding:var(--space-8);text-align:center;color:var(--text-tertiary)">
+          <div class="em-empty">
             <>
-              <Icon name="i-doc" cls="ico-lg" />
-              <p style="margin-top:var(--space-2);font-size:var(--text-sm)">
-                Aucun courrier RH diffusé pour le moment.
-              </p>
+              <span class="em-empty-icon">
+                <Icon name="i-doc" cls="ico-lg" />
+              </span>
+              <p class="em-empty-desc">Aucun courrier RH diffusé pour le moment.</p>
             </>
           </div>
         ) : (
@@ -152,7 +162,7 @@ const REQUESTABLE = [
                   <div class="m">
                     Réf. {l.name}
                     {l.letter_type ? ` · ${l.letter_type}` : ''}
-                    {l.diffuse_le ? ` · diffusé le ${String(l.diffuse_le).slice(0, 10)}` : ''}
+                    {l.diffuse_le ? ` · diffusé le ${dateFr(l.diffuse_le)}` : ''}
                   </div>
                 </>
               </div>

@@ -202,8 +202,8 @@ const dfr = (s?: string) => {
         <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span>
         <div class="em-alert-body">
           <span class="em-alert-text"
-            ><b>Séparation des tâches</b> imposée au back : la file <b>n'affiche jamais vos propres demandes</b> (exclues
-            par le serveur). Chaque attestation délivrée porte un identifiant de vérification public (anti-faux).</span
+            >Vos propres demandes <b>n'apparaissent pas ici</b> : une autre personne les délivre. Chaque attestation délivrée
+            porte un numéro qui permet à un tiers de vérifier qu'elle est authentique.</span
           >
         </div>
       </div>
@@ -378,10 +378,7 @@ const dfr = (s?: string) => {
                 </svg>
               </span>
               <div class="em-alert-body">
-                <span class="em-alert-text">
-                  Courriers non lisibles pour votre profil (permission HR Letter absente) — frontière de permission, pas
-                  une panne.
-                </span>
+                <span class="em-alert-text">Votre profil n'a pas accès aux courriers.</span>
               </div>
             </>
           </div>
@@ -492,7 +489,7 @@ const dfr = (s?: string) => {
     <Drawer
       id="drawer-lettre"
       title="Nouveau courrier"
-      sub="Le contenu est rendu depuis le modèle et FIGÉ dès la validation (DEC-30)."
+      sub="Le texte vient du modèle. Une fois le courrier validé, il ne change plus."
     >
       <div class="em-field">
         <label class="em-field-label" for="lt-template">Modèle <span class="em-required">*</span></label>
@@ -521,7 +518,9 @@ const dfr = (s?: string) => {
         </select>
         {
           annuaire.length === 0 && (
-            <span class="em-field-help">Annuaire non lisible pour votre profil — saisir le matricule via le Desk.</span>
+            <span class="em-field-help">
+              Votre profil n'a pas accès à l'annuaire : un gestionnaire RH doit créer ce courrier.
+            </span>
           )
         }
       </div>
