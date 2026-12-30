@@ -67,6 +67,8 @@ function ouvrir(bouton: HTMLButtonElement): void {
     else c.value = c.defaultValue;
     if ('readOnly' in c) c.readOnly = false;
   }
+  // Une pièce choisie pour un autre ne reste pas dans le tiroir.
+  tiroir.querySelectorAll<HTMLInputElement>('input[data-piece-jointe]').forEach((c) => (c.value = ''));
   tiroir.dataset.valeurs = bouton.dataset.valeurs ?? '{}';
   for (const [nom, valeur] of Object.entries(JSON.parse(tiroir.dataset.valeurs)))
     tiroir.querySelectorAll<Champ>(`[name="${nom}"]:not([type="radio"])`).forEach((c) => {

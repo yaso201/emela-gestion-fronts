@@ -386,7 +386,12 @@ export const frappeSource: DataSource = {
     }
     const earnings: PayslipLine[] = (s.components ?? [])
       .filter((c: any) => c.kind !== 'Retenue')
-      .map((c: any) => ({ label: c.label, amount: c.amount }));
+      .map((c: any) => ({
+        label: c.label,
+        amount: c.amount,
+        // Comme sur le PDF : le montant entier, quand ce bulletin n'en compte qu'une part.
+        base: c.full_amount && c.full_amount !== c.amount ? Math.abs(c.full_amount).toLocaleString('fr-FR') : undefined,
+      }));
     const deductionLines: PayslipLine[] = [
       { label: 'CNSS vieillesse', employee: s.cnss_employee ?? 0, employer: s.cnss_employer ?? 0 },
       { label: 'Prestations familiales', employer: s.pf_employer ?? 0 },

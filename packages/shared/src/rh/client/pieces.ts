@@ -57,6 +57,13 @@ export async function deposerPiece(
     },
     body: corps,
   });
+  // Le serveur ouvre chaque PDF pour le nettoyer : abîmé, il répond 500. Le geste n'est pas parti, on peut le dire.
+  if (res.status >= 500)
+    throw new RefusServeur(
+      'upload_file',
+      422,
+      'La pièce jointe n’a pas été acceptée, et rien n’a été enregistré. Vérifiez qu’elle s’ouvre, puis réessayez.',
+    );
   await exigerOk(res, 'upload_file');
   return (await res.json()).message.file_url;
 }

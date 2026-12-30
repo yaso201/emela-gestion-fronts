@@ -1,0 +1,115 @@
+---
+// Les suspensions, dans le détail d'un contrat : lues au serveur à l'ouverture, avec la version qui repart avec le geste.
+interface Props {
+  /** Ce compte tient-il les contrats ? Le serveur le vérifie de toute façon. */
+  ecrit: boolean;
+}
+const { ecrit } = Astro.props;
+---
+
+<section id="suspensions" class="suspensions" aria-labelledby="suspensions-titre" data-ecrit={ecrit ? '' : undefined}>
+  <h4 id="suspensions-titre">Suspensions</h4>
+  <p class="em-field-help" data-etat role="status"></p>
+  <ul class="lignes" data-periodes></ul>
+  <button class="em-btn em-btn--secondary em-btn--sm" data-ouvre="suspendre" hidden>Suspendre ce contrat</button>
+</section>
+
+<script>
+  import '../paiement/navigateur';
+
+  type Periode = {
+    ligne: string;
+    dates: string;
+    paye: string;
+    motif: string;
+    piece: string;
+    reprend: boolean;
+  };
+  const zone = document.getElementById('suspensions')!;
+  const etat = zone.querySelector<HTMLElement>('[data-etat]')!;
+  const liste = zone.querySelector('ul')!;
+  const suspendre = zone.querySelector<HTMLButtonElement>('[data-ouvre="suspendre"]')!;
+  const ecrit = 'ecrit' in zone.dataset;
+  let tour = 0;
+
+  const el = (nom: string, texte: string) => {
+    const e = document.createElement(nom);
+    e.textContent = texte;
+    return e;
+  };
+  function geste(quoi: string, dit: string, valeurs: object, sujet: string, dates: string): HTMLButtonElement {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'em-btn em-btn--secondary em-btn--sm';
+    b.textContent = dit;
+    b.dataset.ouvre = quoi;
+    b.dataset.valeurs = JSON.stringify(valeurs);
+    b.dataset.sujet = `${sujet}. ${dates}`;
+    b.setAttribute('aria-label', `${dit} : ${dates}`);
+    return b;
+  }
+
+  document.addEventListener('click', async (e) => {
+    const voir = (e.target as Element).closest('[data-voir]');
+    if (!voir) return;
+    const { id, nom } = JSON.parse(voir.closest<HTMLElement>('[data-contrat]')!.dataset.contrat!);
+    const ici = ++tour;
+    liste.replaceChildren();
+    suspendre.hidden = true;
+    etat.hidden = false;
+    etat.textContent = 'Lecture en cours…';
+    let lu: any = {};
+    try {
+      const rep = await fetch(`/api/contrats/suspensions?contrat=${encodeURIComponent(id)}`);
+      lu = rep.redirected ? { error: 'Votre session a expiré. Reconnectez-vous.' } : await rep.json();
+    } catch {
+      /* dit plus bas */
+    }
+    if (ici !== tour) return; // un autre contrat s'est ouvert entre-temps
+    if (!lu.version) {
+      etat.textContent = lu.error || 'Les suspensions n’ont pas pu être lues. Fermez, puis rouvrez ce contrat.';
+      return;
+    }
+    const periodes = lu.periodes as Periode[];
+    etat.hidden = periodes.length > 0;
+    etat.textContent = lu.suspendu
+      ? 'Ce contrat est suspendu, sans dates : la paie ne le paie pas. Donnez les jours de la suspension.'
+      : 'Aucune suspension.';
+    const commun = { contrat: id, version: lu.version };
+    liste.append(
+      ...periodes.map((p) => {
+        const li = document.createElement('li');
+        const qui = document.createElement('div');
+        qui.className = 'qui';
+        qui.append(el('b', p.dates), el('small', p.paye), el('small', `« ${p.motif} »`));
+        if (p.piece) {
+          const lien = document.createElement('a');
+          lien.href = p.piece;
+          lien.target = '_blank';
+          lien.textContent = 'Voir la décision';
+          lien.setAttribute('aria-label', `Voir la décision : ${p.dates} (nouvel onglet)`);
+          qui.append(lien);
+        }
+        li.append(qui);
+        const valeurs = { ...commun, ligne: p.ligne };
+        if (ecrit && p.reprend) li.append(geste('reprendre', 'Reprendre le contrat', valeurs, nom, p.dates));
+        else if (ecrit && lu.suspendable && !lu.suspendu) li.append(geste('retirer', 'Retirer', valeurs, nom, p.dates));
+        return li;
+      }),
+    );
+    suspendre.hidden = !ecrit || !lu.suspendable || periodes.some((p) => p.reprend);
+    suspendre.dataset.valeurs = JSON.stringify(commun);
+    suspendre.dataset.sujet = nom;
+  });
+</script>
+
+<style is:global>
+  .suspensions {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: var(--space-5);
+  }
+  .suspensions h4 {
+    font-size: var(--text-base);
+    margin: 0 0 var(--space-3);
+  }
+</style>

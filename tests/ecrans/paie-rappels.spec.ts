@@ -1,0 +1,439 @@
+/* Les rappels et les suspensions, conduits au navigateur par ceux qui les font, et relus en base :
+   ce que dit l'écran ne prouve rien. Contrat : corpus, gestion/G14/CONTRAT-API-RAPPELS.md. */
+import { expect, test } from '@playwright/test';
+import type { Browser, Page } from '@playwright/test';
+import { amenerMois, attendreRefus, Base, ESS, libererMois, mois, ouvrir, RH } from './outils';
+import type { Compte, Periode } from './outils';
+
+const p = (period_month: string): Periode => ({ period_year: '2027', period_month });
+const [SEPTEMBRE, OCTOBRE, NOVEMBRE, DECEMBRE] = ['09', '10', '11', '12'].map(p);
+const API = 'benin_hr.api.rappels';
+/** Un vrai PDF d'une page : le serveur l'ouvre avant de le garder. */
+const PDF = (() => {
+  let texte = '%PDF-1.4\n';
+  const objets = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>',
+  ];
+  const places = objets.map((o, i) => {
+    const place = texte.length;
+    texte += `${i + 1} 0 obj${o}endobj\n`;
+    return `${String(place).padStart(10, '0')} 00000 n \n`;
+  });
+  const table = texte.length;
+  texte += `xref\n0 4\n0000000000 65535 f \n${places.join('')}trailer<</Size 4/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+  return Buffer.from(texte);
+})();
+let base: Base;
+let paye: string;
+let contrat: string;
+
+/** Un rappel ne se supprime pas une fois passé : rejeté, il ne compte plus pour personne. */
+async function nettoyer(): Promise<void> {
+  for (const m of [DECEMBRE, NOVEMBRE, OCTOBRE, SEPTEMBRE]) await libererMois(m);
+  const direction = await Base.ouvrir('direction');
+  for (const r of await direction.lire(`${API}.list_rappels`, { employee: paye }))
+    if (['Demande', 'Approuve'].includes(r.status))
+      await direction.appeler(`${API}.reject_rappel`, { rappel: r.name, reason: 'Parcours d’écran' });
+  await direction.fermer();
+  const admin = await Base.ouvrir('admin');
+  for (const { name } of await admin.liste('Prime Assignment', { target_employee: paye }))
+    await admin.supprimer('Prime Assignment', name);
+  // Une suspension en cours se termine avant de se retirer : le serveur ne reprend pas un contrat sans ses dates.
+  const { status, suspensions } = await admin.document('Localized Contract', contrat);
+  if (status === 'Suspendu')
+    await admin.modifier('Localized Contract', contrat, {
+      status: 'Actif',
+      suspensions: suspensions.map((s: any) => ({ ...s, end_date: s.end_date ?? s.start_date })),
+    });
+  if (suspensions.length) await admin.modifier('Localized Contract', contrat, { suspensions: [] });
+  await admin.fermer();
+}
+test.beforeAll(async () => {
+  base = await Base.ouvrir('gestpaie');
+  [{ name: paye }] = await base.liste('Employee', { user_id: 'rf-g-paye@exemple.test' });
+  [{ name: contrat }] = await base.liste('Localized Contract', {
+    employee: paye,
+    status: ['in', ['Actif', 'Suspendu']],
+  });
+  await nettoyer();
+});
+test.afterEach(nettoyer);
+test.afterAll(() => base.fermer());
+
+const rappels = (): Promise<any[]> => base.lire(`${API}.list_rappels`, { employee: paye });
+/** Les rappels de ce passage : ceux d'avant sont rejetés, et le restent. */
+const vivants = async () => (await rappels()).filter((r) => r.status !== 'Rejete');
+async function bulletin(campagne: string): Promise<any> {
+  const [{ name }] = await base.liste('Payroll Slip', { payroll_run: campagne, employee: paye });
+  return base.document('Payroll Slip', name);
+}
+const lignes = (b: any) => b.components.filter((c: any) => c.kind === 'Rappel').map((c: any) => c.amount);
+const nomDe = async () => (await base.document('Employee', paye)).employee_name as string;
+
+const appeler = (ecran: Page, adresse: string, data?: unknown): Promise<{ status: number; corps: string }> =>
+  ecran.evaluate(
+    async ([a, d]) => {
+      const r = await fetch(
+        a as string,
+        d ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) } : {},
+      );
+      return { status: r.redirected ? 302 : r.status, corps: await r.text() };
+    },
+    [adresse, data] as const,
+  );
+
+/** Ouvre la demande, choisit la personne et le mois, et lit ce que le mois devait. */
+async function preparer(ecran: Page, m: Periode) {
+  await ecran.goto(`${RH}/paie/rappels`);
+  await ecran.getByRole('button', { name: 'Demander un rappel' }).click();
+  const tiroir = ecran.getByRole('dialog', { name: 'Demander un rappel' });
+  await tiroir.getByLabel('Pour qui ?').fill(await nomDe());
+  await tiroir.getByRole('button', { name: new RegExp(paye) }).click();
+  await tiroir.getByLabel('Mois', { exact: true }).selectOption(m.period_month);
+  await tiroir.getByLabel('Année', { exact: true }).selectOption(m.period_year);
+  await tiroir.getByRole('button', { name: 'Voir ce que ce mois devait' }).click();
+  await expect(tiroir.locator('#rappel-dit')).not.toBeEmpty();
+  return tiroir;
+}
+const ligne = (ecran: Page, nom: string) => ecran.locator(`[data-rappel="${nom}"]`);
+
+/** Approuve à l'écran, avec le motif qu'il demande quand la demande va contre le calcul. */
+async function approuver(browser: Browser, compte: Compte, rappel: string, motif?: string): Promise<Page> {
+  const ecran = await ouvrir(browser, RH, compte, '/paie/rappels');
+  await ligne(ecran, rappel)
+    .getByRole('button', { name: /^Approuver/ })
+    .click();
+  const tiroir = ecran.getByRole('dialog', { name: 'Approuver un rappel' });
+  const bouton = tiroir.getByRole('button', { name: 'Approuver ce rappel' });
+  if (motif) {
+    await bouton.click();
+    await attendreRefus(ecran, /À remplir : Pourquoi approuver/);
+    await tiroir.getByRole('textbox').fill(motif);
+  } else await expect(tiroir.getByRole('textbox')).toHaveCount(0);
+  await bouton.dblclick();
+  await expect(ligne(ecran, rappel)).toContainText('Approuvé');
+  return ecran;
+}
+
+test('[P15] 44 000 F oubliés : proposés, demandés, approuvés par une autre personne, lus sur le bulletin', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  const prime = {
+    prime_type: 'LOGEMENT',
+    target_type: 'Salarié',
+    target_employee: paye,
+    amount_type: 'Fixe',
+    amount: 44000,
+    effective_from: '2027-09-01',
+    effective_to: '2027-09-30',
+    is_active: 1,
+  };
+  await base.creer('Prime Assignment', prime);
+
+  const paie = await ouvrir(browser, RH, 'paie');
+  const tiroir = await preparer(paie, SEPTEMBRE);
+  await expect(tiroir.locator('#rappel-dit')).toContainText(/devait 344\s000 F.*payé 300\s000 F.*Il manque 44\s000 F/);
+  await expect(tiroir.getByLabel('Montant brut, en francs')).toHaveValue('44000');
+  await expect(tiroir.getByRole('radio', { name: /On lui doit/ })).toBeChecked();
+
+  // Sans motif, rien ne part ; un faux PDF non plus.
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await attendreRefus(paie, /À remplir : motif/);
+  await tiroir.getByLabel('Motif', { exact: true }).fill('prime oubliée en septembre');
+  await tiroir
+    .getByLabel(/Pièce qui le justifie/)
+    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: Buffer.from('<script>1</script>') });
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await attendreRefus(paie, /Joignez un PDF, ou une photo/);
+  await tiroir
+    .getByLabel(/Pièce qui le justifie/)
+    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: PDF.subarray(0, 60) });
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await attendreRefus(paie, /rien n’a été enregistré/);
+  expect(await vivants()).toHaveLength(0);
+
+  await tiroir
+    .getByLabel(/Pièce qui le justifie/)
+    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).dblclick();
+  await expect(paie.locator('.rh-toast.ok')).toContainText(/Rappel demandé, 44\s000 F/);
+  const [demande, ...trop] = await vivants();
+  expect(trop).toEqual([]);
+  expect(demande).toMatchObject({ amount: 44000, status: 'Demande', proposal_code: 'PROPOSED' });
+  expect(demande.document).toMatch(/^\/private\/files\//);
+
+  // Qui demande n'approuve pas : aucun bouton, et l'appel forcé est refusé en clair.
+  await expect(ligne(paie, demande.name)).toBeVisible();
+  await expect(ligne(paie, demande.name).getByRole('button', { name: /^Approuver/ })).toHaveCount(0);
+  const force = await appeler(paie, '/api/paie/rappel', { geste: 'approuver', rappel: demande.name });
+  expect(force.status).toBe(403);
+  expect(force.corps).toContain('Ce geste revient à la personne qui paie');
+  expect((await vivants())[0].status).toBe('Demande');
+
+  // La direction lit la pièce, puis approuve.
+  const direction = await approuver(browser, 'direction', demande.name);
+  const piece = await direction.evaluate(async (r) => {
+    const rep = await fetch(`/api/paie/piece?rappel=${r}`);
+    return [rep.status, rep.headers.get('content-type')];
+  }, demande.name);
+  expect(piece).toEqual([200, 'application/pdf']);
+
+  const octobre = await amenerMois(OCTOBRE, 'Generee');
+  const b = await bulletin(octobre);
+  expect(lignes(b)).toEqual([44000]);
+  await paie.goto(`${RH}/paie/rappels`);
+  await paie.getByText(/^Voir (ce rappel|les \d+ rappels)$/).click();
+  await expect(ligne(paie, demande.name)).toContainText('Versé au bulletin');
+  const salarie = await ouvrir(browser, ESS, 'paye', `/bulletin?id=${b.name}`);
+  const rubrique = salarie.getByRole('row', { name: /Rappel de septembre 2027 : prime oubliée/ });
+  await expect(rubrique).toContainText(/44\s000/);
+});
+
+test('[P16] 23 333 F reçus en trop : repris en deux mois, par trois personnes', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  // Le responsable RH demande, contre le calcul : l'écran le dit, et laisse faire.
+  const rh = await ouvrir(browser, RH, 'rh');
+  const tiroir = await preparer(rh, SEPTEMBRE);
+  await expect(tiroir.locator('#rappel-dit')).toContainText('Ce mois a payé ce qu’il devait');
+  await expect(tiroir.getByLabel('Montant brut, en francs')).toHaveValue('');
+  await tiroir.getByRole('radio', { name: /Elle a trop reçu/ }).check();
+  await tiroir.getByLabel('Montant brut, en francs').fill('23 333');
+  await tiroir.getByLabel(/Reprise au plus par mois/).fill('11 667');
+  await tiroir.getByLabel('Motif', { exact: true }).fill('jours comptés deux fois');
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Rappel demandé');
+  const [demande] = await vivants();
+  expect(demande).toMatchObject({ amount: -23333, monthly_cap: 11667, proposal_code: 'NOTHING_DUE' });
+
+  // Demandé mais pas approuvé : la génération le dit, et ne reprend rien.
+  const attente = await amenerMois(OCTOBRE, 'Preparation');
+  expect(lignes(await bulletin(attente))).toEqual([]);
+  const paie = await ouvrir(browser, RH, 'paie', '/paie?mois=2027-10');
+  await expect(paie.locator('[data-rapport]')).toContainText('personne ne l’a encore approuvé');
+
+  await approuver(browser, 'finance', demande.name, 'Vérifié avec la feuille de présence');
+
+  const octobre = await amenerMois(OCTOBRE, 'Generee');
+  expect(lignes(await bulletin(octobre))).toEqual([-11667]);
+  await paie.goto(`${RH}/paie/rappels`);
+  await expect(ligne(paie, demande.name)).toContainText(/11\s667 F repris, reste 11\s666 F/);
+  const salarie = await ouvrir(browser, ESS, 'paye', `/bulletin?id=${(await bulletin(octobre)).name}`);
+  await expect(salarie.getByRole('row', { name: /Trop-perçu de septembre 2027/ })).toContainText(/23\s333.*−11\s667/);
+
+  const novembre = await amenerMois(NOVEMBRE, 'Preparation');
+  expect(lignes(await bulletin(novembre))).toEqual([-11666]);
+  expect((await vivants())[0]).toMatchObject({ status: 'Solde', remaining_amount: 0 });
+});
+
+test('[P17] coupure, session finie, clavier et 360 px : une demande ne part jamais à moitié', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  const ecran = await ouvrir(browser, RH, 'paie');
+  await ecran.setViewportSize({ width: 360, height: 740 });
+  const tiroir = await preparer(ecran, SEPTEMBRE);
+  expect(await ecran.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  // Au clavier : du sens au motif, sans la souris.
+  await tiroir.getByRole('radio', { name: /On lui doit/ }).focus();
+  await ecran.keyboard.press('Space');
+  await ecran.keyboard.press('Tab');
+  await ecran.keyboard.type('5.000');
+  await ecran.keyboard.press('Tab');
+  await ecran.keyboard.type('essai');
+  const envoyer = tiroir.getByRole('button', { name: 'Demander ce rappel' });
+  await envoyer.click();
+  await attendreRefus(ecran, /francs entiers, sans point ni virgule/);
+
+  await tiroir.getByLabel('Montant brut, en francs').fill('5000');
+  await ecran.route('**/api/paie/rappel', (r) => r.abort());
+  await envoyer.click();
+  await expect(tiroir.getByRole('alert')).toBeVisible();
+  await expect(ecran.locator('.rh-toast.ok')).toHaveCount(0);
+  await expect(tiroir.getByLabel('Motif', { exact: true })).toHaveValue('essai');
+  await ecran.unroute('**/api/paie/rappel');
+  await ecran.context().clearCookies();
+  await envoyer.click();
+  await attendreRefus(ecran, /session|Non authentifié|reconnect/i);
+  expect(await vivants()).toHaveLength(0);
+});
+
+test('[P18] le mois d’origine refait : l’approbation est refusée, en clair', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  const paie = await Base.ouvrir('paie');
+  const r = await paie.appeler(`${API}.request_rappel`, {
+    employee: paye,
+    period_year: '2027',
+    period_month: '09',
+    amount: 12000,
+    reason: 'Essai',
+  });
+  await paie.fermer();
+  const ecran = await ouvrir(browser, RH, 'direction', '/paie/rappels');
+  await libererMois(SEPTEMBRE);
+  await amenerMois(SEPTEMBRE, 'Preparation');
+  await ligne(ecran, r.name)
+    .getByRole('button', { name: /^Approuver/ })
+    .click();
+  const tiroir = ecran.getByRole('dialog', { name: 'Approuver un rappel' });
+  await tiroir.getByRole('textbox').fill('Essai');
+  await tiroir.getByRole('button', { name: 'Approuver ce rappel' }).click();
+  await expect(tiroir.getByRole('alert')).toBeVisible();
+  await expect(ecran.locator('.rh-toast.ok')).toHaveCount(0);
+  expect((await vivants())[0].status).toBe('Demande');
+});
+
+test('[P19] deux onglets : valider un mois dont les montants ont bougé est refusé, puis relu', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await amenerMois(OCTOBRE, 'Preparation');
+  const finance = await ouvrir(browser, RH, 'finance', '/paie?mois=2027-10');
+  await base.creer('Prime Assignment', {
+    prime_type: 'LOGEMENT',
+    target_type: 'Salarié',
+    target_employee: paye,
+    amount_type: 'Fixe',
+    amount: 7000,
+    effective_from: '2027-10-01',
+    is_active: 1,
+  });
+  const paie = await Base.ouvrir('paie');
+  await paie.appeler('benin_hr.api.payroll_cycle.generate_slips', {
+    payroll_run: (await mois(OCTOBRE)).payroll_run,
+  });
+  await paie.fermer();
+  const valider = async () => {
+    await finance.locator('[data-geste="validate_finance"]').click();
+    await finance
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Valider/ })
+      .click();
+  };
+  await valider();
+  await attendreRefus(finance, /Rechargez|a changé/);
+  expect((await mois(OCTOBRE)).status).toBe('Preparation');
+  await finance.reload();
+  await valider();
+  await expect.poll(async () => (await mois(OCTOBRE)).status, { timeout: 15_000 }).toBe('Validee finance');
+});
+
+test('[P20] un contrat suspendu dix jours : la paie les retire, puis en paie la moitié sur décision', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const rh = await ouvrir(browser, RH, 'rh', '/contrats');
+  const detail = rh.getByRole('dialog', { name: /^Contrat/ });
+  const ouvrirContrat = async (ecran: Page) => {
+    await ecran.goto(`${RH}/contrats`);
+    await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
+  };
+  const suspendre = async (part?: string, piece?: boolean) => {
+    await ouvrirContrat(rh);
+    await rh.getByRole('button', { name: 'Suspendre ce contrat' }).click();
+    const t = rh.getByRole('dialog', { name: 'Suspendre un contrat' });
+    await t.getByLabel('Premier jour suspendu').fill('2027-11-11');
+    await t.getByLabel(/Dernier jour suspendu/).fill('2027-11-20');
+    await t.getByLabel('Motif').fill('Mise à pied');
+    if (part) await t.getByLabel(/Part du salaire/).fill(part);
+    if (piece)
+      await t
+        .getByLabel(/Décision écrite/)
+        .setInputFiles({ name: 'decision.pdf', mimeType: 'application/pdf', buffer: PDF });
+    await t.getByRole('button', { name: 'Enregistrer la suspension' }).dblclick();
+    return t;
+  };
+  const plein = await bulletin(await amenerMois(NOVEMBRE, 'Preparation'));
+  const baseDe = (b: any) => b.components.find((c: any) => c.kind === 'Base').amount;
+
+  await suspendre();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension enregistrée');
+  const { suspensions } = await base.document('Localized Contract', contrat);
+  expect(suspensions).toHaveLength(1);
+  expect(suspensions[0]).toMatchObject({ start_date: '2027-11-11', end_date: '2027-11-20', paid_percent: 0 });
+  const retire = await bulletin(await amenerMois(NOVEMBRE, 'Preparation'));
+  expect(baseDe(retire)).toBe(Math.round((baseDe(plein) * 20) / 30));
+
+  await ouvrirContrat(rh);
+  await expect(detail).toContainText('Du 11/11/2027 au 20/11/2027');
+  await detail.getByRole('button', { name: /^Retirer/ }).click();
+  await rh.getByRole('button', { name: 'Retirer cette suspension' }).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension retirée');
+
+  // Payer une part demande la décision écrite.
+  const t = await suspendre('50');
+  await attendreRefus(rh, /décision écrite : joignez-la/);
+  expect((await base.document('Localized Contract', contrat)).suspensions).toHaveLength(0);
+  await t
+    .getByLabel(/Décision écrite/)
+    .setInputFiles({ name: 'decision.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await t.getByRole('button', { name: 'Enregistrer la suspension' }).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension enregistrée');
+  const moitie = await bulletin(await amenerMois(NOVEMBRE, 'Preparation'));
+  expect(baseDe(moitie)).toBe(Math.round((baseDe(plein) * 25) / 30));
+  await ouvrirContrat(rh);
+  const lien = await detail.getByRole('link', { name: /^Voir la décision/ }).getAttribute('href');
+  expect((await appeler(rh, lien!)).status).toBe(200);
+});
+
+test('[P21] suspendre sans date de reprise, puis reprendre ; une page ancienne n’écrase rien', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const aujourdhui = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(new Date());
+  const ecran = await ouvrir(browser, RH, 'gestrh', '/contrats');
+  const ancienne = await ecran.context().newPage();
+  await ancienne.goto(`${RH}/contrats`);
+  for (const e of [ancienne, ecran]) {
+    await e.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
+    await e.getByRole('button', { name: 'Suspendre ce contrat' }).click();
+    const t = e.getByRole('dialog', { name: 'Suspendre un contrat' });
+    await t.getByLabel('Premier jour suspendu').fill(aujourdhui);
+    await t.getByLabel('Motif').fill('Congé non payé');
+  }
+  await ecran.getByRole('button', { name: 'Enregistrer la suspension' }).click();
+  await expect(ecran.locator('.rh-toast.ok')).toContainText('le contrat est suspendu');
+  expect((await base.document('Localized Contract', contrat)).status).toBe('Suspendu');
+  await ancienne.getByRole('button', { name: 'Enregistrer la suspension' }).click();
+  await attendreRefus(ancienne, /Quelqu’un a modifié ce contrat/);
+  expect((await base.document('Localized Contract', contrat)).suspensions).toHaveLength(1);
+
+  await ecran.goto(`${RH}/contrats`);
+  await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
+  await ecran.getByRole('button', { name: /^Reprendre le contrat/ }).click();
+  const t = ecran.getByRole('dialog', { name: 'Reprendre un contrat' });
+  await t.getByLabel('Dernier jour suspendu').fill(aujourdhui);
+  await t.getByRole('button', { name: 'Reprendre le contrat' }).click();
+  await expect(ecran.locator('.rh-toast.ok')).toContainText('Dernier jour suspendu');
+  expect(await base.document('Localized Contract', contrat)).toMatchObject({ status: 'Actif' });
+});
+
+test('[P22] la page des rappels et ses gestes : ouverts à qui les fait, fermés aux autres', async ({ browser }) => {
+  test.setTimeout(90_000);
+  for (const [compte, page, geste] of [
+    ['direction', 200, 403],
+    ['compta', 403, 403],
+    ['responsable', 403, 403],
+  ] as [Compte, number, number][]) {
+    const ecran = await ouvrir(browser, RH, compte);
+    const lue = await appeler(ecran, '/paie/rappels');
+    expect([lue.status, lue.corps.includes('Demander un rappel')], compte).toEqual(
+      page === 200 ? [200, false] : [expect.any(Number), false],
+    );
+    const force = await appeler(ecran, '/api/paie/rappel', {
+      geste: 'demander',
+      employee: paye,
+      annee: '2027',
+      mois: '09',
+      sens: 'manque',
+      montant: '1000',
+      motif: 'Essai',
+    });
+    expect(force.status, compte).toBe(geste);
+  }
+  const salarie = await ouvrir(browser, ESS, 'paye');
+  expect(
+    await salarie.evaluate(async (u) => (await fetch(u).catch(() => null))?.status ?? 0, `${ESS}/api/paie/rappel`),
+  ).toBe(404);
+  expect(await vivants()).toHaveLength(0);
+});

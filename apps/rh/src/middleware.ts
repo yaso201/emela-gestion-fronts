@@ -65,6 +65,9 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/recrutement/creation': ['gest_rh', 'admin'],
   // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
   '/api/contrats/creer': ['gest_rh', 'admin'],
+  '/api/contrats/suspendre': ['gest_rh', 'admin'],
+  '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
@@ -91,7 +94,7 @@ const API_PROFILES: Record<string, string[]> = {
 };
 
 /** Là, une route oubliée dans la table est refusée, au lieu de compter sur le serveur seul. */
-const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/'];
+const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/', '/api/contrats/'];
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const reponse = await garder(context, next);
