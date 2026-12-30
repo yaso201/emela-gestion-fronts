@@ -45,8 +45,8 @@ let annees: string[] = [];
 try {
   const runs = await getPayrollRuns();
   annees = runs.map((r) => r.periodYear);
-  const aPayer = runs.find((r) => r.status === 'Transmise ERPNext') ?? runs.find((r) => r.status === 'Generee');
-  mois ??= aPayer ? { annee: aPayer.periodYear, mois: aPayer.periodMonth } : moisCourant();
+  const enAttente = runs.find((r) => r.status === 'Transmise ERPNext') ?? runs.find((r) => r.status === 'Generee');
+  mois ??= enAttente ? { annee: enAttente.periodYear, mois: enAttente.periodMonth } : moisCourant();
   const lue = await getCampagne(mois);
   if (lue.exists) [campagne, statut] = [lue.payroll_run, lue.status];
   if (['Generee', 'Transmise ERPNext'].includes(statut)) {
@@ -69,25 +69,29 @@ const personne = (bulletin: string) => {
   const l = toutes.find((t) => t.payroll_slip === bulletin);
   return { nom: l?.employee_name ?? bulletin, detail: l?.employee };
 };
+/** Une alerte d'avant paiement ne vaut plus pour qui est payé. */
+const aPayer = (bulletin: string) => !toutes.find((t) => t.payroll_slip === bulletin)?.payment_journal_entry;
 const aRegler = nets
   ? [
       ...nets.incomplete.map((l) => ({
         nom: l.employee_name,
         detail: l.employee,
-        texte: direManques(l.missing),
-        remede: 'Les RH complètent sa fiche. Elle ne peut pas être payée avant.',
+        texte: `${l.transfer_order ? `Déjà dans l’ordre ${l.transfer_order}, et sa fiche a changé depuis. ` : ''}${direManques(l.missing)}`,
+        remede: l.transfer_order
+          ? 'La banque paie ce que dit l’ordre. S’il n’est pas parti, annulez-le.'
+          : 'Les RH complètent sa fiche. Elle ne peut pas être payée avant.',
       })),
-      ...nets.with_centimes.map((b) => ({
+      ...nets.with_centimes.filter(aPayer).map((b) => ({
         ...personne(b),
         texte: 'Son net finit par des centimes : seules les espèces l’acceptent.',
         remede: 'Voyez avec l’administrateur, ou payez en espèces.',
       })),
-      ...nets.two_accounts.map((b) => ({
+      ...nets.two_accounts.filter(aPayer).map((b) => ({
         ...personne(b),
         texte: 'Sa fiche porte un IBAN et un autre numéro de compte. L’IBAN sera payé.',
         remede: 'Vérifiez le bon compte avant de payer.',
       })),
-      ...nets.shared_accounts.map((b) => ({
+      ...nets.shared_accounts.filter(aPayer).map((b) => ({
         ...personne(b),
         texte: `Une autre personne donne le même compte (${toutes.find((l) => l.payroll_slip === b)?.account ?? 'voir la fiche'}).`,
         remede: 'Rien si c’est voulu, un couple par exemple. Sinon, corrigez la fiche avant de payer.',
@@ -487,9 +491,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                   <li>
                     <span class="qui">
                       <b>{ecriture}</b>
-                      <small>
-                        {personnes(n) + (ordre ? `, par l’ordre ${ordre.transfer_order}` : '')}
-                      </small>
+                      <small>{personnes(n) + (ordre ? `, par l’ordre ${ordre.transfer_order}` : '')}</small>
                     </span>
                     {peutPayer && (
                       <button
@@ -570,7 +572,11 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
               <div class="em-alert-text">Notez-le payé seulement si le relevé de la banque le montre.</div>
             </div>
           </div>
-          <div data-etat-ordre role="status" />
+          <div
+            data-etat-ordre
+            data-noms={json(Object.fromEntries(toutes.map((l) => [l.payroll_slip, l.employee_name])))}
+            role="status"
+          />
           <Champ nom="date" libelle="Exécuté le" sorte="date" />
           <Champ nom="reference" libelle="Référence donnée par l’opérateur" si="operateur" />
           <Champ
@@ -650,8 +656,8 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
       alerte.append(corps);
       zone.append(alerte);
     };
-    const noms = (bulletins: string[]) =>
-      bulletins.map((b) => document.querySelector(`[data-bulletin="${CSS.escape(b)}"] b`)?.textContent ?? b).join(', ');
+    const nomDe: Record<string, string> = JSON.parse(zone.dataset.noms ?? '{}');
+    const noms = (bulletins: string[]) => bulletins.map((b) => nomDe[b] ?? b).join(', ');
     zone.textContent = 'Lecture de l’ordre…';
     envoi.disabled = true;
     try {
@@ -678,6 +684,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
         );
       envoi.disabled = bloques.length > 0;
     } catch {
+      if (tiroir.dataset.valeurs !== valeurs) return;
       zone.replaceChildren();
       dire('error', 'L’ordre n’a pas pu être relu.', 'Fermez ce panneau, puis recommencez.');
     }

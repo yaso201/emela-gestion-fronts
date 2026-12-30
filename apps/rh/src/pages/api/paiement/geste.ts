@@ -61,11 +61,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (e.quoi === 'carnet') corps.carnets.push({ number: e.du, reason: e.motif });
     else corps.sautes.push(...trouves.map((number) => ({ number, reason: e.motif })));
   }
+  // « 1 500 » : le serveur y lirait zéro, et « 750,50 » deviendrait 75 050. On ôte les espaces, on refuse le reste.
+  corps.frais = corps.frais?.replace(/\s/g, '');
+  if (corps.frais && !/^\d{1,9}$/.test(corps.frais))
+    return repondre({ error: 'Écrivez les frais en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
   if (!gestePaiementComplet(lu?.geste, corps))
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
     const rep = await faireGestePaiement(lu.geste, corps);
-    return repondre({ dit: direFaitPaiement(lu.geste, rep), ecriture: rep.journal_entry, statut: rep.status });
+    // Déjà payé : le serveur rend une liste. Une seule écriture : c'est elle qu'on annulerait.
+    const ecriture = rep.journal_entry ?? (rep.journal_entries?.length === 1 ? rep.journal_entries[0] : undefined);
+    return repondre({ dit: direFaitPaiement(lu.geste, rep), ecriture, statut: rep.status });
   } catch (e) {
     if (e instanceof RefusServeur && e.status < 500) {
       console.error('[api/paiement/geste]', lu.geste, e.message, e.type);

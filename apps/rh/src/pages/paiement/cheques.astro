@@ -28,11 +28,12 @@ let refus = '';
 let refusNumero = '';
 let campagne = '';
 let payeur = false;
+let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
 try {
   payeur = await estPayeur();
   if (!acomptes.length) {
     const lue = await getCampagne(mois);
-    if (lue.exists) campagne = lue.payroll_run;
+    if (lue.exists) [campagne, pret] = [lue.payroll_run, lue.status === 'Transmise ERPNext'];
   }
   const cible: CibleCheques | null = acomptes.length ? { acomptes } : campagne ? { campagne } : null;
   if (!cible) refus = 'Aucune paie n’est ouverte pour ce mois.';
@@ -52,6 +53,11 @@ try {
       : 'Le serveur n’a pas rendu la liste. Rechargez la page dans un instant.';
 }
 const trou = p?.gap;
+/** On ne donne des numéros que si les chèques peuvent s'enregistrer ensuite. */
+const numerote = Boolean(p?.first_number) && pret;
+/** Un net à centimes ferait refuser tout le lot : pas de chèque pour lui, et les numéros du serveur vont aux autres. */
+const possibles = (p?.lines ?? []).filter((l) => !p!.with_centimes.includes(l.piece)).map((l) => l.piece);
+const numeroDe = (piece: string) => p?.lines[possibles.indexOf(piece)]?.number ?? '';
 const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie ${deMois(mois)}`;
 ---
 
@@ -85,44 +91,56 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
         </div>
       ) : (
         <>
-          <section class="rh-card bloc" aria-labelledby="premier-titre">
-            <div class="bloc-tete">
-              <h2 id="premier-titre">
-                {p.first_number
-                  ? `Le premier chèque porte le numéro ${p.first_number}`
-                  : 'Quel est le premier numéro ?'}
-              </h2>
+          {!pret && (
+            <div class="em-alert em-alert--warning entete">
+              <div class="em-alert-body">
+                <div class="em-alert-title">Ne remplissez aucun chèque : ce mois n’est pas encore en comptabilité.</div>
+                <div class="em-alert-text">
+                  <a href={`/paie?mois=${mois.annee}-${mois.mois}`}>La paie l’envoie depuis « Paie du mois ».</a>
+                </div>
+              </div>
             </div>
-            <form method="get" class="premier">
-              {acomptes.length ? (
-                acomptes.map((a) => <input type="hidden" name="acompte" value={a} />)
-              ) : (
-                <input type="hidden" name="mois" value={`${mois.annee}-${mois.mois}`} />
-              )}
-              <div class="em-field">
-                <label class="em-field-label" for="premier">
+          )}
+          {pret && (
+            <section class="rh-card bloc" aria-labelledby="premier-titre">
+              <div class="bloc-tete">
+                <h2 id="premier-titre">
                   {p.first_number
-                    ? 'Un autre numéro, si le papier dit autre chose'
-                    : 'Lisez-le sur votre premier chèque, avec ses zéros'}
-                </label>
-                <input class="em-input" id="premier" name="premier" inputmode="numeric" autocomplete="off" required />
+                    ? `Le premier chèque porte le numéro ${p.first_number}`
+                    : 'Quel est le premier numéro ?'}
+                </h2>
               </div>
-              <button class={`em-btn em-btn--${p.first_number ? 'secondary' : 'primary'}`}>
-                Numéroter à partir de là
-              </button>
-            </form>
-            {refusNumero && (
-              <div class="em-alert em-alert--error" role="alert">
-                <div class="em-alert-body">{refusNumero}</div>
-              </div>
-            )}
-            {p.under_order.length > 0 && (
-              <p class="bloc-note">
-                {personnes(p.under_order.length)} payées par chèque sont déjà dans un ordre en cours : elles ne sont pas
-                ici.
-              </p>
-            )}
-          </section>
+              <form method="get" class="premier">
+                {acomptes.length ? (
+                  acomptes.map((a) => <input type="hidden" name="acompte" value={a} />)
+                ) : (
+                  <input type="hidden" name="mois" value={`${mois.annee}-${mois.mois}`} />
+                )}
+                <div class="em-field">
+                  <label class="em-field-label" for="premier">
+                    {p.first_number
+                      ? 'Un autre numéro, si le papier dit autre chose'
+                      : 'Lisez-le sur votre premier chèque, avec ses zéros'}
+                  </label>
+                  <input class="em-input" id="premier" name="premier" inputmode="numeric" autocomplete="off" required />
+                </div>
+                <button class={`em-btn em-btn--${p.first_number ? 'secondary' : 'primary'}`}>
+                  Numéroter à partir de là
+                </button>
+              </form>
+              {refusNumero && (
+                <div class="em-alert em-alert--error" role="alert">
+                  <div class="em-alert-body">{refusNumero}</div>
+                </div>
+              )}
+              {p.under_order.length > 0 && (
+                <p class="bloc-note">
+                  {personnes(p.under_order.length)} payées par chèque sont déjà dans un ordre en cours : elles ne sont
+                  pas ici.
+                </p>
+              )}
+            </section>
+          )}
 
           <section
             class="rh-card bloc"
@@ -139,7 +157,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
                 {personnes(p.count)}, {francs(p.total)}
               </h2>
             </div>
-            {p.first_number && (
+            {numerote && (
               <p class="bloc-note decocher">
                 Décochez un chèque que vous ne remplissez pas maintenant : la personne reste à payer.
               </p>
@@ -148,30 +166,38 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
               {p.lines.map((l) => (
                 <li data-piece={l.piece}>
                   <label class="qui cocher">
-                    {p!.first_number && (
-                      <input type="checkbox" checked data-rempli aria-label={`Chèque rempli pour ${l.employee_name}`} />
+                    {numerote && (
+                      <input
+                        type="checkbox"
+                        checked={possibles.includes(l.piece)}
+                        disabled={!possibles.includes(l.piece)}
+                        data-rempli
+                        aria-label={`Chèque rempli pour ${l.employee_name}`}
+                      />
                     )}
                     <span>
                       <b>{l.employee_name}</b>
                       <small>
                         {l.employee}
-                        {p!.with_centimes.includes(l.piece) && ' · des centimes : un chèque les refuse'}
+                        {p!.with_centimes.includes(l.piece) &&
+                          ' · net à centimes : un chèque les refuse, voyez avec l’administrateur ou payez en espèces'}
                       </small>
                     </span>
                   </label>
                   <span class="combien num">{francs(l.amount)}</span>
-                  {p!.first_number && (
+                  {numerote && (
                     <span class="etat">
                       <input
                         class="em-input numero num"
-                        value={l.number}
+                        value={numeroDe(l.piece)}
+                        disabled={!possibles.includes(l.piece)}
                         data-numero
                         inputmode="numeric"
                         autocomplete="off"
                         aria-label={`Numéro du chèque de ${l.employee_name}`}
                         readonly={!payeur}
                       />
-                      {payeur && (
+                      {payeur && possibles.includes(l.piece) && (
                         <button
                           class="em-btn em-btn--secondary em-btn--sm"
                           data-gache
@@ -186,7 +212,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
               ))}
             </ul>
 
-            {payeur && p.first_number && (
+            {payeur && numerote && (
               <>
                 <div class="expliquer">
                   <h3>Numéros gâchés ou sautés</h3>
@@ -293,7 +319,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
     return bloc;
   }
 
-  if (zone) {
+  if (zone?.querySelector('[data-rempli]')) {
     const lignes = [...zone.querySelectorAll<HTMLElement>('[data-piece]')].map((li) => ({
       piece: li.dataset.piece!,
       rempli: li.querySelector<HTMLInputElement>('[data-rempli]')!,
@@ -326,6 +352,11 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
         for (const c of ['du', 'au']) bloc.querySelector<HTMLInputElement>(`[data-${c}]`)!.value = numeros[0];
         liste!.append(bloc);
         poser(suite, [...numeros.slice(1), suivant(numeros.at(-1)!)]);
+        // Un clic de trop : ôter l'explication rend le numéro, et la suite reprend sa place.
+        bloc.querySelector('[data-oter]')!.addEventListener('click', () => {
+          const rendus = remplis(rang);
+          poser(rendus, [numeros[0], ...rendus.slice(0, -1).map((s) => s.numero!.value)]);
+        });
         bloc.querySelector<HTMLInputElement>('[data-motif]')!.focus();
       });
       l.rempli.addEventListener('change', () => {

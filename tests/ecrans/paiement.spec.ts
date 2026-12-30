@@ -71,6 +71,13 @@ test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis u
   const proposes = await numeroter(ecran);
   expect(proposes).toHaveLength(10);
 
+  // Un clic de trop se défait : le numéro revient, et la suite avec lui.
+  await ecran.locator('[data-gache]').nth(2).click();
+  await ecran.getByRole('button', { name: 'Ôter' }).click();
+  expect(await ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value))).toEqual(
+    proposes,
+  );
+
   // Le troisième chèque est raturé : la suite se décale d'un numéro, et le motif est exigé.
   await ecran.locator('[data-gache]').nth(2).click();
   const decales = await ecran.locator('[data-numero]').evaluateAll((e) => e.map((i) => (i as HTMLInputElement).value));
@@ -285,9 +292,20 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   await tiroir(ecran).getByLabel('Référence donnée par l’opérateur').fill('MTN-ESSAI-7');
   await tiroir(ecran)
     .getByLabel(/Frais retenus/)
-    .fill('750');
+    .fill('750,50');
+  await tiroir(ecran).getByRole('button', { name: 'Noter qu’il est payé' }).click();
+  await attendreRefus(ecran, /frais en francs entiers/);
+  expect(await payees(campagne, 'Mobile')).toBe(0);
+  await tiroir(ecran)
+    .getByLabel(/Frais retenus/)
+    .fill('1 500');
   await tiroir(ecran).getByRole('button', { name: 'Noter qu’il est payé' }).click();
   await expect.poll(() => payees(campagne, 'Mobile')).toBe(2);
+  const compta = await Base.ouvrir('compta');
+  const paye = (await lignes(campagne)).find((l) => l.employee_name === 'Rf-g Mobile 1')!.payment_journal_entry;
+  const [frais] = await compta.liste('Journal Entry', { user_remark: `Frais du paiement de paie ${paye}.` });
+  expect((await compta.document('Journal Entry', frais.name)).total_debit).toBe(1500);
+  await compta.fermer();
 
   await ecran.getByRole('button', { name: 'Noter les espèces remises' }).click();
   await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
@@ -321,8 +339,16 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
   await ecran.getByRole('button', { name: 'Verser autrement' }).click();
   await tiroir(ecran).getByLabel('Versé par').selectOption('Cash');
   await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
-  await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
+  // La réponse se perd ; la même demande, refaite, ne verse pas deux fois et rend quand même le numéro.
+  await ecran.route('**/api/paiement/geste', async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).click();
+  await attendreRefus(ecran, /la demande a pu partir/);
+  await ecran.unroute('**/api/paiement/geste');
   await expect.poll(verse).toMatch(/^ACC-JV/);
+  await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
   // Le serveur ne rend plus un acompte versé : l'écran donne le numéro qui sert à l'annuler.
   await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
   await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
@@ -437,4 +463,81 @@ test('[P13] à 360 px, au clavier : préparer un ordre', async ({ browser }) => 
   await tiroir(ecran).getByRole('button', { name: 'Préparer' }).focus();
   await ecran.keyboard.press('Enter');
   await expect.poll(async () => (await ordres(campagne)).filter((o) => o.status === 'Prepare').length).toBe(1);
+});
+
+test('[P13] une fiche vidée après l’ordre se dit « déjà dans l’ordre », avec son nom', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const campagne = await mars();
+  const ecran = await ouvrir(browser, RH, 'finance', PAGE);
+  await ecran.getByRole('button', { name: 'Préparer l’ordre de virement' }).click();
+  await tiroir(ecran).getByRole('button', { name: 'Préparer' }).click();
+  await expect(ecran.getByText('En attente de la banque')).toBeVisible();
+  await ecran.getByRole('button', { name: 'Préparer la liste MTN' }).click();
+  await tiroir(ecran).getByRole('button', { name: 'Préparer' }).click();
+  await expect(ecran.getByText('En attente de l’opérateur')).toBeVisible();
+  const rh = await Base.ouvrir('rh');
+  const vise = (await lignes(campagne)).find((l) => l.employee_name === 'Rf-g Virement 1')!;
+  await rh.modifier('Employee', vise.employee, { bank_ac_no: '' });
+  try {
+    await ecran.reload();
+    const alerte = ecran.locator('section', { has: ecran.locator('#regler-titre') });
+    await expect(alerte).toContainText(/Rf-g Virement 1[\s\S]*Déjà dans l’ordre OV-/);
+    // La lecture de l'autre ordre échoue en retard : elle n'efface pas l'alerte de celui-ci.
+    let echouer = () => {};
+    const attente = new Promise<void>((fait) => (echouer = fait));
+    await ecran.route(
+      '**/api/paiement/document',
+      async (route) => {
+        await attente;
+        await route.abort();
+      },
+      { times: 1 },
+    );
+    const ligne = (nom: RegExp) =>
+      ecran.locator('li', { hasText: nom }).getByRole('button', { name: 'Noter qu’il est payé' });
+    await ligne(/Liste MTN/).click();
+    await ecran.keyboard.press('Escape');
+    await ligne(/Ordre de virement/).click();
+    await expect(tiroir(ecran)).toContainText('Rf-g Virement 1');
+    const perdue = ecran.waitForEvent('requestfailed');
+    echouer();
+    await perdue;
+    await expect(tiroir(ecran)).toContainText('Rf-g Virement 1');
+    await expect(tiroir(ecran)).not.toContainText('SLIP-');
+  } finally {
+    await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0001' });
+    await rh.fermer();
+  }
+});
+
+test('[P13] un mois pas encore en comptabilité : aucun chèque ne se numérote', async ({ browser }) => {
+  test.setTimeout(90_000);
+  await libererPaiements(MARS);
+  await amenerMois(MARS, 'Generee');
+  const ecran = await ouvrir(browser, RH, 'finance', CHEQUES);
+  await expect(ecran.locator('main')).toContainText('Ne remplissez aucun chèque');
+  await expect(ecran.locator('main')).toContainText('Rf-g Cheque 01');
+  await expect(ecran.locator('[data-numero]')).toHaveCount(0);
+  await expect(ecran.getByRole('button', { name: 'Enregistrer ces chèques' })).toHaveCount(0);
+});
+
+test('[P13] un compte partagé s’annonce avant de payer, et plus après', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const campagne = await mars();
+  const rh = await Base.ouvrir('rh');
+  const vise = (await lignes(campagne)).find((l) => l.employee_name === 'Rf-g Virement 2')!;
+  await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0001' });
+  try {
+    const ecran = await ouvrir(browser, RH, 'finance', PAGE);
+    await expect(ecran.locator('main')).toContainText('Une autre personne donne le même compte (ESSAI-0001)');
+    await ecran.getByRole('button', { name: /Noter un virement Banque d’essai A/ }).click();
+    await tiroir(ecran).getByLabel('Référence de l’opération').fill('VIR-ESSAI-2');
+    await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
+    await expect.poll(() => payees(campagne, 'Virement')).toBe(2);
+    await ecran.reload();
+    await expect(ecran.locator('main')).not.toContainText('Une autre personne donne le même compte');
+  } finally {
+    await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0002' });
+    await rh.fermer();
+  }
 });
