@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { generateDeclaration } from '@emela/shared/rh-data';
+import { generateDeclaration, repondre, repondreRefus } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -16,22 +16,17 @@ const ALLOWED = new Set([
 
 /** Génération d'une déclaration/état social (lecture ; le back gate DECLARATION_ROLES). */
 export const POST: APIRoute = async ({ request, cookies }) => {
-  if (!cookies.get('sid')?.value) return json({ error: 'Non authentifié.' }, 401);
+  if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
   let body: any;
   try {
     body = await request.json();
   } catch {
-    return json({ error: 'Requête invalide.' }, 400);
+    return repondre({ error: 'Requête invalide.' }, 400);
   }
-  if (!ALLOWED.has(body?.method)) return json({ error: 'Méthode de génération invalide.' }, 400);
+  if (!ALLOWED.has(body?.method)) return repondre({ error: 'Méthode de génération invalide.' }, 400);
   try {
-    const res = await generateDeclaration(String(body.method), body.params || {});
-    return json(res, 200);
+    return repondre(await generateDeclaration(String(body.method), body.params || {}));
   } catch (e) {
-    console.error('[api/declarations/generate]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de la génération.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/declarations/generate', 'L’état n’a pas été produit.');
   }
 };
-const json = (d: unknown, s: number) =>
-  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

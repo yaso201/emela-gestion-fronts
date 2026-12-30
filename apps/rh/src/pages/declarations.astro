@@ -1,22 +1,13 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import StatusBadge from '../components/StatusBadge.astro';
-import { getDeclarations, DECLARATION_STATUS, fcfa } from '@emela/shared/rh-data';
+import { getPayrollRuns } from '@emela/shared/rh-data';
 
-// Historique : déclarations déjà produites ou transmises.
-const declarations = (await getDeclarations()).filter((d) => d.status !== 'a_produire');
-const issuedOn: Record<string, string> = {
-  'ITS-2026-05': '9 juin 2026',
-  'ITS-2026-04': '9 mai 2026',
-  'CNSS-2026-T1': '13 avr. 2026',
-};
-
-// Bordereau unique ITS+VPS (DEC-37) : période par défaut = mois écoulé (échéance le 10).
+// Les états se calculent à la demande, sur la période choisie : aucun suivi des
+// dépôts n'existe au back, la page n'en affiche donc pas.
 const now = new Date();
-const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-const ivpYear = String(prev.getFullYear());
-const ivpMonth = String(prev.getMonth() + 1).padStart(2, '0');
-const MONTHS_FR = [
+const moisPasse = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+const triPasse = new Date(now.getFullYear(), now.getMonth() - 3, 1);
+const MOIS = [
   'Janvier',
   'Février',
   'Mars',
@@ -29,8 +20,111 @@ const MONTHS_FR = [
   'Octobre',
   'Novembre',
   'Décembre',
+].map((l, i) => ({ v: String(i + 1).padStart(2, '0'), l }));
+const TRIMESTRES = [
+  { v: 'T1', l: '1er trimestre' },
+  { v: 'T2', l: '2e trimestre' },
+  { v: 'T3', l: '3e trimestre' },
+  { v: 'T4', l: '4e trimestre' },
 ];
-const YEARS = [ivpYear, String(prev.getFullYear() - 1)];
+const ANNEES = [now.getFullYear(), now.getFullYear() - 1, now.getFullYear() - 2].map(String);
+const mois = String(moisPasse.getMonth() + 1).padStart(2, '0');
+const anneeMois = String(moisPasse.getFullYear());
+const trimestre = `T${Math.floor(triPasse.getMonth() / 3) + 1}`;
+const anneeTri = String(triPasse.getFullYear());
+
+// Le back ne compte que les campagnes « Générée ». Une paie déjà transmise à la comptabilité
+// n'y est donc plus : la page le dit, au lieu de laisser croire que rien n'est dû.
+let transmises: string[] = [];
+try {
+  transmises = (await getPayrollRuns())
+    .filter((r) => r.status === 'Transmise ERPNext')
+    .map((r) => `${r.periodYear}-${String(r.periodMonth).padStart(2, '0')}`);
+} catch {
+  /* profil sans droit sur les campagnes : la phrase générale suffit */
+}
+
+// Une carte par état : `champ` = chemin de la valeur dans la réponse du serveur.
+const CARTES = [
+  {
+    id: 'cnss',
+    methode: 'generate_cnss_declaration',
+    icone: 'i-shieldcheck',
+    titre: 'Déclaration CNSS',
+    sous: 'Cotisations sociales · par trimestre',
+    trimestriel: true,
+    lignes: [
+      { l: 'Salariés concernés', champ: 'nb', brut: true },
+      { l: 'Assiette cotisable', champ: 'totaux.masse_salariale_brute' },
+      { l: 'Part salariale', champ: 'totaux.total_cnss_salarie' },
+      { l: 'Vieillesse, part patronale', champ: 'totaux.total_cnss_patronal' },
+      { l: 'Prestations familiales', champ: 'totaux.total_prestations_familiales' },
+      { l: 'Risques professionnels', champ: 'totaux.total_risques_professionnels' },
+    ],
+    total: { l: 'Total à reverser à la CNSS', champ: 'totaux.total_a_verser_cnss' },
+    pdf: 'Bordereau PDF',
+    csv: false,
+    depot: 'Le dépôt se fait auprès de la CNSS, hors de cette application.',
+  },
+  {
+    id: 'its',
+    methode: 'generate_its_declaration',
+    icone: 'i-megaphone',
+    titre: 'Déclaration ITS',
+    sous: 'Impôt sur traitements et salaires · par mois',
+    trimestriel: false,
+    lignes: [
+      { l: 'Salariés concernés', champ: 'nb', brut: true },
+      { l: 'Masse salariale brute', champ: 'totaux.masse_salariale_brute' },
+      { l: 'Base imposable', champ: 'totaux.total_base_imposable' },
+    ],
+    total: { l: 'ITS retenu', champ: 'totaux.total_its_retenu' },
+    pdf: 'État PDF',
+    csv: false,
+    depot: 'Le dépôt se fait auprès des impôts, hors de cette application.',
+  },
+  {
+    id: 'ivp',
+    methode: 'generate_its_vps_declaration',
+    icone: 'i-stamp',
+    titre: 'Bordereau unique ITS + VPS',
+    sous: 'Formulaire « Impôts sur salaires » · échéance le 10 du mois suivant',
+    trimestriel: false,
+    lignes: [
+      { l: '1. Nombre de salariés', champ: 'nb', brut: true },
+      { l: '2. Montant brut des salaires', champ: 'total_brut' },
+      { l: '3. Montant IRPP/TS (ITS)', champ: 'total_its' },
+      { l: '4. Montant VPS', champ: 'total_vps' },
+    ],
+    total: { l: '5. Total à reverser (3 + 4)', champ: 'total_a_reverser' },
+    pdf: 'PDF',
+    csv: true,
+    depot: 'Le dépôt se fait auprès des impôts, hors de cette application.',
+  },
+];
+const REGISTRES = [
+  {
+    methode: 'generate_salary_register',
+    icone: 'i-list',
+    titre: 'Registre des salaires',
+    sous: "Document annuel obligatoire · toute l'année choisie",
+    trimestriel: false,
+  },
+  {
+    methode: 'generate_nominative_declaration',
+    icone: 'i-users',
+    titre: 'Déclaration nominative CNSS',
+    sous: 'Récapitulatif par salarié · trimestre choisi',
+    trimestriel: true,
+  },
+  {
+    methode: 'generate_its_annual_recap',
+    icone: 'i-megaphone',
+    titre: 'Récapitulatif annuel ITS',
+    sous: "État fiscal de fin d'exercice · toute l'année choisie",
+    trimestriel: false,
+  },
+];
 ---
 
 <Layout title="Déclarations — emela RH" page="declarations">
@@ -69,18 +163,17 @@ const YEARS = [ivpYear, String(prev.getFullYear() - 1)];
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      background: var(--accent-50);
+      color: var(--accent-700);
     }
     .decl-ic.cnss {
       background: var(--ink-50);
       color: var(--ink-700);
     }
-    .decl-ic.its {
-      background: var(--accent-50);
-      color: var(--accent-700);
-    }
-    .decl-head .tt {
+    .decl-head h2 {
       font-size: var(--text-base);
       font-weight: 700;
+      margin: 0;
     }
     .decl-head .st {
       font-size: var(--text-xs);
@@ -116,6 +209,11 @@ const YEARS = [ivpYear, String(prev.getFullYear() - 1)];
     .decl-line.total .v {
       font-size: var(--text-md);
     }
+    .decl-note {
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      margin: 0;
+    }
     .decl-foot {
       padding: var(--space-5) var(--space-7);
       border-top: 1px solid var(--border-subtle);
@@ -124,23 +222,14 @@ const YEARS = [ivpYear, String(prev.getFullYear() - 1)];
       gap: var(--space-3);
       flex-wrap: wrap;
     }
-    .decl-ic.ivp {
-      background: var(--accent-50);
-      color: var(--accent-700);
-    }
-    .ivp-controls {
+    .decl-periode {
       display: flex;
       gap: var(--space-3);
       align-items: center;
+      flex-wrap: wrap;
     }
-    .ivp-controls select {
-      font: inherit;
-      font-size: var(--text-sm);
-      padding: 6px 10px;
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-sm);
-      background: var(--surface-paper);
-      color: inherit;
+    .decl-periode .em-select {
+      width: auto;
     }
   </style>
 
@@ -148,323 +237,299 @@ const YEARS = [ivpYear, String(prev.getFullYear() - 1)];
     <div class="rh-pagehead">
       <div>
         <h1>Déclarations &amp; états sociaux</h1><p class="sub">
-          Période <b>mai 2026</b> · états CNSS et ITS générés à partir du cycle validé.
+          États calculés sur les campagnes de paie au statut « Générée ». Une campagne déjà transmise à la comptabilité
+          n'y est pas comptée.
         </p>
       </div>
     </div>
 
-    <div class="rh-rolebar readonly" data-roles="gest_rh dir">
+    <div class="rh-rolebar readonly" data-roles="gest_rh">
       <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
-      <span>Consultation des déclarations. La génération et la transmission relèvent du responsable paie.</span>
+      <span>La production des états relève du responsable paie.</span>
     </div>
 
     <div class="decl-grid">
-      <!-- CNSS -->
-      <div class="decl">
-        <div class="decl-head">
-          <span class="decl-ic cnss"><svg class="ico-lg"><use href="#i-shieldcheck"></use></svg></span>
-          <div>
-            <div class="tt">Déclaration CNSS — mai 2026</div><div class="st">
-              Cotisations sociales · échéance 15 juin
+      {
+        CARTES.map((c) => (
+          <section
+            class="decl"
+            data-etat={c.methode}
+            data-zone-refus
+            aria-labelledby={`${c.id}-titre`}
+            id={`etat-${c.id}`}
+          >
+            <div class="decl-head">
+              <span class:list={['decl-ic', c.id]}>
+                <svg class="ico-lg">
+                  <use href={`#${c.icone}`} />
+                </svg>
+              </span>
+              <div>
+                <h2 id={`${c.id}-titre`}>{c.titre}</h2>
+                <div class="st">{c.sous}</div>
+              </div>
             </div>
-          </div>
-          <span style="margin-left:auto" class="em-badge em-badge--warning"
-            ><span class="em-badge-dot"></span>À transmettre</span
-          >
-        </div>
-        <div class="decl-body">
-          <div class="decl-line">
-            <span class="k">Assiette cotisable (342 agents)</span><span class="v">187 600 000 F</span>
-          </div>
-          <div class="decl-line"><span class="k">Part salariale (3,6 %)</span><span class="v">6 753 600 F</span></div>
-          <div class="decl-line"><span class="k">Part patronale (16,4 %)</span><span class="v">30 766 400 F</span></div>
-          <div class="decl-line total">
-            <span class="k"><b>Total à reverser CNSS</b></span><span class="v">37 520 000 F</span>
-          </div>
-        </div>
-        <div class="decl-foot" data-roles="paie admin">
-          <button
-            class="em-btn em-btn--secondary decl-gen"
-            data-method="generate_cnss_declaration"
-            data-params='{"year":"2026","quarter":"T2"}'
-            ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Générer l'état</button
-          >
-          <button class="em-btn em-btn--secondary" onclick="rhToast('Génération du bordereau CNSS (PDF)…')"
-            ><svg class="ico-sm"><use href="#i-download"></use></svg>Bordereau PDF</button
-          >
-          <button
-            class="em-btn em-btn--primary"
-            onclick="rhToast('Déclaration CNSS transmise', true)"
-            style="margin-left:auto"><svg class="ico-sm"><use href="#i-arrowright"></use></svg>Transmettre</button
-          >
-        </div>
-      </div>
-
-      <!-- ITS -->
-      <div class="decl">
-        <div class="decl-head">
-          <span class="decl-ic its"><svg class="ico-lg"><use href="#i-megaphone"></use></svg></span>
-          <div>
-            <div class="tt">Déclaration ITS — mai 2026</div><div class="st">
-              Impôt sur traitements &amp; salaires · échéance 10 juin
-            </div>
-          </div>
-          <span style="margin-left:auto" class="em-badge em-badge--success"
-            ><span class="em-badge-dot"></span>Transmise</span
-          >
-        </div>
-        <div class="decl-body">
-          <div class="decl-line"><span class="k">Base imposable cumulée</span><span class="v">180 846 000 F</span></div>
-          <div class="decl-line">
-            <span class="k">ITS retenu (barème progressif)</span><span class="v">14 646 000 F</span>
-          </div>
-          <div class="decl-line"><span class="k">Salariés concernés</span><span class="v">331</span></div>
-          <div class="decl-line total">
-            <span class="k"><b>Total reversé à l'État</b></span><span class="v">14 646 000 F</span>
-          </div>
-        </div>
-        <div class="decl-foot" data-roles="paie admin">
-          <button
-            class="em-btn em-btn--secondary decl-gen"
-            data-method="generate_its_declaration"
-            data-params='{"year":"2026","month":"05"}'
-            ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Générer l'état</button
-          >
-          <button class="em-btn em-btn--secondary" onclick="rhToast('Téléchargement de l\'état ITS (PDF)…')"
-            ><svg class="ico-sm"><use href="#i-download"></use></svg>État PDF</button
-          >
-        </div>
-      </div>
-
-      <!-- Bordereau unique ITS+VPS (DEC-37 / CYV-02 §16 bis) -->
-      <div class="decl">
-        <div class="decl-head">
-          <span class="decl-ic ivp"><svg class="ico-lg"><use href="#i-stamp"></use></svg></span>
-          <div>
-            <div class="tt">Bordereau unique ITS + VPS</div><div class="st">
-              Formulaire DGI « Impôts sur salaires » · échéance 10 du mois suivant
-            </div>
-          </div>
-          <span style="margin-left:auto" class="em-badge em-badge--neutral">Acte unique</span>
-        </div>
-        <div class="decl-body">
-          <div class="ivp-controls">
-            <label for="ivp-month" style="font-size:var(--text-sm);color:var(--text-secondary)">Période</label>
-            <select id="ivp-month"
-              >{
-                MONTHS_FR.map((m, i) => {
-                  const v = String(i + 1).padStart(2, '0');
-                  return (
-                    <option value={v} selected={v === ivpMonth}>
-                      {m}
+            <div class="decl-body">
+              <div class="decl-periode">
+                {c.trimestriel ? (
+                  <select class="em-select" data-param="quarter" aria-label={`${c.titre} : trimestre`}>
+                    {TRIMESTRES.map((t) => (
+                      <option value={t.v} selected={t.v === trimestre}>
+                        {t.l}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <select class="em-select" data-param="month" aria-label={`${c.titre} : mois`}>
+                    {MOIS.map((m) => (
+                      <option value={m.v} selected={m.v === mois}>
+                        {m.l}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <select class="em-select" data-param="year" aria-label={`${c.titre} : année`}>
+                  {ANNEES.map((y) => (
+                    <option value={y} selected={y === (c.trimestriel ? anneeTri : anneeMois)}>
+                      {y}
                     </option>
-                  );
-                })
-              }</select
-            >
-            <select id="ivp-year"
-              >{
-                YEARS.map((y) => (
-                  <option value={y} selected={y === ivpYear}>
-                    {y}
-                  </option>
-                ))
-              }</select
-            >
-          </div>
-          <div class="decl-line"><span class="k">1. Nombre de salariés</span><span class="v" id="ivp-l1">—</span></div>
-          <div class="decl-line">
-            <span class="k">2. Montant brut des salaires</span><span class="v" id="ivp-l2">—</span>
-          </div>
-          <div class="decl-line">
-            <span class="k">3. Montant IRPP/TS (ITS)</span><span class="v" id="ivp-l3">—</span>
-          </div>
-          <div class="decl-line"><span class="k">4. Montant VPS</span><span class="v" id="ivp-l4">—</span></div>
-          <div class="decl-line total">
-            <span class="k"><b>5. Total à reverser (3 + 4)</b></span><span class="v" id="ivp-l5">—</span>
-          </div>
-        </div>
-        <div class="decl-foot" data-roles="paie admin">
-          <button class="em-btn em-btn--secondary" id="ivp-apercu" data-ivp-format="json"
-            ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Aperçu</button
-          >
-          <button class="em-btn em-btn--secondary" data-ivp-format="csv"
-            ><svg class="ico-sm"><use href="#i-download"></use></svg>CSV</button
-          >
-          <button class="em-btn em-btn--secondary" data-ivp-format="pdf"
-            ><svg class="ico-sm"><use href="#i-download"></use></svg>PDF</button
-          >
-        </div>
-      </div>
+                  ))}
+                </select>
+              </div>
+              {c.lignes.map((l) => (
+                <div class="decl-line">
+                  <span class="k">{l.l}</span>
+                  <span class="v" data-valeur={l.champ} data-brut={l.brut ? '' : undefined}>
+                    —
+                  </span>
+                </div>
+              ))}
+              <div class="decl-line total">
+                <span class="k">
+                  <b>{c.total.l}</b>
+                </span>
+                <span class="v" data-valeur={c.total.champ}>
+                  —
+                </span>
+              </div>
+              <p class="decl-note">{c.depot}</p>
+            </div>
+            <div class="decl-foot" data-roles="paie dir admin">
+              <button class="em-btn em-btn--primary" data-format="json">
+                <svg class="ico-sm">
+                  <use href="#i-refresh" />
+                </svg>
+                Calculer
+              </button>
+              {c.csv && (
+                <button class="em-btn em-btn--secondary" data-format="csv">
+                  <svg class="ico-sm">
+                    <use href="#i-download" />
+                  </svg>
+                  CSV
+                </button>
+              )}
+              <button class="em-btn em-btn--secondary" data-format="pdf">
+                <svg class="ico-sm">
+                  <use href="#i-download" />
+                </svg>
+                {c.pdf}
+              </button>
+            </div>
+          </section>
+        ))
+      }
     </div>
 
-    <!-- États sociaux -->
-    <p class="rh-section-label">États sociaux &amp; registres</p>
-    <div class="rh-card" style="margin-bottom:var(--space-8)">
-      <div class="rh-row">
-        <span class="rh-row-av" style="background:var(--ink-50);color:var(--ink-700)"
-          ><svg class="ico-sm"><use href="#i-list"></use></svg></span
-        ><div class="rh-row-main">
-          <div class="rh-row-tt">Registre des salaires</div><div class="rh-row-meta">
-            Document annuel obligatoire · exercice 2026
-          </div>
-        </div><button
-          class="em-btn em-btn--secondary em-btn--sm decl-gen"
-          data-roles="paie admin"
-          data-method="generate_salary_register"
-          data-params='{"year":"2026"}'><svg class="ico-sm"><use href="#i-refresh"></use></svg>Générer</button
-        >
+    <!-- Registres et récapitulatifs : une période commune, un fichier par ligne -->
+    <section data-roles="paie dir admin">
+      <p class="rh-section-label">États sociaux &amp; registres</p>
+      <div class="rh-card" style="margin-bottom:var(--space-8)" id="registres">
+        <div class="decl-periode" style="padding:var(--space-5) var(--space-6)">
+          <select class="em-select" data-param="year" aria-label="Registres : année">
+            {
+              ANNEES.map((y) => (
+                <option value={y} selected={y === anneeMois}>
+                  {y}
+                </option>
+              ))
+            }
+          </select>
+          <select class="em-select" data-param="quarter" aria-label="Déclaration nominative : trimestre">
+            {
+              TRIMESTRES.map((t) => (
+                <option value={t.v} selected={t.v === trimestre}>
+                  {t.l}
+                </option>
+              ))
+            }
+          </select>
+        </div>
+        {
+          REGISTRES.map((r) => (
+            <div class="rh-row" style="border-top:1px solid var(--border-subtle)">
+              <span class="rh-row-av" style="background:var(--ink-50);color:var(--ink-700)">
+                <svg class="ico-sm">
+                  <use href={`#${r.icone}`} />
+                </svg>
+              </span>
+              <div class="rh-row-main">
+                <div class="rh-row-tt">{r.titre}</div>
+                <div class="rh-row-meta">{r.sous}</div>
+              </div>
+              <button
+                class="em-btn em-btn--secondary em-btn--sm"
+                data-registre={r.methode}
+                data-trimestriel={r.trimestriel ? '' : undefined}
+                aria-label={`Télécharger en PDF : ${r.titre}`}
+              >
+                <svg class="ico-sm">
+                  <use href="#i-download" />
+                </svg>
+                PDF
+              </button>
+            </div>
+          ))
+        }
       </div>
-      <div class="rh-row">
-        <span class="rh-row-av" style="background:var(--ink-50);color:var(--ink-700)"
-          ><svg class="ico-sm"><use href="#i-users"></use></svg></span
-        ><div class="rh-row-main">
-          <div class="rh-row-tt">Déclaration individuelle nominative (DISA)</div><div class="rh-row-meta">
-            CNSS annuelle · récapitulatif par salarié
-          </div>
-        </div><button
-          class="em-btn em-btn--secondary em-btn--sm decl-gen"
-          data-roles="paie admin"
-          data-method="generate_nominative_declaration"
-          data-params='{"year":"2026","quarter":"T2"}'
-          ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Générer</button
-        >
-      </div>
-      <div class="rh-row">
-        <span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)"
-          ><svg class="ico-sm"><use href="#i-megaphone"></use></svg></span
-        ><div class="rh-row-main">
-          <div class="rh-row-tt">Récapitulatif annuel ITS</div><div class="rh-row-meta">
-            État fiscal de fin d'exercice
-          </div>
-        </div><button
-          class="em-btn em-btn--secondary em-btn--sm decl-gen"
-          data-roles="paie admin"
-          data-method="generate_its_annual_recap"
-          data-params='{"year":"2026"}'><svg class="ico-sm"><use href="#i-refresh"></use></svg>Générer</button
-        >
-      </div>
-    </div>
-
-    <!-- Historique -->
-    <p class="rh-section-label">Historique des transmissions</p>
-    <div class="em-table-wrap">
-      <table class="em-table">
-        <thead
-          ><tr
-            ><th>Période</th><th>Déclaration</th><th class="em-cell-num">Montant</th><th>Transmise le</th><th>Statut</th
-            ></tr
-          ></thead
-        >
-        <tbody>
-          {
-            declarations.map((d) => {
-              const st = DECLARATION_STATUS[d.status];
-              return (
-                <tr>
-                  <td>
-                    <b>{d.label.split('—')[1]?.trim() ?? d.period}</b>
-                  </td>
-                  <td>{d.kind.toUpperCase()}</td>
-                  <td class="em-cell-num num">{fcfa(d.amount)}</td>
-                  <td>{issuedOn[d.id] ?? '—'}</td>
-                  <td>
-                    <StatusBadge variant={st.variant}>{st.label}</StatusBadge>
-                  </td>
-                </tr>
-              );
-            })
-          }
-        </tbody>
-      </table>
-    </div>
+    </section>
   </main>
 
-  <script is:inline>
-    // Génération à la demande : POST /api/declarations/generate (back gate DECLARATION_ROLES).
+  <script is:inline define:vars={{ transmises }}>
+    // États à la demande : POST /api/declarations/generate (le back garde les droits).
+    // Un fichier n'est annoncé qu'une fois reçu ; une période vide n'en produit pas.
     (function () {
-      // Fichier privé (csv/pdf) : téléchargement via le proxy (le navigateur n'a
-      // pas de session sur le domaine Frappe — le proxy forwarde le sid).
-      function downloadPrivate(downloadUrl) {
-        window.location.href = '/api/declarations/download?path=' + encodeURIComponent(downloadUrl);
-      }
-      async function generate(method, params) {
-        var res = await fetch('/api/declarations/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ method: method, params: params }),
-        });
-        var d = await res.json();
-        if (!res.ok) throw new Error(d.error || 'Échec de la génération');
-        return d;
+      var montant = function (v) {
+        return (Number(v) || 0).toLocaleString('fr-FR') + ' F';
+      };
+      var nombre = function (d) {
+        if (d.nb_salaries != null) return Number(d.nb_salaries);
+        return (d.lignes || d.par_salarie || []).length;
+      };
+      var lire = function (d, chemin) {
+        return chemin.split('.').reduce(function (o, k) {
+          return o == null ? undefined : o[k];
+        }, d);
+      };
+
+      // Fichier privé : le proxy du front le lit avec la session, puis le navigateur l'enregistre.
+      async function telecharger(bouton, adresse) {
+        bouton.disabled = true;
+        try {
+          var res = await fetch('/api/declarations/download?path=' + encodeURIComponent(adresse));
+          if (!res.ok || res.redirected) {
+            EmelaEnvoi.afficherRefus(bouton, 'Le fichier a été produit, mais il n’a pas pu être téléchargé.');
+            return { ok: false };
+          }
+          var lien = document.createElement('a');
+          lien.href = URL.createObjectURL(await res.blob());
+          lien.download = decodeURIComponent(adresse.split('/').pop());
+          document.body.appendChild(lien);
+          lien.click();
+          lien.remove();
+          setTimeout(function () {
+            URL.revokeObjectURL(lien.href);
+          }, 10000);
+          return { ok: true };
+        } catch (e) {
+          EmelaEnvoi.afficherRefus(bouton, 'Pas de réponse du serveur : le fichier n’a pas été téléchargé.');
+          return { ok: false };
+        } finally {
+          bouton.disabled = false;
+        }
       }
 
-      document.addEventListener('click', async function (e) {
-        var btn = e.target.closest('.decl-gen');
-        if (!btn) return;
-        e.preventDefault();
-        var method = btn.getAttribute('data-method');
-        var params = {};
-        try {
-          params = JSON.parse(btn.getAttribute('data-params') || '{}');
-        } catch (_) {}
-        btn.disabled = true;
-        try {
-          var d = await generate(method, params);
-          if (d.download_url) {
-            downloadPrivate(d.download_url);
-            rhToast("Téléchargement de l'état…", true);
-            return;
-          }
-          var type = d.declaration_type || 'État';
-          var period = d.period || '';
-          var n = Array.isArray(d.lignes) ? d.lignes.length : null;
-          rhToast(type + (period ? ' ' + period : '') + ' générée' + (n != null ? ' — ' + n + ' ligne(s)' : ''), true);
-        } catch (err) {
-          rhToast(err && err.message ? err.message : 'Erreur réseau', false);
-        } finally {
-          btn.disabled = false;
+      /** Mois de la période dont la paie est déjà transmise, donc absente du calcul. */
+      function moisTransmis(p) {
+        var tri = p.quarter ? Number(p.quarter.slice(1)) : 0;
+        return transmises
+          .filter(function (t) {
+            var mois = t.slice(5);
+            if (t.slice(0, 4) !== p.year) return false;
+            if (p.month) return mois === p.month;
+            return !tri || Math.ceil(Number(mois) / 3) === tri;
+          })
+          .map(function (t) {
+            return t.slice(5) + '/' + t.slice(0, 4);
+          });
+      }
+
+      /** Calcule l'état, puis produit le fichier demandé. */
+      async function produire(bouton, methode, params, format, montrer) {
+        var rep = await EmelaEnvoi.envoyer(bouton, '/api/declarations/generate', { method: methode, params: params });
+        if (!rep.ok) return;
+        if (montrer) montrer(rep.data);
+        var absents = moisTransmis(params);
+        var manque = absents.length
+          ? ' La paie de ' + absents.join(', ') + ' est déjà transmise à la comptabilité : elle n’est pas comptée ici.'
+          : '';
+        if (nombre(rep.data) === 0) {
+          EmelaEnvoi.afficherRefus(
+            bouton,
+            'Aucune campagne « Générée » sur cette période : aucun état produit.' + manque,
+          );
+          return;
         }
+        if (manque) manque = 'État incomplet.' + manque;
+        if (format === 'json') {
+          if (manque) EmelaEnvoi.afficherRefus(bouton, manque);
+          return;
+        }
+        var fichier = await EmelaEnvoi.envoyer(bouton, '/api/declarations/generate', {
+          method: methode,
+          params: Object.assign({ output_format: format }, params),
+        });
+        if (!fichier.ok) return;
+        var recu = await telecharger(bouton, fichier.data.download_url);
+        if (!recu.ok) return;
+        if (manque) EmelaEnvoi.afficherRefus(bouton, manque);
+        rhToast('Fichier téléchargé', true);
+      }
+
+      document.querySelectorAll('[data-etat]').forEach(function (carte) {
+        var vider = function () {
+          carte.querySelectorAll('[data-valeur]').forEach(function (n) {
+            n.textContent = '—';
+          });
+        };
+        var params = function () {
+          var p = {};
+          carte.querySelectorAll('[data-param]').forEach(function (s) {
+            p[s.getAttribute('data-param')] = s.value;
+          });
+          return p;
+        };
+        // Changer de période efface les montants : ils ne valent que pour la période calculée.
+        carte.querySelectorAll('[data-param]').forEach(function (s) {
+          s.addEventListener('change', vider);
+        });
+        carte.querySelectorAll('[data-format]').forEach(function (bouton) {
+          bouton.addEventListener('click', function () {
+            produire(
+              bouton,
+              carte.getAttribute('data-etat'),
+              params(),
+              bouton.getAttribute('data-format'),
+              function (d) {
+                carte.querySelectorAll('[data-valeur]').forEach(function (n) {
+                  var chemin = n.getAttribute('data-valeur');
+                  n.textContent = n.hasAttribute('data-brut') ? String(nombre(d)) : montant(lire(d, chemin));
+                });
+              },
+            );
+          });
+        });
       });
 
-      // Bordereau unique ITS+VPS (DEC-37) : aperçu (5 lignes de liquidation) ou
-      // export CSV/PDF via le proxy. Période lue des sélecteurs au moment du clic.
-      var F = function (v) {
-        return (typeof v === 'number' ? v : 0).toLocaleString('fr-FR') + ' F';
-      };
-      document.addEventListener('click', async function (e) {
-        var btn = e.target.closest('[data-ivp-format]');
-        if (!btn) return;
-        e.preventDefault();
-        var format = btn.getAttribute('data-ivp-format');
-        var params = {
-          year: document.getElementById('ivp-year').value,
-          month: document.getElementById('ivp-month').value,
-          output_format: format,
-        };
-        btn.disabled = true;
-        try {
-          var d = await generate('generate_its_vps_declaration', params);
-          if (d.download_url) {
-            downloadPrivate(d.download_url);
-            rhToast('Bordereau ITS+VPS — téléchargement…', true);
-            return;
+      var registres = document.getElementById('registres');
+      registres.querySelectorAll('[data-registre]').forEach(function (bouton) {
+        bouton.addEventListener('click', function () {
+          var p = { year: registres.querySelector('[data-param="year"]').value };
+          if (bouton.hasAttribute('data-trimestriel')) {
+            p.quarter = registres.querySelector('[data-param="quarter"]').value;
           }
-          // Aperçu JSON : les 5 lignes de liquidation (CYV-02 §16 bis).
-          document.getElementById('ivp-l1').textContent = String(d.nb_salaries != null ? d.nb_salaries : '—');
-          document.getElementById('ivp-l2').textContent = F(d.total_brut);
-          document.getElementById('ivp-l3').textContent = F(d.total_its);
-          document.getElementById('ivp-l4').textContent = F(d.total_vps);
-          document.getElementById('ivp-l5').textContent = F(d.total_a_reverser);
-          rhToast(
-            'Bordereau ITS+VPS ' + (d.period_label || d.period || '') + ' — échéance ' + (d.echeance || ''),
-            true,
-          );
-        } catch (err) {
-          rhToast(err && err.message ? err.message : 'Erreur réseau', false);
-        } finally {
-          btn.disabled = false;
-        }
+          produire(bouton, bouton.getAttribute('data-registre'), p, 'pdf');
+        });
       });
     })();
   </script>
