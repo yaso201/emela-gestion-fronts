@@ -99,6 +99,11 @@ export type {
   HrLetterTemplate,
 } from '../client/frappe';
 
+export * from '../client/paie';
+export * from '../paie-textes';
+export * from '../mois';
+export { RefusServeur } from '../../erreurs';
+
 const mockSource: RhDataSource = {
   getKpis: async () => mock.kpis,
   getDirectory: async () => mock.directory,
@@ -157,12 +162,12 @@ export const CONTRACT_TYPE: Record<ContractType, string> = {
 
 /** Workflow Payroll Run → variante + libellé FR (avec accents pour l'UI). */
 export const PAYROLL_STATUS: Record<PayrollRunStatus, { variant: string; label: string }> = {
-  Preparation: { variant: 'neutral', label: 'Préparation' },
-  'Validee finance': { variant: 'info', label: 'Validée finance' },
-  'Validee direction': { variant: 'accent', label: 'Validée direction' },
-  Generee: { variant: 'success', label: 'Générée' },
-  'Transmise ERPNext': { variant: 'success', label: 'Transmise ERPNext' },
-  Annulee: { variant: 'error', label: 'Annulée' },
+  Preparation: { variant: 'neutral', label: 'En préparation' },
+  'Validee finance': { variant: 'info', label: 'Validé par la finance' },
+  'Validee direction': { variant: 'info', label: 'Validé par la direction' },
+  Generee: { variant: 'success', label: 'Bulletins émis' },
+  'Transmise ERPNext': { variant: 'success', label: 'En comptabilité' },
+  Annulee: { variant: 'error', label: 'Annulé' },
 };
 
 export const DECLARATION_STATUS: Record<DeclarationStatus, { variant: string; label: string }> = {

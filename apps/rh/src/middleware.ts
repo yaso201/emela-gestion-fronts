@@ -20,7 +20,11 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/separations': ['gest_rh', 'dir', 'admin'],
   '/evaluations': ['gest_rh', 'dir', 'admin'],
   '/paie': ['paie', 'finance', 'dir', 'admin'],
-  '/validation': ['manager', 'finance', 'dir', 'admin'],
+  '/paie/controle': ['paie', 'finance', 'dir'],
+  // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
+  '/primes': ['paie', 'gest_rh', 'admin'],
+  // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
+  '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   '/declarations': ['paie', 'gest_rh', 'dir', 'admin'],
   // Factures externes (DEC-38) : sans `paie` — Payroll User n'a pas de DocPerm
   // read sur Facture Externe (la page serait vide) ; l'enforcement reste back.
@@ -59,6 +63,11 @@ const API_PROFILES: Record<string, string[]> = {
   // Bénéficiaires externes : écriture REST gardée finement par les DocPerm back.
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
+  // Les montants de chacun : à la paie seulement, jamais à la finance ni à la direction.
+  '/api/paie/bulletins': ['paie'],
+  '/api/paie/bulletin-pdf': ['paie'],
+  '/api/primes/affecter': ['paie', 'gest_rh', 'admin'],
+  '/api/primes/terminer': ['paie', 'gest_rh', 'admin'],
   '/api/retraite/status': ['gest_rh', 'paie', 'dir', 'admin'],
   // Courriers RH (M2b) : cycle DEC-30 — le back gate chaque transition (rôle réel).
   '/api/courriers/lettres': ['gest_rh', 'dir', 'admin'],

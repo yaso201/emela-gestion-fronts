@@ -20,7 +20,11 @@ export type Compte =
   | 'paie'
   | 'gestion'
   | 'gestpaie'
-  | 'gestrh';
+  | 'gestrh'
+  | 'finance'
+  | 'compta'
+  | 'paye'
+  | 'collegue';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');
@@ -73,6 +77,12 @@ export class Base {
     return (await r.json()).data;
   }
 
+  async document(doctype: string, nom: string): Promise<any> {
+    const r = await this.api.get(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`);
+    expect(r.ok(), `lecture ${doctype} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).data;
+  }
+
   async modifier(doctype: string, nom: string, valeurs: Record<string, unknown>): Promise<void> {
     const r = await this.api.put(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`, {
       data: valeurs,
@@ -91,9 +101,63 @@ export class Base {
     return (await r.json()).message;
   }
 
+  async lire(methode: string, params: Record<string, string> = {}): Promise<any> {
+    const r = await this.api.get(`/api/method/${methode}`, { params });
+    expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).message;
+  }
+
   fermer(): Promise<void> {
     return this.api.dispose();
   }
+}
+
+// ------------------------------------------------------------------ la paie
+
+export type Periode = { period_month: string; period_year: string };
+const CYCLE = 'benin_hr.api.payroll_cycle';
+const ANNULEUR: Record<string, [Compte, string]> = {
+  'Transmise ERPNext': ['finance', 'benin_hr.api.payroll_journal.cancel_transmitted_run'],
+};
+
+/** La campagne du mois, relue par le compte de la paie. */
+export async function mois(periode: Periode): Promise<any> {
+  const paie = await Base.ouvrir('paie');
+  const campagne = await paie.lire(`${CYCLE}.get_cycle`, periode);
+  await paie.fermer();
+  return campagne;
+}
+
+/** Remet un mois à zéro par les gestes du serveur : la campagne d'un passage précédent est annulée. */
+export async function libererMois(periode: Periode): Promise<void> {
+  const { exists, payroll_run, status } = await mois(periode);
+  if (!exists) return;
+  const [compte, methode] = ANNULEUR[status] ?? ['paie', `${CYCLE}.cancel_cycle`];
+  const base = await Base.ouvrir(compte);
+  await base.appeler(methode, { payroll_run, reason: 'Parcours d’écran' });
+  await base.fermer();
+}
+
+const AVANCER: [string, Compte, string, Record<string, unknown>][] = [
+  ['Preparation', 'paie', 'open_cycle', {}],
+  ['Preparation', 'paie', 'generate_slips', {}],
+  ['Validee finance', 'finance', 'validate_cycle', { step: 'finance' }],
+  ['Validee direction', 'direction', 'validate_cycle', { step: 'direction' }],
+  ['Generee', 'paie', 'issue_slips', {}],
+];
+
+/** Amène un mois neuf à un statut, par le serveur, pour les parcours qui partent de là. Rend la campagne. */
+export async function amenerMois(periode: Periode, statut: string): Promise<string> {
+  await libererMois(periode);
+  let campagne = '';
+  const fin = AVANCER.map(([s]) => s).lastIndexOf(statut);
+  for (const [, compte, methode, corps] of AVANCER.slice(0, fin + 1)) {
+    const base = await Base.ouvrir(compte);
+    const r = await base.appeler(`${CYCLE}.${methode}`, campagne ? { payroll_run: campagne, ...corps } : periode);
+    campagne = r.payroll_run;
+    await base.fermer();
+  }
+  return campagne;
 }
 
 /** Le refus est affiché à l'écran, et aucun succès ne l'est. */

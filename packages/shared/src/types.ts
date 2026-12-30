@@ -141,7 +141,7 @@ export interface PayslipDetail extends Payslip {
   /** Lignes de retenue détaillées (distinct du total `deductions: number` hérité de Payslip). */
   deductionLines: PayslipLine[];
   totals: { employee: number; employer: number };
-  journal: { label: string; value: number }[];
+  journal: { label: string; value: number; unit?: 'F' | 'jours' }[];
 }
 
 /** Une ligne d'historique de contrat. */

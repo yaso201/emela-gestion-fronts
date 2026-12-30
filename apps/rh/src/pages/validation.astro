@@ -1,9 +1,17 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
-import { getPayrollRuns, getPendingValidations, periodLabel, fcfa, PAYROLL_STATUS } from '@emela/shared/rh-data';
-import type { PayrollRun, PendingRow } from '@emela/shared/rh-data';
+import ChoixMois from '../components/paie/ChoixMois.astro';
+import MoisPaie from '../components/paie/MoisPaie.astro';
+import {
+  getCampagne,
+  getPayrollRuns,
+  getPendingValidations,
+  moisDemande,
+  nomDuMois,
+  PAYROLL_STATUS,
+} from '@emela/shared/rh-data';
+import type { Campagne, PayrollRun, PendingRow } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
 
 const profils = getProfiles();
@@ -23,34 +31,39 @@ if (a('manager')) {
   }
 }
 
-// Campagnes de paie en attente : lecture seule tant que le circuit n'est pas livré.
-let runs: PayrollRun[] = [];
+// La paie à valider : le même mois que sur « Paie du mois », sans la liste des bulletins.
+const VALIDER = ['validate_finance', 'validate_direction'];
+const voitLaPaie = a('paie', 'finance', 'dir', 'admin');
+let attente: PayrollRun[] = [];
+let campagne: Campagne | null = null;
 let erreurPaie = false;
-if (a('finance', 'dir', 'admin')) {
+if (voitLaPaie) {
   try {
-    runs = await getPayrollRuns();
+    // Le mois le plus ancien d'abord : c'est lui qui bloque les suivants.
+    attente = (await getPayrollRuns())
+      .filter((r) => ['Preparation', 'Validee finance', 'Validee direction'].includes(r.status))
+      .reverse();
+    const voulu = moisDemande(Astro.url);
+    if (voulu) {
+      const lue = await getCampagne(voulu);
+      campagne = lue.exists ? lue : null;
+    } else {
+      for (const r of attente) {
+        const lue = await getCampagne({ campagne: r.id });
+        if (!lue.exists) continue;
+        campagne ??= lue;
+        if (lue.slips_count > 0 && lue.allowed_actions.some((g) => VALIDER.includes(g))) {
+          campagne = lue;
+          break;
+        }
+      }
+    }
   } catch {
     erreurPaie = true;
   }
 }
-const NIVEAUX = [
-  {
-    cle: 'finance',
-    roles: 'finance admin',
-    titre: 'Paie à valider — niveau finance',
-    bouton: 'Valider (finance)',
-    vide: 'Aucune campagne de paie n’attend la validation de la finance.',
-    runs: runs.filter((r) => r.status === 'Preparation'),
-  },
-  {
-    cle: 'direction',
-    roles: 'dir',
-    titre: 'Paie à valider — validation finale',
-    bouton: 'Valider (final)',
-    vide: 'Aucune campagne de paie n’attend la validation de la direction.',
-    runs: runs.filter((r) => r.status === 'Validee finance'),
-  },
-];
+const cle = campagne ? `${campagne.period_year}-${campagne.period_month}` : '';
+const autresMois = attente.filter((r) => r.id !== campagne?.payroll_run);
 
 const jour = (iso?: string) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
@@ -61,7 +74,9 @@ const initiales = (nom: string) =>
     .slice(0, 2)
     .map((m) => m[0].toUpperCase())
     .join('');
-const sousTitre = a('manager') ? 'Congés de votre équipe en attente de décision.' : 'Campagnes de paie en attente.';
+const sousTitre = [a('manager') && 'les congés de votre équipe', voitLaPaie && 'la paie du mois']
+  .filter(Boolean)
+  .join(', ');
 ---
 
 <Layout title="Validations — emela RH" page="validation">
@@ -73,77 +88,25 @@ const sousTitre = a('manager') ? 'Congés de votre équipe en attente de décisi
       overflow: hidden;
       margin-bottom: var(--space-6);
     }
-    .val-head {
-      padding: var(--space-6) var(--space-7);
-      border-bottom: 1px solid var(--border-subtle);
+    .v-paie-tete {
       display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: var(--space-5);
       flex-wrap: wrap;
-    }
-    .val-head h2 {
-      font-family: var(--font-display);
-      font-size: var(--text-lg);
-      font-weight: 700;
-      margin: 0;
-    }
-    .val-head .meta {
-      font-size: var(--text-sm);
-      color: var(--text-secondary);
-      margin-top: var(--space-2);
-    }
-    .val-totals {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-    }
-    .val-totals > div {
-      padding: var(--space-5) var(--space-7);
-      border-right: 1px solid var(--border-subtle);
-      border-bottom: 1px solid var(--border-subtle);
-    }
-    .val-totals > div:nth-child(4) {
-      border-right: 0;
-    }
-    .val-totals .k {
-      font-size: var(--text-2xs);
-      text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--text-tertiary);
-      font-weight: 600;
-    }
-    .val-totals .v {
-      font-family: var(--font-display);
-      font-size: var(--text-lg);
-      font-weight: 700;
-      margin-top: var(--space-2);
-      font-variant-numeric: tabular-nums;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      margin-bottom: var(--space-4);
     }
     @media (max-width: 760px) {
-      .val-totals {
-        grid-template-columns: repeat(2, 1fr);
-      }
-      .val-totals > div:nth-child(2) {
-        border-right: 0;
-      }
       .val-card .rh-row {
         flex-wrap: wrap;
       }
-    }
-    .val-foot {
-      padding: var(--space-5) var(--space-7);
-      display: flex;
-      gap: var(--space-5);
-      justify-content: flex-end;
-      flex-wrap: wrap;
-      background: var(--sand-25);
     }
   </style>
 
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Validations</h1><p class="sub">{sousTitre}</p>
+        <h1>Validations</h1><p class="sub">Ce qui attend une décision : {sousTitre}.</p>
       </div>
     </div>
 
@@ -210,72 +173,55 @@ const sousTitre = a('manager') ? 'Congés de votre équipe en attente de décisi
       }
     </section>
 
-    <!-- PAIE : lecture, sans geste (circuit de paie à venir) -->
     {
-      NIVEAUX.map((n) => (
-        <section data-roles={n.roles} id={`v-${n.cle}`}>
-          <p class="rh-section-label">{n.titre}</p>
-          {erreurPaie ? (
-            <div class="val-card">
-              <Vide title="Campagnes indisponibles" icon="i-warning">
-                Le serveur n'a pas rendu les campagnes de paie. Rechargez la page dans un instant.
-              </Vide>
-            </div>
-          ) : n.runs.length === 0 ? (
-            <div class="val-card">
-              <Vide title="Rien à valider" icon="i-coins">
-                {n.vide}
-              </Vide>
-            </div>
+      voitLaPaie && (
+        <section id="v-paie" aria-label="Paie à valider">
+          <div class="v-paie-tete">
+            <p class="rh-section-label">Paie à valider</p>
+            {campagne && (
+              <ChoixMois
+                action="/validation"
+                annee={campagne.period_year}
+                mois={campagne.period_month}
+                annees={attente.map((r) => r.periodYear)}
+              />
+            )}
+          </div>
+          {campagne ? (
+            <MoisPaie campagne={campagne} profils={profils} adresse={`/validation?mois=${cle}`} />
           ) : (
-            n.runs.map((r) => (
-              <div class="val-card">
-                <div class="val-head">
-                  <div>
-                    <h2>Cycle — {periodLabel(r.periodMonth, r.periodYear)}</h2>
-                    <div class="meta">
-                      Réf.{' '}
-                      <span class="num" style="font-size:var(--text-xs)">
-                        {r.id}
-                      </span>
-                    </div>
+            <div class="val-card">
+              <Vide
+                title={erreurPaie ? 'Paie indisponible' : 'Aucune paie à valider'}
+                icon={erreurPaie ? 'i-warning' : 'i-check'}
+              >
+                {erreurPaie
+                  ? "Le serveur n'a pas rendu la paie. Rechargez la page dans un instant."
+                  : 'Aucun mois n’attend une validation. Le mois ouvert par la paie s’affichera ici.'}
+              </Vide>
+            </div>
+          )}
+          {autresMois.length > 0 && (
+            <div class="val-card">
+              {autresMois.map((r) => (
+                <a class="rh-row" href={`/validation?mois=${r.periodYear}-${r.periodMonth}`}>
+                  <div class="rh-row-main">
+                    <div class="rh-row-tt mois-titre">{nomDuMois({ annee: r.periodYear, mois: r.periodMonth })}</div>
+                    <div class="rh-row-meta">{r.id}</div>
                   </div>
-                  <span class={`em-badge em-badge--${PAYROLL_STATUS[r.status].variant} em-badge--lg`}>
+                  <span class={`em-badge em-badge--${PAYROLL_STATUS[r.status].variant} em-badge--sm`}>
                     <span class="em-badge-dot" />
                     {PAYROLL_STATUS[r.status].label}
                   </span>
-                </div>
-                <div class="val-totals">
-                  <div>
-                    <div class="k">Masse brute</div>
-                    <div class="v num">{fcfa(r.totalGross)}</div>
-                  </div>
-                  <div>
-                    <div class="k">Total net</div>
-                    <div class="v num">{fcfa(r.totalNet)}</div>
-                  </div>
-                  <div>
-                    <div class="k">Charges patronales</div>
-                    <div class="v num">{fcfa(Math.max(0, r.totalEmployerCost - r.totalGross))}</div>
-                  </div>
-                  <div>
-                    <div class="k">Coût employeur</div>
-                    <div class="v num">{fcfa(r.totalEmployerCost)}</div>
-                  </div>
-                </div>
-                <div class="val-foot">
-                  <Bientot icon="i-arrowright">Renvoyer</Bientot>
-                  <Bientot icon="i-check" variant="primary">
-                    {n.bouton}
-                  </Bientot>
-                </div>
-              </div>
-            ))
+                </a>
+              ))}
+            </div>
           )}
         </section>
-      ))
+      )
     }
   </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
 
   <script is:inline>
     // Décision sur un congé → POST /api/validations/conge. Le serveur décide de qui

@@ -167,6 +167,54 @@ if not frappe.db.exists("HR Letter", {"employee": employe}):
 compte("admin", "Admin", "System Manager")
 compte("gestion", "Gestion", "Gestion SM")
 
+# --- La paie : ceux qui valident, et quatre salariés payés à part, que les autres parcours ne touchent pas ---
+salarie("finance", "Finance", 30, "Payment Manager", responsable=direction)
+compte("compta", "Comptable", "Accounts User")
+payes = {
+    "paye": salarie("paye", "Paye", 31, responsable=direction),
+    "collegue": salarie("collegue", "Collegue", 32, responsable=direction),
+}
+for cle, nom, rang in (("fini", "Contrat fini", 33), ("nu", "Sans contrat", 34)):
+    payes[cle] = frappe.db.get_value("Employee", {"last_name": nom, "first_name": "Rf-g"}) or creer(
+        "Employee",
+        custom_person_id=f"PERS-{90000 + rang:05d}",
+        first_name="Rf-g",
+        last_name=nom,
+        gender="Female",
+        date_of_birth="1990-01-01",
+        date_of_joining="2024-01-15",
+        company=SOCIETE,
+        status="Active",
+        holiday_list=FERIES,
+    ).name
+
+# --- Deux mois au compte rendu posé d'avance, pour voir ce que le banc ne produit pas : plus de dix personnes,
+#     un code que l'écran ne connaît pas, un acompte trop gros ; puis un mois où il n'y a rien à dire. ---
+RIEN = {
+    "at": "2026-12-30 08:00:00", "by": adresse("paie"), "created": 3, "updated": 0, "removed": 0,
+    "skipped": [], "warnings": [], "vacataires": [], "deferred_acomptes": [], "carried_acomptes": [],
+    "unpaid_overtime": [], "pay_changes": [], "previous_month": None,
+}  # fmt: skip
+UNE = {"employee": payes["nu"], "employee_name": "Rf-g Sans contrat"}
+CHARGE = {
+    **RIEN,
+    "skipped": [
+        {"employee": f"EMP-9{n:04d}", "employee_name": f"Rf-g Personne {n}", "code": "NO_CONTRACT", "reason": "Aucun contrat"}
+        for n in range(1, 13)
+    ] + [{**UNE, "code": "CODE_NOUVEAU", "reason": "Une raison que l’écran ne connaît pas encore"}],
+    "deferred_acomptes": [
+        {**UNE, "acompte": "ACPT-ESSAI-1", "code": "QUOTA", "due": "2027-10", "reason": "Quotité", "amount": 900000,
+         "exceeds_quota": True, "last_pay": True},
+    ],
+    "unpaid_overtime": [{**UNE, "overtime": "HS-ESSAI-1", "period": "2027-09"}],
+}  # fmt: skip
+for mois, compte_rendu in (("10", CHARGE), ("11", RIEN)):
+    cle_mois = {"period_year": "2027", "period_month": mois, "status": ["!=", "Annulee"]}
+    campagne = frappe.db.get_value("Payroll Run", cle_mois) or creer(
+        "Payroll Run", company=SOCIETE, period_year="2027", period_month=mois, status="Preparation"
+    ).name
+    frappe.db.set_value("Payroll Run", campagne, "generation_report", json.dumps(compte_rendu, ensure_ascii=False))
+
 # --- Deux comptes ouverts par `provision_user`, comme en service : le dossier d'abord, à la même adresse ---
 from benin_hr.api.provisioning import provision_user  # noqa: E402  (se lit une fois le site ouvert)
 
@@ -206,6 +254,27 @@ if not frappe.db.exists("Localized Contract", {"employee": employe, "status": "A
     )
     contrat.status = "Actif"
     contrat.save(ignore_permissions=True)
+
+# Le contrat de « fini » s'arrête en février 2027 : le compte rendu de ce mois le signale.
+for cle, base, fin in (("paye", 300000, None), ("collegue", 420000, None), ("fini", 250000, "2027-02-15")):
+    if not frappe.db.exists("Localized Contract", {"employee": payes[cle]}):
+        contrat = creer(
+            "Localized Contract",
+            employee=payes[cle],
+            contract_type="CDD" if fin else "CDI",
+            start_date="2026-01-05",
+            end_date=fin,
+            base_salary=base,
+            payroll_profile="Administratif",
+            status="Brouillon",
+        )
+        contrat.status = "Actif"
+        contrat.save(ignore_permissions=True)
+if not frappe.db.exists("Prime Group", "Rf-g Encadrement"):
+    creer("Prime Group", group_name="Rf-g Encadrement", members=[{"employee": payes["collegue"]}])
+# Les primes posées par paie-primes.spec.ts : une par passage, elles s'empileraient.
+for nom in frappe.get_all("Prime Assignment", {"target_employee": ["in", list(payes.values())]}, pluck="name"):
+    frappe.delete_doc("Prime Assignment", nom, force=1, ignore_permissions=True)
 
 for mois in ("09", "11"):
     if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois}):

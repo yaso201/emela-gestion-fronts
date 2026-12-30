@@ -390,7 +390,9 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
                     <b>{String(i + 1).padStart(2, '0')}</b>
                     {s.label}
                   </td>
-                  <td>{nf(s.value)} F</td>
+                  <td>
+                    {nf(s.value)} {s.unit ?? 'F'}
+                  </td>
                 </>
               </tr>
             ))

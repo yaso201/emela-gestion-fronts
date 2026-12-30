@@ -1,0 +1,343 @@
+---
+import '../components/paie/blocs.css';
+import Layout from '../layouts/RhLayout.astro';
+import Drawer from '../components/Drawer.astro';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import ListesMois from '../components/paie/ListesMois.astro';
+import {
+  fcfa,
+  getDirectory,
+  getGroupesPrime,
+  getPrimes,
+  getTypesPrime,
+  moisCourant,
+  nomDuMois,
+} from '@emela/shared/rh-data';
+import type { CiblePrime, DirectoryEmployee, Prime } from '@emela/shared/rh-data';
+
+// Les primes d'un salarié ou d'un groupe. On en affecte une à partir d'un mois, on y met fin après un mois ;
+// on n'en désactive ni n'en supprime aucune : les mois déjà payés la perdraient.
+const [salarie, groupe] = (Astro.url.searchParams.get('pour') ?? '').startsWith('groupe:')
+  ? ['', Astro.url.searchParams.get('pour')!.slice(7)]
+  : [Astro.url.searchParams.get('pour') ?? '', ''];
+const cible: CiblePrime | null = groupe ? { groupe } : salarie ? { salarie } : null;
+
+let personnes: DirectoryEmployee[] = [];
+let groupes: string[] = [];
+let types: { code: string; prime_name: string; is_active: 0 | 1 }[] = [];
+let primes: Prime[] = [];
+let refus = '';
+try {
+  [personnes, groupes, types, primes] = await Promise.all([
+    getDirectory(),
+    getGroupesPrime(),
+    getTypesPrime(),
+    cible ? getPrimes(cible) : [],
+  ]);
+} catch (e) {
+  refus =
+    (e as { status?: number }).status === 403
+      ? 'Votre compte n’a pas le droit de lire les primes. Demandez-le à l’administrateur.'
+      : 'Le serveur n’a pas rendu les primes. Rechargez la page dans un instant.';
+}
+personnes = personnes
+  .filter((p) => p.status !== 'Left' || p.id === salarie)
+  .sort((a, b) => a.employeeName.localeCompare(b.employeeName, 'fr'));
+const nom = groupe ? `Groupe ${groupe}` : (personnes.find((p) => p.id === salarie)?.employeeName ?? salarie);
+const nomPrime = (code: string) => types.find((t) => t.code === code)?.prime_name ?? code;
+
+const ici = moisCourant();
+const cle = `${ici.annee}-${ici.mois}`;
+const enMois = (iso: string) => ({ annee: iso.slice(0, 4), mois: iso.slice(5, 7) });
+const etat = (p: Prime): [string, string] => {
+  if (!p.is_active) return ['Désactivée', 'neutral'];
+  if (p.effective_to && p.effective_to.slice(0, 7) < cle) return ['Terminée', 'neutral'];
+  return p.effective_from.slice(0, 7) > cle ? ['À venir', 'info'] : ['En cours', 'success'];
+};
+const origine = (p: Prime) =>
+  p.target_type === 'Groupe'
+    ? `par le groupe « ${p.target_group} »`
+    : p.target_type === 'Catégorie salariale'
+      ? `par la catégorie « ${p.target_category} »`
+      : 'pour cette personne';
+const periode = (p: Prime) =>
+  `à partir de la paie de ${nomDuMois(enMois(p.effective_from))}` +
+  (p.effective_to ? `, jusqu’à celle de ${nomDuMois(enMois(p.effective_to))} comprise` : '');
+const valeur = (p: Prime) =>
+  p.amount_type === 'Fixe' ? `${fcfa(p.amount)} par mois` : `${p.percent.toLocaleString('fr-FR')} % du salaire de base`;
+/** Seule la prime posée sur ce qu'on regarde s'arrête d'ici : celle d'un groupe touche d'autres personnes. */
+const arretable = (p: Prime) =>
+  p.is_active && !p.effective_to && (groupe ? p.target_group === groupe : p.target_employee === salarie);
+---
+
+<Layout title="Primes — emela RH" page="primes">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Primes</h1>
+        <p class="sub">Les primes d'un salarié ou d'un groupe, mois par mois.</p>
+      </div>
+    </div>
+
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Primes non visibles" icon="i-lock">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          <form class="rh-card bloc choix" method="get" action="/primes">
+            <div class="em-field">
+              <label class="em-field-label" for="pour">
+                Salarié ou groupe
+              </label>
+              <select class="em-select" id="pour" name="pour" required>
+                <option value="">Choisir…</option>
+                {groupes.length > 0 && (
+                  <optgroup label="Groupes">
+                    {groupes.map((g) => (
+                      <option value={`groupe:${g}`} selected={g === groupe}>
+                        {g}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Salariés">
+                  {personnes.map((p) => (
+                    <option value={p.id} selected={p.id === salarie}>
+                      {p.employeeName} ({p.id})
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+            <button class="em-btn em-btn--secondary">Voir ses primes</button>
+          </form>
+
+          {cible && (
+            <section class="rh-card bloc" aria-labelledby="nom">
+              <div class="bloc-tete">
+                <h2 id="nom">{nom}</h2>
+                <button class="em-btn em-btn--primary" data-drawer-open="t-affecter">
+                  <Icon name="i-plus" cls="ico-sm" />
+                  Affecter une prime
+                </button>
+              </div>
+              {primes.length === 0 ? (
+                <Vide title="Aucune prime" icon="i-coins">
+                  {groupe ? 'Ce groupe n’a encore aucune prime.' : 'Cette personne n’a encore aucune prime.'}
+                </Vide>
+              ) : (
+                <ul class="primes">
+                  {primes.map((p) => (
+                    <li data-prime={p.name}>
+                      <div>
+                        <b>{nomPrime(p.prime_type)}</b>, {valeur(p)}
+                        <small>{groupe ? periode(p) : `${origine(p)}, ${periode(p)}`}</small>
+                      </div>
+                      <div class="droite">
+                        <span class={`em-badge em-badge--${etat(p)[1]} em-badge--sm`}>{etat(p)[0]}</span>
+                        {arretable(p) && (
+                          <button
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            data-finir={p.name}
+                            data-nom={`${nomPrime(p.prime_type)}, ${valeur(p)}`}
+                            aria-label={`Mettre fin : ${nomPrime(p.prime_type)}, ${valeur(p)}`}
+                          >
+                            Mettre fin
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!groupe && (
+                <p class="bloc-note">
+                  Une même prime n'est jamais payée deux fois : celle de la personne passe avant celle du groupe, et la
+                  plus récente avant l'ancienne.
+                </p>
+              )}
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+
+  {
+    cible && !refus && (
+      <>
+        <Drawer id="t-affecter" title="Affecter une prime" sub={nom}>
+          <div class="em-field">
+            <label class="em-field-label" for="prime">
+              Prime
+            </label>
+            <select class="em-select" id="prime">
+              {types
+                .filter((t) => t.is_active)
+                .map((t) => (
+                  <option value={t.code}>{t.prime_name}</option>
+                ))}
+            </select>
+          </div>
+          <div class="em-field">
+            <label class="em-field-label" for="sorte">
+              Montant
+            </label>
+            <select class="em-select" id="sorte">
+              <option value="somme">Une somme fixe par mois</option>
+              <option value="part">Une part du salaire de base</option>
+            </select>
+          </div>
+          <div class="em-field">
+            <label class="em-field-label" for="valeur" id="valeur-libelle">
+              Somme en francs, pour un mois plein
+            </label>
+            <input class="em-input" id="valeur" inputmode="decimal" autocomplete="off" />
+          </div>
+          <fieldset class="periode" id="depuis" aria-describedby="depuis-aide">
+            <legend class="em-field-label">À partir de la paie de</legend>
+            <ListesMois {...ici} />
+            <span class="em-field-help" id="depuis-aide">
+              Un mois déjà validé ne change pas : la prime y paraîtrait comme un écart.
+            </span>
+          </fieldset>
+          <Fragment slot="foot">
+            <button class="em-btn em-btn--secondary" data-drawer-close>
+              Revenir
+            </button>
+            <button class="em-btn em-btn--primary" id="affecter" data-salarie={salarie} data-groupe={groupe}>
+              Affecter la prime
+            </button>
+          </Fragment>
+        </Drawer>
+
+        <Drawer id="t-finir" title="Mettre fin à une prime" sub={nom}>
+          <p class="texte">
+            <b id="finir-nom" />
+          </p>
+          <fieldset class="periode" id="dernier" aria-describedby="dernier-aide">
+            <legend class="em-field-label">Dernière paie qui la verse</legend>
+            <ListesMois {...ici} />
+            <span class="em-field-help" id="dernier-aide">
+              Les bulletins déjà faits gardent cette prime. Après ce mois, elle n'est plus versée.
+            </span>
+          </fieldset>
+          <Fragment slot="foot">
+            <button class="em-btn em-btn--secondary" data-drawer-close>
+              Revenir
+            </button>
+            <button class="em-btn em-btn--primary" id="finir">
+              Mettre fin à la prime
+            </button>
+          </Fragment>
+        </Drawer>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  const id = <T extends HTMLElement>(i: string) => document.getElementById(i) as T;
+  const moisDe = (groupe: string) => {
+    const [mois, annee] = id(groupe).querySelectorAll('select');
+    return `${annee.value}-${mois.value}`;
+  };
+
+  const sorte = id<HTMLSelectElement>('sorte');
+  sorte?.addEventListener('change', () => {
+    id('valeur-libelle').textContent =
+      sorte.value === 'part' ? 'Part du salaire de base, en pour cent' : 'Somme en francs, pour un mois plein';
+  });
+
+  const affecter = id<HTMLButtonElement>('affecter');
+  affecter?.addEventListener('click', async () => {
+    const rep = await window.EmelaEnvoi.envoyer(affecter, '/api/primes/affecter', {
+      ...affecter.dataset,
+      prime: id<HTMLSelectElement>('prime').value,
+      sorte: sorte.value,
+      valeur: id<HTMLInputElement>('valeur').value,
+      depuis: moisDe('depuis'),
+    });
+    if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger('Prime affectée');
+  });
+
+  const finir = id<HTMLButtonElement>('finir');
+  document.querySelectorAll<HTMLButtonElement>('[data-finir]').forEach((bouton) =>
+    bouton.addEventListener('click', () => {
+      const { finir: prime, nom } = bouton.dataset;
+      finir.dataset.prime = prime;
+      id('finir-nom').textContent = nom ?? '';
+      window.EmelaEnvoi.effacerRefus(finir);
+      window.RhDrawer.open('t-finir');
+    }),
+  );
+  finir?.addEventListener('click', async () => {
+    const rep = await window.EmelaEnvoi.envoyer(finir, '/api/primes/terminer', {
+      prime: finir.dataset.prime,
+      dernier: moisDe('dernier'),
+    });
+    if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger('Fin de la prime enregistrée');
+  });
+</script>
+
+<style>
+  .choix {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+  .choix .em-field {
+    flex: 1 1 240px;
+    min-width: 0;
+    margin: 0;
+  }
+  .primes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .primes li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-5);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .primes li:first-child {
+    border-top: 0;
+  }
+  .primes li > div:first-child {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+  .primes small {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .droite {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .periode {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .texte {
+    margin: 0;
+  }
+</style>

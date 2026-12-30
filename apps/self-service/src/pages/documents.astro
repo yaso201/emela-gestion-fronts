@@ -273,10 +273,7 @@ const REQUESTABLE = [
           return {};
         });
         if (res.ok) {
-          hrToast('Demande envoyée au service RH', true);
-          setTimeout(function () {
-            location.reload();
-          }, 800);
+          EmelaEnvoi.annoncerEtRecharger('Demande envoyée au service RH');
         } else {
           hrToast(d.error || 'Échec de la demande', false);
         }

@@ -375,12 +375,12 @@ export const frappeSource: DataSource = {
   // table `components`). Le PDF officiel reste servi par le back.
   getPayslipDetail: async (id) => {
     const s = await doc<any>('Payroll Slip', id);
-    let journal: { label: string; value: number }[] = [];
+    let journal: PayslipDetail['journal'] = [];
     try {
       const j = JSON.parse(s.calculation_journal ?? '{}');
       journal = Object.values(j)
         .filter((x: any) => x && x.label && typeof x.result === 'number')
-        .map((x: any) => ({ label: x.label, value: x.result }));
+        .map((x: any) => ({ label: x.label, value: x.result, unit: 'paid_days' in x ? 'jours' : 'F' }));
     } catch {
       /* journal absent */
     }
@@ -393,7 +393,13 @@ export const frappeSource: DataSource = {
       { label: 'Risques professionnels', employer: s.rp_employer ?? 0 },
       { label: 'VPS (versement patronal sur salaires)', employer: s.vps_employer ?? 0 },
       { label: 'ITS', employee: s.its_amount ?? 0 },
-      { label: 'Autres retenues', employee: s.other_deductions ?? 0 },
+      {
+        // Le serveur compte l'acompte dans les autres retenues : la ligne dit sa part, sans rien soustraire.
+        label: s.acompte_deduction
+          ? `Autres retenues, dont ${s.acompte_deduction.toLocaleString('fr-FR')} F d’acompte remboursé`
+          : 'Autres retenues',
+        employee: s.other_deductions ?? 0,
+      },
     ];
     const deductionsTotal = (s.cnss_employee ?? 0) + (s.its_amount ?? 0) + (s.other_deductions ?? 0);
     const partPatronale = deductionLines.reduce((t, l) => t + (l.employer ?? 0), 0);

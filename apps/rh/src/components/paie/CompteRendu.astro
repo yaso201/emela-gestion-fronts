@@ -1,0 +1,128 @@
+---
+import Personnes from './Personnes.astro';
+import type { Ligne } from './Personnes.astro';
+import {
+  ACOMPTE_TROP_GROS,
+  ACOMPTES,
+  ALERTES,
+  CHANGEMENTS,
+  deMois,
+  dire,
+  ECARTS,
+  LAISSES,
+  nomDuMois,
+  quand,
+} from '@emela/shared/rh-data';
+import type { CompteRendu, Mois, Signalement } from '@emela/shared/rh-data';
+
+// Le compte rendu de la génération, liste par liste. Il se lit avant la validation.
+interface Props {
+  rapport: CompteRendu;
+  /** Le mois payé : des heures d'avant ne se rattrapent pas seules. */
+  mois: Mois;
+  auteur: string;
+}
+const { rapport, mois, auteur } = Astro.props;
+const { created, updated, removed, previous_month: avant } = rapport;
+
+const enMois = (due: unknown): Mois | null => {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(due ?? ''));
+  return m && { annee: m[1], mois: m[2] };
+};
+const nommer = (due: unknown) => {
+  const m = enMois(due);
+  return m ? nomDuMois(m) : 'mois illisible';
+};
+const ligne = (s: Signalement, detail: string, dit: { texte?: string; remede?: string }): Ligne => ({
+  nom: s.employee_name || s.employee,
+  detail,
+  texte: dit.texte ?? '',
+  remede: dit.remede,
+});
+const acompte = (s: Signalement): Ligne => {
+  const l = ligne(
+    s,
+    `Acompte ${s.acompte}, dû en ${nommer(s.due)}`,
+    s.exceeds_quota ? ACOMPTE_TROP_GROS : dire(ACOMPTES, s.code, s.reason),
+  );
+  return s.last_pay ? { ...l, texte: `${l.texte} Dernière paie connue de cette personne : décidez maintenant.` } : l;
+};
+const heures = (s: Signalement): Ligne =>
+  ligne(s, `Heures de ${nommer(s.period)}`, {
+    texte: 'Heures validées, mais aucun bulletin ne les paie.',
+    remede:
+      s.period === `${mois.annee}-${mois.mois}`
+        ? 'Si elles viennent d’être validées, générez de nouveau.'
+        : `Demandez aux RH de les ressaisir en ${nomDuMois(mois)}.`,
+  });
+
+const LISTES: { titre: string; ton: string; lignes: Ligne[] }[] = [
+  {
+    titre: 'Laissés de côté, sans bulletin',
+    ton: 'error',
+    lignes: rapport.skipped.map((s) => ligne(s, s.employee, dire(LAISSES, s.code, s.reason))),
+  },
+  {
+    titre: 'Avec un bulletin, à vérifier',
+    ton: 'warning',
+    lignes: rapport.warnings.map((s) => ligne(s, s.employee, dire(ALERTES, s.code, s.reason))),
+  },
+  { titre: 'Acomptes approuvés, non retenus', ton: 'warning', lignes: rapport.deferred_acomptes.map(acompte) },
+  { titre: 'Heures validées, non payées', ton: 'warning', lignes: rapport.unpaid_overtime.map(heures) },
+  {
+    titre: avant ? `Le mois précédent n’est plus juste` : '',
+    ton: 'warning',
+    lignes: (avant?.gaps ?? []).map((g) =>
+      ligne(g, avant!.payroll_run, {
+        texte: dire(ECARTS, g.code, g.reason).texte,
+        remede: 'Rien n’est rattrapé tout seul : signalez-le à la direction.',
+      }),
+    ),
+  },
+  {
+    titre: 'Changements depuis le mois précédent',
+    ton: 'neutral',
+    lignes: rapport.pay_changes.map((s) => ligne(s, s.employee, dire(CHANGEMENTS, s.code, s.reason))),
+  },
+  {
+    titre: 'Acomptes d’un mois passé, retenus ce mois',
+    ton: 'neutral',
+    lignes: rapport.carried_acomptes.map((s) =>
+      ligne(s, `Acompte ${s.acompte}`, { texte: `Il était dû en ${nommer(s.due)}. Rien à faire.` }),
+    ),
+  },
+  {
+    titre: 'Vacataires',
+    ton: 'neutral',
+    lignes: rapport.vacataires.map((s) => ligne(s, s.employee, { texte: 'Payés par leur propre circuit.' })),
+  },
+].filter((l) => l.lignes.length > 0);
+const combien = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+---
+
+<section class="rh-card bloc" id="compte-rendu" data-rapport aria-labelledby="compte-rendu-titre">
+  <div class="bloc-tete">
+    <h2 id="compte-rendu-titre">Compte rendu de la génération</h2>
+    <p>
+      Le {quand(rapport.at)}, par {auteur} : {combien(created, 'créé')},
+      {' '}{combien(updated, 'recalculé')}, {combien(removed, 'retiré')}.
+    </p>
+  </div>
+  {
+    LISTES.length === 0 ? (
+      <p>
+        Rien à signaler pour la paie {deMois(mois)} : personne n’est laissé de côté, aucune alerte, aucun acompte
+        reporté, aucune heure oubliée.
+      </p>
+    ) : (
+      LISTES.map((l) => (
+        <section class="bloc-liste">
+          <h3>
+            {l.titre} <span class={`em-badge em-badge--${l.ton} em-badge--sm`}>{l.lignes.length}</span>
+          </h3>
+          <Personnes lignes={l.lignes} />
+        </section>
+      ))
+    )
+  }
+</section>

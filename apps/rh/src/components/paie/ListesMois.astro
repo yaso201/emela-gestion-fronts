@@ -1,0 +1,40 @@
+---
+import { LES_MOIS, moisCourant } from '@emela/shared/rh-data';
+import type { Mois } from '@emela/shared/rh-data';
+
+// Un mois et une année, en français : le champ « mois » du navigateur parle la langue du navigateur.
+interface Props extends Mois {
+  annees?: string[];
+}
+const { annee, mois, annees = [] } = Astro.props;
+const ici = Number(moisCourant().annee);
+const choix = [...new Set([...annees, annee, String(ici - 1), String(ici), String(ici + 1)])].sort();
+---
+
+<span class="listes-mois">
+  <select class="em-select" name="m" aria-label="Mois">
+    {
+      LES_MOIS.map(([n, nom]) => (
+        <option value={n} selected={n === mois}>
+          {nom}
+        </option>
+      ))
+    }
+  </select>
+  <select class="em-select" name="a" aria-label="Année">
+    {choix.map((a) => <option selected={a === annee}>{a}</option>)}
+  </select>
+</span>
+
+<style>
+  .listes-mois {
+    display: flex;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .listes-mois select {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+</style>

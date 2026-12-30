@@ -1,0 +1,62 @@
+/* Blocs communs aux pages de la paie. */
+.bloc {
+  padding: var(--space-6) var(--space-7);
+  margin-bottom: var(--space-6);
+}
+.bloc-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+.bloc-tete h2 {
+  font-size: var(--text-md);
+  margin: 0;
+}
+.bloc-tete p,
+.bloc-note {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  margin: 0;
+}
+.bloc-note {
+  margin-top: var(--space-4);
+  max-width: 68ch;
+}
+.bloc-liste {
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-5) 0;
+}
+.bloc-liste:last-child {
+  padding-bottom: 0;
+}
+.bloc-liste h3 {
+  font-size: var(--text-base);
+  margin: 0 0 var(--space-4);
+}
+.bloc-tete .mois-titre {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+}
+.mois-titre::first-letter {
+  text-transform: uppercase;
+}
+.mois-suite {
+  margin: 0;
+  max-width: 68ch;
+}
+.mois-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 760px) {
+  .bloc {
+    padding: var(--space-5);
+  }
+}
