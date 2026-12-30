@@ -121,7 +121,8 @@ export const voitTousLesMois = (): Promise<boolean> =>
   );
 
 /** Qui saisit une prime. La direction les lit, sans plus. */
-export const tientLesPrimes = (): Promise<boolean> => aUnRole('HR User', 'Payroll User', 'System Manager');
+export const tientLesPrimes = (): Promise<boolean> =>
+  aUnRole('HR User', 'Payroll User', 'Payment User', 'System Manager');
 
 /** Les profils qui lisent les montants de chacun, à l'écran comme dans les routes : la paie, et la direction (DEC-386).
  *  Lire n'est pas agir : les gestes ont leurs propres droits. La comptabilité garde des totaux. */

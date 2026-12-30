@@ -54,3 +54,11 @@ export async function moisDejaValides(du: string, au: string | null): Promise<Mo
     .filter((m) => m >= du.slice(0, 7) && (!au || m <= au.slice(0, 7)))
     .map((m) => ({ annee: m.slice(0, 4), mois: m.slice(5) }));
 }
+/** Les adresses des pièces jointes à ce contrat. Une décision qui n'y est pas n'est lisible que de qui l'a déposée. */
+export const piecesDuContrat = async (contrat: string): Promise<string[]> =>
+  (
+    await resource<{ file_url: string }[]>('File', ['file_url'], {
+      attached_to_doctype: CONTRAT,
+      attached_to_name: contrat,
+    })
+  ).map((f) => f.file_url);

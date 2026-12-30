@@ -18,6 +18,7 @@ import {
   getNomsComptes,
   getRappels,
   moisCourant,
+  repereDuRappel,
 } from '@emela/shared/rh-data';
 import type { Rappel } from '@emela/shared/rh-data';
 
@@ -117,6 +118,9 @@ const ici = moisCourant();
                     ) : (
                       <small>{direSuivi(r)}</small>
                     )}
+                    {(r.overtime?.length ?? 0) > 0 && (
+                      <small>Il paie aussi les heures supplémentaires de ce mois.</small>
+                    )}
                     {r.document && (
                       <a
                         href={`/api/paie/piece?rappel=${encodeURIComponent(r.name)}`}
@@ -136,7 +140,7 @@ const ici = moisCourant();
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
                         data-ouvre="approuver"
-                        data-valeurs={json({ rappel: r.name, montant: r.amount })}
+                        data-valeurs={json({ rappel: r.name, vu: repereDuRappel(r) })}
                         data-sujet={`${nom(r)}, paie ${deMois(mois(r))}`}
                         data-textes={json({
                           demande: direMontantRappel(r.amount),
@@ -144,7 +148,7 @@ const ici = moisCourant();
                           motif: r.reason,
                           piece: r.document ? 'Lisez-la dans la liste avant d’approuver.' : 'Aucune.',
                         })}
-                        data-traits={contraire(r) ? 'contraire' : ''}
+                        data-traits={[contraire(r) && 'contraire', r.needs_reason && 'motif'].filter(Boolean).join(' ')}
                         aria-label={`Approuver le rappel de ${nom(r)}`}
                       >
                         Approuver
@@ -216,6 +220,13 @@ const ici = moisCourant();
           <p class="tiroir-texte">
             Pièce jointe : <span data-dit="piece" />
           </p>
+          <Champ
+            nom="motif"
+            libelle="Pourquoi l’approuver quand même ?"
+            sorte="long"
+            si="motif"
+            aide="Ce montant n’est pas celui du calcul. Votre motif reste au dossier du rappel."
+          />
           <p class="tiroir-texte">
             Il passera au prochain bulletin généré, sauf si le mois d’origine est refait. Une fois sur un bulletin
             validé, il ne change plus : une erreur se corrige par un autre rappel.
@@ -294,6 +305,14 @@ const ici = moisCourant();
                 disabled
               />
             </div>
+            <label class="choix" id="rappel-heures" hidden>
+              <input type="checkbox" name="heures" disabled />
+              <span>
+                <b>Ce montant paie aussi les heures en retard de ce mois</b>
+                Au montant calculé, elles y sont déjà. Pour un autre montant, cochez si elles y sont : elles ne seront
+                plus payées ailleurs.
+              </span>
+            </label>
             <div class="em-field" id="rappel-plafond" hidden>
               <label class="em-field-label" for="rappel-plafond-champ">
                 Reprise au plus par mois, en francs (facultatif)
@@ -371,9 +390,13 @@ const ici = moisCourant();
     /** Une autre personne, un autre mois : ce qui a été lu ne vaut plus, ni ce qui a été écrit pour lui. */
     const oublier = () => {
       suite.hidden = true;
-      for (const c of formulaire.querySelectorAll<HTMLInputElement>('input:not([type="radio"]), textarea'))
+      for (const c of formulaire.querySelectorAll<HTMLInputElement>(
+        'input:not([type="radio"], [type="checkbox"]), textarea',
+      ))
         c.value = '';
-      formulaire.querySelectorAll<HTMLInputElement>('[type="radio"]').forEach((c) => (c.checked = false));
+      formulaire
+        .querySelectorAll<HTMLInputElement>('[type="radio"], [type="checkbox"]')
+        .forEach((c) => (c.checked = false));
       saisie(false);
     };
     function montrerPlafond() {
@@ -422,6 +445,10 @@ const ici = moisCourant();
           .querySelectorAll<HTMLInputElement>('[name="sens"]')
           .forEach((r) => (r.checked = r.value === rep.data.sens));
         montrerPlafond();
+        const heures = un<HTMLInputElement>('[name="heures"]');
+        heures.checked = false;
+        heures.disabled = !rep.data.heures;
+        un('#rappel-heures').hidden = !rep.data.heures;
       }
       suite.focus();
     });

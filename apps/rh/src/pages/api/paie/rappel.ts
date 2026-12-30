@@ -1,6 +1,8 @@
 import type { APIRoute } from 'astro';
 import {
   approuverRappel,
+  deMois,
+  demandeATort,
   demanderRappel,
   deposerPiece,
   direMontantRappel,
@@ -12,6 +14,7 @@ import {
   proposerRappel,
   RefusServeur,
   rejeterRappel,
+  repereDuRappel,
   retirerPiece,
   repondre,
   SANS_CONFIRMATION,
@@ -58,7 +61,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         dit: direProposition(p, annee, mois),
         montant: p.amount ? Math.abs(p.amount) : null,
         sens: p.amount ? (p.amount < 0 ? 'trop' : 'manque') : null,
-        formulaire: PROPOSITIONS[p.code]?.formulaire ?? true,
+        formulaire: !demandeATort(p) && (PROPOSITIONS[p.code]?.formulaire ?? true),
+        heures: (p.overtime?.length ?? 0) > 0,
         // Quand le calcul tient compte des demandes, sa phrase les dit déjà.
         existants: (p.code === 'PROPOSED' ? [] : p.rappels).map((r) => direMontantRappel(r.amount)),
       });
@@ -81,6 +85,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     let deposee: PieceDeposee | null = null;
     try {
       deposee = piece ? await deposerPiece(piece, `piece-rappel-${annee}-${mois}`) : null;
+      // Les heures se nomment d'après le serveur, jamais d'après la page.
+      const heures = lu.heures === true ? (await proposerRappel(employee, annee, mois)).overtime : undefined;
       const { amount } = await demanderRappel({
         employee,
         annee,
@@ -89,6 +95,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         motif,
         piece: deposee?.file_url,
         plafond,
+        heures,
       });
       return repondre({ dit: `Rappel demandé, ${direMontantRappel(amount)} : une autre personne l’approuve` });
     } catch (e) {
@@ -100,19 +107,21 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (geste === 'approuver' || geste === 'rejeter') {
     if (!rappel) return repondre({ error: 'Requête invalide.' }, 400);
     if (geste === 'rejeter' && !motif) return repondre({ error: 'Dites pourquoi : le motif reste au dossier.' }, 400);
-    const montant = lu?.montant;
+    let lue = 0;
     if (geste === 'approuver') {
-      if (typeof montant !== 'number') return repondre({ error: 'Requête invalide.' }, 400);
+      const vu = texte(lu?.vu);
+      if (!vu) return repondre({ error: 'Requête invalide.' }, 400);
       try {
         const actuel = (await getRappels()).find((r) => r.name === rappel);
-        if (actuel && actuel.amount !== montant)
+        if (actuel && repereDuRappel(actuel) !== vu)
           return repondre(
             {
-              error: `Le montant a changé pendant que vous le lisiez : c’est maintenant ${direMontantRappel(actuel.amount)}. Rien n’est approuvé. Rechargez la page, puis relisez.`,
+              error: `Cette demande a changé pendant que vous la lisiez : elle porte maintenant sur ${direMontantRappel(actuel.amount)}, pour ${actuel.employee_name ?? actuel.employee}, paie ${deMois({ annee: actuel.origin_year, mois: actuel.origin_month })}. Rien n’est approuvé. Rechargez la page, puis relisez.`,
               recharger: true,
             },
             409,
           );
+        lue = actuel?.amount ?? 0;
       } catch (e) {
         return refuser(e, false);
       }
@@ -122,7 +131,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         await rejeterRappel(rappel, motif);
         return repondre({ dit: 'Rappel rejeté' });
       }
-      const { amount } = await approuverRappel(rappel, montant);
+      const { amount } = await approuverRappel(rappel, lue, motif || undefined);
       return repondre({ dit: `Rappel approuvé : ${direMontantRappel(amount)}, au prochain bulletin généré` });
     } catch (e) {
       return refuser(e, true);

@@ -115,7 +115,8 @@ export const ACOMPTES: Table = {
   },
   NOT_YET_DUE: {
     texte: 'Il est dû plus tard, mais aucune paie n’est prévue après ce mois.',
-    remede: 'Récupérez-le sur le solde de tout compte.',
+    remede:
+      'Récupérez-le sur le solde de tout compte, et prévenez la paie si cette personne revient un jour : il serait repris.',
   },
   DUE_UNREADABLE: {
     texte: 'Son mois de remboursement est illisible.',
@@ -245,6 +246,8 @@ export const CONTROLE: Table = {
   },
   PAYER_AMONG_PAID: { remede: 'Une autre personne relit ce montant.' },
   ARREARS_PAID_BY_APPROVER: { remede: 'Une autre personne relit ce rappel et sa pièce.' },
+  ARREARS_NOT_AS_PROPOSED: { remede: 'Une autre personne relit ce rappel, sa pièce et le motif de l’approbation.' },
+  PRIME_AUTHOR_AMONG_PAID: { remede: 'Une autre personne relit cette prime.' },
   ACOMPTE_BEFORE_TAKEOVER: { remede: 'La comptabilité vérifie que l’écriture d’ouverture reprend cet acompte.' },
   CHEQUE_NEW_BOOK: { remede: 'Retrouvez les chèques qui restaient à l’ancien carnet.' },
 };

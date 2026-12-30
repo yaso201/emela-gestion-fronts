@@ -124,7 +124,7 @@ test('[P03] une prime mal saisie se retire, puis se refait : jamais deux pour le
 }) => {
   test.setTimeout(90_000);
   await nettoyer();
-  const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${paye}`);
+  const ecran = await ouvrir(browser, RH, 'paie', `/primes?pour=${paye}`);
   await affecter(ecran, '250000', JUIN);
   await expect(laPrime(ecran, '250 000 F')).toContainText('À venir');
   await affecter(ecran, '25000', JUIN);

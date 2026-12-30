@@ -29,6 +29,10 @@ export type Rappel = {
   passed_amount: number;
   remaining_amount: number;
   allowed_actions: ('approve' | 'reject')[];
+  /** Depuis G15 : le montant n'est pas celui du calcul, l'approbation demande un motif, gardé au dossier. */
+  needs_reason?: boolean;
+  /** Depuis G15 : les déclarations d'heures que ce rappel paie. */
+  overtime?: string[];
 };
 export type Proposition = {
   /** `null` : le système ne sait pas. L'écran demande le montant, il n'affiche pas 0. */
@@ -39,6 +43,8 @@ export type Proposition = {
   paid: number | null;
   already_requested: number;
   rappels: { name: string; amount: number; status: StatutRappel }[];
+  /** Depuis G15 : les heures validées de ce mois que rien ne paie. */
+  overtime?: string[];
 };
 export type DemandeRappel = {
   employee: string;
@@ -48,7 +54,24 @@ export type DemandeRappel = {
   motif: string;
   piece?: string;
   plafond?: number;
+  heures?: string[];
 };
+
+/** Tout ce que la liste montre d'une demande : la personne qui approuve l'a lu, et n'approuve rien d'autre. */
+export const repereDuRappel = (r: Rappel): string =>
+  JSON.stringify([
+    r.employee,
+    r.origin_year,
+    r.origin_month,
+    r.amount,
+    r.monthly_cap,
+    r.reason,
+    r.document,
+    r.proposal_code,
+    r.proposed_amount,
+    r.requested_by,
+    r.overtime,
+  ]);
 
 export const getRappels = (): Promise<Rappel[]> => method(`${RAPPELS}.list_rappels`);
 export const proposerRappel = (employee: string, annee: string, mois: string): Promise<Proposition> =>
@@ -62,10 +85,11 @@ export const demanderRappel = (d: DemandeRappel): Promise<Rappel> =>
     reason: d.motif,
     document: d.piece,
     monthly_cap: d.plafond,
+    overtime: d.heures?.length ? d.heures : undefined,
   });
-/** `expected_amount` : le montant lu par la personne. Le serveur le compare sous son verrou après G15 ; avant, il l'ignore. */
-export const approuverRappel = (rappel: string, expected_amount: number): Promise<Rappel> =>
-  writeMethod(`${RAPPELS}.approve_rappel`, { rappel, expected_amount });
+/** `expected_amount` : le montant lu par la personne ; le serveur le compare sous son verrou. Avant G15, il ignore les deux. */
+export const approuverRappel = (rappel: string, expected_amount: number, reason?: string): Promise<Rappel> =>
+  writeMethod(`${RAPPELS}.approve_rappel`, { rappel, expected_amount, reason });
 export const rejeterRappel = (rappel: string, reason: string): Promise<Rappel> =>
   writeMethod(`${RAPPELS}.reject_rappel`, { rappel, reason });
 

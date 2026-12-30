@@ -158,6 +158,7 @@ export type CorpsPaiement = {
   ordre?: string;
   operateur?: string;
   ecriture?: string;
+  statut?: string;
   bulletin?: string;
   cheque?: string;
   numero?: string;
@@ -236,6 +237,7 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
       wrong_number: c.cas === 'numero' ? 1 : 0,
       returned: c.cas === 'rendu' ? 1 : 0,
       expected_entry: c.ecriture ?? '',
+      expected_status: c.statut,
     }),
   ],
   preparer_ordre: [

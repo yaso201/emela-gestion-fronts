@@ -65,11 +65,13 @@ const heures = (s: Signalement): Ligne => {
   return {
     ...ligne(s, `Heures de ${nommer(s.period)}`, {
       texte: 'Heures validées, mais aucun bulletin ne les paie.',
-      remede: deCeMois
-        ? 'Si elles viennent d’être validées, générez de nouveau.'
-        : 'Ne ressaisissez pas ces heures : demandez un rappel pour ce mois, s’il ne l’est pas déjà.',
+      remede: s.rappel
+        ? 'Un rappel les retient, et ne passera plus. Rejetez-le, puis générez de nouveau.'
+        : deCeMois
+          ? 'Si elles viennent d’être validées, générez de nouveau.'
+          : 'Ne ressaisissez pas ces heures : demandez un rappel pour ce mois, s’il ne l’est pas déjà.',
     }),
-    lien: deCeMois ? undefined : { href: '/paie/rappels', texte: 'Ouvrir les rappels' },
+    lien: deCeMois && !s.rappel ? undefined : { href: '/paie/rappels', texte: 'Ouvrir les rappels' },
   };
 };
 

@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { adresse, attendreRefus, Base, ouvrir, RH } from './outils';
+import { attendreRefus, Base, ouvrir, RH } from './outils';
 
 let base: Base;
 test.beforeAll(async () => {
@@ -87,18 +87,19 @@ for (const c of CAS) {
   });
 }
 
-test('déclarations : le serveur refuse un compte sans droit, la raison s’affiche, aucun fichier', async ({
-  browser,
-}) => {
-  // « Payroll User » ouvre la page, mais le back réserve les états à d'autres rôles. Chaque `bench migrate` lui
-  // ajoute « Payment User », qui en a le droit : on remet le compte tel qu'à son ouverture.
-  const admin = await Base.ouvrir('admin');
-  await admin.modifier('User', adresse('gestpaie'), { roles: [{ role: 'Payroll User' }] });
-  await admin.fermer();
-  const page = await ouvrir(browser, RH, 'gestpaie', '/declarations');
-  let fichiers = 0;
-  page.on('download', () => fichiers++);
-  await page.locator('#etat-cnss').getByRole('button', { name: 'Bordereau PDF' }).click();
-  await attendreRefus(page, /pas le droit/);
-  expect(fichiers).toBe(0);
+test('déclarations : le serveur refuse un compte sans droit, aucun bouton n’y prétend', async ({ browser }) => {
+  // Le gestionnaire RH ouvre la page en lecture : aucun bouton n'y produit d'état, et l'appel forcé est refusé.
+  const page = await ouvrir(browser, RH, 'gestrh', '/declarations');
+  await expect(page.locator('#etat-cnss')).toBeVisible();
+  await expect(page.getByRole('button', { name: /PDF|CSV|Calculer|Produire/ })).toHaveCount(0);
+  const force = await page.evaluate(async () => {
+    const r = await fetch('/api/declarations/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ method: 'generate_cnss_declaration', params: { year: '2026', quarter: 'T3' } }),
+    });
+    return { status: r.status, corps: await r.text() };
+  });
+  expect(force.status).toBe(403);
+  expect(force.corps).toMatch(/pas le droit/);
 });

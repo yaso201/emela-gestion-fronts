@@ -389,7 +389,7 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
     await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
     // Versé, il quitte la liste à verser ; la paie y lit ce qui en est retenu, et ce qui reste.
     const paie = await ouvrir(browser, RH, 'paie', '/paiement/acomptes');
-    await expect(paie.locator(`[data-solde="${acompte}"]`)).toContainText(/Retenu 0 F\s+Reste 15\s000\sF/);
+    await expect(paie.locator(`[data-solde="${acompte}"]`)).toContainText(/Retenu 0\sF\s+Reste 15\s000\sF/);
     await paie.context().close();
     // Cette page n'annule que l'écriture qu'elle vient de noter : jamais celle d'un salaire, tapée par erreur.
     await expect(ecran.locator('[data-ouvre="annuler_paiement"]')).toHaveCount(1);

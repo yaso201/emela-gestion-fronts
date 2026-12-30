@@ -23,6 +23,7 @@ const { ecrit } = Astro.props;
     paye: string;
     motif: string;
     piece: string;
+    sansPiece: boolean;
     reprend: boolean;
   };
   const zone = document.getElementById('suspensions')!;
@@ -82,7 +83,14 @@ const { ecrit } = Astro.props;
         const qui = document.createElement('div');
         qui.className = 'qui';
         qui.append(el('b', p.dates), el('small', p.paye), el('small', `« ${p.motif} »`));
-        if (p.piece) {
+        if (p.sansPiece)
+          qui.append(
+            el(
+              'small',
+              'Suspension sans sa pièce : la décision écrite n’est pas jointe au contrat. Joignez-la de nouveau, au bureau.',
+            ),
+          );
+        else if (p.piece) {
           const lien = document.createElement('a');
           lien.href = p.piece;
           lien.target = '_blank';

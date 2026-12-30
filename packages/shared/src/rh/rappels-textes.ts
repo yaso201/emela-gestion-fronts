@@ -37,6 +37,12 @@ export const PROPOSITIONS: Record<string, { texte?: string; formulaire: boolean 
     formulaire: false,
   },
 };
+/** Une demande qui attend, dans l'autre sens que le calcul : c'est elle qui se trompe. On la rejette, on n'en ajoute pas. */
+export const demandeATort = (p: Proposition): boolean =>
+  p.code === 'PROPOSED' &&
+  p.amount !== null &&
+  p.rappels.some((r) => r.status === 'Demande' && r.amount < 0 !== p.amount! < 0);
+
 /** Ce que le serveur sait du mois, en une phrase. Un code inconnu donne sa raison, jamais rien. */
 export function direProposition(p: Proposition, annee: string, mois: string): string {
   const connu = Object.hasOwn(PROPOSITIONS, p.code) ? PROPOSITIONS[p.code] : undefined;
@@ -44,10 +50,8 @@ export function direProposition(p: Proposition, annee: string, mois: string): st
     const m = nomDuMois({ annee, mois });
     const deja = p.already_requested ? ` Déjà demandé : ${direMontantRappel(p.already_requested)}.` : '';
     const constat = `${m.charAt(0).toUpperCase()}${m.slice(1)} devait ${francs(p.due ?? 0)} de brut et en a payé ${francs(p.paid ?? 0)}.${deja}`;
-    // Une demande qui attend, dans l'autre sens : c'est elle qui se trompe, pas le mois. On la rejette, on n'en ajoute pas.
-    const enTrop = p.rappels.find((r) => r.status === 'Demande' && r.amount < 0 !== p.amount! < 0);
-    if (enTrop)
-      return `${constat} Cette demande va contre le calcul : faites-la rejeter plutôt que d’en ajouter une autre.`;
+    if (demandeATort(p))
+      return `${constat} Cette demande va contre le calcul : faites-la rejeter, puis revenez voir ce mois.`;
     return `${constat} ${p.already_requested ? 'Il resterait' : 'Il reste'} ${direMontantRappel(p.amount)}.`;
   }
   return connu?.texte ?? `${p.reason} (${p.code}).`;
@@ -95,6 +99,11 @@ export const RAPPELS: Record<string, Texte & { aTraiter?: boolean }> = {
     texte: 'Son trop-perçu est repris en partie.',
     remede: 'Ne lui demandez rien : la suite se reprendra toute seule, tant qu’une paie suit.',
   },
+  LAST_PAY_LEFT: {
+    texte: 'Dernière paie de cette personne : le reste de son trop-perçu est une dette, qu’aucune paie ne reprendra.',
+    remede: DERNIERE_PAIE,
+    aTraiter: true,
+  },
   PAID: { texte: 'Son rappel est sur ce bulletin.', remede: '' },
   RECOVERED: { texte: 'Son trop-perçu est repris en entier.', remede: '' },
 };
@@ -116,6 +125,12 @@ export function direRefusRappel(e: RefusServeur, geste: string): RefusDit {
             ? 'Votre compte ne peut pas rejeter ce rappel.'
             : 'Ce geste revient à la paie ou au responsable RH.',
     };
-  const error = DITS[type] ?? (raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.`);
-  return { type, error, recharger: /^Transition invalide|n'existe pas/.test(raison) };
+  // Le même type dit aussi « le montant a changé » et « ces heures sont réglées ailleurs » : là, la raison du serveur suffit.
+  const connu = type === 'ArrearsChangedError' && !/mois d.origine/i.test(raison) ? undefined : DITS[type];
+  const error = connu ?? (raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.`);
+  return {
+    type,
+    error,
+    recharger: /^Transition invalide|n'existe pas|depuis votre lecture|réglées ailleurs/.test(raison),
+  };
 }

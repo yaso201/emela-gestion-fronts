@@ -38,8 +38,12 @@ async function nettoyer(): Promise<void> {
       await direction.appeler(`${API}.reject_rappel`, { rappel: r.name, reason: 'Parcours d’écran' });
   await direction.fermer();
   const admin = await Base.ouvrir('admin');
-  for (const { name } of await admin.liste('Prime Assignment', { target_employee: paye }))
-    await admin.supprimer('Prime Assignment', name);
+  for (const doctype of ['Prime Assignment', 'Heures Supplementaires'])
+    for (const { name } of await admin.liste(
+      doctype,
+      doctype === 'Prime Assignment' ? { target_employee: paye } : { employee: paye, status: 'Validee' },
+    ))
+      await admin.supprimer(doctype, name);
   // Une suspension en cours se termine avant de se retirer : le serveur ne reprend pas un contrat sans ses dates.
   const { status, suspensions } = await admin.document('Localized Contract', contrat);
   if (status === 'Suspendu')
@@ -80,6 +84,23 @@ async function pieces(nom: RegExp, adresse?: string): Promise<(string | null)[]>
   await admin.fermer();
   return toutes.filter((f: any) => nom.test(f.file_name)).map((f: any) => f.attached_to_doctype);
 }
+/** Ce que la liste montre d'une demande, tel que l'écran le renvoie. */
+async function repere(nom: string): Promise<string> {
+  const r = (await rappels()).find((x) => x.name === nom);
+  return JSON.stringify([
+    r.employee,
+    r.origin_year,
+    r.origin_month,
+    r.amount,
+    r.monthly_cap,
+    r.reason,
+    r.document,
+    r.proposal_code,
+    r.proposed_amount,
+    r.requested_by,
+    r.overtime,
+  ]);
+}
 const nomDe = async () => (await base.document('Employee', paye)).employee_name as string;
 
 const appeler = (ecran: Page, adresse: string, data?: unknown): Promise<{ status: number; corps: string }> =>
@@ -110,7 +131,13 @@ async function preparer(ecran: Page, m: Periode) {
 const ligne = (ecran: Page, nom: string) => ecran.locator(`[data-rappel="${nom}"]`);
 
 /** Approuve à l'écran ; il prévient quand la demande va contre le calcul, sans promettre de garder une réponse. */
-async function approuver(browser: Browser, compte: Compte, rappel: string, contraire = false): Promise<Page> {
+async function approuver(
+  browser: Browser,
+  compte: Compte,
+  rappel: string,
+  contraire = false,
+  motif = contraire,
+): Promise<Page> {
   const ecran = await ouvrir(browser, RH, compte, '/paie/rappels');
   await ligne(ecran, rappel)
     .getByRole('button', { name: /^Approuver/ })
@@ -121,7 +148,13 @@ async function approuver(browser: Browser, compte: Compte, rappel: string, contr
   await expect(tiroir.getByText('La demande et le calcul ne disent pas la même chose')).toBeVisible({
     visible: contraire,
   });
-  await expect(tiroir.getByRole('textbox')).toHaveCount(0);
+  // Le serveur garde le motif : il se demande dès que le montant n'est pas celui du calcul, même inconnu.
+  await expect(tiroir.getByRole('textbox')).toHaveCount(motif ? 1 : 0);
+  if (motif) {
+    await bouton.click();
+    await attendreRefus(ecran, /À remplir : Pourquoi l’approuver/);
+    await tiroir.getByRole('textbox').fill('Vérifié avec la feuille de présence');
+  }
   await bouton.dblclick();
   await expect(ligne(ecran, rappel)).toContainText('Approuvé');
   return ecran;
@@ -184,7 +217,11 @@ test('[P15] 44 000 F oubliés : proposés, demandés, approuvés par une autre p
   // Qui demande n'approuve pas : aucun bouton, et l'appel forcé est refusé en clair.
   await expect(ligne(paie, demande.name)).toBeVisible();
   await expect(ligne(paie, demande.name).getByRole('button', { name: /^Approuver/ })).toHaveCount(0);
-  const force = await appeler(paie, '/api/paie/rappel', { geste: 'approuver', rappel: demande.name, montant: 44000 });
+  const force = await appeler(paie, '/api/paie/rappel', {
+    geste: 'approuver',
+    rappel: demande.name,
+    vu: await repere(demande.name),
+  });
   expect(force.status).toBe(403);
   expect(force.corps).toContain('Ce geste revient à la personne qui paie');
   expect((await vivants())[0].status).toBe('Demande');
@@ -322,8 +359,9 @@ test('[P17] le système ne sait pas : le montant reste vide, rien n’est repris
   await expect(paie.locator('.rh-toast.ok')).toContainText('Rappel demandé');
   const [demande] = await vivants();
   expect(demande).toMatchObject({ amount: 1000, proposal_code: 'NO_CAMPAIGN', document: null });
-  // Pas de calcul, donc pas de désaccord : aucun motif n'est exigé de qui approuve.
-  await approuver(browser, 'finance', demande.name);
+  // Pas de calcul, donc pas de désaccord à l'écran ; le motif, lui, reste au dossier.
+  await approuver(browser, 'finance', demande.name, false, true);
+  expect((await vivants())[0].approval_reason).toBe('Vérifié avec la feuille de présence');
 });
 
 test('[P18] le mois d’origine refait : l’approbation est refusée, en clair', async ({ browser }) => {
@@ -345,6 +383,7 @@ test('[P18] le mois d’origine refait : l’approbation est refusée, en clair'
     .getByRole('button', { name: /^Approuver/ })
     .click();
   const tiroir = ecran.getByRole('dialog', { name: 'Approuver un rappel' });
+  await tiroir.getByRole('textbox').fill('Essai');
   await tiroir.getByRole('button', { name: 'Approuver ce rappel' }).click();
   await expect(tiroir.getByRole('alert')).toBeVisible();
   await expect(ecran.locator('.rh-toast.ok')).toHaveCount(0);
@@ -445,6 +484,27 @@ test('[P20] un contrat suspendu dix jours : la paie les retire, puis en paie la 
   expect((await appeler(gestion, lien!)).status).toBe(200);
 });
 
+test('[P23] une réponse perdue après l’écriture : la fiche dit « suspension sans sa pièce »', async ({ browser }) => {
+  const rh = await Base.ouvrir('rh');
+  await rh.modifier('Localized Contract', contrat, {
+    suspensions: [
+      {
+        start_date: '2027-12-11',
+        end_date: '2027-12-12',
+        reason: 'Mise à pied',
+        paid_percent: 50,
+        decision: '/private/files/jointe-a-rien.pdf',
+      },
+    ],
+  });
+  await rh.fermer();
+  const ecran = await ouvrir(browser, RH, 'gestrh', '/contrats');
+  await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
+  const detail = ecran.getByRole('dialog', { name: /^Contrat/ });
+  await expect(detail).toContainText('Suspension sans sa pièce');
+  await expect(detail.getByRole('link', { name: /^Voir la décision/ })).toHaveCount(0);
+});
+
 test('[P23] une suspension refusée ne laisse pas sa décision au dossier', async ({ browser }) => {
   const rh = await ouvrir(browser, RH, 'rh', '/contrats');
   const avant = await pieces(/^decision-suspension-2019-01-01/);
@@ -506,6 +566,7 @@ test('[P23] une suspension qui touche un mois déjà validé : l’écran nomme 
     .getByRole('button', { name: /^Retirer/ })
     .click();
   await rh.getByRole('button', { name: 'Retirer cette suspension' }).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension retirée');
   await expect(rh.locator('[data-suite]')).toContainText('Novembre 2027 est déjà validé');
   await rh.reload();
   await expect(rh.locator('[data-suite]')).toHaveCount(0);
@@ -515,8 +576,8 @@ test('[P23] une suspension qui touche un mois déjà validé : l’écran nomme 
   await gestion.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await gestion.getByRole('button', { name: 'Suspendre ce contrat' }).click();
   const g = gestion.getByRole('dialog', { name: 'Suspendre un contrat' });
-  await g.getByLabel('Premier jour suspendu').fill('2026-11-02');
-  await g.getByLabel(/Dernier jour suspendu/).fill('2026-11-06');
+  await g.getByLabel('Premier jour suspendu').fill('2026-10-05');
+  await g.getByLabel(/Dernier jour suspendu/).fill('2026-10-09');
   await g.getByLabel('Motif').fill('Saisie en retard');
   await g.getByRole('button', { name: 'Enregistrer la suspension' }).click();
   await expect(gestion.locator('[data-suite]')).toContainText('Votre compte ne voit pas tous les mois');
@@ -537,21 +598,76 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
   });
   const ecran = await ouvrir(browser, RH, 'direction', '/paie/rappels');
   await paie.modifier('Rappel Paie', r.name, { amount: 700000 });
+  await ligne(ecran, r.name)
+    .getByRole('button', { name: /^Approuver/ })
+    .click();
+  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
+  await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
+  await attendreRefus(ecran, /porte maintenant sur 700\s000\sF à verser/);
+  expect((await vivants())[0]).toMatchObject({ status: 'Demande', amount: 700000 });
+  // Même montant, autre motif : la personne n'a pas lu cette demande-là non plus.
+  await ecran.reload();
+  await paie.modifier('Rappel Paie', r.name, { reason: 'Un autre motif' });
   await paie.fermer();
   await ligne(ecran, r.name)
     .getByRole('button', { name: /^Approuver/ })
     .click();
+  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
   await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
-  await attendreRefus(ecran, /c’est maintenant 700\s000\sF à verser/);
-  expect((await vivants())[0]).toMatchObject({ status: 'Demande', amount: 700000 });
+  await attendreRefus(ecran, /a changé pendant que vous la lisiez/);
+  expect((await vivants())[0].status).toBe('Demande');
   await ecran.reload();
   await ligne(ecran, r.name)
     .getByRole('button', { name: /^Approuver/ })
     .click();
+  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
   await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
   await expect(ecran.locator('.rh-toast.ok')).toContainText(/Rappel approuvé : 700\s000\sF à verser/);
   await expect(ligne(ecran, r.name)).toContainText('Pas encore sur un bulletin');
   await expect(ligne(ecran, r.name)).not.toContainText('Sera versé');
+});
+
+test('[P23] des heures en retard : un rappel les paie, et plus rien d’autre ne les réclame', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  const salarie = await Base.ouvrir('paye');
+  const heures = await salarie.creer('Heures Supplementaires', {
+    employee: paye,
+    period_month: '09',
+    period_year: '2027',
+    h_41_48: 6,
+  });
+  await salarie.fermer();
+  const rh = await Base.ouvrir('rh');
+  await rh.appeler('benin_hr.api.self_requests.decide_heures_sup', { name: heures, approve: 1 });
+  await rh.fermer();
+  const etat = async () => (await base.document('Heures Supplementaires', heures)).status;
+  expect(await etat()).toBe('Validee');
+
+  // La génération suivante les nomme, et ne dit pas de les ressaisir.
+  await amenerMois(OCTOBRE, 'Preparation');
+  const paie = await ouvrir(browser, RH, 'paie', '/paie?mois=2027-10');
+  await expect(paie.locator('[data-rapport]')).toContainText('ne ressaisissez pas ces heures : demandez un rappel');
+
+  const tiroir = await preparer(paie, SEPTEMBRE);
+  await expect(tiroir.locator('#rappel-dit')).toContainText('à verser');
+  await expect(tiroir.getByRole('checkbox', { name: /paie aussi les heures en retard/ })).not.toBeChecked();
+  // Un autre montant que le calcul : la case dit que ces heures y sont.
+  await tiroir.getByLabel('Montant brut, en francs').fill('9999');
+  await tiroir.getByRole('checkbox', { name: /paie aussi les heures en retard/ }).check();
+  await tiroir.getByLabel('Motif', { exact: true }).fill('heures de septembre');
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await expect(paie.locator('.rh-toast.ok')).toContainText('Rappel demandé');
+  const [demande] = await vivants();
+  expect(demande.overtime).toEqual([heures]);
+  await expect(ligne(paie, demande.name)).toContainText('Il paie aussi les heures supplémentaires');
+  await approuver(browser, 'finance', demande.name, true);
+  expect(await etat()).toBe('Payee par rappel');
+  await libererMois(OCTOBRE);
+  const octobre = await amenerMois(OCTOBRE, 'Generee');
+  expect(lignes(await bulletin(octobre))).toEqual([9999]);
+  await paie.goto(`${RH}/paie?mois=2027-10`);
+  await expect(paie.locator('[data-rapport]')).not.toContainText('Heures validées');
 });
 
 test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande pas l’inverse', async ({ browser }) => {
@@ -569,7 +685,9 @@ test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande
   const ecran = await ouvrir(browser, RH, 'paie');
   const tiroir = await preparer(ecran, SEPTEMBRE);
   await expect(tiroir.locator('#rappel-dit')).toContainText(/Déjà demandé : 50\s000\sF à reprendre/);
-  await expect(tiroir.locator('#rappel-dit')).toContainText('faites-la rejeter plutôt que d’en ajouter une autre');
+  await expect(tiroir.locator('#rappel-dit')).toContainText('faites-la rejeter');
+  await expect(tiroir.locator('#rappel-formulaire')).toBeHidden();
+  await expect(tiroir.getByRole('button', { name: 'Demander ce rappel' })).toBeHidden();
   await expect(tiroir.locator('#rappel-dit')).not.toContainText('Il manque');
 });
 
