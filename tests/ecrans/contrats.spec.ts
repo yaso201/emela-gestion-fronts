@@ -23,9 +23,10 @@ test.beforeAll(async () => {
   rh = await Base.ouvrir('gestrh');
 });
 // Le back ne laisse pas un compte RH supprimer un contrat : le contrat activé finit résilié, le brouillon reste brouillon.
+// Un contrat résilié porte sa date réelle de fin : ici, son premier jour.
 test.afterAll(async () => {
   for (const c of await contrats({ status: 'Actif' }))
-    await rh.modifier('Localized Contract', c.name, { status: 'Resilie' });
+    await rh.modifier('Localized Contract', c.name, { status: 'Resilie', termination_date: c.start_date });
   await rh.fermer();
 });
 
