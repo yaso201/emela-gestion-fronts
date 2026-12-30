@@ -207,6 +207,23 @@ for (const node of NAV) {
 
     <div class="nav-scrim" data-nav-close></div>
 
+    <!-- Sur un réseau lent, la page se voit avant que ses scripts écoutent : un clic partirait dans le vide, sans un mot.
+         Le contenu naît donc inactif. « DOMContentLoaded » attend tous les scripts de la page, même ceux qui échouent. -->
+    <script is:inline>
+      (function () {
+        var guet = new MutationObserver(function () {
+          var contenu = document.querySelector('main');
+          if (contenu) contenu.inert = true;
+        });
+        guet.observe(document.body, { childList: true });
+        document.addEventListener('DOMContentLoaded', function () {
+          guet.disconnect();
+          var contenu = document.querySelector('main');
+          if (contenu) contenu.inert = false;
+        });
+      })();
+    </script>
+
     <slot />
 
     <script is:inline src="/scripts/shell.js"></script>
@@ -219,6 +236,15 @@ for (const node of NAV) {
 </html>
 
 <style>
+  /* Passé un tiers de seconde, l'attente se voit. */
+  :global(main[inert] .em-btn) {
+    animation: attente 0s 0.3s forwards;
+  }
+  @keyframes attente {
+    to {
+      opacity: 0.5;
+    }
+  }
   .nav-sortir {
     flex-shrink: 0;
     padding: 0 var(--space-5) var(--space-4);

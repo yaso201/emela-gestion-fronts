@@ -53,6 +53,8 @@ const telecharger = async (ecran: Page, nom: RegExp): Promise<Download> => {
 const tiroir = (ecran: Page) => ecran.locator('.rh-drawer.is-open');
 /** Le tout premier numéro du compte, personne ne le connaît : l'écran le demande. */
 async function numeroter(ecran: Page): Promise<string[]> {
+  // La page des chèques d'abord : compter sur la précédente donnerait zéro numéro.
+  await expect(ecran.locator('#premier-titre')).toBeVisible();
   if ((await ecran.locator('[data-numero]').count()) === 0) {
     await ecran.getByLabel(/premier chèque, avec ses zéros/).fill('0045001');
     await ecran.getByRole('button', { name: 'Numéroter à partir de là' }).click();
@@ -549,4 +551,21 @@ test('[P13] un compte partagé s’annonce avant de payer, et plus après', asyn
     await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0002' });
     await rh.fermer();
   }
+});
+
+test('[P13] réseau lent : un bouton n’attend jamais son script en silence', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const campagne = await mars();
+  const ecran = await ouvrir(browser, RH, 'finance', CHEQUES);
+  await numeroter(ecran);
+  // Les scripts arrivent deux secondes après la page : pendant ce temps, personne n'écoute les clics.
+  await ecran.route('**/_astro/*.js', async (route) => {
+    await new Promise((fait) => setTimeout(fait, 2000));
+    await route.continue();
+  });
+  await ecran.reload({ waitUntil: 'commit' });
+  const enregistrer = ecran.getByRole('button', { name: 'Enregistrer ces chèques', includeHidden: true });
+  await expect(enregistrer).toHaveCSS('opacity', '0.5');
+  await enregistrer.click();
+  await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
 });
