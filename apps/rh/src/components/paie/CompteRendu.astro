@@ -3,8 +3,9 @@ import Personnes from './Personnes.astro';
 import type { Ligne } from './Personnes.astro';
 import {
   ACOMPTE_EN_PARTIE,
-  ACOMPTE_TROP_GROS,
+  ACOMPTE_RIEN_RETENU,
   ACOMPTES,
+  DERNIERE_PAIE,
   ALERTES,
   CHANGEMENTS,
   dateFr,
@@ -46,7 +47,7 @@ const acompte = (s: Signalement): Ligne => {
   const l = ligne(
     s,
     `Acompte ${s.acompte}, dû en ${nommer(s.due)}`,
-    s.partly ? ACOMPTE_EN_PARTIE : s.exceeds_quota ? ACOMPTE_TROP_GROS : dire(ACOMPTES, s.code, s.reason),
+    s.partly ? ACOMPTE_EN_PARTIE : s.exceeds_quota ? ACOMPTE_RIEN_RETENU : dire(ACOMPTES, s.code, s.reason),
   );
   // Aucune paie ne suit : « il sera repris le mois prochain » serait faux.
   const suit = s.partly || s.code === 'QUOTA';
@@ -54,18 +55,23 @@ const acompte = (s: Signalement): Ligne => {
     ? {
         ...l,
         texte: `${s.partly ? 'Une part seulement est retenue ce mois.' : suit ? 'Il dépasse ce qu’on peut encore retenir ce mois.' : l.texte} Dernière paie connue de cette personne : décidez maintenant.`,
-        remede: suit ? ACOMPTE_TROP_GROS.remede : l.remede,
+        remede: suit ? DERNIERE_PAIE : l.remede,
       }
     : l;
 };
-const heures = (s: Signalement): Ligne =>
-  ligne(s, `Heures de ${nommer(s.period)}`, {
-    texte: 'Heures validées, mais aucun bulletin ne les paie.',
-    remede:
-      s.period === `${mois.annee}-${mois.mois}`
+const heures = (s: Signalement): Ligne => {
+  const deCeMois = s.period === `${mois.annee}-${mois.mois}`;
+  // Le rappel compte déjà ces heures : ressaisies, elles seraient payées deux fois.
+  return {
+    ...ligne(s, `Heures de ${nommer(s.period)}`, {
+      texte: 'Heures validées, mais aucun bulletin ne les paie.',
+      remede: deCeMois
         ? 'Si elles viennent d’être validées, générez de nouveau.'
-        : `Demandez aux RH de les ressaisir en ${nomDuMois(mois)}.`,
-  });
+        : 'Ne ressaisissez pas ces heures : demandez un rappel pour ce mois, s’il ne l’est pas déjà.',
+    }),
+    lien: deCeMois ? undefined : { href: '/paie/rappels', texte: 'Ouvrir les rappels' },
+  };
+};
 
 const rappel = (s: Signalement): Ligne => {
   const dit = dire(RAPPELS, s.code, s.reason);

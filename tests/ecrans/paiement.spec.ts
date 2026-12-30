@@ -389,7 +389,7 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
     await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
     // Versé, il quitte la liste à verser ; la paie y lit ce qui en est retenu, et ce qui reste.
     const paie = await ouvrir(browser, RH, 'paie', '/paiement/acomptes');
-    await expect(paie.locator(`[data-solde="${acompte}"]`)).toContainText(/Retenu 0 F\s+Reste 15\s000 F/);
+    await expect(paie.locator(`[data-solde="${acompte}"]`)).toContainText(/Retenu 0 F\s+Reste 15\s000\sF/);
     await paie.context().close();
     // Cette page n'annule que l'écriture qu'elle vient de noter : jamais celle d'un salaire, tapée par erreur.
     await expect(ecran.locator('[data-ouvre="annuler_paiement"]')).toHaveCount(1);
@@ -456,6 +456,13 @@ test('[P13] un paiement déjà au relevé de la banque ne s’annule qu’en le 
     // Sans la case, rien ne part ; avec elle, l'annulation passe.
     await annuler.click();
     await attendreRefus(ecran, /À cocher d’abord/);
+    await confirme.check();
+    // Un autre numéro : ce qui vient d'être confirmé ne vaut pas pour lui.
+    await tiroir(ecran).getByLabel('Numéro de l’écriture').dispatchEvent('input');
+    await expect(confirme).toBeHidden();
+    await expect(tiroir(ecran).locator('[name="releve"]')).not.toBeChecked();
+    await annuler.click();
+    await attendreRefus(ecran, /est au relevé de la banque/);
     await confirme.check();
     await annuler.click();
     await expect.poll(verse).toBeNull();

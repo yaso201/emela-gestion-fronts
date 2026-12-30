@@ -206,6 +206,7 @@ CHARGE = {
     "deferred_acomptes": [
         {**UNE, "acompte": "ACPT-ESSAI-1", "code": "QUOTA", "due": "2028-10", "reason": "Quotité", "amount": 900000,
          "exceeds_quota": True, "last_pay": True},
+        {**UNE, "acompte": "ACPT-ESSAI-2", "code": "QUOTA", "due": "2028-10", "exceeds_quota": True, "last_pay": False},
     ],
     "unpaid_overtime": [{**UNE, "overtime": "HS-ESSAI-1", "period": "2028-09"}],
 }  # fmt: skip

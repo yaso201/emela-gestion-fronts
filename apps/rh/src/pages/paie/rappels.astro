@@ -136,7 +136,7 @@ const ici = moisCourant();
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
                         data-ouvre="approuver"
-                        data-valeurs={json({ rappel: r.name })}
+                        data-valeurs={json({ rappel: r.name, montant: r.amount })}
                         data-sujet={`${nom(r)}, paie ${deMois(mois(r))}`}
                         data-textes={json({
                           demande: direMontantRappel(r.amount),
@@ -216,16 +216,9 @@ const ici = moisCourant();
           <p class="tiroir-texte">
             Pièce jointe : <span data-dit="piece" />
           </p>
-          <Champ
-            nom="motif"
-            libelle="Pourquoi approuver malgré le calcul ?"
-            sorte="long"
-            si="contraire"
-            aide="Demandez d’abord à la personne qui a fait la demande."
-          />
           <p class="tiroir-texte">
-            Il passera au prochain bulletin généré. Une fois sur un bulletin validé, il ne change plus : une erreur se
-            corrige par un autre rappel.
+            Il passera au prochain bulletin généré, sauf si le mois d’origine est refait. Une fois sur un bulletin
+            validé, il ne change plus : une erreur se corrige par un autre rappel.
           </p>
         </Tiroir>
         <Tiroir geste="rejeter" titre="Rejeter un rappel" bouton="Rejeter ce rappel" route="/api/paie/rappel" defait>

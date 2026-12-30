@@ -127,11 +127,14 @@ export const ACOMPTE_EN_PARTIE: Texte = {
   texte: 'Une part est retenue ce mois ; le reste suit le mois d’après.',
   remede: 'Rien : il se reprend tout seul.',
 };
-/** Un acompte plus gros que ce qu'un mois permet de retenir ne passera jamais. */
-export const ACOMPTE_TROP_GROS: Texte = {
-  texte: 'Il dépasse à lui seul ce qu’on peut retenir sur un mois : il ne passera pas non plus le mois prochain.',
-  remede: 'Convenez d’un remboursement avec la personne.',
+/** Rien n'est retenu, mais l'acompte reste dû : rendu à la main, il serait retenu une seconde fois. */
+export const ACOMPTE_RIEN_RETENU: Texte = {
+  texte: 'Rien n’est retenu ce mois ; la suite se retiendra toute seule.',
+  remede: 'Ne demandez rien à la personne.',
 };
+/** Plus de paie connue : le remboursement est la seule voie, et la paie doit le savoir si une autre vient. */
+export const DERNIERE_PAIE =
+  'Convenez d’un remboursement avec elle, et prévenez la paie si elle revient un jour : le reste serait repris.';
 
 export const CHANGEMENTS: Table = {
   BASE_CHANGED: {

@@ -510,6 +510,20 @@ export async function resourceUpdate<T = any>(
   return (await res.json()).data as T;
 }
 
+/** Suppression REST d'un doc (DELETE /api/resource/<doctype>/<name>) — CSRF + session. */
+export async function resourceDelete(doctype: string, name: string): Promise<void> {
+  const csrf = await csrfToken();
+  const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
+    method: 'DELETE',
+    headers: {
+      Accept: 'application/json',
+      'X-Frappe-CSRF-Token': csrf,
+      ...authHeaders(),
+    },
+  });
+  await exigerOk(res, `${doctype}/${name} DELETE`);
+}
+
 const BENEF = 'Beneficiaire Externe';
 
 /** Annuaire des bénéficiaires externes (lecture REST scopée DocPerm). */

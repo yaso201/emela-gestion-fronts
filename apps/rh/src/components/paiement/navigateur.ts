@@ -21,15 +21,51 @@ function proposerRecharger(bouton: HTMLElement): void {
 function montrerSelonRefus(tiroir: Element | null, type: string): void {
   tiroir?.querySelectorAll<HTMLElement>('[data-si-refus]').forEach((bloc) => {
     bloc.hidden = bloc.dataset.siRefus !== type;
+    if (bloc.hidden) bloc.querySelectorAll<HTMLInputElement>('[type="checkbox"]').forEach((c) => (c.checked = false));
     bloc.querySelectorAll<HTMLInputElement>('[name]').forEach((c) => (c.disabled = bloc.hidden));
   });
 }
+
+/** Ce qui reste à faire après un geste réussi : dit en tête de la page rechargée, et il y reste, pas comme l'annonce. */
+const SUITE = 'emela:suite';
+function laisserSuite(texte: string): void {
+  try {
+    sessionStorage.setItem(SUITE, texte);
+  } catch {
+    /* stockage refusé par le navigateur : l'annonce, elle, le serait aussi */
+  }
+}
+function lireSuite(): void {
+  let texte: string | null = null;
+  try {
+    texte = sessionStorage.getItem(SUITE);
+    sessionStorage.removeItem(SUITE);
+  } catch {
+    /* stockage refusé */
+  }
+  const tete = texte && document.querySelector('main .rh-pagehead');
+  if (!tete) return;
+  const alerte = document.createElement('div');
+  alerte.className = 'em-alert em-alert--warning';
+  alerte.dataset.suite = '';
+  alerte.setAttribute('role', 'status');
+  const corps = document.createElement('div');
+  corps.className = 'em-alert-body';
+  const dit = document.createElement('div');
+  dit.className = 'em-alert-text';
+  dit.textContent = texte;
+  corps.append(dit);
+  alerte.append(corps);
+  tete.after(alerte);
+}
+lireSuite();
 
 /** Envoie un geste. Fait : la page s'ouvre de nouveau, à l'adresse demandée, et dit ce que le serveur a répondu. */
 export async function faire(bouton: HTMLButtonElement, corps: Corps, vers?: string): Promise<void> {
   const rep = await window.EmelaEnvoi.envoyer(bouton, bouton.dataset.route ?? '/api/paiement/geste', corps);
   if (rep.ok) {
     if (vers) history.replaceState(null, '', vers.replace('{ecriture}', encodeURIComponent(rep.data.ecriture ?? '')));
+    if (rep.data.suite) laisserSuite(rep.data.suite);
     window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
     return;
   }
@@ -126,6 +162,11 @@ export function recueillir(bouton: HTMLElement, zone: Element): Corps | null {
   return corps;
 }
 
+// Ce qui a été confirmé l'était pour cette écriture-là : un autre numéro redemande.
+document.addEventListener('input', (e) => {
+  const champ = e.target as HTMLInputElement;
+  if (champ.name === 'ecriture') montrerSelonRefus(champ.closest('.rh-drawer'), '');
+});
 document.addEventListener('click', (e) => {
   const bouton = (e.target as Element).closest<HTMLButtonElement>('button');
   if (!bouton) return;
@@ -139,6 +180,9 @@ document.addEventListener('click', (e) => {
 });
 
 async function envoyer(bouton: HTMLButtonElement, zone: HTMLElement, corps: Corps): Promise<void> {
+  // Lus avant l'attente : le tiroir peut s'ouvrir sur une autre fiche pendant que le fichier se lit.
+  const envoye = { geste: bouton.dataset.envoyer, ...JSON.parse(zone.dataset.valeurs ?? '{}'), ...corps };
+  const vers = bouton.closest<HTMLElement>('[data-vers]')?.dataset.vers;
   const champ = zone.querySelector<HTMLInputElement>('input[data-piece-jointe]');
   if (champ?.files?.length) {
     // Le fichier se lit avant l'envoi : le bouton se bloque dès maintenant, un second clic n'envoie rien.
@@ -146,13 +190,9 @@ async function envoyer(bouton: HTMLButtonElement, zone: HTMLElement, corps: Corp
     const piece = await lireFichier(bouton, champ);
     bouton.disabled = false;
     if (piece === null) return;
-    corps.piece = piece;
+    envoye.piece = piece;
   }
-  await faire(
-    bouton,
-    { geste: bouton.dataset.envoyer, ...JSON.parse(zone.dataset.valeurs ?? '{}'), ...corps },
-    bouton.closest<HTMLElement>('[data-vers]')?.dataset.vers,
-  );
+  await faire(bouton, envoye, vers);
 }
 
 declare global {

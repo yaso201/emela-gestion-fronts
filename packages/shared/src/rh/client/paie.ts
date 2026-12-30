@@ -108,6 +108,18 @@ export const estPayeur = (): Promise<boolean> => aUnRole('Payment Manager');
 export const demandeDesRappels = (): Promise<boolean> =>
   aUnRole('Payment User', 'Payroll User', 'HR Manager', 'System Manager');
 
+/** Le gestionnaire RH ne voit pas les campagnes de moins de cinq bulletins : l'absence d'un mois n'y prouve rien. */
+export const voitTousLesMois = (): Promise<boolean> =>
+  aUnRole(
+    'HR Manager',
+    'Payroll User',
+    'Payment User',
+    'Payment Manager',
+    'Accounts User',
+    'Director',
+    'System Manager',
+  );
+
 /** Qui saisit une prime. La direction les lit, sans plus. */
 export const tientLesPrimes = (): Promise<boolean> => aUnRole('HR User', 'Payroll User', 'System Manager');
 

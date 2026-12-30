@@ -63,9 +63,9 @@ export const demanderRappel = (d: DemandeRappel): Promise<Rappel> =>
     document: d.piece,
     monthly_cap: d.plafond,
   });
-/** `reason` : exigé après G15 quand l'approbateur va contre le calcul. Un serveur d'avant l'ignore. */
-export const approuverRappel = (rappel: string, reason?: string): Promise<Rappel> =>
-  writeMethod(`${RAPPELS}.approve_rappel`, { rappel, reason });
+/** `expected_amount` : le montant lu par la personne. Le serveur le compare sous son verrou après G15 ; avant, il l'ignore. */
+export const approuverRappel = (rappel: string, expected_amount: number): Promise<Rappel> =>
+  writeMethod(`${RAPPELS}.approve_rappel`, { rappel, expected_amount });
 export const rejeterRappel = (rappel: string, reason: string): Promise<Rappel> =>
   writeMethod(`${RAPPELS}.reject_rappel`, { rappel, reason });
 

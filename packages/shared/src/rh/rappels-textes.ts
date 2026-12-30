@@ -4,6 +4,7 @@
 import { RefusServeur } from '../erreurs';
 import type { Proposition, Rappel, StatutRappel } from './client/rappels';
 import { nomDuMois } from './mois';
+import { DERNIERE_PAIE } from './paie-textes';
 import type { RefusDit, Texte } from './paie-textes';
 import { francs } from './paiement-textes';
 
@@ -41,11 +42,13 @@ export function direProposition(p: Proposition, annee: string, mois: string): st
   const connu = Object.hasOwn(PROPOSITIONS, p.code) ? PROPOSITIONS[p.code] : undefined;
   if (p.code === 'PROPOSED' && p.amount !== null) {
     const m = nomDuMois({ annee, mois });
-    const deja = p.already_requested ? `, et ${francs(Math.abs(p.already_requested))} sont déjà demandés` : '';
-    return (
-      `${m.charAt(0).toUpperCase()}${m.slice(1)} devait ${francs(p.due ?? 0)} de brut et en a payé ${francs(p.paid ?? 0)}${deja}. ` +
-      (p.amount < 0 ? `La personne a reçu ${francs(-p.amount)} de trop.` : `Il manque ${francs(p.amount)}.`)
-    );
+    const deja = p.already_requested ? ` Déjà demandé : ${direMontantRappel(p.already_requested)}.` : '';
+    const constat = `${m.charAt(0).toUpperCase()}${m.slice(1)} devait ${francs(p.due ?? 0)} de brut et en a payé ${francs(p.paid ?? 0)}.${deja}`;
+    // Une demande qui attend, dans l'autre sens : c'est elle qui se trompe, pas le mois. On la rejette, on n'en ajoute pas.
+    const enTrop = p.rappels.find((r) => r.status === 'Demande' && r.amount < 0 !== p.amount! < 0);
+    if (enTrop)
+      return `${constat} Cette demande va contre le calcul : faites-la rejeter plutôt que d’en ajouter une autre.`;
+    return `${constat} ${p.already_requested ? 'Il resterait' : 'Il reste'} ${direMontantRappel(p.amount)}.`;
   }
   return connu?.texte ?? `${p.reason} (${p.code}).`;
 }
@@ -57,8 +60,9 @@ export function direSuivi(r: Rappel): string {
   if (r.status === 'Rejete') return 'Rejeté : rien n’est passé au bulletin.';
   if (r.status === 'Solde') return repris ? 'Repris en entier.' : 'Versé au bulletin.';
   if (r.passed_amount)
-    return `${francs(Math.abs(r.passed_amount))} ${repris ? 'repris' : 'versés'}, reste ${francs(Math.abs(r.remaining_amount))}, au prochain bulletin.`;
-  return repris ? 'Sera repris à partir du prochain bulletin généré.' : 'Sera versé au prochain bulletin généré.';
+    return `${francs(Math.abs(r.passed_amount))} ${repris ? 'repris' : 'versés'}, reste ${direMontantRappel(r.remaining_amount)}.`;
+  // La liste ne sait pas si le mois d'origine a été refait depuis l'accord : elle ne promet rien.
+  return 'Pas encore sur un bulletin. Si son mois d’origine est refait, il ne passera pas.';
 }
 
 /** Les rappels au compte rendu de la génération. `aTraiter` : quelqu'un doit agir. */
@@ -70,7 +74,7 @@ export const RAPPELS: Record<string, Texte & { aTraiter?: boolean }> = {
   },
   ORIGIN_CHANGED: {
     texte: 'Le mois d’origine a été refait depuis l’accord : le rappel ne passe plus.',
-    remede: 'Rejetez-le, puis demandez-le de nouveau.',
+    remede: 'Rejetez-le, puis regardez si ce mois doit encore quelque chose.',
     aTraiter: true,
   },
   NOT_PAID: {
@@ -80,23 +84,24 @@ export const RAPPELS: Record<string, Texte & { aTraiter?: boolean }> = {
   },
   OVERPAYMENT_LEFT: {
     texte: 'Cette personne doit encore un trop-perçu, et n’a plus de bulletin : rien ne se reprendra tout seul.',
-    remede: 'Convenez d’un remboursement avec elle.',
+    remede: DERNIERE_PAIE,
     aTraiter: true,
   },
   NOTHING_RECOVERED: {
     texte: 'Son trop-perçu n’est pas repris ce mois : son net est déjà au minimum qu’on doit lui laisser.',
-    remede: 'Si aucun autre mois ne vient, convenez d’un remboursement avec elle.',
+    remede: 'Ne lui demandez rien : la suite se reprendra toute seule, tant qu’une paie suit.',
   },
   PARTLY_RECOVERED: {
     texte: 'Son trop-perçu est repris en partie.',
-    remede: 'Rien si une paie suit : elle reprend le reste. Sinon, convenez d’un remboursement.',
+    remede: 'Ne lui demandez rien : la suite se reprendra toute seule, tant qu’une paie suit.',
   },
   PAID: { texte: 'Son rappel est sur ce bulletin.', remede: '' },
   RECOVERED: { texte: 'Son trop-perçu est repris en entier.', remede: '' },
 };
 
 const DITS: Record<string, string> = {
-  ArrearsChangedError: 'Le calcul du mois d’origine a changé depuis la demande. Rejetez-la, puis refaites-la.',
+  ArrearsChangedError:
+    'Le calcul du mois d’origine a changé depuis la demande. Rejetez-la, puis regardez si ce mois doit encore quelque chose.',
   SeparationOfDutiesError: 'Vous avez demandé ce rappel, ou vous l’avez modifié : une autre personne l’approuve.',
 };
 export function direRefusRappel(e: RefusServeur, geste: string): RefusDit {

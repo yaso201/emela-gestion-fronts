@@ -125,6 +125,7 @@ export interface Payslip {
 /** Une ligne de bulletin (gain ou retenue). */
 export interface PayslipLine {
   label: string;
+  detail?: string;
   base?: string;
   rate?: string;
   amount?: number;

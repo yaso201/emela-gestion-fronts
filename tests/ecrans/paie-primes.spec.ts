@@ -178,7 +178,7 @@ test('[P03] fin d’une prime : l’écran nomme celle qui reprend, et une page 
       .getByRole('button', { name: /^Mettre fin/ })
       .click();
     await choisirMois(page.getByRole('dialog'), /Dernière paie qui la verse/, p);
-    await expect(page.getByRole('dialog')).toContainText(/sera versée à la place : 20\s000 F par mois/);
+    await expect(page.getByRole('dialog')).toContainText(/sera versée à la place : 20\s000\sF par mois/);
     await page
       .getByRole('dialog')
       .getByRole('button', { name: /^Mettre fin/ })
@@ -255,6 +255,6 @@ test('[P05] acompte et heures : demandés par le salarié, décidés, puis lus s
 
   await salarie.goto(`${ESS}/bulletin?id=${b.name}`);
   await expect(salarie.locator('main')).toContainText('Heures supplémentaires');
-  await expect(salarie.locator('main')).toContainText(/dont 30\s000 F d’acompte remboursé/);
+  await expect(salarie.locator('main')).toContainText(/dont 30\s000\sF d’acompte remboursé/);
   await libererMois(prochain);
 });

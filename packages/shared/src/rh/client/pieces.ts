@@ -7,7 +7,7 @@
    ============================================================ */
 import { authHeaders } from '../../session';
 import { exigerOk, RefusServeur } from '../../erreurs';
-import { method } from './frappe';
+import { method, resourceDelete, resourceUpdate } from './frappe';
 
 const ROOT = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 export const PIECE_MAX = 5 * 1024 * 1024;
@@ -34,20 +34,15 @@ export function lirePiece(brut: unknown): { refus: string } | { octets: Uint8Arr
   return type ? { octets, type } : { refus: 'Joignez un PDF, ou une photo en JPEG ou PNG.' };
 }
 
-/** Dépose une pièce privée ; rend son adresse au serveur. `sur` : la fiche à laquelle la joindre dès maintenant. */
-export async function deposerPiece(
-  piece: { octets: Uint8Array; type: string },
-  nom: string,
-  sur?: { doctype: string; name: string },
-): Promise<string> {
+/** Une pièce déposée : son nom de fiche, et son adresse au serveur. */
+export type PieceDeposee = { name: string; file_url: string };
+
+/** Dépose une pièce privée, jointe à rien : seul le compte qui la dépose la lit, jusqu'à ce que le geste réussisse. */
+export async function deposerPiece(piece: { octets: Uint8Array; type: string }, nom: string): Promise<PieceDeposee> {
   const { csrf_token: csrf } = await method<{ csrf_token: string }>('benin_hr.api.cockpit.get_csrf_token');
   const corps = new FormData();
   corps.set('file', new Blob([piece.octets as BlobPart], { type: TYPES[piece.type].mime }), `${nom}.${piece.type}`);
   corps.set('is_private', '1');
-  if (sur) {
-    corps.set('doctype', sur.doctype);
-    corps.set('docname', sur.name);
-  }
   const res = await fetch(`${ROOT}/api/method/upload_file`, {
     method: 'POST',
     headers: {
@@ -65,7 +60,18 @@ export async function deposerPiece(
       'La pièce jointe n’a pas été acceptée, et rien n’a été enregistré. Vérifiez qu’elle s’ouvre, puis réessayez.',
     );
   await exigerOk(res, 'upload_file');
-  return (await res.json()).message.file_url;
+  const { name, file_url } = (await res.json()).message;
+  return { name, file_url };
+}
+/** Le geste a réussi : qui lit la fiche lit la pièce. */
+export const rattacherPiece = (piece: PieceDeposee, doctype: string, name: string): Promise<unknown> =>
+  resourceUpdate('File', piece.name, { attached_to_doctype: doctype, attached_to_name: name });
+/** Le geste est refusé : la pièce disparaît. Un ménage raté ne change rien au refus, qui seul se dit. */
+export async function retirerPiece(piece: PieceDeposee | null): Promise<void> {
+  if (!piece) return;
+  await resourceDelete('File', piece.name).catch((e) =>
+    console.error('[pieces] pièce non retirée', e instanceof Error ? e.message : 'erreur inconnue'),
+  );
 }
 
 /** Rend une pièce au navigateur. Son type vient de son contenu : une page déguisée en pièce ne s'ouvre pas. */

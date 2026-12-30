@@ -235,6 +235,7 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
       cancel_date: c.date,
       wrong_number: c.cas === 'numero' ? 1 : 0,
       returned: c.cas === 'rendu' ? 1 : 0,
+      expected_entry: c.ecriture ?? '',
     }),
   ],
   preparer_ordre: [
@@ -266,8 +267,7 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
   noter_rejet: [
     `${PAIEMENT}.release_slip_payment`,
     ['campagne', 'bulletin', 'ecriture', 'motif'],
-    // `expected_entry` : le serveur l'ignore avant G14, puis refuse lui-même, sous son verrou.
-    (c) => ({ payroll_slip: c.bulletin, reason: c.motif, rejection_date: c.date, expected_entry: c.ecriture }),
+    (c) => ({ payroll_slip: c.bulletin, reason: c.motif, rejection_date: c.date, expected_entry: c.ecriture ?? '' }),
   ],
 };
 /** Un bulletin ou un chèque se défait par son nom, et ce nom survit au paiement : rejeté puis repayé, ou rendu puis resservi,
@@ -295,7 +295,10 @@ export const gestePaiementComplet = (geste: unknown, corps: CorpsPaiement): gest
 
 export const faireGestePaiement = (geste: string, corps: CorpsPaiement): Promise<ReponsePaiement> => {
   const [fonction, , arguments_] = GESTES[geste];
-  // Un champ laissé vide ne part pas : le serveur garde alors sa valeur par défaut.
-  const envoyes = Object.entries(arguments_(corps)).filter(([, v]) => v !== undefined && v !== '');
+  // Un champ laissé vide ne part pas : le serveur garde alors sa valeur par défaut. Sauf l'écriture lue à l'écran
+  // (`expected_entry`) : vide, elle dit « je n'en voyais aucune », et le serveur compare aussi cela.
+  const envoyes = Object.entries(arguments_(corps)).filter(
+    ([cle, v]) => cle === 'expected_entry' || (v !== undefined && v !== ''),
+  );
   return writeMethod(fonction, Object.fromEntries(envoyes));
 };

@@ -6,15 +6,17 @@ import {
   direMontantRappel,
   direProposition,
   direRefusRappel,
-  francs,
+  getRappels,
   lirePiece,
   PROPOSITIONS,
   proposerRappel,
   RefusServeur,
   rejeterRappel,
+  retirerPiece,
   repondre,
   SANS_CONFIRMATION,
 } from '@emela/shared/rh-data';
+import type { PieceDeposee } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -57,7 +59,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         montant: p.amount ? Math.abs(p.amount) : null,
         sens: p.amount ? (p.amount < 0 ? 'trop' : 'manque') : null,
         formulaire: PROPOSITIONS[p.code]?.formulaire ?? true,
-        existants: p.rappels.map((r) => direMontantRappel(r.amount)),
+        // Quand le calcul tient compte des demandes, sa phrase les dit déjà.
+        existants: (p.code === 'PROPOSED' ? [] : p.rappels).map((r) => direMontantRappel(r.amount)),
       });
     } catch (e) {
       return refuser(e, false);
@@ -75,31 +78,52 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return repondre({ error: 'La reprise au plus par mois s’écrit en francs entiers, sans point ni virgule.' }, 400);
     const piece = lu?.piece ? lirePiece(lu.piece) : null;
     if (piece && 'refus' in piece) return repondre({ error: piece.refus }, 400);
+    let deposee: PieceDeposee | null = null;
     try {
-      const adresse = piece ? await deposerPiece(piece, `piece-rappel-${annee}-${mois}`) : undefined;
-      await demanderRappel({
+      deposee = piece ? await deposerPiece(piece, `piece-rappel-${annee}-${mois}`) : null;
+      const { amount } = await demanderRappel({
         employee,
         annee,
         mois,
         montant: lu.sens === 'trop' ? -montant : montant,
         motif,
-        piece: adresse,
+        piece: deposee?.file_url,
         plafond,
       });
-      return repondre({ dit: `Rappel demandé, ${francs(montant)} : une autre personne l’approuve` });
+      return repondre({ dit: `Rappel demandé, ${direMontantRappel(amount)} : une autre personne l’approuve` });
     } catch (e) {
+      // Sans réponse, le rappel existe peut-être, avec sa pièce : on ne la retire que sur un refus.
+      if (e instanceof RefusServeur && e.status < 500) await retirerPiece(deposee);
       return refuser(e, true);
     }
   }
   if (geste === 'approuver' || geste === 'rejeter') {
     if (!rappel) return repondre({ error: 'Requête invalide.' }, 400);
     if (geste === 'rejeter' && !motif) return repondre({ error: 'Dites pourquoi : le motif reste au dossier.' }, 400);
+    const montant = lu?.montant;
+    if (geste === 'approuver') {
+      if (typeof montant !== 'number') return repondre({ error: 'Requête invalide.' }, 400);
+      try {
+        const actuel = (await getRappels()).find((r) => r.name === rappel);
+        if (actuel && actuel.amount !== montant)
+          return repondre(
+            {
+              error: `Le montant a changé pendant que vous le lisiez : c’est maintenant ${direMontantRappel(actuel.amount)}. Rien n’est approuvé. Rechargez la page, puis relisez.`,
+              recharger: true,
+            },
+            409,
+          );
+      } catch (e) {
+        return refuser(e, false);
+      }
+    }
     try {
-      if (geste === 'approuver') await approuverRappel(rappel, motif || undefined);
-      else await rejeterRappel(rappel, motif);
-      return repondre({
-        dit: geste === 'approuver' ? 'Rappel approuvé : il passera au prochain bulletin généré' : 'Rappel rejeté',
-      });
+      if (geste === 'rejeter') {
+        await rejeterRappel(rappel, motif);
+        return repondre({ dit: 'Rappel rejeté' });
+      }
+      const { amount } = await approuverRappel(rappel, montant);
+      return repondre({ dit: `Rappel approuvé : ${direMontantRappel(amount)}, au prochain bulletin généré` });
     } catch (e) {
       return refuser(e, true);
     }

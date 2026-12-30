@@ -6,8 +6,9 @@
    (`modified`) repart avec l'écriture : le serveur refuse si quelqu'un a
    touché le contrat entre-temps.
    ============================================================ */
-import { fiche, resourceUpdate } from './frappe';
+import { fiche, resource, resourceUpdate } from './frappe';
 import type { ContractStatus } from '../types';
+import type { Mois } from '../mois';
 
 export type Suspension = {
   name: string;
@@ -39,3 +40,17 @@ export const ecrireSuspensions = (
   c: Pick<ContratSuspendable, 'name' | 'modified' | 'status'>,
   suspensions: Partial<Suspension>[],
 ): Promise<unknown> => resourceUpdate(CONTRAT, c.name, { modified: c.modified, status: c.status, suspensions });
+
+/** Les mois déjà validés que ces jours touchent, le plus ancien d'abord. `au` vide : tous ceux qui suivent. */
+export async function moisDejaValides(du: string, au: string | null): Promise<Mois[]> {
+  const runs = await resource<{ period_year: string; period_month: string }[]>(
+    'Payroll Run',
+    ['period_year', 'period_month'],
+    { status: ['not in', ['', 'Preparation', 'Annulee']] },
+    'period_year, period_month',
+  );
+  const mois = runs.map((r) => `${r.period_year}-${r.period_month}`);
+  return [...new Set(mois)]
+    .filter((m) => m >= du.slice(0, 7) && (!au || m <= au.slice(0, 7)))
+    .map((m) => ({ annee: m.slice(0, 4), mois: m.slice(5) }));
+}

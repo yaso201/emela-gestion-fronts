@@ -84,8 +84,9 @@ test('[P10] compte rendu : un code inconnu se lit, une longue liste se replie av
   await rapport.getByText('Tout afficher : 3 de plus, 13 en tout').click();
   await expect(rapport.getByText('Rf-g Personne 11', { exact: true })).toBeVisible();
   await expect(rapport).toContainText('Une raison que l’écran ne connaît pas encore (CODE_NOUVEAU)');
-  await expect(rapport).toContainText('Convenez d’un remboursement avec la personne'.replace('C', 'c'));
-  await expect(rapport).toContainText('ressaisir en octobre 2028');
+  await expect(rapport).toContainText('ne demandez rien à la personne');
+  await expect(rapport).toContainText('prévenez la paie si elle revient un jour');
+  await expect(rapport).toContainText('ne ressaisissez pas ces heures : demandez un rappel');
 });
 
 test('[P10] compte rendu vide : il le dit', async ({ browser }) => {
