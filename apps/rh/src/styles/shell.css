@@ -365,7 +365,6 @@ body {
 .rh-pagehead-actions {
   display: flex;
   gap: var(--space-3);
-  flex-shrink: 0;
   flex-wrap: wrap;
 }
 .rh-section-label {
@@ -628,4 +627,9 @@ a.rh-row:hover {
     transform: translateY(0);
     opacity: 1;
   }
+}
+
+/* Contraste AA : le texte d'un badge « attention » est à 4,49 dans le design system. */
+.em-badge--warning {
+  color: var(--warning-900);
 }

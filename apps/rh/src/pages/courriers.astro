@@ -203,8 +203,7 @@ const dfr = (s?: string) => {
         <div class="em-alert-body">
           <span class="em-alert-text"
             ><b>Séparation des tâches</b> imposée au back : la file <b>n'affiche jamais vos propres demandes</b> (exclues
-            à la source par <code class="mono-sm">get_pending_validations</code>). Chaque attestation délivrée porte un
-            identifiant de vérification public (anti-faux).</span
+            par le serveur). Chaque attestation délivrée porte un identifiant de vérification public (anti-faux).</span
           >
         </div>
       </div>
@@ -496,7 +495,7 @@ const dfr = (s?: string) => {
       sub="Le contenu est rendu depuis le modèle et FIGÉ dès la validation (DEC-30)."
     >
       <div class="em-field">
-        <label class="em-field-label">Modèle <span class="em-required">*</span></label>
+        <label class="em-field-label" for="lt-template">Modèle <span class="em-required">*</span></label>
         <select class="em-select" id="lt-template">
           <option value="">Sélectionner…</option>
           {
@@ -509,7 +508,7 @@ const dfr = (s?: string) => {
         </select>
       </div>
       <div class="em-field">
-        <label class="em-field-label">Salarié <span class="em-required">*</span></label>
+        <label class="em-field-label" for="lt-employee">Salarié <span class="em-required">*</span></label>
         <select class="em-select" id="lt-employee">
           <option value="">Sélectionner…</option>
           {

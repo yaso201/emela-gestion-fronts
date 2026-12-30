@@ -832,3 +832,13 @@ a.hr-list-row:hover {
     opacity: 1;
   }
 }
+
+/* Contraste AA : le texte d'un badge « attention » est à 4,49 dans le design system. */
+.em-badge--warning {
+  color: var(--warning-900);
+}
+
+/* Contraste AA : du blanc sur l'ambre n'est qu'à 2,1. Au survol le fond fonce, le blanc suffit. */
+.em-btn--accent:not(:hover) {
+  color: var(--ink-950);
+}
