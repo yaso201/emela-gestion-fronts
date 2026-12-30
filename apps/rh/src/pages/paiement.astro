@@ -1,0 +1,734 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import ChoixMois from '../components/paie/ChoixMois.astro';
+import Personnes from '../components/paie/Personnes.astro';
+import AnnulerPaiement from '../components/paiement/AnnulerPaiement.astro';
+import Champ from '../components/paiement/Champ.astro';
+import MotifPaiement from '../components/paiement/MotifPaiement.astro';
+import Tiroir from '../components/paiement/Tiroir.astro';
+import {
+  deMois,
+  direManques,
+  estPayeur,
+  ETAT_ORDRE,
+  francs,
+  getCampagne,
+  getNets,
+  getOrdres,
+  getPayrollRuns,
+  getResumePaiement,
+  MODES,
+  moisCourant,
+  moisDemande,
+  personnes,
+  quand,
+  VOIENT_LES_MONTANTS,
+} from '@emela/shared/rh-data';
+import type { GroupePaiement, LignePaiement, ModePaiement, Nets, Ordre, ResumePaiement } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
+
+// Payer la paie d'un mois. La paie et la personne qui paie voient chacun ; la finance et la direction, des totaux.
+const nominatif = VOIENT_LES_MONTANTS.some((p) => getProfiles().includes(p));
+let mois = moisDemande(Astro.url);
+let campagne = '';
+let statut = '';
+let nets: Nets | null = null;
+let resume: ResumePaiement | null = null;
+let ordres: Ordre[] = [];
+let payeur = false;
+let panne = false;
+let annees: string[] = [];
+try {
+  const runs = await getPayrollRuns();
+  annees = runs.map((r) => r.periodYear);
+  const enAttente = runs.find((r) => r.status === 'Transmise ERPNext') ?? runs.find((r) => r.status === 'Generee');
+  mois ??= enAttente ? { annee: enAttente.periodYear, mois: enAttente.periodMonth } : moisCourant();
+  const lue = await getCampagne(mois);
+  payeur = nominatif && (await estPayeur());
+  if (lue.exists) [campagne, statut] = [lue.payroll_run, lue.status];
+  if (['Generee', 'Transmise ERPNext'].includes(statut)) {
+    if (nominatif) [nets, ordres] = await Promise.all([getNets(campagne), getOrdres(campagne)]);
+    else resume = await getResumePaiement(campagne);
+  }
+} catch {
+  panne = true;
+}
+mois ??= moisCourant();
+const cle = `${mois.annee}-${mois.mois}`;
+const du = deMois(mois);
+const totaux = nets ?? resume;
+const pret = statut === 'Transmise ERPNext';
+/** Les gestes n'existent que pour la personne qui paie, sur un mois en comptabilité. */
+const peutPayer = payeur && pret;
+
+const toutes: LignePaiement[] = nets ? [...nets.groups.flatMap((g) => g.lines), ...nets.incomplete] : [];
+const personne = (bulletin: string) => {
+  const l = toutes.find((t) => t.payroll_slip === bulletin);
+  return { nom: l?.employee_name ?? bulletin, detail: l?.employee };
+};
+/** Une alerte d'avant paiement ne vaut plus pour qui est payé. */
+const aPayer = (bulletin: string) => !toutes.find((t) => t.payroll_slip === bulletin)?.payment_journal_entry;
+const aRegler = nets
+  ? [
+      ...nets.incomplete.map((l) => ({
+        nom: l.employee_name,
+        detail: l.employee,
+        texte: `${l.transfer_order ? `Déjà dans l’ordre ${l.transfer_order}, et sa fiche a changé depuis. ` : ''}${direManques(l.missing)}`,
+        remede: l.transfer_order
+          ? 'La banque paie ce que dit l’ordre. S’il n’est pas parti, annulez-le.'
+          : 'Les RH complètent sa fiche. Elle ne peut pas être payée avant.',
+      })),
+      ...nets.with_centimes.filter(aPayer).map((b) => ({
+        ...personne(b),
+        texte: 'Son net finit par des centimes : seules les espèces l’acceptent.',
+        remede: 'Voyez avec l’administrateur, ou payez en espèces.',
+      })),
+      ...nets.two_accounts.filter(aPayer).map((b) => ({
+        ...personne(b),
+        texte: 'Sa fiche porte un IBAN et un autre numéro de compte. L’IBAN sera payé.',
+        remede: 'Vérifiez le bon compte avant de payer.',
+      })),
+      ...nets.shared_accounts.filter(aPayer).map((b) => ({
+        ...personne(b),
+        texte: `Une autre personne donne le même compte (${toutes.find((l) => l.payroll_slip === b)?.account ?? 'voir la fiche'}).`,
+        remede: 'Rien si c’est voulu, un couple par exemple. Sinon, corrigez la fiche avant de payer.',
+      })),
+    ]
+  : [];
+
+const parMode = (Object.keys(MODES) as ModePaiement[])
+  .map((mode) => ({ mode, groupes: (nets?.groups ?? []).filter((g) => g.payment_mode === mode) }))
+  .filter((m) => m.groupes.length > 0);
+const orphelins = (nets?.groups ?? []).filter((g) => !g.payment_mode); // payé, puis la fiche a perdu son mode
+const modes = [...parMode, ...(orphelins.length ? [{ mode: null, groupes: orphelins }] : [])];
+
+// Un chèque s'annule au carnet, par son numéro ; tout autre paiement, par son écriture.
+const ecritures = new Map<string, number>();
+for (const l of toutes)
+  if (l.payment_journal_entry && !l.cheque)
+    ecritures.set(l.payment_journal_entry, (ecritures.get(l.payment_journal_entry) ?? 0) + 1);
+
+const etat = (l: LignePaiement) =>
+  l.payment_journal_entry
+    ? { variant: 'success', label: 'Payé' }
+    : l.transfer_order
+      ? { variant: 'info', label: `Dans l’ordre ${l.transfer_order}` }
+      : { variant: 'warning', label: 'À payer' };
+const ordreDe = (ecriture: string) => ordres.find((o) => o.journal_entry === ecriture);
+const json = JSON.stringify;
+const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 'Mode inconnu';
+---
+
+<Layout title="Paiement — emela RH" page="paiement">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Payer la paie {du}</h1>
+        <p class="sub">L’écran note un paiement que quelqu’un fait. Il n’envoie rien à la banque.</p>
+      </div>
+      <div class="rh-pagehead-actions">
+        <ChoixMois action="/paiement" {...mois} annees={annees} />
+      </div>
+    </div>
+    {
+      nominatif && (
+        <p class="mois-liens entete">
+          <a href="/paiement/acomptes">Verser des acomptes</a>
+          <a href="/paiement/carnet">Carnet de chèques</a>
+          <a href={`/paie/controle?mois=${cle}`}>Contrôler ce mois</a>
+        </p>
+      )
+    }
+
+    {
+      panne ? (
+        <div class="rh-card">
+          <Vide title="Paiement indisponible" icon="i-warning">
+            Le serveur n'a pas rendu ce mois. Rechargez la page dans un instant.
+          </Vide>
+        </div>
+      ) : (
+        !totaux && (
+          <div class="rh-card">
+            <Vide title="Rien à payer pour ce mois" icon="i-coins">
+              {campagne
+                ? 'Les bulletins ne sont pas encore émis : les montants peuvent changer.'
+                : 'Aucune paie n’est ouverte pour ce mois.'}
+              <a class="rh-card-link" href={`/paie?mois=${cle}`}>
+                Voir la paie {du}
+              </a>
+            </Vide>
+          </div>
+        )
+      )
+    }
+
+    {
+      totaux && (
+        <>
+          <section class="totaux" aria-label="Totaux du mois">
+            {[
+              ['Bulletins', String(totaux.count)],
+              ['Net du mois', francs(totaux.total_net)],
+              ['Déjà payé', francs(totaux.total_paid)],
+              ['Reste à payer', francs(totaux.total_due)],
+            ].map(([k, v]) => (
+              <div class="em-kpi">
+                <span class="em-kpi-label">{k}</span>
+                <span class="em-kpi-value num">{v}</span>
+              </div>
+            ))}
+          </section>
+          {!pret && (
+            <div class="em-alert em-alert--info avis">
+              <div class="em-alert-body">
+                <div class="em-alert-title">Ce mois n'est pas encore en comptabilité.</div>
+                <div class="em-alert-text">
+                  La liste se lit, mais rien ne se paie avant.{' '}
+                  <a href={`/paie?mois=${cle}`}>La paie l'envoie depuis « Paie du mois ».</a>
+                </div>
+              </div>
+            </div>
+          )}
+          {pret && nominatif && !payeur && (
+            <p class="bloc-note avis">Votre compte lit cette liste. La personne qui paie écrit les paiements.</p>
+          )}
+        </>
+      )
+    }
+
+    {
+      resume && (
+        <section class="rh-card bloc" aria-labelledby="modes-titre">
+          <div class="bloc-tete">
+            <h2 id="modes-titre">Comment les personnes sont payées</h2>
+          </div>
+          <dl class="chiffres">
+            {resume.people_by_mode.map((m) => (
+              <div>
+                <dt>{(m.payment_mode && MODES[m.payment_mode]) ?? 'Sans mode de paiement'}</dt>
+                <dd>{personnes(m.count)}</dd>
+              </div>
+            ))}
+            {[
+              ['Fiche incomplète : ne peut pas être payé', resume.incomplete],
+              ['Net avec des centimes', resume.with_centimes],
+              ['Deux comptes sur la fiche', resume.two_accounts],
+              ['Compte donné aussi par quelqu’un d’autre', resume.shared_accounts],
+              ['Paiements touchés en comptabilité', resume.touched_payments],
+            ]
+              .filter(([, n]) => Number(n) > 0)
+              .map(([k, n]) => (
+                <div>
+                  <dt>{k}</dt>
+                  <dd>{n}</dd>
+                </div>
+              ))}
+          </dl>
+          <p class="bloc-note">Le détail par personne revient à la paie et à la personne qui paie.</p>
+        </section>
+      )
+    }
+
+    {
+      nets && nets.touched_payments.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="touches-titre">
+          <div class="bloc-tete">
+            <h2 id="touches-titre">Rien ne se paie avant d’avoir réglé ceci</h2>
+            <span class="em-badge em-badge--error">{nets.touched_payments.length}</span>
+          </div>
+          <p class="bloc-note">
+            Ces paiements ont été annulés ou corrigés en comptabilité, hors de la paie. Annulez chacun ici, avec un
+            motif. Si l’argent est parti, notez-le ensuite de nouveau avec sa référence, sans refaire le virement.
+          </p>
+          <ul class="lignes">
+            {nets.touched_payments.map((ecriture) => (
+              <li>
+                <span class="qui">
+                  <b>{ecriture}</b>
+                </span>
+                {peutPayer && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="annuler_paiement"
+                    data-valeurs={json({ ecriture, campagne })}
+                    data-traits={ordreDe(ecriture) ? 'ordre' : ''}
+                  >
+                    Annuler ce paiement
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      aRegler.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="regler-titre">
+          <div class="bloc-tete">
+            <h2 id="regler-titre">À vérifier avant de payer</h2>
+            <span class="em-badge em-badge--warning">{aRegler.length}</span>
+          </div>
+          <Personnes lignes={aRegler} />
+        </section>
+      )
+    }
+
+    {
+      ordres.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="ordres-titre">
+          <div class="bloc-tete">
+            <h2 id="ordres-titre">Ordres remis à la banque ou à un opérateur</h2>
+          </div>
+          <ul class="lignes">
+            {[...ordres].reverse().map((o) => {
+              const quoi = o.operator ? `Liste ${o.operator}` : 'Ordre de virement';
+              const sujet = `${quoi} ${o.transfer_order} : ${personnes(o.count)}, ${francs(o.total)}`;
+              const valeurs = json({ ordre: o.transfer_order });
+              return (
+                <li>
+                  <span class="qui">
+                    <b>{o.transfer_order}</b>
+                    <small>
+                      {quoi} du {quand(o.order_date)}, {personnes(o.count)}
+                      {o.reason && ` · annulé : « ${o.reason} »`}
+                    </small>
+                  </span>
+                  <span class="combien num">{francs(o.total)}</span>
+                  <span class="etat">
+                    <span class={`em-badge em-badge--${ETAT_ORDRE[o.status].variant} em-badge--sm`}>
+                      <span class="em-badge-dot" />
+                      {o.operator && o.status === 'Prepare' ? 'En attente de l’opérateur' : ETAT_ORDRE[o.status].label}
+                    </span>
+                  </span>
+                  <span class="gestes-ordre">
+                    <button
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      data-document={json({ quoi: 'ordre', ordre: o.transfer_order })}
+                      aria-label={`Télécharger ${quoi.toLowerCase()} ${o.transfer_order}`}
+                    >
+                      <Icon name="i-download" cls="ico-sm" />
+                      Télécharger
+                    </button>
+                    {peutPayer && o.status === 'Prepare' && (
+                      <>
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="payer_ordre"
+                          data-valeurs={valeurs}
+                          data-sujet={sujet}
+                          data-traits={o.operator ? 'operateur' : ''}
+                        >
+                          Noter qu’il est payé
+                        </button>
+                        <button
+                          class="em-btn em-btn--destructive-ghost em-btn--sm"
+                          data-ouvre="annuler_ordre"
+                          data-valeurs={valeurs}
+                          data-sujet={sujet}
+                        >
+                          Annuler l’ordre
+                        </button>
+                      </>
+                    )}
+                    {peutPayer && o.status === 'Annule' && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="payer_ordre"
+                        data-valeurs={json({ ordre: o.transfer_order, malgre: true })}
+                        data-sujet={sujet}
+                        data-traits={o.operator ? 'operateur malgre' : 'malgre'}
+                      >
+                        Il a été payé quand même
+                      </button>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )
+    }
+
+    {
+      modes.map(({ mode, groupes }) => {
+        const reste = groupes.some((g) => g.due_count > 0);
+        const remis = groupes.some((g) => g.lines.some((l) => l.cheque));
+        return (
+          <section class="rh-card bloc" data-mode={mode} aria-label={mode ? MODES[mode] : 'Sans mode de paiement'}>
+            <div class="bloc-tete">
+              <h2>{mode ? MODES[mode] : 'Payé, mais la fiche n’a plus de mode de paiement'}</h2>
+              {!reste && <span class="em-badge em-badge--success em-badge--sm">Rien à payer ici</span>}
+            </div>
+            {((peutPayer && reste && (mode === 'Bank' || mode === 'Cheque')) || remis) && (
+              <div class="actions du-mode">
+                {peutPayer && reste && mode === 'Bank' && (
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="preparer_ordre"
+                    data-valeurs={json({ campagne })}
+                    data-sujet={groupes
+                      .filter((g) => g.due_count > 0)
+                      .map((g) => `${nomGroupe(g)} : ${personnes(g.due_count)}, ${francs(g.due_total)}`)
+                      .join(' · ')}
+                  >
+                    Préparer l’ordre de virement
+                  </button>
+                )}
+                {peutPayer && reste && mode === 'Cheque' && (
+                  <a class="em-btn em-btn--primary" href={`/paiement/cheques?mois=${cle}`}>
+                    Remplir les chèques
+                  </a>
+                )}
+                {remis && (
+                  <button class="em-btn em-btn--secondary" data-document={json({ quoi: 'feuille', campagne })}>
+                    <Icon name="i-download" cls="ico-sm" />
+                    Feuille de remise à signer
+                  </button>
+                )}
+              </div>
+            )}
+            {groupes.map((g) => (
+              <div class="groupe">
+                {g.bank_name && <h3>{g.bank_name}</h3>}
+                <p class="bloc-note reste">
+                  {g.due_count > 0
+                    ? `${personnes(g.due_count)} à payer, ${francs(g.due_total)}.`
+                    : 'Tout est payé ou dans un ordre.'}
+                  {g.ordered_count > 0 && ` ${personnes(g.ordered_count)} dans un ordre, ${francs(g.ordered_total)}.`}
+                </p>
+                <details open={g.lines.length <= 12}>
+                  <summary>Voir {personnes(g.count)}</summary>
+                  <ul class="lignes">
+                    {g.lines.map((l) => {
+                      const e = etat(l);
+                      return (
+                        <li data-bulletin={l.payroll_slip}>
+                          <span class="qui">
+                            <b>{l.employee_name}</b>
+                            <small>
+                              {l.employee}
+                              {l.account && ` · ${l.account}`}
+                            </small>
+                          </span>
+                          <span class="combien num">{francs(l.amount)}</span>
+                          <span class="etat">
+                            <span class={`em-badge em-badge--${e.variant} em-badge--sm`}>
+                              <span class="em-badge-dot" />
+                              {e.label}
+                            </span>
+                            {l.cheque && (
+                              <a class="rh-card-link" href={`/paiement/carnet#n-${l.cheque}`}>
+                                Chèque {l.cheque}
+                              </a>
+                            )}
+                            {peutPayer && l.payment_journal_entry && !l.cheque && (
+                              <button
+                                class="em-btn em-btn--ghost em-btn--sm"
+                                data-ouvre="noter_rejet"
+                                data-valeurs={json({
+                                  campagne,
+                                  bulletin: l.payroll_slip,
+                                  ecriture: l.payment_journal_entry,
+                                })}
+                                data-traits={mode === 'Cash' ? 'especes' : 'compte'}
+                                data-sujet={`${l.employee_name}, ${francs(l.amount)}`}
+                                aria-label={`${mode === 'Cash' ? 'Pas remis' : 'Noter un rejet'} : ${l.employee_name}`}
+                              >
+                                {mode === 'Cash' ? 'Pas remis' : 'Noter un rejet'}
+                              </button>
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </details>
+                {peutPayer && g.due_count > 0 && mode && mode !== 'Cheque' && (
+                  <div class="actions">
+                    {mode === 'Mobile Money' && (
+                      <button
+                        class="em-btn em-btn--primary"
+                        data-ouvre="preparer_ordre"
+                        data-valeurs={json({ campagne, operateur: g.bank_name })}
+                        data-sujet={`Liste ${g.bank_name} : ${personnes(g.due_count)}, ${francs(g.due_total)}`}
+                      >
+                        Préparer la liste {g.bank_name}
+                      </button>
+                    )}
+                    <button
+                      class={`em-btn em-btn--${mode === 'Cash' ? 'primary' : 'ghost'}`}
+                      data-ouvre="payer"
+                      data-valeurs={json({ campagne, mode, banque: g.bank_name ?? '', empreinte: g.fingerprint })}
+                      data-sujet={`${nomGroupe(g)} : ${personnes(g.due_count)}, ${francs(g.due_total)}`}
+                      data-traits={mode === 'Cash' ? '' : mode === 'Bank' ? 'reference' : 'reference operateur'}
+                    >
+                      {mode === 'Cash'
+                        ? 'Noter les espèces remises'
+                        : mode === 'Bank'
+                          ? `Noter un virement ${g.bank_name} fait sans ordre`
+                          : `Noter un envoi ${g.bank_name} fait sans liste`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+        );
+      })
+    }
+
+    {
+      nets && (
+        <section class="rh-card bloc" aria-labelledby="notes-titre">
+          <div class="bloc-tete">
+            <h2 id="notes-titre">Paiements déjà notés</h2>
+            <button class="em-btn em-btn--secondary em-btn--sm" data-document={json({ quoi: 'nets', campagne })}>
+              <Icon name="i-download" cls="ico-sm" />
+              La liste complète, en tableur
+            </button>
+          </div>
+          {ecritures.size > 0 ? (
+            <ul class="lignes">
+              {[...ecritures].map(([ecriture, n]) => {
+                const ordre = ordreDe(ecriture);
+                return (
+                  <li>
+                    <span class="qui">
+                      <b>{ecriture}</b>
+                      <small>{personnes(n) + (ordre ? `, par l’ordre ${ordre.transfer_order}` : '')}</small>
+                    </span>
+                    {peutPayer && (
+                      <button
+                        class="em-btn em-btn--destructive-ghost em-btn--sm"
+                        data-ouvre="annuler_paiement"
+                        data-valeurs={json({ ecriture, campagne })}
+                        data-sujet={personnes(n) + (ordre ? `, par l’ordre ${ordre.transfer_order}` : '')}
+                        data-traits={ordre ? 'ordre' : ''}
+                        aria-label={`Annuler ce paiement : ${ecriture}`}
+                      >
+                        Annuler ce paiement
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p class="bloc-note">Aucun, sauf les chèques, qui se lisent et s’annulent au carnet.</p>
+          )}
+        </section>
+      )
+    }
+    {
+      // Un paiement d'un autre mois, ou un acompte versé : même quand ce mois-ci n'a rien à payer.
+      payeur && (
+        <p class="mois-liens">
+          <button class="em-btn em-btn--ghost em-btn--sm" data-ouvre="annuler_paiement">
+            Annuler un paiement ou un acompte, par numéro
+          </button>
+        </p>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    peutPayer && (
+      <>
+        <Tiroir
+          geste="payer"
+          titre="Noter un paiement"
+          sous="Une seule écriture pour toutes ces personnes."
+          bouton="Noter ce paiement"
+        >
+          <p class="tiroir-texte" data-si="reference">
+            Le contrôle du mois demandera de vérifier sa référence : la voie sûre est l’ordre préparé ici.
+          </p>
+          <Champ nom="date" libelle="Payé le" sorte="date" />
+          <Champ
+            nom="reference"
+            libelle="Référence de l’opération"
+            si="reference"
+            aide="Celle que donne la banque ou l’opérateur."
+          />
+          <Champ
+            nom="frais"
+            libelle="Frais retenus par l’opérateur, en francs"
+            si="operateur"
+            aide="À la charge de l’université, jamais retirés du net."
+            facultatif
+            chiffres
+          />
+        </Tiroir>
+
+        <Tiroir geste="preparer_ordre" titre="Préparer un ordre" sous="Préparer n’est pas payer." bouton="Préparer">
+          <p class="tiroir-texte">
+            Dès qu’il est préparé, ces personnes ne se paient plus autrement. Téléchargez-le, vérifiez-le, faites-le
+            signer, remettez-le. Quand il est exécuté, revenez noter qu’il est payé.
+          </p>
+          <Champ nom="date" libelle="Date de l’ordre" sorte="date" />
+        </Tiroir>
+
+        <Tiroir
+          geste="payer_ordre"
+          titre="Noter qu’un ordre est payé"
+          sous="Quand la banque ou l’opérateur l’a exécuté."
+          bouton="Noter qu’il est payé"
+        >
+          <div class="em-alert em-alert--warning" data-si="malgre">
+            <div class="em-alert-body">
+              <div class="em-alert-title">Cet ordre avait été annulé.</div>
+              <div class="em-alert-text">Notez-le payé seulement si le relevé de la banque le montre.</div>
+            </div>
+          </div>
+          <div
+            data-etat-ordre
+            data-noms={json(Object.fromEntries(toutes.map((l) => [l.payroll_slip, l.employee_name])))}
+            role="status"
+          />
+          <Champ nom="date" libelle="Exécuté le" sorte="date" />
+          <Champ nom="reference" libelle="Référence donnée par l’opérateur" si="operateur" />
+          <Champ
+            nom="frais"
+            libelle="Frais retenus par l’opérateur, en francs"
+            si="operateur"
+            aide="À la charge de l’université, jamais retirés du net."
+            facultatif
+            chiffres
+          />
+        </Tiroir>
+
+        <Tiroir
+          geste="annuler_ordre"
+          titre="Annuler un ordre"
+          sous="Ces personnes redeviennent à payer."
+          bouton="Annuler l’ordre"
+          defait
+        >
+          <div class="em-alert em-alert--warning">
+            <div class="em-alert-body">
+              <div class="em-alert-title">Jamais un ordre que la banque a exécuté.</div>
+              <div class="em-alert-text">Ces personnes seraient payées deux fois.</div>
+            </div>
+          </div>
+          <label class="choix">
+            <input type="checkbox" name="certain" data-obligatoire data-libelle="l’ordre n’a payé personne" />
+            <span>Je l’ai vérifié : l’ordre n’est pas parti, ou il est revenu sans payer personne.</span>
+          </label>
+          <label class="choix">
+            <input type="checkbox" name="rendu" />
+            <span>Il paraît payé au relevé, et la banque a tout rendu.</span>
+          </label>
+          <MotifPaiement />
+        </Tiroir>
+
+        <Tiroir
+          geste="noter_rejet"
+          titre="L’argent n’est pas arrivé"
+          sous="Cette personne redevient à payer. Les autres restent payées."
+          bouton="Noter le rejet"
+        >
+          <p class="tiroir-texte" data-si="compte">
+            Seulement si la banque ou l’opérateur a rendu l’argent. Corrigez ensuite le compte de cette personne dans sa
+            fiche, avant de la payer de nouveau.
+          </p>
+          <p class="tiroir-texte" data-si="especes">
+            Seulement si l’argent n’a pas été remis, ou s’il est revenu en caisse.
+          </p>
+          <Champ nom="date" libelle="Constaté le" sorte="date" />
+          <MotifPaiement />
+        </Tiroir>
+      </>
+    )
+  }
+  {payeur && <AnnulerPaiement />}
+</Layout>
+
+<script>
+  import '../components/paiement/navigateur';
+
+  // Avant de noter un ordre payé : ce qui a changé depuis qu'il est parti, dit avec les noms de la page.
+  const tiroir = document.getElementById('t-payer_ordre');
+  tiroir?.addEventListener('ouvert', async () => {
+    const zone = tiroir.querySelector<HTMLElement>('[data-etat-ordre]')!;
+    const envoi = tiroir.querySelector<HTMLButtonElement>('[data-envoyer]')!;
+    const valeurs = tiroir.dataset.valeurs!;
+    const { ordre } = JSON.parse(valeurs);
+    const dire = (classe: string, titre: string, texte = '') => {
+      const alerte = document.createElement('div');
+      alerte.className = `em-alert em-alert--${classe}`;
+      const corps = document.createElement('div');
+      corps.className = 'em-alert-body';
+      for (const [c, t] of [
+        ['title', titre],
+        ['text', texte],
+      ]) {
+        const ligne = document.createElement('div');
+        ligne.className = `em-alert-${c}`;
+        ligne.textContent = t;
+        corps.append(ligne);
+      }
+      alerte.append(corps);
+      zone.append(alerte);
+    };
+    const nomDe: Record<string, string> = JSON.parse(zone.dataset.noms ?? '{}');
+    const noms = (bulletins: string[]) => bulletins.map((b) => nomDe[b] ?? b).join(', ');
+    zone.textContent = 'Lecture de l’ordre…';
+    envoi.disabled = true;
+    try {
+      const rep = await fetch('/api/paiement/document', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quoi: 'etat-ordre', ordre }),
+      });
+      if (!rep.ok || rep.redirected) throw new Error('illisible');
+      const { changes, bloques } = await rep.json();
+      if (tiroir.dataset.valeurs !== valeurs) return; // un autre ordre a été ouvert entre-temps
+      zone.replaceChildren();
+      if (bloques.length)
+        dire(
+          'error',
+          `Ne doivent plus ce que dit l’ordre : ${noms(bloques)}.`,
+          'Faites vérifier ces bulletins avant tout.',
+        );
+      if (changes.length)
+        dire(
+          'warning',
+          `La fiche a changé depuis l’ordre : ${noms(changes)}.`,
+          'L’argent part là où l’ordre le dit. S’il est parti, notez-le payé. Sinon, annulez-le et refaites-le.',
+        );
+      envoi.disabled = bloques.length > 0;
+    } catch {
+      if (tiroir.dataset.valeurs !== valeurs) return;
+      zone.replaceChildren();
+      dire('error', 'L’ordre n’a pas pu être relu.', 'Fermez ce panneau, puis recommencez.');
+    }
+  });
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .avis {
+    margin: 0 0 var(--space-6);
+  }
+  .du-mode {
+    margin: 0 0 var(--space-4);
+  }
+  .reste {
+    margin-top: var(--space-2);
+  }
+  .gestes-ordre {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    flex: 1 1 100%;
+  }
+</style>

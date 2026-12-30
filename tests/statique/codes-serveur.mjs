@@ -42,7 +42,7 @@ const COUPLES = {
   ACOMPTES: [...code[1].matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]),
   CHANGEMENTS: serveur(cycle, 'PAY_CHANGES'),
   ECARTS: serveur(cycle, 'GAPS'),
-  CONTROLE: [...serveur(paiement, 'GAPS'), ...serveur(paiement, 'PENDING')],
+  CONTROLE: ['GAPS', 'PENDING', 'TO_CHECK'].flatMap((nom) => serveur(paiement, nom)),
 };
 let defauts = 0;
 for (const [nom, codes] of Object.entries(COUPLES)) {

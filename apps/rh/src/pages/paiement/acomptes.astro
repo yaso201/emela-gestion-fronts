@@ -1,0 +1,230 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import AnnulerPaiement from '../../components/paiement/AnnulerPaiement.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import { deMois, direManques, estPayeur, francs, getAcomptesAVerser, MODES, quand } from '@emela/shared/rh-data';
+import type { AcompteAVerser } from '@emela/shared/rh-data';
+
+// Les acomptes approuvés, pas encore versés : on choisit, puis on verse par chèque ou autrement.
+let lu: { count: number; total: number; lines: AcompteAVerser[] } | null = null;
+let payeur = false;
+try {
+  [lu, payeur] = await Promise.all([getAcomptesAVerser(), estPayeur()]);
+} catch {
+  lu = null;
+}
+const { searchParams } = Astro.url;
+const remis = searchParams.getAll('remis').filter(Boolean);
+// Le serveur ne rend plus un acompte versé : son écriture se note maintenant, elle sert à l'annuler.
+const ecriture = /^[\w-]{4,40}$/.test(searchParams.get('ecriture') ?? '') ? searchParams.get('ecriture')! : '';
+const json = JSON.stringify;
+---
+
+<Layout title="Acomptes à verser — emela RH" page="paiement">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Acomptes à verser</h1>
+        <p class="sub">Approuvés, et pas encore versés. La paie les retiendra ensuite.</p>
+      </div>
+    </div>
+    <p class="mois-liens entete">
+      <a href="/paiement">Revenir au paiement</a>
+      <a href="/paiement/carnet">Carnet de chèques</a>
+    </p>
+
+    {
+      remis.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="remis-titre">
+          <div class="bloc-tete">
+            <h2 id="remis-titre">
+              {remis.length > 1 ? `${remis.length} chèques d’acompte à remettre` : 'Un chèque d’acompte à remettre'}
+            </h2>
+            <button class="em-btn em-btn--primary" data-document={json({ quoi: 'feuille', acomptes: remis })}>
+              <Icon name="i-download" cls="ico-sm" />
+              Feuille de remise à signer
+            </button>
+          </div>
+          <p class="bloc-note">Chaque personne signe en recevant son chèque.</p>
+        </section>
+      )
+    }
+    {
+      ecriture && payeur && (
+        <section class="rh-card bloc" aria-labelledby="note-titre">
+          <div class="bloc-tete">
+            <h2 id="note-titre">Écriture {ecriture}</h2>
+            <button
+              class="em-btn em-btn--secondary em-btn--sm"
+              data-ouvre="annuler_paiement"
+              data-valeurs={json({ ecriture })}
+            >
+              Annuler ce versement
+            </button>
+          </div>
+          <p class="bloc-note">Gardez ce numéro : il sert à annuler le versement, si l’argent ne part pas.</p>
+        </section>
+      )
+    }
+
+    {
+      !lu ? (
+        <div class="rh-card">
+          <Vide title="Acomptes indisponibles" icon="i-warning">
+            Le serveur n'a pas rendu la liste. Rechargez la page dans un instant.
+          </Vide>
+        </div>
+      ) : lu.count === 0 ? (
+        <div class="rh-card">
+          <Vide title="Aucun acompte à verser" icon="i-check">
+            Tous les acomptes approuvés sont versés.
+          </Vide>
+        </div>
+      ) : (
+        <section class="rh-card bloc" aria-labelledby="acomptes-titre" data-zone-refus data-choisir>
+          <div class="bloc-tete">
+            <h2 id="acomptes-titre">
+              {lu.count > 1 ? `${lu.count} acomptes` : 'Un acompte'}, {francs(lu.total)}
+            </h2>
+          </div>
+          <ul class="lignes">
+            {lu.lines.map((a) => (
+              <li>
+                <label class="qui cocher">
+                  {payeur && (
+                    <input type="checkbox" value={a.name} data-acompte aria-label={`Verser à ${a.employee_name}`} />
+                  )}
+                  <span>
+                    <b>{a.employee_name}</b>
+                    <small>
+                      Demandé le {quand(a.request_date)}, à retenir sur la paie{' '}
+                      {deMois({ annee: a.repayment_year, mois: a.repayment_month })}
+                    </small>
+                    <small>
+                      {a.missing.length
+                        ? direManques(a.missing)
+                        : [a.payment_mode && MODES[a.payment_mode], a.bank_name, a.account].filter(Boolean).join(' · ')}
+                    </small>
+                  </span>
+                </label>
+                <span class="combien num">{francs(a.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          {payeur ? (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-par-cheque>
+                Verser par chèque
+              </button>
+              <button class="em-btn em-btn--secondary" data-autrement>
+                Verser autrement
+              </button>
+              <button hidden data-ouvre="verser" data-tremplin />
+            </div>
+          ) : (
+            <p class="bloc-note">Verser revient à la personne qui paie.</p>
+          )}
+        </section>
+      )
+    }
+    {
+      payeur && (
+        <p class="mois-liens">
+          <a href="/paiement">Annuler un versement plus ancien : à la page Paiement, par son numéro d’écriture</a>
+        </p>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    payeur && (
+      <>
+        <div data-vers="/paiement/acomptes?ecriture={ecriture}">
+          <Tiroir
+            geste="verser"
+            titre="Noter un versement"
+            sous="Une seule écriture pour tous ces acomptes."
+            bouton="Noter ce versement"
+          >
+            <div class="em-field">
+              <label class="em-field-label" for="mode-versement">
+                Versé par
+              </label>
+              <select class="em-select" id="mode-versement" name="mode">
+                <option value="Bank">Virement</option>
+                <option value="Mobile Money">Mobile money</option>
+                <option value="Cash">Espèces</option>
+              </select>
+            </div>
+            <Champ nom="date" libelle="Versé le" sorte="date" />
+            <Champ
+              nom="reference"
+              libelle="Référence de l’opération"
+              si="reference"
+              aide="Celle que donne la banque ou l’opérateur."
+            />
+            <Champ
+              nom="frais"
+              libelle="Frais retenus par l’opérateur, en francs"
+              si="operateur"
+              aide="À la charge de l’université, jamais retirés de l’acompte."
+              facultatif
+              chiffres
+            />
+          </Tiroir>
+        </div>
+        <div data-vers="/paiement/acomptes">
+          <AnnulerPaiement />
+        </div>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import { montrerTraits } from '../../components/paiement/navigateur';
+
+  const TRAITS: Record<string, string> = { Bank: 'reference', 'Mobile Money': 'reference operateur', Cash: '' };
+  const zone = document.querySelector<HTMLElement>('[data-choisir]');
+  const choisis = (bouton: HTMLElement) => {
+    const noms = [...zone!.querySelectorAll<HTMLInputElement>('[data-acompte]:checked')].map((c) => c.value);
+    window.EmelaEnvoi.effacerRefus(bouton);
+    if (!noms.length) window.EmelaEnvoi.afficherRefus(bouton, 'Cochez d’abord les acomptes à verser.');
+    return noms;
+  };
+  const parCheque = zone?.querySelector<HTMLButtonElement>('[data-par-cheque]');
+  parCheque?.addEventListener('click', () => {
+    const noms = choisis(parCheque);
+    if (noms.length)
+      location.href = `/paiement/cheques?${noms.map((n) => `acompte=${encodeURIComponent(n)}`).join('&')}`;
+  });
+  const autrement = zone?.querySelector<HTMLButtonElement>('[data-autrement]');
+  autrement?.addEventListener('click', () => {
+    const noms = choisis(autrement);
+    if (!noms.length) return;
+    const tremplin = zone!.querySelector<HTMLButtonElement>('[data-tremplin]')!;
+    tremplin.dataset.valeurs = JSON.stringify({ acomptes: noms });
+    tremplin.dataset.sujet = noms.length > 1 ? `${noms.length} acomptes` : 'Un acompte';
+    tremplin.dataset.traits = TRAITS.Bank;
+    tremplin.click();
+  });
+  const mode = document.getElementById('mode-versement') as HTMLSelectElement | null;
+  mode?.addEventListener('change', () => montrerTraits(mode.closest('.rh-drawer')!, TRAITS[mode.value].split(' ')));
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .cocher {
+    display: flex;
+    gap: var(--space-4);
+    align-items: center;
+    cursor: pointer;
+  }
+</style>

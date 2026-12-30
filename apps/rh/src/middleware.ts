@@ -23,6 +23,11 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/evaluations': ['gest_rh', 'dir', 'admin'],
   '/paie': ['paie', 'finance', 'dir', 'admin'],
   '/paie/controle': ['paie', 'finance', 'dir'],
+  // La finance et la direction n'y lisent que des totaux ; les trois autres pages portent des noms et des comptes.
+  '/paiement': ['paie', 'finance', 'dir'],
+  '/paiement/cheques': VOIENT_LES_MONTANTS,
+  '/paiement/carnet': VOIENT_LES_MONTANTS,
+  '/paiement/acomptes': VOIENT_LES_MONTANTS,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -70,6 +75,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/paie/ecarts': ['*'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,
   '/api/paie/bulletin-pdf': VOIENT_LES_MONTANTS,
+  '/api/paiement/geste': VOIENT_LES_MONTANTS,
+  '/api/paiement/document': VOIENT_LES_MONTANTS,
   '/api/primes/affecter': ['paie', 'gest_rh', 'admin'],
   '/api/primes/terminer': ['paie', 'gest_rh', 'admin'],
   '/api/primes/retirer': ['paie', 'gest_rh', 'admin'],
@@ -79,7 +86,7 @@ const API_PROFILES: Record<string, string[]> = {
 };
 
 /** Là, une route oubliée dans la table est refusée, au lieu de compter sur le serveur seul. */
-const API_FERMEES = ['/api/paie/', '/api/primes/'];
+const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/'];
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const reponse = await garder(context, next);

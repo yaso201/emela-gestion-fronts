@@ -96,6 +96,9 @@ async function aLeRole(role: string): Promise<boolean> {
   }
 }
 
+/** La personne qui paie : elle seule écrit un paiement. Le serveur le vérifie à chaque geste. */
+export const estPayeur = (): Promise<boolean> => aLeRole('Payment Manager');
+
 /** Les profils qui lisent les montants de chacun, à l'écran comme dans les routes (D-G-DIRECTION-NETS-01). */
 export const VOIENT_LES_MONTANTS = ['paie'];
 
@@ -106,7 +109,7 @@ export async function gestesPermis(campagne: Campagne | MoisVide, profils: strin
   if (campagne.known_actions || !campagne.exists) return permis;
   if (campagne.status === 'Generee' && permis.includes('cancel')) return ['transmit', ...permis];
   // Le profil « paie » réunit trois rôles ; un seul annule une paie transmise.
-  if (campagne.status === 'Transmise ERPNext' && profils.includes('paie') && (await aLeRole('Payment Manager')))
+  if (campagne.status === 'Transmise ERPNext' && profils.includes('paie') && (await estPayeur()))
     return [...permis, 'cancel_transmitted'];
   return permis;
 }
@@ -175,6 +178,8 @@ export type Controle = {
   payments: { total_net: number; total_paid: number; total_due: number };
   gaps: LigneControle[];
   pending: LigneControle[];
+  /** À relire par quelqu'un, sans bloquer le mois. Absent d'un serveur d'avant G05-B. */
+  to_check?: LigneControle[];
   /** La liste pour la paie, le nombre seul pour la finance et la direction. */
   cancelled_payments:
     | number

@@ -1,0 +1,570 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import {
+  deMois,
+  direRefusPaiement,
+  estPayeur,
+  francs,
+  getCampagne,
+  getCarnet,
+  moisCourant,
+  moisDemande,
+  personnes,
+  proposerCheques,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { CibleCheques, PropositionCheques } from '@emela/shared/rh-data';
+
+// Un chèque, une personne, un numéro. Le serveur propose les numéros ; la personne les corrige d'après le papier.
+const acomptes = Astro.url.searchParams.getAll('acompte').filter(Boolean);
+const mois = moisDemande(Astro.url) ?? moisCourant();
+const retour = acomptes.length ? '/paiement/acomptes' : `/paiement?mois=${mois.annee}-${mois.mois}`;
+const demande = Astro.url.searchParams.get('premier')?.trim() ?? '';
+let p: PropositionCheques | null = null;
+let refus = '';
+let refusNumero = '';
+let campagne = '';
+let payeur = false;
+let connus: string[] = []; // les numéros que le carnet porte déjà : aucun chèque ne les reçoit
+let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
+try {
+  payeur = await estPayeur();
+  if (!acomptes.length) {
+    const lue = await getCampagne(mois);
+    if (lue.exists) [campagne, pret] = [lue.payroll_run, lue.status === 'Transmise ERPNext'];
+  }
+  const cible: CibleCheques | null = acomptes.length ? { acomptes } : campagne ? { campagne } : null;
+  if (!cible) refus = 'Aucune paie n’est ouverte pour ce mois.';
+  else
+    try {
+      p = await proposerCheques(cible, demande);
+    } catch (e) {
+      // Un premier numéro refusé ne cache pas la liste : on la montre avec ceux du serveur.
+      if (!demande || !(e instanceof RefusServeur) || e.status >= 500) throw e;
+      refusNumero = direRefusPaiement(e).error;
+      p = await proposerCheques(cible);
+    }
+  if (p?.first_number && payeur)
+    connus = (await getCarnet()).books.flatMap((b) =>
+      b.numbers.filter((n) => n.status !== 'Rendu').map((n) => n.number),
+    );
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusPaiement(e).error
+      : 'Le serveur n’a pas rendu la liste. Rechargez la page dans un instant.';
+}
+const trou = p?.gap;
+/** On ne donne des numéros que si les chèques peuvent s'enregistrer ensuite. */
+const numerote = Boolean(p?.first_number) && pret;
+/** Un net à centimes ferait refuser tout le lot : pas de chèque pour lui, et les numéros du serveur vont aux autres. */
+const possibles = (p?.lines ?? []).filter((l) => !p!.with_centimes.includes(l.piece)).map((l) => l.piece);
+const numeroDe = (piece: string) => p?.lines[possibles.indexOf(piece)]?.number ?? '';
+const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie ${deMois(mois)}`;
+---
+
+<Layout title="Chèques — emela RH" page="paiement">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{titre}</h1>
+        <p class="sub">Remplissez les chèques, corrigez ici les numéros qui diffèrent, puis enregistrez.</p>
+      </div>
+    </div>
+    <p class="mois-liens entete">
+      <a href={retour}>{acomptes.length ? 'Revenir aux acomptes' : 'Revenir au paiement'}</a>
+      <a href="/paiement/carnet">Carnet de chèques</a>
+    </p>
+
+    {
+      !p ? (
+        <div class="rh-card">
+          <Vide title="Pas de chèque à remplir" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : p.count === 0 ? (
+        <div class="rh-card">
+          <Vide title="Personne n’attend un chèque" icon="i-check">
+            {p.under_order.length > 0
+              ? `${personnes(p.under_order.length)} dans un ordre en cours : la banque les paie peut-être déjà.`
+              : 'Tous les chèques sont enregistrés.'}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {!pret && (
+            <div class="em-alert em-alert--warning entete">
+              <div class="em-alert-body">
+                <div class="em-alert-title">Ne remplissez aucun chèque : ce mois n’est pas encore en comptabilité.</div>
+                <div class="em-alert-text">
+                  <a href={`/paie?mois=${mois.annee}-${mois.mois}`}>La paie l’envoie depuis « Paie du mois ».</a>
+                </div>
+              </div>
+            </div>
+          )}
+          {pret && (
+            <section class="rh-card bloc" aria-labelledby="premier-titre">
+              <div class="bloc-tete">
+                <h2 id="premier-titre">
+                  {p.first_number
+                    ? `Le premier chèque porte le numéro ${p.first_number}`
+                    : 'Quel est le premier numéro ?'}
+                </h2>
+              </div>
+              <form method="get" class="premier">
+                {acomptes.length ? (
+                  acomptes.map((a) => <input type="hidden" name="acompte" value={a} />)
+                ) : (
+                  <input type="hidden" name="mois" value={`${mois.annee}-${mois.mois}`} />
+                )}
+                <div class="em-field">
+                  <label class="em-field-label" for="premier">
+                    {p.first_number
+                      ? 'Un autre numéro, si le papier dit autre chose'
+                      : 'Lisez-le sur votre premier chèque, avec ses zéros'}
+                  </label>
+                  <input class="em-input" id="premier" name="premier" inputmode="numeric" autocomplete="off" required />
+                </div>
+                <button class={`em-btn em-btn--${p.first_number ? 'secondary' : 'primary'}`}>
+                  Numéroter à partir de là
+                </button>
+              </form>
+              {refusNumero && (
+                <div class="em-alert em-alert--error" role="alert">
+                  <div class="em-alert-body">{refusNumero}</div>
+                </div>
+              )}
+              {p.under_order.length > 0 && (
+                <p class="bloc-note">
+                  {personnes(p.under_order.length)} payées par chèque sont déjà dans un ordre en cours : elles ne sont
+                  pas ici.
+                </p>
+              )}
+            </section>
+          )}
+
+          <section
+            class="rh-card bloc"
+            aria-labelledby="liste-titre"
+            data-cheques
+            data-zone-refus
+            data-campagne={campagne}
+            data-empreinte={p.fingerprint}
+            data-retour={retour}
+            data-depart={p.first_number}
+            data-connus={JSON.stringify(connus)}
+            data-acomptes={JSON.stringify(acomptes)}
+          >
+            <div class="bloc-tete">
+              <h2 id="liste-titre">
+                {personnes(p.count)}, {francs(p.total)}
+              </h2>
+            </div>
+            {numerote && (
+              <p class="bloc-note decocher">
+                Décochez un chèque que vous ne remplissez pas maintenant : la personne reste à payer. Corrigez un numéro
+                : les suivants repartent de lui.
+              </p>
+            )}
+            <ul class="lignes">
+              {p.lines.map((l) => (
+                <li data-piece={l.piece}>
+                  <label class="qui cocher">
+                    {numerote && (
+                      <input
+                        type="checkbox"
+                        checked={possibles.includes(l.piece)}
+                        disabled={!possibles.includes(l.piece)}
+                        data-rempli
+                        aria-label={`Chèque rempli pour ${l.employee_name}`}
+                      />
+                    )}
+                    <span>
+                      <b>{l.employee_name}</b>
+                      <small>
+                        {l.employee}
+                        {p!.with_centimes.includes(l.piece) &&
+                          ' · net à centimes : un chèque les refuse, voyez avec l’administrateur ou payez en espèces'}
+                      </small>
+                    </span>
+                  </label>
+                  <span class="combien num">{francs(l.amount)}</span>
+                  {numerote && (
+                    <span class="etat">
+                      <input
+                        class="em-input numero num"
+                        value={numeroDe(l.piece)}
+                        disabled={!possibles.includes(l.piece)}
+                        data-numero
+                        inputmode="numeric"
+                        autocomplete="off"
+                        aria-label={`Numéro du chèque de ${l.employee_name}`}
+                        readonly={!payeur}
+                      />
+                      {payeur && possibles.includes(l.piece) && (
+                        <button
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          data-gache
+                          aria-label={`Chèque gâché en l’écrivant pour ${l.employee_name}`}
+                        >
+                          Gâché
+                        </button>
+                      )}
+                      {payeur && possibles.includes(l.piece) && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-nouveau
+                          aria-label={`Nouveau carnet à partir d’ici : ${l.employee_name}`}
+                        >
+                          Nouveau carnet à partir d’ici
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+
+            {payeur && numerote && (
+              <>
+                <div class="expliquer">
+                  <h3>Numéros gâchés ou sautés</h3>
+                  <p class="bloc-note">
+                    Chaque numéro du carnet a une explication. Sans elle, le serveur refuse : un chèque a pu
+                    disparaître.
+                  </p>
+                  <div data-explications>
+                    {trou && (
+                      <fieldset
+                        data-explication
+                        data-trou={JSON.stringify({ du: trou.first ?? '', au: trou.last, neuf: p.first_number })}
+                      />
+                    )}
+                  </div>
+                  <button class="em-btn em-btn--ghost em-btn--sm" data-ajouter>
+                    Expliquer un autre numéro
+                  </button>
+                </div>
+                <div class="enregistrer">
+                  <Champ nom="date" libelle="Date écrite sur les chèques" sorte="date" />
+                  <button class="em-btn em-btn--primary" data-enregistrer>
+                    Enregistrer ces chèques
+                  </button>
+                </div>
+                <p class="bloc-note">
+                  Relisez chaque numéro sur le papier. Tout s’enregistre ensemble, ou rien. Vous pourrez ensuite sortir
+                  la feuille de remise.
+                </p>
+              </>
+            )}
+            {!payeur && <p class="bloc-note">Enregistrer les chèques revient à la personne qui paie.</p>}
+          </section>
+        </>
+      )
+    }
+  </main>
+
+  <template id="explication">
+    <fieldset data-explication>
+      <legend class="sr-only">Un numéro à expliquer</legend>
+      <div class="em-field">
+        <label class="em-field-label"
+          >Ce qui est arrivé
+          <select class="em-select" data-quoi>
+            <option value="">Choisir…</option>
+            <option value="gache">Gâchés, déchirés ou sautés</option>
+            <option value="carnet">Un nouveau carnet commence</option>
+          </select></label
+        >
+      </div>
+      <div class="em-field">
+        <label class="em-field-label"
+          ><span data-nom-du>Du numéro</span>
+          <input class="em-input num" data-du inputmode="numeric" autocomplete="off" /></label
+        >
+      </div>
+      <div class="em-field" data-bloc-au>
+        <label class="em-field-label"
+          >Au numéro <input class="em-input num" data-au inputmode="numeric" autocomplete="off" /></label
+        >
+      </div>
+      <div class="em-field large">
+        <label class="em-field-label"
+          >Pourquoi ? N’écrivez pas de nom. <input class="em-input" data-motif autocomplete="off" /></label
+        >
+      </div>
+      <button class="em-btn em-btn--ghost em-btn--sm" data-oter>Ôter</button>
+    </fieldset>
+  </template>
+</Layout>
+
+<script>
+  import { faire } from '../../components/paiement/navigateur';
+  import { doublon, memeNumero, numeroter } from '../../components/paiement/numeros';
+
+  const zone = document.querySelector<HTMLElement>('[data-cheques]');
+  const gabarit = document.getElementById('explication') as HTMLTemplateElement;
+
+  type Trou = { du: string | number; au: string | number; neuf: string };
+  function expliquer(trou?: Trou, quoi = ''): HTMLElement {
+    const bloc = gabarit.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    const un = <T extends HTMLElement>(s: string) => bloc.querySelector<T>(s)!;
+    const [choix, du, au] = [
+      un<HTMLSelectElement>('[data-quoi]'),
+      un<HTMLInputElement>('[data-du]'),
+      un<HTMLInputElement>('[data-au]'),
+    ];
+    // Le même trou se dit de deux façons : les numéros d'avant sont perdus, ou celui-ci ouvre un carnet.
+    const adapter = () => {
+      const carnet = choix.value === 'carnet';
+      un('[data-bloc-au]').hidden = carnet;
+      un('[data-nom-du]').textContent = carnet ? 'Premier numéro du nouveau carnet' : 'Du numéro';
+      if (!trou) return;
+      const largeur = trou.neuf.length;
+      const ecrit = (n: string | number) => (n === '' ? '' : String(n).padStart(largeur, '0'));
+      du.value = carnet ? trou.neuf : ecrit(trou.du);
+      au.value = carnet ? '' : ecrit(trou.au);
+    };
+    choix.value = quoi;
+    choix.addEventListener('change', adapter);
+    un('[data-oter]').addEventListener('click', () => bloc.remove());
+    adapter();
+    return bloc;
+  }
+
+  if (zone?.querySelector('[data-rempli]')) {
+    type Ligne = {
+      piece: string;
+      rempli: HTMLInputElement;
+      numero: HTMLInputElement;
+      gache: HTMLButtonElement | null;
+      nouveau: HTMLButtonElement | null;
+      /** Écrit par la personne : la suite repart de là. */
+      ecrit?: string;
+      /** L'explication « un nouveau carnet commence », née de cette ligne. */
+      carnet?: HTMLElement;
+    };
+    const lignes: Ligne[] = [...zone.querySelectorAll<HTMLElement>('[data-piece]')].map((li) => ({
+      piece: li.dataset.piece!,
+      rempli: li.querySelector<HTMLInputElement>('[data-rempli]')!,
+      numero: li.querySelector<HTMLInputElement>('[data-numero]')!,
+      gache: li.querySelector<HTMLButtonElement>('[data-gache]'),
+      nouveau: li.querySelector<HTMLButtonElement>('[data-nouveau]'),
+    }));
+    const liste = zone.querySelector<HTMLElement>('[data-explications]');
+    const enregistrer = zone.querySelector<HTMLButtonElement>('[data-enregistrer]');
+    const lire = (bloc: HTMLElement, champ: string) =>
+      bloc.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-${champ}]`)!;
+
+    /** Les numéros notés gâchés, lus dans les explications telles qu'elles sont écrites à l'instant. */
+    const gaches = (): string[] =>
+      [...(liste?.querySelectorAll<HTMLElement>('[data-explication]') ?? [])].flatMap((bloc) => {
+        const [du, au] = [
+          lire(bloc, 'du').value.trim(),
+          lire(bloc, 'au').value.trim() || lire(bloc, 'du').value.trim(),
+        ];
+        if (lire(bloc, 'quoi').value !== 'gache' || !/^\d{1,18}$/.test(du) || !/^\d{1,18}$/.test(au)) return [];
+        const nombre = Number(BigInt(au) - BigInt(du)) + 1;
+        return nombre > 0 && nombre <= 100
+          ? Array.from({ length: nombre }, (_, i) => String(BigInt(du) + BigInt(i)))
+          : [];
+      });
+    const connus: string[] = JSON.parse(zone.dataset.connus!);
+    const redonner = () => {
+      const numeros = numeroter(
+        zone.dataset.depart!,
+        lignes.map((l) => ({ coche: l.rempli.checked, ecrit: l.ecrit })),
+        gaches(),
+        connus,
+      );
+      lignes.forEach((l, i) => {
+        if (l.numero.value !== numeros[i]) {
+          l.numero.value = numeros[i];
+          if (document.activeElement === l.numero) l.numero.select(); // sinon la frappe s'ajouterait au bout
+        }
+        for (const c of [l.numero, l.gache, l.nouveau]) if (c) c.disabled = !l.rempli.checked;
+      });
+    };
+
+    zone.querySelectorAll<HTMLElement>('[data-trou]').forEach((attente) => {
+      attente.replaceWith(expliquer(JSON.parse(attente.dataset.trou!)));
+    });
+    zone.querySelector('[data-ajouter]')?.addEventListener('click', () => {
+      const bloc = expliquer();
+      liste!.append(bloc);
+      lire(bloc, 'quoi').focus();
+    });
+    // Toute explication changée ou ôtée redonne les numéros : ces écoutes passent après celles du bloc lui-même.
+    liste?.addEventListener('change', redonner);
+    liste?.addEventListener('click', redonner);
+
+    for (const l of lignes) {
+      l.rempli.addEventListener('change', redonner);
+      l.numero.addEventListener('change', () => {
+        const lu = l.numero.value.trim();
+        l.ecrit = undefined;
+        redonner();
+        // Le numéro qu'il aurait de toute façon n'est pas une correction : il continue de suivre les autres.
+        if (lu && lu !== l.numero.value) l.ecrit = lu;
+        if (l.carnet?.isConnected) lire(l.carnet, 'du').value = l.ecrit ?? '';
+        redonner();
+      });
+      l.gache?.addEventListener('click', () => {
+        const bloc = expliquer(undefined, 'gache');
+        for (const c of ['du', 'au']) lire(bloc, c).value = l.numero.value;
+        liste!.append(bloc);
+        redonner();
+        lire(bloc, 'motif').focus();
+      });
+      l.nouveau?.addEventListener('click', () => {
+        if (!l.carnet?.isConnected) {
+          const bloc = expliquer(undefined, 'carnet');
+          l.carnet = bloc;
+          lire(bloc, 'du').addEventListener('change', () => (l.ecrit = lire(bloc, 'du').value.trim() || undefined));
+          bloc.querySelector('[data-oter]')!.addEventListener('click', () => (l.ecrit = undefined));
+          lire(bloc, 'du').value = l.ecrit ?? '';
+          liste!.append(bloc);
+        }
+        lire(l.carnet, 'du').focus();
+      });
+    }
+
+    enregistrer?.addEventListener('click', () => {
+      const refuser = (texte: string, champ?: HTMLElement | null) => {
+        window.EmelaEnvoi.afficherRefus(enregistrer, texte);
+        champ?.focus();
+      };
+      const choisis = lignes.filter((l) => l.rempli.checked);
+      if (!choisis.length) return refuser('Aucun chèque n’est coché.');
+      const vide = choisis.find((l) => !l.numero.value.trim());
+      if (vide) return refuser('Il manque un numéro.', vide.numero);
+      const double = doublon(choisis.map((l) => l.numero.value));
+      if (double)
+        return refuser(
+          `Le numéro ${double} est écrit pour deux personnes. Relisez le papier.`,
+          choisis.findLast((l) => l.numero.value === double)?.numero,
+        );
+      const explications = [...liste!.querySelectorAll<HTMLElement>('[data-explication]')].map((bloc) => {
+        const [quoi, du, au, motif] = ['quoi', 'du', 'au', 'motif'].map((c) => lire(bloc, c).value.trim());
+        return { bloc, quoi, du, au, motif };
+      });
+      const flou = explications.find((x) => !x.quoi || !x.du || !x.motif);
+      if (flou) {
+        const manque = !flou.quoi ? 'quoi' : !flou.du ? 'du' : 'motif';
+        return refuser(
+          manque === 'quoi'
+            ? 'Dites ce que sont devenus ces numéros : gâchés, ou un nouveau carnet ?'
+            : manque === 'du'
+              ? 'Quel numéro ?'
+              : 'Dites pourquoi : le motif reste au carnet.',
+          flou.bloc.querySelector<HTMLElement>(`[data-${manque}]`),
+        );
+      }
+      // Un carnet annoncé que personne ne commence : les chèques garderaient les numéros de l'ancien. Son premier chèque
+      // peut avoir été gâché.
+      const portes = [...choisis.map((l) => l.numero.value), ...gaches()];
+      const ailleurs = explications.find((x) => x.quoi === 'carnet' && !portes.some((n) => memeNumero(n, x.du)));
+      if (ailleurs)
+        return refuser(
+          `Aucun chèque ne porte le numéro ${ailleurs.du}. Écrivez-le à la ligne où le nouveau carnet commence.`,
+          lire(ailleurs.bloc, 'du'),
+        );
+      const acomptes: string[] = JSON.parse(zone.dataset.acomptes!);
+      const payes = choisis.map((l) => l.piece);
+      void faire(
+        enregistrer,
+        {
+          geste: 'enregistrer_cheques',
+          campagne: zone.dataset.campagne,
+          empreinte: zone.dataset.empreinte,
+          date: zone.querySelector<HTMLInputElement>('[name="date"]')!.value,
+          cheques: choisis.map((l) => ({ piece: l.piece, number: l.numero.value })),
+          explications: explications.map(({ bloc: _bloc, ...x }) => x),
+        },
+        acomptes.length
+          ? `${zone.dataset.retour}?${payes.map((a) => `remis=${encodeURIComponent(a)}`).join('&')}`
+          : zone.dataset.retour,
+      );
+    });
+  }
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .premier {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: flex-end;
+  }
+  .premier .em-field {
+    flex: 0 1 380px;
+  }
+  .decocher {
+    margin: 0 0 var(--space-4);
+  }
+  .cocher {
+    display: flex;
+    gap: var(--space-4);
+    align-items: center;
+    cursor: pointer;
+  }
+  .numero {
+    width: 160px;
+  }
+  .expliquer {
+    border-top: 1px solid var(--border-subtle);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+  }
+  .expliquer h3 {
+    font-size: var(--text-base);
+    margin: 0;
+  }
+  .expliquer .bloc-note {
+    margin: var(--space-2) 0 var(--space-4);
+  }
+  .enregistrer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: flex-end;
+    border-top: 1px solid var(--border-subtle);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+  }
+</style>
+<style is:global>
+  [data-explication] {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+    margin: 0 0 var(--space-4);
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr;
+    gap: var(--space-4);
+    align-items: end;
+  }
+  [data-explication] .large {
+    grid-column: 1 / -2;
+  }
+  [data-explication] label {
+    display: grid;
+    gap: var(--space-2);
+  }
+  @media (max-width: 760px) {
+    [data-explication] {
+      grid-template-columns: 1fr;
+    }
+    [data-explication] .large {
+      grid-column: auto;
+    }
+  }
+</style>

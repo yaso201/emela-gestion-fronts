@@ -55,8 +55,47 @@
   font-size: var(--text-sm);
 }
 
+.totaux {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+.totaux .em-kpi-value {
+  font-size: var(--text-lg);
+  white-space: nowrap;
+}
+.chiffres {
+  margin: 0;
+}
+.chiffres div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.chiffres div:first-child {
+  border-top: 0;
+}
+.chiffres dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 @media (max-width: 760px) {
   .bloc {
     padding: var(--space-5);
+  }
+  .totaux {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .totaux .em-kpi {
+    padding: var(--space-4);
+  }
+  .totaux .em-kpi-value {
+    font-size: var(--text-base);
   }
 }

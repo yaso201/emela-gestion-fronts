@@ -122,3 +122,38 @@ test('[P11] clavier : un tiroir fermé ne prend pas le curseur ; ouvert, il le g
   await ecran.keyboard.press('Escape');
   await expect(bouton).toBeFocused();
 });
+
+test('[P10] les bulletins du mois : toute la liste, un PDF, et une liste trop courte se dit', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const campagne = await amenerMois(AVRIL, 'Validee finance');
+  const base = await Base.ouvrir('gestpaie');
+  const attendus = await base.liste('Payroll Slip', { payroll_run: campagne });
+  await base.fermer();
+  const ecran = await ouvrir(browser, RH, 'gestpaie', '/paie?mois=2027-04');
+  const carte = ecran.locator('[data-bulletins]');
+  await ecran.getByRole('button', { name: 'Afficher les montants' }).click();
+  await expect(carte.locator('tbody tr')).toHaveCount(attendus.length);
+  await expect(carte).not.toContainText('Votre compte ne voit');
+  const lien = await carte
+    .getByRole('link', { name: /Voir le bulletin/ })
+    .first()
+    .getAttribute('href');
+  const entete = await ecran.evaluate(async (adresse) => (await (await fetch(adresse)).text()).slice(0, 4), lien!);
+  expect(entete).toBe('%PDF');
+
+  // Le serveur ne rend que ce que le compte peut lire : un, puis aucun.
+  for (const [garde, texte] of [
+    [1, `Votre compte ne voit que 1 bulletin sur ${attendus.length}`],
+    [0, `Votre compte ne voit aucun des ${attendus.length} bulletins`],
+  ] as const) {
+    await ecran.route('**/api/paie/bulletins?*', async (route) => {
+      const reponse = await route.fetch();
+      const lu = await reponse.json();
+      await route.fulfill({ response: reponse, json: { ...lu, bulletins: lu.bulletins.slice(0, garde) } });
+    });
+    await ecran.reload();
+    await ecran.getByRole('button', { name: 'Afficher les montants' }).click();
+    await expect(carte).toContainText(texte);
+    await ecran.unroute('**/api/paie/bulletins?*');
+  }
+});

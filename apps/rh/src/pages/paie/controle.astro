@@ -50,6 +50,7 @@ const totaux = controle && [
   ['Déjà payé', controle.payments.total_paid],
   ['Reste à payer', controle.payments.total_due],
 ];
+const aRelire = controle?.to_check ?? [];
 const annules = controle?.cancelled_payments ?? 0;
 const nbAnnules = Array.isArray(annules) ? annules.length : annules;
 ---
@@ -75,7 +76,7 @@ const nbAnnules = Array.isArray(annules) ? annules.length : annules;
         </div>
       ) : (
         <>
-          {!controle.payroll_runs.length && !controle.gaps.length && !controle.pending.length ? (
+          {!controle.payroll_runs.length && !controle.gaps.length && !controle.pending.length && !aRelire.length ? (
             <div class="rh-card">
               <Vide title="Rien à contrôler" icon="i-coins">
                 Aucun bulletin n'a été émis pour ce mois.
@@ -110,6 +111,17 @@ const nbAnnules = Array.isArray(annules) ? annules.length : annules;
                   <Personnes lignes={controle.pending.map(ligne)} />
                 )}
               </section>
+
+              {aRelire.length > 0 && (
+                <section class="rh-card bloc" aria-labelledby="relire-titre">
+                  <div class="bloc-tete">
+                    <h2 id="relire-titre">À relire</h2>
+                    <span class="em-badge em-badge--neutral">{aRelire.length}</span>
+                  </div>
+                  <Personnes lignes={aRelire.map(ligne)} />
+                  <p class="bloc-note">Ces points n'empêchent pas de terminer le mois.</p>
+                </section>
+              )}
 
               {totaux && controle.payroll_runs.length > 0 && (
                 <section class="rh-card bloc" aria-labelledby="totaux-titre">
@@ -158,23 +170,5 @@ const nbAnnules = Array.isArray(annules) ? annules.length : annules;
 <style>
   .juste {
     margin: 0;
-  }
-  .chiffres {
-    margin: 0;
-  }
-  .chiffres div {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-5);
-    padding: var(--space-3) 0;
-    border-top: 1px solid var(--border-subtle);
-  }
-  .chiffres div:first-child {
-    border-top: 0;
-  }
-  .chiffres dd {
-    margin: 0;
-    font-weight: 600;
-    white-space: nowrap;
   }
 </style>

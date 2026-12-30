@@ -219,7 +219,7 @@ const totaux = c && [
 
   {
     bulletins && c && c.slips_count > 0 && (
-      <section class="rh-card bloc" data-bulletins data-zone-refus aria-labelledby="bulletins-titre">
+      <section class="rh-card bloc" data-bulletins={c.slips_count} data-zone-refus aria-labelledby="bulletins-titre">
         <div class="bloc-tete">
           <h2 id="bulletins-titre">Les bulletins</h2>
           <button class="em-btn em-btn--secondary em-btn--sm" data-montants>
@@ -490,8 +490,16 @@ const totaux = c && [
       if (!lu) return;
       const zone = un('[data-bulletins]')!;
       const note = un('.bloc-note', zone)!;
+      // Le serveur ne rend que ce que le compte peut lire : une liste plus courte que le mois se dit, elle ne se tait pas.
+      const attendus = Number(zone.dataset.bulletins);
+      const vus = lu.bulletins.length;
+      const incomplet =
+        (vus
+          ? `Votre compte ne voit que ${vus} bulletin${vus > 1 ? 's' : ''} sur ${attendus}.`
+          : `Votre compte ne voit aucun des ${attendus} bulletins.`) +
+        ' Il est peut-être limité à votre propre fiche : demandez à l’administrateur de vérifier vos droits.';
       if (lu.bulletins.length === 0) {
-        note.textContent = 'Votre compte voit les totaux du mois, pas les bulletins de chacun.';
+        note.textContent = incomplet;
         return;
       }
       const montant = (n?: number) => (n == null ? 'non visible' : window.fcfa(n));
@@ -514,7 +522,7 @@ const totaux = c && [
           return tr;
         }),
       );
-      note.textContent = 'Ces montants sont personnels : fermez la page quand vous avez fini.';
+      note.textContent = `${vus < attendus ? `${incomplet} ` : ''}Ces montants sont personnels : fermez la page quand vous avez fini.`;
       un('.em-table-wrap', zone)!.hidden = false;
       bouton.hidden = true;
     }
@@ -564,16 +572,6 @@ const totaux = c && [
     background: var(--ink-50);
     border-color: var(--ink-200);
   }
-  .totaux {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-4);
-    margin-bottom: var(--space-6);
-  }
-  .totaux .em-kpi-value {
-    font-size: var(--text-lg);
-    white-space: nowrap;
-  }
   [data-ecarts] {
     scroll-margin-top: var(--space-9);
   }
@@ -607,16 +605,6 @@ const totaux = c && [
     .etapes small {
       margin: 0;
       text-align: right;
-    }
-    .totaux {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-3);
-    }
-    .totaux .em-kpi {
-      padding: var(--space-4);
-    }
-    .totaux .em-kpi-value {
-      font-size: var(--text-base);
     }
   }
 </style>

@@ -78,8 +78,15 @@ function nettoyer(message: string): string {
     .trim();
 }
 
-/** Refus de la paie qui nomment toutes les personnes en cause : leur message passe entier. */
-const REFUS_LONGS = new Set(['CycleIncompleteError', 'TransmissionRefusedError', 'ReversalRefusedError']);
+/** Refus de la paie et du paiement qui nomment tout ce qui est en cause : leur message passe entier. */
+const REFUS_LONGS = new Set([
+  'CycleIncompleteError',
+  'TransmissionRefusedError',
+  'ReversalRefusedError',
+  'PaymentRefusedError',
+  'PaymentChangedError',
+  'ChequeRefusedError',
+]);
 
 /** Message brut du serveur → phrase montrable, ou '' s'il n'y en a pas. */
 export function direEnFrancais(brut: string, entier = false): string {
