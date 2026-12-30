@@ -76,6 +76,9 @@ test('[P03 P08] une prime affectée ne change pas un bulletin émis, paie le moi
     .filter({ hasText: '25 000 F' })
     .getByRole('button', { name: /Mettre fin/ })
     .click();
+  // Le tiroir propose le premier mois possible, pas un mois d'avant la prime.
+  await expect(ecran.getByRole('dialog').getByLabel('Mois')).toHaveValue('06');
+  await expect(ecran.getByRole('dialog').getByLabel('Année')).toHaveValue('2027');
   // Une fin avant le début est refusée, dite, et n'écrit rien.
   await choisirMois(ecran.getByRole('dialog'), /Dernière paie qui la verse/, { ...JUIN, period_month: '05' });
   await ecran

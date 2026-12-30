@@ -144,6 +144,7 @@ const arretable = (p: Prime) =>
                           <button
                             class="em-btn em-btn--secondary em-btn--sm"
                             data-finir={p.name}
+                            data-debut={p.effective_from.slice(0, 7)}
                             data-nom={`${nomPrime(p.prime_type)}, ${valeur(p)}`}
                             aria-label={`Mettre fin : ${nomPrime(p.prime_type)}, ${valeur(p)}`}
                           >
@@ -268,11 +269,18 @@ const arretable = (p: Prime) =>
   });
 
   const finir = id<HTMLButtonElement>('finir');
+  const cetteFois = finir ? moisDe('dernier') : '';
   document.querySelectorAll<HTMLButtonElement>('[data-finir]').forEach((bouton) =>
     bouton.addEventListener('click', () => {
-      const { finir: prime, nom } = bouton.dataset;
+      const { finir: prime, nom, debut = '' } = bouton.dataset;
       finir.dataset.prime = prime;
       id('finir-nom').textContent = nom ?? '';
+      // On part d'aujourd'hui, ou du début de la prime si elle est à venir.
+      const [annee, mois] = (debut > cetteFois ? debut : cetteFois).split('-');
+      const [listeMois, listeAnnee] = id('dernier').querySelectorAll('select');
+      if (![...listeAnnee.options].some((o) => o.value === annee)) listeAnnee.add(new Option(annee));
+      listeMois.value = mois;
+      listeAnnee.value = annee;
       window.EmelaEnvoi.effacerRefus(finir);
       window.RhDrawer.open('t-finir');
     }),
