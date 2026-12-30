@@ -4,6 +4,7 @@ import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import Drawer from '../components/Drawer.astro';
+import Bientot from '../components/Bientot.astro';
 import { getEmployee } from '@emela/shared/data';
 
 const emp = await getEmployee();
@@ -38,13 +39,10 @@ const emp = await getEmployee();
     .dl .v.mono {
       font-family: var(--font-mono);
     }
-    .dl .full {
-      grid-column: 1 / -1;
-    }
   </style>
 
   <main class="hr-page hr-page--narrow">
-    <PageHead title="Mon profil" sub="Vos informations personnelles et vos paramètres de compte." />
+    <PageHead title="Mon profil" sub="Vos informations de dossier et la sécurité de votre compte." />
 
     <!-- Identité (gérée RH) -->
     <Card title="Identité" icon="i-user" style="margin-bottom:var(--space-6)">
@@ -54,78 +52,33 @@ const emp = await getEmployee();
       <div class="dl">
         <div><div class="k">Nom complet</div><div class="v">{emp.name}</div></div>
         <div><div class="k">Matricule</div><div class="v mono">{emp.matricule}</div></div>
-        <div><div class="k">Date de naissance</div><div class="v">{emp.birthDate}</div></div>
-        <div><div class="k">Situation familiale</div><div class="v">{emp.familyStatus}</div></div>
-        <div><div class="k">Poste</div><div class="v">{emp.position}</div></div>
-        <div><div class="k">Département</div><div class="v">{emp.department}</div></div>
+        <div><div class="k">Poste</div><div class="v">{emp.position || '—'}</div></div>
+        <div><div class="k">Département</div><div class="v">{emp.department || '—'}</div></div>
       </div>
     </Card>
 
-    <!-- Coordonnées (modifiables sur demande) -->
+    <!-- Coordonnées : le serveur ne sait pas encore les montrer ni en recevoir la modification -->
     <Card title="Mes coordonnées" icon="i-chat" style="margin-bottom:var(--space-6)">
-      <button slot="actions" class="em-btn em-btn--secondary em-btn--sm" data-drawer-open="drawer-coord"
-        ><Icon name="i-pencil" cls="ico-sm" />Demander une modification</button
-      >
-      <div class="dl">
-        <div class="full"><div class="k">E-mail professionnel</div><div class="v mono">{emp.proEmail}</div></div>
-        <div><div class="k">E-mail personnel</div><div class="v mono">{emp.personalEmail}</div></div>
-        <div><div class="k">Téléphone</div><div class="v mono">{emp.phone}</div></div>
-        <div class="full"><div class="k">Adresse</div><div class="v">{emp.address}</div></div>
-        <div><div class="k">Contact d'urgence</div><div class="v">{emp.emergencyContact}</div></div>
+      <div style="padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-5);align-items:flex-start">
+        <p style="margin:0;font-size:var(--text-sm);color:var(--text-secondary)">
+          Pour changer une adresse, un téléphone ou un contact d’urgence, adressez-vous au service RH.
+        </p>
+        <Bientot icon="i-pencil" sm>Demander une modification</Bientot>
       </div>
     </Card>
 
     <!-- Sécurité -->
-    <Card title="Sécurité du compte" icon="i-shield" style="margin-bottom:var(--space-6)">
+    <Card title="Sécurité du compte" icon="i-shield">
       <div class="hr-list">
         <div class="hr-list-row">
           <span class="hr-list-ic"><Icon name="i-key" cls="ico-sm" /></span>
           <div class="hr-list-main">
-            <div class="hr-list-tt">Mot de passe</div><div class="hr-list-meta">
-              Dernière modification il y a 4 mois
-            </div>
+            <div class="hr-list-tt">Mot de passe</div>
           </div>
           <div class="hr-list-side">
-            <button class="em-btn em-btn--secondary em-btn--sm" data-drawer-open="drawer-pwd">Changer</button>
-          </div>
-        </div>
-        <div class="hr-list-row">
-          <span class="hr-list-ic"><Icon name="i-shield" cls="ico-sm" /></span>
-          <div class="hr-list-main">
-            <div class="hr-list-tt">Double authentification</div><div class="hr-list-meta">
-              Renforce la sécurité de votre compte
-            </div>
-          </div>
-          <div class="hr-list-side">
-            <label class="em-switch"
-              ><input
-                class="em-switch-input"
-                type="checkbox"
-                onchange="hrToast(this.checked ? '2FA activée' : '2FA désactivée', this.checked)"
-              /></label
+            <button type="button" class="em-btn em-btn--secondary em-btn--sm" data-drawer-open="drawer-pwd"
+              >Changer</button
             >
-          </div>
-        </div>
-      </div>
-    </Card>
-
-    <!-- Préférences -->
-    <Card title="Préférences" icon="i-bell">
-      <div class="hr-list">
-        <div class="hr-list-row">
-          <div class="hr-list-main"><div class="hr-list-tt">Langue de l'interface</div></div>
-          <div class="hr-list-side">
-            <select class="em-select" style="max-width:160px"><option>Français</option><option>English</option></select>
-          </div>
-        </div>
-        <div class="hr-list-row">
-          <div class="hr-list-main">
-            <div class="hr-list-tt">Notifications par e-mail</div><div class="hr-list-meta">
-              Bulletins, décisions de congé
-            </div>
-          </div>
-          <div class="hr-list-side">
-            <label class="em-switch"><input class="em-switch-input" type="checkbox" checked /></label>
           </div>
         </div>
       </div>
@@ -139,14 +92,14 @@ const emp = await getEmployee();
   <Drawer
     id="drawer-pwd"
     title="Changer mon mot de passe"
-    sub="Au moins 10 caractères, dont une majuscule et un chiffre."
+    sub="Choisissez-le long et difficile à deviner : ni nom, ni date, ni suite de touches."
   >
     <div class="em-field">
       <label class="em-field-label" for="pw-old">Mot de passe actuel</label><input
         class="em-input"
         id="pw-old"
         type="password"
-        placeholder="••••••••"
+        autocomplete="current-password"
       />
     </div>
     <div class="em-field">
@@ -154,7 +107,7 @@ const emp = await getEmployee();
         class="em-input"
         id="pw-new"
         type="password"
-        placeholder="••••••••"
+        autocomplete="new-password"
       />
     </div>
     <div class="em-field">
@@ -162,7 +115,7 @@ const emp = await getEmployee();
         class="em-input"
         id="pw-conf"
         type="password"
-        placeholder="••••••••"
+        autocomplete="new-password"
       />
     </div>
     <div class="em-alert em-alert--info">
@@ -172,39 +125,45 @@ const emp = await getEmployee();
     </div>
     <Fragment slot="foot">
       <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button class="em-btn em-btn--primary" onclick="HrDrawer.close(); hrToast('Mot de passe mis à jour', true);"
-        >Mettre à jour</button
-      >
+      <button class="em-btn em-btn--primary" id="pw-submit">Mettre à jour</button>
     </Fragment>
   </Drawer>
 
-  <!-- Tiroir : modification coordonnées -->
-  <Drawer id="drawer-coord" title="Demande de modification" sub="La demande est transmise aux RH pour traçabilité.">
-    <div class="em-field">
-      <label class="em-field-label">E-mail personnel</label><input
-        class="em-input"
-        type="email"
-        value={emp.personalEmail}
-      />
-    </div>
-    <div class="em-field">
-      <label class="em-field-label">Téléphone</label><input class="em-input" value={emp.phone} />
-    </div>
-    <div class="em-field">
-      <label class="em-field-label">Adresse</label><input class="em-input" value={emp.address} />
-    </div>
-    <div class="em-field">
-      <label class="em-field-label"
-        >Motif <span style="font-weight:400;color:var(--text-tertiary)">(optionnel)</span></label
-      ><textarea class="em-textarea" placeholder="ex. déménagement…"></textarea>
-    </div>
-    <Fragment slot="foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button
-        class="em-btn em-btn--primary"
-        onclick="HrDrawer.close(); hrToast('Demande de modification transmise aux RH', true);"
-        >Envoyer la demande</button
-      >
-    </Fragment>
-  </Drawer>
+  <script is:inline>
+    // Changement de mot de passe → POST /api/compte/mot-de-passe. Les valeurs ne vont que
+    // dans le corps de la requête, et les champs sont vidés dès que le serveur a accepté.
+    (function () {
+      var champ = function (id) {
+        return document.getElementById(id);
+      };
+      var submit = champ('pw-submit');
+      submit.addEventListener('click', async function () {
+        var ancien = champ('pw-old').value;
+        var nouveau = champ('pw-new').value;
+        if (!ancien || !nouveau) {
+          EmelaEnvoi.afficherRefus(submit, 'Saisissez le mot de passe actuel et le nouveau.');
+          return;
+        }
+        if (nouveau !== champ('pw-conf').value) {
+          EmelaEnvoi.afficherRefus(submit, 'La confirmation ne correspond pas au nouveau mot de passe.');
+          return;
+        }
+        var rep = await EmelaEnvoi.envoyer(submit, '/api/compte/mot-de-passe', {
+          old_password: ancien,
+          new_password: nouveau,
+        });
+        if (!rep.ok) return;
+        ['pw-old', 'pw-new', 'pw-conf'].forEach(function (id) {
+          champ(id).value = '';
+        });
+        HrDrawer.close();
+        hrToast('Mot de passe mis à jour', true);
+        // Le serveur n'a pas rouvert de session : retour à la connexion.
+        if (rep.data.reconnexion)
+          setTimeout(function () {
+            location.href = '/connexion';
+          }, 1500);
+      });
+    })();
+  </script>
 </Layout>
