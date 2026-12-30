@@ -1,0 +1,93 @@
+/* Outils des parcours : ouvrir une session dans le navigateur, et lire la base à côté de l'écran.
+   La preuve d'un geste se lit toujours sur le serveur, par une session distincte. */
+import { readFileSync } from 'node:fs';
+import { expect, request } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
+
+const env = process.env;
+export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
+export const RH = env.EMELA_RH_URL ?? 'http://127.0.0.1:4322';
+const FRAPPE = env.EMELA_FRAPPE_URL ?? 'http://127.0.0.1:8001';
+const SITE = env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
+
+export type Compte = 'salarie' | 'rh' | 'responsable' | 'autre' | 'paie' | 'gestpaie' | 'gestrh';
+
+if (!env.EMELA_COMPTES)
+  throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');
+const secrets: Record<string, string> = JSON.parse(readFileSync(env.EMELA_COMPTES, 'utf8'));
+export const adresse = (compte: Compte): string => `rf-g-${compte}@exemple.test`;
+export const motDePasse = (compte: Compte): string => {
+  if (!secrets[compte]) throw new Error(`Aucun mot de passe pour le compte « ${compte} »`);
+  return secrets[compte];
+};
+
+/** Ouvre une application avec un compte, dans un contexte neuf. */
+export async function ouvrir(browser: Browser, application: string, compte: Compte, chemin = '/'): Promise<Page> {
+  const contexte = await browser.newContext();
+  const page = await contexte.newPage();
+  await page.goto(`${application}/connexion`);
+  await page.locator('#usr').fill(adresse(compte));
+  await page.locator('#pwd').fill(motDePasse(compte));
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith('/connexion') && !u.pathname.startsWith('/api'));
+  await page.goto(application + chemin);
+  return page;
+}
+
+/** Session directe sur le back : lit la base, prépare et nettoie les données d'essai. */
+export class Base {
+  private constructor(private readonly api: APIRequestContext) {}
+
+  static async ouvrir(compte: Compte): Promise<Base> {
+    const connexion = await request.newContext({ baseURL: FRAPPE, extraHTTPHeaders: { Host: SITE } });
+    const r = await connexion.post('/api/method/login', { data: { usr: adresse(compte), pwd: motDePasse(compte) } });
+    expect(r.ok(), `connexion au back : ${compte}`).toBeTruthy();
+    const jeton = await connexion.get('/api/method/benin_hr.api.cockpit.get_csrf_token');
+    const { message } = await jeton.json();
+    const etat = await connexion.storageState();
+    await connexion.dispose();
+    return new Base(
+      await request.newContext({
+        baseURL: FRAPPE,
+        storageState: etat,
+        extraHTTPHeaders: { Host: SITE, 'X-Frappe-CSRF-Token': message.csrf_token },
+      }),
+    );
+  }
+
+  async liste(doctype: string, filtres: Record<string, unknown>, champs: string[] = ['name']): Promise<any[]> {
+    const r = await this.api.get(`/api/resource/${encodeURIComponent(doctype)}`, {
+      params: { filters: JSON.stringify(filtres), fields: JSON.stringify(champs), limit_page_length: 0 },
+    });
+    expect(r.ok(), `lecture ${doctype} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).data;
+  }
+
+  async modifier(doctype: string, nom: string, valeurs: Record<string, unknown>): Promise<void> {
+    const r = await this.api.put(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`, {
+      data: valeurs,
+    });
+    expect(r.ok(), `modification ${doctype} : ${r.status()}`).toBeTruthy();
+  }
+
+  async supprimer(doctype: string, nom: string): Promise<void> {
+    const r = await this.api.delete(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`);
+    expect(r.ok(), `suppression ${doctype} : ${r.status()}`).toBeTruthy();
+  }
+
+  async appeler(methode: string, data: Record<string, unknown> = {}): Promise<any> {
+    const r = await this.api.post(`/api/method/${methode}`, { data });
+    expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).message;
+  }
+
+  fermer(): Promise<void> {
+    return this.api.dispose();
+  }
+}
+
+/** Le refus est affiché à l'écran, et aucun succès ne l'est. */
+export async function attendreRefus(page: Page, raison: RegExp): Promise<void> {
+  await expect(page.getByRole('alert').filter({ hasText: raison })).toBeVisible();
+  await expect(page.locator('.hr-toast.ok, .rh-toast.ok')).toHaveCount(0);
+}

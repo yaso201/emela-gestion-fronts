@@ -44,11 +44,13 @@ pnpm format             # Prettier
 ## 3. Architecture
 
 ### Principe directeur
+
 **Une app par audience.** Le salarié (`self-service`) et l'équipe RH (`rh`) sont deux
 produits distincts qui partagent le **style** (`@emela/design-system`) et les **données**
 (`@emela/shared`). Aucun composant ni donnée n'est dupliqué entre apps.
 
 ### Châssis (layouts)
+
 - La **barre latérale est rendue côté serveur** par le `Layout` de chaque app
   (`SelfServiceLayout.astro`, `RhLayout.astro`). Pas d'injection JS de la navigation.
 - Le script `public/scripts/shell.js` ne porte que le **comportement** : menu mobile,
@@ -58,10 +60,12 @@ produits distincts qui partagent le **style** (`@emela/design-system`) et les **
   nav + contenu (`[data-roles]`) selon le rôle actif (persistant), avec `ROLE_HOME` par profil.
 
 ### Composants locaux (par app, dans `src/components/`)
+
 `Icon` · `Sprite` · `Card` · `Drawer` · `StatusBadge` · `PageHead`.
 Markup Astro pur, consommant uniquement les tokens du design system.
 
 ### Pages
+
 Chaque page est une route Astro (`src/pages/*.astro`). Le markup est porté fidèlement des
 maquettes ; styles de page en `<style>` (scopé) ou `<style is:global>` quand un script
 génère du DOM ; logique en `<script is:inline>`.
@@ -78,15 +82,16 @@ génère du DOM ; logique en `<script is:inline>`.
 import { getContracts, CONTRACT_STATUS, fcfa } from '@emela/shared/rh-data';
 const contracts = await getContracts();
 ---
+
 {contracts.map((c) => <tr>…</tr>)}
 ```
 
 Deux sous-domaines, exportés par le `package.json` de `shared` :
 
-| Sous-chemin              | App           | Contenu |
-|--------------------------|---------------|---------|
-| `@emela/shared/data`     | self-service  | salarié, congés, bulletins, demandes, contrats, documents, évaluations, calendrier |
-| `@emela/shared/rh-data`  | rh            | annuaire, contrats, cycles de paie, bulletins, validations, déclarations, évaluations, séparations, modèles, paramètres |
+| Sous-chemin             | App          | Contenu                                                                                                                 |
+| ----------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `@emela/shared/data`    | self-service | salarié, congés, bulletins, demandes, contrats, documents, évaluations, calendrier                                      |
+| `@emela/shared/rh-data` | rh           | annuaire, contrats, cycles de paie, bulletins, validations, déclarations, évaluations, séparations, modèles, paramètres |
 
 ### Brancher le back `benin_hr`
 
@@ -94,7 +99,7 @@ Chaque sous-domaine a **une source active** définie sur une seule ligne :
 
 ```ts
 // packages/shared/src/rh/data/index.ts
-const source: RhDataSource = mockSource;   // ← remplacer par frappeSource
+const source: RhDataSource = mockSource; // ← remplacer par frappeSource
 ```
 
 1. Compléter les en-têtes d'auth/CSRF dans `packages/shared/src/{,rh/}client/frappe.ts`
@@ -108,7 +113,9 @@ const source: RhDataSource = mockSource;   // ← remplacer par frappeSource
 > `Generee`, `Transmise ERPNext`…).
 
 #### Surface back réellement ciblée (réalignement 2026-06-21)
+
 Les clients `frappeSource` ne ciblent QUE des endpoints **existants** (vérifiés) :
+
 - **Méthodes whitelistées** : `cockpit.get_hr_selfservice_summary` / `get_leave_summary` /
   `get_recent_requests` / `get_notifications_summary` / `get_team_pending` (MSS) ;
   `analytics.payroll_aggregates` / `headcount` (KPIs RH) ; `declarations.generate_*` ;
@@ -118,19 +125,21 @@ Les clients `frappeSource` ne ciblent QUE des endpoints **existants** (vérifié
   Supplementaires, Localized Contract, Employee, Payroll Run, Payroll Parameter, Public Holiday).
 
 #### BACK-GAP — endpoints à ajouter côté `benin_hr` (marqués en TODO dans le code)
-| Getter | Manque |
-|---|---|
-| `getColleagues` (ESS) | présence d'équipe (HRMS Attendance) — pas de méthode |
-| `getDocuments` (ESS) | référentiel de documents téléchargeables (bulletins PDF, attestations) |
-| `getEvaluations` (ESS/RH) | relève de `teaching_eval`, pas de `benin_hr` — décision de périmètre |
-| `getDeclarations` (RH) | pas de suivi PERSISTANT (les déclarations se *génèrent* à la demande) |
-| `getSeparations` (RH) | `separation.py` = fonctions sans whitelist — pas de liste |
-| `getDocumentTemplates` (RH) | pas de modèles côté benin_hr |
+
+| Getter                      | Manque                                                                 |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `getColleagues` (ESS)       | présence d'équipe (HRMS Attendance) — pas de méthode                   |
+| `getDocuments` (ESS)        | référentiel de documents téléchargeables (bulletins PDF, attestations) |
+| `getEvaluations` (ESS/RH)   | relève de `teaching_eval`, pas de `benin_hr` — décision de périmètre   |
+| `getDeclarations` (RH)      | pas de suivi PERSISTANT (les déclarations se _génèrent_ à la demande)  |
+| `getSeparations` (RH)       | `separation.py` = fonctions sans whitelist — pas de liste              |
+| `getDocumentTemplates` (RH) | pas de modèles côté benin_hr                                           |
 
 Ces getters renvoient un **repli typé vide** (pas d'appel fictif). L'ancien stub visait des méthodes
 INEXISTANTES (`get_rh_kpis`, `list_declarations`, `separation.list_separations`, `get_evaluations`…).
 
 ### Authentification
+
 `window.hrLogout` (self-service) est un **point d'extension** à brancher sur votre flux d'auth
 (`POST /logout` → redirection `/connexion`). Idem garde d'accès aux routes selon le rôle.
 
@@ -138,10 +147,10 @@ INEXISTANTES (`get_rh_kpis`, `list_declarations`, `separation.list_separations`,
 
 ## 5. Couverture du câblage
 
-| App | Pages | Câblées sur données typées |
-|-----|-------|-----------------------------|
-| self-service | 10 | **10 / 10** |
-| rh | 11 | **11 / 11** |
+| App          | Pages | Câblées sur données typées |
+| ------------ | ----- | -------------------------- |
+| self-service | 10    | **10 / 10**                |
+| rh           | 11    | **11 / 11**                |
 
 Contenus restés statiques (signalés dans le code) : référentiels (barème ITS, jours fériés),
 imputation comptable d'exemple, éditeurs interactifs pilotés par JS.

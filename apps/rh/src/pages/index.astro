@@ -5,8 +5,13 @@ import { getProfiles } from '@emela/shared/session';
 // accès au tableau de bord ; ex. paie/finance → /paie, gestion_sm → /parametres).
 const PRIORITY = ['admin', 'dir', 'gest_rh', 'manager', 'paie', 'finance', 'gestion_sm'];
 const HOME: Record<string, string> = {
-  admin: '/cockpit', dir: '/cockpit', gest_rh: '/cockpit', manager: '/cockpit',
-  paie: '/paie', finance: '/paie', gestion_sm: '/parametres',
+  admin: '/cockpit',
+  dir: '/cockpit',
+  gest_rh: '/cockpit',
+  manager: '/cockpit',
+  paie: '/paie',
+  finance: '/paie',
+  gestion_sm: '/parametres',
 };
 const profiles = getProfiles();
 const primary = PRIORITY.find((p) => profiles.includes(p));

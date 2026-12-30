@@ -69,7 +69,8 @@ export interface PayrollRun {
   totalGross: number;
   totalNet: number;
   totalEmployerCost: number;
-  slipCount: number;
+  /** Le back ne le porte pas sur la campagne : compter ses bulletins (getPayrollSlips). */
+  slipCount?: number;
   erpTransmissionDate: string | null;
 }
 
@@ -138,10 +139,10 @@ export type SeparationKind = 'demission' | 'fin_contrat' | 'licenciement' | 'ret
 /** Étape courante dans le circuit de séparation. */
 export type SeparationStage =
   | 'initiee'
-  | 'autorisation'   // cas protégé : autorisation inspection du travail requise
+  | 'autorisation' // cas protégé : autorisation inspection du travail requise
   | 'preavis'
   | 'documents'
-  | 'solde'          // solde de tout compte
+  | 'solde' // solde de tout compte
   | 'finalisation'
   | 'cloturee';
 export interface Separation {

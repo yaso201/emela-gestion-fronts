@@ -11,9 +11,12 @@ export const GET: APIRoute = async ({ url, cookies }) => {
   const id = url.searchParams.get('id');
   if (!id || !/^[A-Za-z0-9._-]{1,64}$/.test(id)) return json({ error: 'Courrier requis.' }, 400);
   try {
-    const res = await fetch(`${BASE}/api/method/benin_hr.api.courriers_rh.download_hr_letter_pdf?name=${encodeURIComponent(id)}`, {
-      headers: { Cookie: `sid=${sid}`, Accept: 'application/pdf' },
-    });
+    const res = await fetch(
+      `${BASE}/api/method/benin_hr.api.courriers_rh.download_hr_letter_pdf?name=${encodeURIComponent(id)}`,
+      {
+        headers: { Cookie: `sid=${sid}`, Accept: 'application/pdf' },
+      },
+    );
     if (!res.ok) {
       const denied = res.status === 403;
       return json({ error: denied ? 'Non autorisé.' : 'Courrier indisponible.' }, denied ? 403 : 404);
@@ -33,4 +36,5 @@ export const GET: APIRoute = async ({ url, cookies }) => {
   }
 };
 
-const json = (d: unknown, s: number) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
+const json = (d: unknown, s: number) =>
+  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

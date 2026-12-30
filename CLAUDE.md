@@ -34,20 +34,22 @@
 
 ## 3. Ce dépôt
 
-| Élément | Valeur constatée |
-|---|---|
-| Apps / paquets | `pnpm-workspace.yaml` : `@emela/self-service`, `@emela/rh`, `@emela/design-system`, `@emela/shared` |
-| Suites de tests | aucune suite de tests · CI (`.github/workflows/ci.yml`) : `pnpm -r check`, `pnpm -r build`, `pnpm format:check` (constatée, non exécutée) |
-| Baseline de référence | à re-mesurer (MEP-11) — aucune baseline valide au 10/11/2026 |
-| Dépendances inter-dépôts | appelle `emela-gestion-back` (`benin_hr.api.*` dont `cockpit`, `self_requests`, `courriers_rh`, `declarations`, `ess_facture` ; PDF ; `/api/resource/<Doctype>`) par `PUBLIC_FRAPPE_URL` |
-| Pièges connus | DEC-083 (paie en 4 étapes ; statuts sans accents) · DEC-014 (HRMS / benin_hr source de vérité ; le front ne calcule rien) · DEC-280 (vacataire : facture ESS, pas de bulletin) · DEC-082 (le salarié ne voit que son dossier) |
+| Élément                  | Valeur constatée                                                                                                                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Apps / paquets           | `pnpm-workspace.yaml` : `@emela/self-service`, `@emela/rh`, `@emela/design-system`, `@emela/shared`                                                                                                                           |
+| Suites de tests          | aucune suite de tests · CI (`.github/workflows/ci.yml`) : `pnpm -r check`, `pnpm -r build`, `pnpm format:check` (constatée, non exécutée)                                                                                     |
+| Baseline de référence    | à re-mesurer (MEP-11) — aucune baseline valide au 10/11/2026                                                                                                                                                                  |
+| Dépendances inter-dépôts | appelle `emela-gestion-back` (`benin_hr.api.*` dont `cockpit`, `self_requests`, `courriers_rh`, `declarations`, `ess_facture` ; PDF ; `/api/resource/<Doctype>`) par `PUBLIC_FRAPPE_URL`                                      |
+| Pièges connus            | DEC-083 (paie en 4 étapes ; statuts sans accents) · DEC-014 (HRMS / benin_hr source de vérité ; le front ne calcule rien) · DEC-280 (vacataire : facture ESS, pas de bulletin) · DEC-082 (le salarié ne voit que son dossier) |
 
 ## 4. Règles apprises (à respecter sans les redécouvrir)
 
 **Tous les dépôts**
+
 - V-LEARN-MEP30-04 · pour relever les règles d'un `.gitignore`, lire aussi les négations `!` placées plus bas
 
 **Fronts**
+
 - jetons de design : le système du dépôt, sans en mélanger un autre — `--ink-*` / `--sand-*` de `@emela/design-system` (alias `--ln-*`)
 - aucune **nouvelle** ressource externe (3G Bénin) ; écarts existants : Google Fonts (`packages/design-system/src/base.css`)
 - un acte = un bouton branché **prouvé par clic** depuis la version servie, jamais par lecture du code

@@ -2,9 +2,13 @@
 import Layout from '../layouts/RhLayout.astro';
 import Drawer from '../components/Drawer.astro';
 import {
-  getPendingValidations, getDeliveredAttestations,
-  getHrLetters, getHrLetterTemplates, getDirectory,
-  type HrLetter, type HrLetterTemplate,
+  getPendingValidations,
+  getDeliveredAttestations,
+  getHrLetters,
+  getHrLetterTemplates,
+  getDirectory,
+  type HrLetter,
+  type HrLetterTemplate,
 } from '@emela/shared/rh-data';
 
 // Data-in réel :
@@ -19,11 +23,23 @@ const delivered = await getDeliveredAttestations();
 // proprement (leçon ressource-par-ressource : paie n'a pas read HR Letter).
 let lettres: HrLetter[] = [];
 let lettresIndisponibles = false;
-try { lettres = await getHrLetters(); } catch { lettresIndisponibles = true; }
+try {
+  lettres = await getHrLetters();
+} catch {
+  lettresIndisponibles = true;
+}
 let modeles: HrLetterTemplate[] = [];
-try { modeles = await getHrLetterTemplates(); } catch { modeles = []; }
+try {
+  modeles = await getHrLetterTemplates();
+} catch {
+  modeles = [];
+}
 let annuaire: Awaited<ReturnType<typeof getDirectory>> = [];
-try { annuaire = await getDirectory(); } catch { annuaire = []; }
+try {
+  annuaire = await getDirectory();
+} catch {
+  annuaire = [];
+}
 const LETTRE_STATUS: Record<string, { variant: string; label: string }> = {
   Brouillon: { variant: 'neutral', label: 'Brouillon' },
   Valide: { variant: 'info', label: 'Validé' },
@@ -36,229 +52,584 @@ const TYPE_LABEL: Record<string, string> = {
   Assiduite: "Attestation d'assiduité",
   'Mission enseignement': "Attestation de mission d'enseignement",
 };
-const initials = (n: string) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+const initials = (n: string) =>
+  (n || '?')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
 const MONTHS = ['', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-const dfr = (s?: string) => { if (!s) return '—'; const p = String(s).slice(0, 10).split('-'); return p.length < 3 ? s : `${+p[2]} ${MONTHS[+p[1]]} ${p[0]}`; };
+const dfr = (s?: string) => {
+  if (!s) return '—';
+  const p = String(s).slice(0, 10).split('-');
+  return p.length < 3 ? s : `${+p[2]} ${MONTHS[+p[1]]} ${p[0]}`;
+};
 ---
+
 <Layout title="Courriers — emela RH" page="courriers">
-<style is:global>
-  .em-tabs { margin-bottom:var(--space-6); }
-  .tabpane[hidden] { display:none; }
-  .emp-name { display:flex; align-items:center; gap:var(--space-4); }
-  .emp-av { width:34px; height:34px; border-radius:50%; background:var(--ink-100); color:var(--ink-800); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
-  .emp-name .nm { font-weight:600; color:var(--text-primary); }
-  .mono-sm { font-family:var(--font-mono); font-size:var(--text-xs); color:var(--text-tertiary); }
-  .row-actions { display:flex; gap:var(--space-2); justify-content:flex-end; align-items:center; }
-  .link-btn { background:none; border:0; color:var(--ink-700); font:inherit; font-weight:600; font-size:var(--text-xs); cursor:pointer; display:inline-flex; align-items:center; gap:4px; padding:4px 6px; border-radius:var(--radius-xs); text-decoration:none; }
-  .link-btn:hover { background:var(--surface-hover); color:var(--ink-900); }
-  .gap-card { border:1.5px dashed var(--border-strong); border-radius:var(--radius-lg); background:var(--sand-25); padding:var(--space-7); display:flex; gap:var(--space-5); align-items:flex-start; }
-  .gap-card .g-ic { width:44px; height:44px; border-radius:var(--radius-md); background:var(--warning-50); color:var(--warning-700); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-  .gap-card .g-tt { font-size:var(--text-base); font-weight:600; margin-bottom:var(--space-2); }
-  .gap-card p { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-relaxed); margin:0; }
-  .gap-card .todo { font-family:var(--font-mono); font-size:var(--text-xs); background:var(--ink-900); color:#fff; padding:2px 8px; border-radius:var(--radius-xs); display:inline-block; margin-top:var(--space-3); }
-  @media (max-width:880px){ .hide-md { display:none; } }
-</style>
+  <style is:global>
+    .em-tabs {
+      margin-bottom: var(--space-6);
+    }
+    .tabpane[hidden] {
+      display: none;
+    }
+    .emp-name {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+    }
+    .emp-av {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--ink-100);
+      color: var(--ink-800);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .emp-name .nm {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+    .mono-sm {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--text-tertiary);
+    }
+    .row-actions {
+      display: flex;
+      gap: var(--space-2);
+      justify-content: flex-end;
+      align-items: center;
+    }
+    .link-btn {
+      background: none;
+      border: 0;
+      color: var(--ink-700);
+      font: inherit;
+      font-weight: 600;
+      font-size: var(--text-xs);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 6px;
+      border-radius: var(--radius-xs);
+      text-decoration: none;
+    }
+    .link-btn:hover {
+      background: var(--surface-hover);
+      color: var(--ink-900);
+    }
+    .gap-card {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--sand-25);
+      padding: var(--space-7);
+      display: flex;
+      gap: var(--space-5);
+      align-items: flex-start;
+    }
+    .gap-card .g-ic {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: var(--warning-50);
+      color: var(--warning-700);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .gap-card .g-tt {
+      font-size: var(--text-base);
+      font-weight: 600;
+      margin-bottom: var(--space-2);
+    }
+    .gap-card p {
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+      line-height: var(--leading-relaxed);
+      margin: 0;
+    }
+    .gap-card .todo {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      background: var(--ink-900);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
+      display: inline-block;
+      margin-top: var(--space-3);
+    }
+    @media (max-width: 880px) {
+      .hide-md {
+        display: none;
+      }
+    }
+  </style>
 
-<main class="rh-page">
-  <div class="rh-pagehead">
-    <div>
-      <h1>Courriers</h1>
-      <p class="sub"><b>{queue.length}</b> attestation{queue.length > 1 ? 's' : ''} à délivrer · documents RH nominatifs</p>
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Courriers</h1>
+        <p class="sub">
+          <b>{queue.length}</b> attestation{queue.length > 1 ? 's' : ''} à délivrer · documents RH nominatifs
+        </p>
+      </div>
     </div>
-  </div>
 
-  <div class="em-tabs" role="tablist">
-    <button class="em-tab is-active" role="tab" aria-selected="true" data-tab="attestations"><svg class="ico-sm" style="vertical-align:-2px;margin-right:6px"><use href="#i-stamp"/></svg>Attestations {queue.length > 0 && <span class="em-counter">{queue.length}</span>}</button>
-    <button class="em-tab" role="tab" aria-selected="false" data-tab="lettres"><svg class="ico-sm" style="vertical-align:-2px;margin-right:6px"><use href="#i-doc"/></svg>Lettres RH</button>
-  </div>
-
-  <!-- ===== Attestations ===== -->
-  <div class="tabpane" data-pane="attestations">
-    <div class="em-alert em-alert--info" style="margin-bottom:var(--space-6)">
-      <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span>
-      <div class="em-alert-body"><span class="em-alert-text"><b>Séparation des tâches</b> imposée au back : la file <b>n'affiche jamais vos propres demandes</b> (exclues à la source par <code class="mono-sm">get_pending_validations</code>). Chaque attestation délivrée porte un identifiant de vérification public (anti-faux).</span></div>
+    <div class="em-tabs" role="tablist">
+      <button class="em-tab is-active" role="tab" aria-selected="true" data-tab="attestations"
+        ><svg class="ico-sm" style="vertical-align:-2px;margin-right:6px"><use href="#i-stamp"></use></svg>Attestations {
+          queue.length > 0 && <span class="em-counter">{queue.length}</span>
+        }</button
+      >
+      <button class="em-tab" role="tab" aria-selected="false" data-tab="lettres"
+        ><svg class="ico-sm" style="vertical-align:-2px;margin-right:6px"><use href="#i-doc"></use></svg>Lettres RH</button
+      >
     </div>
 
-    <p class="rh-section-label" style="margin-top:0"><svg class="ico-sm"><use href="#i-clock"/></svg>À délivrer</p>
-    <div class="em-table-wrap">
-      <table class="em-table">
-        <thead><tr><th>Salarié</th><th>Type d'attestation</th><th class="hide-md">Demandée le</th><th>Statut</th><th style="text-align:right">Décision</th></tr></thead>
-        <tbody>
-          {queue.length === 0 && <tr><td colspan="5" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">Aucune attestation en attente.</td></tr>}
-          {queue.map((a) => (
-            <tr data-row data-name={a.name}>
-              <td><div class="emp-name"><span class="emp-av">{initials(a.employee_name)}</span><div><div class="nm">{a.employee_name}</div><div class="mono-sm">{a.name}</div></div></div></td>
-              <td>{TYPE_LABEL[a.attestation_type ?? ''] ?? a.attestation_type}</td>
-              <td class="hide-md"><span class="num">{dfr(a.request_date)}</span></td>
-              <td><span class="em-badge em-badge--sm em-badge--info"><span class="em-badge-dot"></span>En attente</span></td>
-              <td>
-                <div class="row-actions">
-                  <button class="em-btn em-btn--secondary em-btn--sm" data-decide="reject"><svg class="ico-sm"><use href="#i-x"/></svg>Refuser</button>
-                  <button class="em-btn em-btn--primary em-btn--sm" data-decide="approve"><svg class="ico-sm"><use href="#i-check"/></svg>Délivrer</button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-
-    <p class="rh-section-label"><svg class="ico-sm"><use href="#i-shieldcheck"/></svg>Délivrées récemment</p>
-    <div class="em-table-wrap">
-      <table class="em-table">
-        <thead><tr><th>Référence</th><th>Salarié</th><th class="hide-md">Type</th><th class="hide-md">Délivrée par</th><th>Statut</th><th style="text-align:right">Document</th></tr></thead>
-        <tbody>
-          {delivered.length === 0 && <tr><td colspan="6" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">Aucune attestation délivrée.</td></tr>}
-          {delivered.map((a) => {
-            const ok = a.status === 'Delivree';
-            return (
-              <tr>
-                <td><span class="num">{a.name}</span></td>
-                <td>{a.employee_name}</td>
-                <td class="hide-md">{TYPE_LABEL[a.attestation_type ?? ''] ?? a.attestation_type}</td>
-                <td class="hide-md"><span class="mono-sm">{a.delivered_by ?? '—'}</span></td>
-                <td>{ok ? <span class="em-badge em-badge--sm em-badge--success"><span class="em-badge-dot"></span>Délivrée</span> : <span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>Refusée</span>}</td>
-                <td>
-                  {ok
-                    ? <div class="row-actions">
-                        {a.verification_id && <a class="link-btn" href={`/verifier?ref=${encodeURIComponent(a.name)}&token=${encodeURIComponent(a.verification_id)}`} target="_blank" rel="noopener"><svg class="ico-sm"><use href="#i-shieldcheck"/></svg>Vérifier</a>}
-                        <a class="em-btn em-btn--secondary em-btn--sm" href={`/api/courriers/pdf?name=${encodeURIComponent(a.name)}`} target="_blank" rel="noopener"><svg class="ico-sm"><use href="#i-download"/></svg>PDF</a>
-                      </div>
-                    : <span class="mono-sm">—</span>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- ===== Lettres RH (générateur HR Letter, DEC-26 — M2b) ===== -->
-  <div class="tabpane" data-pane="lettres" hidden>
-    {lettresIndisponibles ? (
-      <div class="em-alert em-alert--warning"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><span class="em-alert-text">Courriers non lisibles pour votre profil (permission HR Letter absente) — frontière de permission, pas une panne.</span></div></div>
-    ) : (
-      <>
-        <div class="rh-pagehead-actions" style="margin-bottom:var(--space-5)">
-          <button class="em-btn em-btn--primary" data-roles="gest_rh admin" data-new-lettre><svg class="ico-sm"><use href="#i-plus"/></svg>Nouveau courrier</button>
+    <!-- ===== Attestations ===== -->
+    <div class="tabpane" data-pane="attestations">
+      <div class="em-alert em-alert--info" style="margin-bottom:var(--space-6)">
+        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span>
+        <div class="em-alert-body">
+          <span class="em-alert-text"
+            ><b>Séparation des tâches</b> imposée au back : la file <b>n'affiche jamais vos propres demandes</b> (exclues
+            par le serveur). Chaque attestation délivrée porte un identifiant de vérification public (anti-faux).</span
+          >
         </div>
-        <div class="em-table-wrap">
-          <table class="em-table">
-            <thead><tr><th>Référence</th><th>Salarié</th><th class="hide-md">Type</th><th class="hide-md">Sujet</th><th>Statut</th><th style="text-align:right">Actions</th></tr></thead>
-            <tbody>
-              {lettres.length === 0 && <tr><td colspan="6" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">Aucun courrier émis. Créez le premier depuis un modèle.</td></tr>}
-              {lettres.map((l) => {
-                const st = LETTRE_STATUS[l.statut] ?? { variant: 'neutral', label: l.statut };
+      </div>
+
+      <p class="rh-section-label" style="margin-top:0">
+        <svg class="ico-sm"><use href="#i-clock"></use></svg>À délivrer
+      </p>
+      <div class="em-table-wrap">
+        <table class="em-table">
+          <thead
+            ><tr
+              ><th>Salarié</th><th>Type d'attestation</th><th class="hide-md">Demandée le</th><th>Statut</th><th
+                style="text-align:right">Décision</th
+              ></tr
+            ></thead
+          >
+          <tbody>
+            {
+              queue.length === 0 && (
+                <tr>
+                  <td colspan="5" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">
+                    Aucune attestation en attente.
+                  </td>
+                </tr>
+              )
+            }
+            {
+              queue.map((a) => (
+                <tr data-row data-name={a.name}>
+                  <td>
+                    <div class="emp-name">
+                      <>
+                        <span class="emp-av">{initials(a.employee_name)}</span>
+                        <div>
+                          <>
+                            <div class="nm">{a.employee_name}</div>
+                            <div class="mono-sm">{a.name}</div>
+                          </>
+                        </div>
+                      </>
+                    </div>
+                  </td>
+                  <td>{TYPE_LABEL[a.attestation_type ?? ''] ?? a.attestation_type}</td>
+                  <td class="hide-md">
+                    <span class="num">{dfr(a.request_date)}</span>
+                  </td>
+                  <td>
+                    <span class="em-badge em-badge--sm em-badge--info">
+                      <span class="em-badge-dot" />
+                      En attente
+                    </span>
+                  </td>
+                  <td>
+                    <div class="row-actions">
+                      <button class="em-btn em-btn--secondary em-btn--sm" data-decide="reject">
+                        <svg class="ico-sm">
+                          <use href="#i-x" />
+                        </svg>
+                        Refuser
+                      </button>
+                      <button class="em-btn em-btn--primary em-btn--sm" data-decide="approve">
+                        <svg class="ico-sm">
+                          <use href="#i-check" />
+                        </svg>
+                        Délivrer
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <p class="rh-section-label"><svg class="ico-sm"><use href="#i-shieldcheck"></use></svg>Délivrées récemment</p>
+      <div class="em-table-wrap">
+        <table class="em-table">
+          <thead
+            ><tr
+              ><th>Référence</th><th>Salarié</th><th class="hide-md">Type</th><th class="hide-md">Délivrée par</th><th
+                >Statut</th
+              ><th style="text-align:right">Document</th></tr
+            ></thead
+          >
+          <tbody>
+            {
+              delivered.length === 0 && (
+                <tr>
+                  <td colspan="6" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">
+                    Aucune attestation délivrée.
+                  </td>
+                </tr>
+              )
+            }
+            {
+              delivered.map((a) => {
+                const ok = a.status === 'Delivree';
                 return (
-                  <tr data-lettre={l.name}>
-                    <td><span class="num">{l.name}</span></td>
-                    <td>{l.employee_name}</td>
-                    <td class="hide-md">{l.letter_type || '—'}</td>
-                    <td class="hide-md">{l.sujet}</td>
-                    <td><span class:list={["em-badge", "em-badge--sm", `em-badge--${st.variant}`]}><span class="em-badge-dot"></span>{st.label}</span></td>
+                  <tr>
                     <td>
-                      <div class="row-actions">
-                        {l.statut === 'Brouillon' && <button class="em-btn em-btn--primary em-btn--sm" data-lettre-action="valider" data-name={l.name}>Valider</button>}
-                        {l.statut === 'Valide' && <button class="em-btn em-btn--primary em-btn--sm" data-lettre-action="signer" data-name={l.name}>Signer (DRH)</button>}
-                        {l.statut === 'Signe' && <button class="em-btn em-btn--primary em-btn--sm" data-lettre-action="diffuser" data-name={l.name}>Diffuser</button>}
-                        {(l.statut === 'Signe' || l.statut === 'Diffuse') && <a class="em-btn em-btn--secondary em-btn--sm" href={`/api/courriers/lettre-pdf?name=${encodeURIComponent(l.name)}`} target="_blank" rel="noopener"><svg class="ico-sm"><use href="#i-download"/></svg>PDF</a>}
-                      </div>
+                      <span class="num">{a.name}</span>
+                    </td>
+                    <td>{a.employee_name}</td>
+                    <td class="hide-md">{TYPE_LABEL[a.attestation_type ?? ''] ?? a.attestation_type}</td>
+                    <td class="hide-md">
+                      <span class="mono-sm">{a.delivered_by ?? '—'}</span>
+                    </td>
+                    <td>
+                      {ok ? (
+                        <span class="em-badge em-badge--sm em-badge--success">
+                          <span class="em-badge-dot" />
+                          Délivrée
+                        </span>
+                      ) : (
+                        <span class="em-badge em-badge--sm em-badge--error">
+                          <span class="em-badge-dot" />
+                          Refusée
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {ok ? (
+                        <div class="row-actions">
+                          {a.verification_id && (
+                            <a
+                              class="link-btn"
+                              href={`/verifier?ref=${encodeURIComponent(a.name)}&token=${encodeURIComponent(a.verification_id)}`}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              <svg class="ico-sm">
+                                <use href="#i-shieldcheck" />
+                              </svg>
+                              Vérifier
+                            </a>
+                          )}
+                          <a
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            href={`/api/courriers/pdf?name=${encodeURIComponent(a.name)}`}
+                            target="_blank"
+                            rel="noopener"
+                          >
+                            <svg class="ico-sm">
+                              <use href="#i-download" />
+                            </svg>
+                            PDF
+                          </a>
+                        </div>
+                      ) : (
+                        <span class="mono-sm">—</span>
+                      )}
                     </td>
                   </tr>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </>
-    )}
-  </div>
-
-  <div class="rh-scrim" id="rh-scrim"></div>
-  <Drawer id="drawer-lettre" title="Nouveau courrier" sub="Le contenu est rendu depuis le modèle et FIGÉ dès la validation (DEC-30).">
-    <div class="em-field">
-      <label class="em-field-label">Modèle <span class="em-required">*</span></label>
-      <select class="em-select" id="lt-template">
-        <option value="">Sélectionner…</option>
-        {modeles.map((m) => <option value={m.name}>{m.letter_type} — {m.name}</option>)}
-      </select>
+              })
+            }
+          </tbody>
+        </table>
+      </div>
     </div>
-    <div class="em-field">
-      <label class="em-field-label">Salarié <span class="em-required">*</span></label>
-      <select class="em-select" id="lt-employee">
-        <option value="">Sélectionner…</option>
-        {annuaire.map((e) => <option value={e.id}>{e.employeeName} — {e.id}</option>)}
-      </select>
-      {annuaire.length === 0 && <span class="em-field-help">Annuaire non lisible pour votre profil — saisir le matricule via le Desk.</span>}
-    </div>
-    <Fragment slot="foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button class="em-btn em-btn--primary" id="lt-create">Créer le brouillon</button>
-    </Fragment>
-  </Drawer>
-</main>
 
-<script is:inline>
-  // Courriers : décision d'attestation → POST /api/validations/attestation (proxy
-  // existant → decide_attestation). Reload SSR au succès. La SoD est gardée au back.
-  (function () {
-    async function post(url, payload) {
-      var res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      var d = {}; try { d = await res.json(); } catch (_) {}
-      return { ok: res.ok, data: d };
-    }
-    document.querySelectorAll('[data-decide]').forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var tr = btn.closest('[data-row]'); if (!tr) return;
-        var name = tr.getAttribute('data-name');
-        var approve = btn.getAttribute('data-decide') === 'approve';
-        tr.querySelectorAll('[data-decide]').forEach(function (b) { b.disabled = true; });
-        var r = await post('/api/validations/attestation', { name: name, approve: approve });
-        if (!r.ok) {
-          tr.querySelectorAll('[data-decide]').forEach(function (b) { b.disabled = false; });
-          rhToast(r.data.error || 'Échec de la décision', false); return;
+    <!-- ===== Lettres RH (générateur HR Letter, DEC-26 — M2b) ===== -->
+    <div class="tabpane" data-pane="lettres" hidden>
+      {
+        lettresIndisponibles ? (
+          <div class="em-alert em-alert--warning">
+            <>
+              <span class="em-alert-icon">
+                <svg class="ico-sm">
+                  <use href="#i-warning" />
+                </svg>
+              </span>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  Courriers non lisibles pour votre profil (permission HR Letter absente) — frontière de permission, pas
+                  une panne.
+                </span>
+              </div>
+            </>
+          </div>
+        ) : (
+          <>
+            <div class="rh-pagehead-actions" style="margin-bottom:var(--space-5)">
+              <button class="em-btn em-btn--primary" data-roles="gest_rh admin" data-new-lettre>
+                <svg class="ico-sm">
+                  <use href="#i-plus" />
+                </svg>
+                Nouveau courrier
+              </button>
+            </div>
+            <div class="em-table-wrap">
+              <table class="em-table">
+                <thead>
+                  <tr>
+                    <>
+                      <th>Référence</th>
+                      <th>Salarié</th>
+                      <th class="hide-md">Type</th>
+                      <th class="hide-md">Sujet</th>
+                      <th>Statut</th>
+                      <th style="text-align:right">Actions</th>
+                    </>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lettres.length === 0 && (
+                    <tr>
+                      <td colspan="6" style="text-align:center;color:var(--text-tertiary);padding:var(--space-9)">
+                        Aucun courrier émis. Créez le premier depuis un modèle.
+                      </td>
+                    </tr>
+                  )}
+                  {lettres.map((l) => {
+                    const st = LETTRE_STATUS[l.statut] ?? { variant: 'neutral', label: l.statut };
+                    return (
+                      <tr data-lettre={l.name}>
+                        <td>
+                          <span class="num">{l.name}</span>
+                        </td>
+                        <td>{l.employee_name}</td>
+                        <td class="hide-md">{l.letter_type || '—'}</td>
+                        <td class="hide-md">{l.sujet}</td>
+                        <td>
+                          <span class:list={['em-badge', 'em-badge--sm', `em-badge--${st.variant}`]}>
+                            <span class="em-badge-dot" />
+                            {st.label}
+                          </span>
+                        </td>
+                        <td>
+                          <div class="row-actions">
+                            {l.statut === 'Brouillon' && (
+                              <button
+                                class="em-btn em-btn--primary em-btn--sm"
+                                data-lettre-action="valider"
+                                data-name={l.name}
+                              >
+                                Valider
+                              </button>
+                            )}
+                            {l.statut === 'Valide' && (
+                              <button
+                                class="em-btn em-btn--primary em-btn--sm"
+                                data-lettre-action="signer"
+                                data-name={l.name}
+                              >
+                                Signer (DRH)
+                              </button>
+                            )}
+                            {l.statut === 'Signe' && (
+                              <button
+                                class="em-btn em-btn--primary em-btn--sm"
+                                data-lettre-action="diffuser"
+                                data-name={l.name}
+                              >
+                                Diffuser
+                              </button>
+                            )}
+                            {(l.statut === 'Signe' || l.statut === 'Diffuse') && (
+                              <a
+                                class="em-btn em-btn--secondary em-btn--sm"
+                                href={`/api/courriers/lettre-pdf?name=${encodeURIComponent(l.name)}`}
+                                target="_blank"
+                                rel="noopener"
+                              >
+                                <svg class="ico-sm">
+                                  <use href="#i-download" />
+                                </svg>
+                                PDF
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )
+      }
+    </div>
+
+    <div class="rh-scrim" id="rh-scrim"></div>
+    <Drawer
+      id="drawer-lettre"
+      title="Nouveau courrier"
+      sub="Le contenu est rendu depuis le modèle et FIGÉ dès la validation (DEC-30)."
+    >
+      <div class="em-field">
+        <label class="em-field-label" for="lt-template">Modèle <span class="em-required">*</span></label>
+        <select class="em-select" id="lt-template">
+          <option value="">Sélectionner…</option>
+          {
+            modeles.map((m) => (
+              <option value={m.name}>
+                {m.letter_type} — {m.name}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="lt-employee">Salarié <span class="em-required">*</span></label>
+        <select class="em-select" id="lt-employee">
+          <option value="">Sélectionner…</option>
+          {
+            annuaire.map((e) => (
+              <option value={e.id}>
+                {e.employeeName} — {e.id}
+              </option>
+            ))
+          }
+        </select>
+        {
+          annuaire.length === 0 && (
+            <span class="em-field-help">Annuaire non lisible pour votre profil — saisir le matricule via le Desk.</span>
+          )
         }
-        rhToast(approve ? 'Attestation ' + name + ' délivrée' : 'Attestation ' + name + ' refusée', approve);
-        setTimeout(function () { location.reload(); }, 600);
-      });
-    });
-    // M2b — courriers HR Letter : création depuis modèle + transitions DEC-30.
-    var nl = document.querySelector('[data-new-lettre]');
-    if (nl) nl.addEventListener('click', function () { window.RhDrawer.open('drawer-lettre'); });
-    var ltCreate = document.getElementById('lt-create');
-    if (ltCreate) ltCreate.addEventListener('click', async function () {
-      var tpl = (document.getElementById('lt-template') || {}).value;
-      var emp = (document.getElementById('lt-employee') || {}).value;
-      if (!tpl || !emp) { rhToast('Modèle et salarié requis.', false); return; }
-      ltCreate.disabled = true;
-      var r = await post('/api/courriers/lettres', { action: 'creer', template: tpl, employee: emp });
-      ltCreate.disabled = false;
-      if (!r.ok) { rhToast(r.data.error || 'Échec de la création', false); return; }
-      window.RhDrawer.close();
-      rhToast('Courrier ' + r.data.name + ' créé (brouillon)', true);
-      setTimeout(function () { location.reload(); }, 600);
-    });
-    document.querySelectorAll('[data-lettre-action]').forEach(function (btn) {
-      btn.addEventListener('click', async function () {
-        var action = btn.getAttribute('data-lettre-action');
-        btn.disabled = true;
-        var r = await post('/api/courriers/lettres', { action: action, name: btn.getAttribute('data-name') });
-        btn.disabled = false;
-        if (!r.ok) { rhToast(r.data.error || 'Échec de la transition', false); return; }
-        rhToast('Courrier ' + r.data.name + ' → ' + r.data.statut, true);
-        setTimeout(function () { location.reload(); }, 600);
-      });
-    });
+      </div>
+      <Fragment slot="foot">
+        <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
+        <button class="em-btn em-btn--primary" id="lt-create">Créer le brouillon</button>
+      </Fragment>
+    </Drawer>
+  </main>
 
-    document.querySelectorAll('[data-tab]').forEach(function (t) {
-      t.addEventListener('click', function () {
-        document.querySelectorAll('[data-tab]').forEach(function (x) { x.classList.remove('is-active'); x.setAttribute('aria-selected', 'false'); });
-        t.classList.add('is-active'); t.setAttribute('aria-selected', 'true');
-        var pane = t.getAttribute('data-tab');
-        document.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== pane; });
+  <script is:inline>
+    // Courriers : décision d'attestation → POST /api/validations/attestation (proxy
+    // existant → decide_attestation). Reload SSR au succès. La SoD est gardée au back.
+    (function () {
+      async function post(url, payload) {
+        var res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        var d = {};
+        try {
+          d = await res.json();
+        } catch (_) {}
+        return { ok: res.ok, data: d };
+      }
+      document.querySelectorAll('[data-decide]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var tr = btn.closest('[data-row]');
+          if (!tr) return;
+          var name = tr.getAttribute('data-name');
+          var approve = btn.getAttribute('data-decide') === 'approve';
+          tr.querySelectorAll('[data-decide]').forEach(function (b) {
+            b.disabled = true;
+          });
+          var r = await post('/api/validations/attestation', { name: name, approve: approve });
+          if (!r.ok) {
+            tr.querySelectorAll('[data-decide]').forEach(function (b) {
+              b.disabled = false;
+            });
+            rhToast(r.data.error || 'Échec de la décision', false);
+            return;
+          }
+          rhToast(approve ? 'Attestation ' + name + ' délivrée' : 'Attestation ' + name + ' refusée', approve);
+          setTimeout(function () {
+            location.reload();
+          }, 600);
+        });
       });
-    });
-  })();
-</script>
+      // M2b — courriers HR Letter : création depuis modèle + transitions DEC-30.
+      var nl = document.querySelector('[data-new-lettre]');
+      if (nl)
+        nl.addEventListener('click', function () {
+          window.RhDrawer.open('drawer-lettre');
+        });
+      var ltCreate = document.getElementById('lt-create');
+      if (ltCreate)
+        ltCreate.addEventListener('click', async function () {
+          var tpl = (document.getElementById('lt-template') || {}).value;
+          var emp = (document.getElementById('lt-employee') || {}).value;
+          if (!tpl || !emp) {
+            rhToast('Modèle et salarié requis.', false);
+            return;
+          }
+          ltCreate.disabled = true;
+          var r = await post('/api/courriers/lettres', { action: 'creer', template: tpl, employee: emp });
+          ltCreate.disabled = false;
+          if (!r.ok) {
+            rhToast(r.data.error || 'Échec de la création', false);
+            return;
+          }
+          window.RhDrawer.close();
+          rhToast('Courrier ' + r.data.name + ' créé (brouillon)', true);
+          setTimeout(function () {
+            location.reload();
+          }, 600);
+        });
+      document.querySelectorAll('[data-lettre-action]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          var action = btn.getAttribute('data-lettre-action');
+          btn.disabled = true;
+          var r = await post('/api/courriers/lettres', { action: action, name: btn.getAttribute('data-name') });
+          btn.disabled = false;
+          if (!r.ok) {
+            rhToast(r.data.error || 'Échec de la transition', false);
+            return;
+          }
+          rhToast('Courrier ' + r.data.name + ' → ' + r.data.statut, true);
+          setTimeout(function () {
+            location.reload();
+          }, 600);
+        });
+      });
+
+      document.querySelectorAll('[data-tab]').forEach(function (t) {
+        t.addEventListener('click', function () {
+          document.querySelectorAll('[data-tab]').forEach(function (x) {
+            x.classList.remove('is-active');
+            x.setAttribute('aria-selected', 'false');
+          });
+          t.classList.add('is-active');
+          t.setAttribute('aria-selected', 'true');
+          var pane = t.getAttribute('data-tab');
+          document.querySelectorAll('[data-pane]').forEach(function (p) {
+            p.hidden = p.getAttribute('data-pane') !== pane;
+          });
+        });
+      });
+    })();
+  </script>
 </Layout>

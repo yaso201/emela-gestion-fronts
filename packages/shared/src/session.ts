@@ -45,9 +45,14 @@ export async function frappeLogin(usr: string, pwd: string): Promise<string | nu
     body: new URLSearchParams({ usr, pwd }),
   });
   if (!res.ok) return null;
-  // Récupère le sid depuis Set-Cookie. undici/Workers exposent getSetCookie() (liste) ;
-  // sinon header brut éventuellement concaténé par des virgules → on cherche `sid=`
-  // après début, `;` OU `,` pour rester robuste au multi-cookies.
+  return sidDeReponse(res);
+}
+
+/** `sid` ouvert par une réponse Frappe (login, changement de mot de passe), ou null. */
+export function sidDeReponse(res: Response): string | null {
+  // undici/Workers exposent getSetCookie() (liste) ; sinon header brut éventuellement
+  // concaténé par des virgules → on cherche `sid=` après début, `;` OU `,` pour rester
+  // robuste au multi-cookies.
   const candidates: string[] = (res.headers as any).getSetCookie?.() ?? [res.headers.get('set-cookie') ?? ''];
   const m = /(?:^|[;,]\s*)sid=([^;,]+)/.exec(candidates.join(', '));
   return m && m[1] && m[1] !== 'Guest' ? m[1] : null;
@@ -69,7 +74,9 @@ export async function frappeValidate(sid: string): Promise<boolean> {
 
 /** Profil RH dérivé des vrais rôles back. Sert AUSSI de validation de session
  *  (allow_guest=False → 403 si sid invalide). null = session invalide. */
-export async function frappeProfile(sid: string): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
+export async function frappeProfile(
+  sid: string,
+): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
   try {
     const res = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_my_profile`, {
       headers: { Accept: 'application/json', Cookie: `sid=${sid}` },
@@ -108,5 +115,7 @@ export async function frappeLogout(sid?: string): Promise<void> {
       method: 'POST',
       headers: { Accept: 'application/json', ...(sid ? { Cookie: `sid=${sid}` } : {}) },
     });
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }

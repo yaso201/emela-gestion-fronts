@@ -1,0 +1,16 @@
+---
+import Icon from './Icon.astro';
+
+// État vide : la page dit ce qui manque, elle n'invente rien. Suite = slot.
+interface Props {
+  title: string;
+  icon?: string;
+}
+const { title, icon = 'i-info' } = Astro.props;
+---
+
+<div class="em-empty" data-vide>
+  <span class="em-empty-icon"><Icon name={icon} /></span>
+  <div class="em-empty-title">{title}</div>
+  <div class="em-empty-desc"><slot /></div>
+</div>

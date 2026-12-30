@@ -1,111 +1,310 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import { getKpis, getPayrollRuns, PAYROLL_STATUS, periodLabel } from '@emela/shared/rh-data';
+import Vide from '../components/Vide.astro';
+import {
+  getContracts,
+  getHeadcountBy,
+  getKpis,
+  getPayrollRuns,
+  getPendingValidations,
+  PAYROLL_STATUS,
+  periodLabel,
+} from '@emela/shared/rh-data';
 
-// Récupérations gracieuses : un profil sans droit (ex. manager → KPI/paie 403)
-// ne doit PAS planter la page. Les blocs concernés sont déjà masqués par data-roles.
-let kpis: Awaited<ReturnType<typeof getKpis>> = [];
-let runs: Awaited<ReturnType<typeof getPayrollRuns>> = [];
-try { kpis = await getKpis(); } catch { /* pas d'accès KPI */ }
-try { runs = await getPayrollRuns(); } catch { /* pas d'accès paie */ }
-const headcount = kpis.find((k) => k.id === 'headcount')?.value ?? '—';
-const current = runs.find((r) => r.status !== 'Preparation') ?? runs[0];
-const curStatus = current ? PAYROLL_STATUS[current.status] : undefined;
-const curLabel = current ? periodLabel(current.periodMonth, current.periodYear) : '—';
+// Chaque source est lue à part : un profil sans droit sur l'une garde les autres.
+// Une valeur non lue s'affiche « — », jamais un chiffre de remplacement.
+const lire = async <T,>(source: () => Promise<T>): Promise<T | null> => {
+  try {
+    return await source();
+  } catch {
+    return null;
+  }
+};
+const [kpis, runs, attente, contrats, categories] = await Promise.all([
+  lire(getKpis),
+  lire(getPayrollRuns),
+  lire(getPendingValidations),
+  lire(getContracts),
+  lire(() => getHeadcountBy('category')),
+]);
+
+const kpi = (id: string) => kpis?.find((k) => k.id === id);
+const current = runs?.find((r) => r.status !== 'Annulee');
+const masse = kpi('masse');
+const nbConges = attente?.conges.length ?? null;
+const nbAutres = attente
+  ? attente.acomptes.length + attente.heures_sup.length + attente.notes_de_frais.length + attente.attestations.length
+  : null;
+
+const auj = new Date().toISOString().slice(0, 10);
+const dans90 = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+const nbEcheances = contrats
+  ? contrats.filter((c) => c.status === 'Actif' && c.endDate && c.endDate >= auj && c.endDate <= dans90).length
+  : null;
+
+const groupes = [...(categories ?? [])].sort((x, y) => y.count - x.count);
+const totalGroupes = groupes.reduce((n, g) => n + g.count, 0);
+const jour = (iso?: string) =>
+  iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
+const aujourdhui = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 ---
+
 <Layout title="Tableau de bord RH — emela" page="cockpit">
-<style is:global>
-  .ms-bar { display:flex; flex-direction:column; gap:var(--space-4); }
-  .ms-row { display:flex; align-items:center; gap:var(--space-4); }
-  .ms-row .lbl { font-size:var(--text-sm); width:170px; flex-shrink:0; color:var(--text-secondary); }
-  .ms-row .track { flex:1; height:10px; border-radius:999px; background:var(--sand-100); overflow:hidden; }
-  .ms-row .track i { display:block; height:100%; border-radius:999px; }
-  .ms-row .val { width:64px; text-align:right; font-family:var(--font-mono); font-size:var(--text-sm); font-weight:600; font-variant-numeric:tabular-nums; }
-</style>
+  <style is:global>
+    .ms-bar {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .ms-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+    }
+    .ms-row .lbl {
+      font-size: var(--text-sm);
+      width: 170px;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+    .ms-row .track {
+      flex: 1;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--sand-100);
+      overflow: hidden;
+    }
+    .ms-row .track i {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--ink-700);
+    }
+    .ms-row .val {
+      width: 64px;
+      text-align: right;
+      font-family: var(--font-mono);
+      font-size: var(--text-sm);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
 
-<main class="rh-page">
-  <div class="rh-pagehead">
-    <div>
-      <h1 id="ck-title">Tableau de bord RH</h1>
-      <p class="sub" id="ck-sub">Vue d'ensemble — effectifs, masse salariale et cycle en cours.</p>
-    </div>
-    <div class="rh-pagehead-actions">
-      <span class="em-badge em-badge--neutral em-badge--lg"><svg class="ico-sm"><use href="#i-cal"/></svg>Période — mai 2026</span>
-    </div>
-  </div>
-
-  <!-- KPIs -->
-  <section class="rh-grid-4" style="margin-bottom:var(--space-8)">
-    <div class="em-kpi"><span class="em-kpi-label">Effectif actif</span><span class="em-kpi-value num">{headcount}</span><span class="em-kpi-meta">agents · +6 ce mois</span></div>
-    <div class="em-kpi"><span class="em-kpi-label">Masse salariale (mai)</span><span class="em-kpi-value num">218,4<span class="em-kpi-value-unit">M F</span></span><span class="em-kpi-trend em-kpi-trend--up"><svg class="ico-sm"><use href="#i-trendup"/></svg>+2,1 % vs avril</span></div>
-    <div class="em-kpi"><span class="em-kpi-label">Congés à valider</span><span class="em-kpi-value num">7</span><span class="em-kpi-meta">dont 2 &gt; 5 jours</span></div>
-    <div class="em-kpi"><span class="em-kpi-label">Cycle de paie</span><span class="em-kpi-value" style="font-size:20px;line-height:1.3">{curLabel}</span><span class="em-kpi-meta">{curStatus ? (<span class:list={["em-badge", `em-badge--${curStatus.variant}`, "em-badge--sm"]}><span class="em-badge-dot"></span>{curStatus.label}</span>) : '—'}</span></div>
-  </section>
-
-  <!-- Vue Manager : Mon équipe -->
-  <section data-roles="manager" style="margin-bottom:var(--space-8)">
-    <div class="rh-grid-2">
-      <div class="rh-card">
-        <div class="rh-card-head"><span class="rh-card-title"><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-users"/></svg>Mon équipe — Département Informatique</span><span class="em-table-meta">8 collaborateurs</span></div>
-        <div>
-          <div class="rh-row"><span class="rh-row-av">MA</span><div class="rh-row-main"><div class="rh-row-tt">Mahougnon Akplogan</div><div class="rh-row-meta">Maître-assistant · CDI</div></div><span class="rh-row-side"><span class="em-badge em-badge--success em-badge--sm"><span class="em-badge-dot"></span>Présent</span></span></div>
-          <div class="rh-row"><span class="rh-row-av">GF</span><div class="rh-row-main"><div class="rh-row-tt">Gisèle Fanou</div><div class="rh-row-meta">Assistante · CDD</div></div><span class="rh-row-side"><span class="em-badge em-badge--accent em-badge--sm"><span class="em-badge-dot"></span>En congé</span></span></div>
-          <div class="rh-row"><span class="rh-row-av">PT</span><div class="rh-row-main"><div class="rh-row-tt">Pascal Tchégnon</div><div class="rh-row-meta">Technicien labo · CDI</div></div><span class="rh-row-side"><span class="em-badge em-badge--success em-badge--sm"><span class="em-badge-dot"></span>Présent</span></span></div>
-          <div class="rh-row"><span class="rh-row-av">NK</span><div class="rh-row-main"><div class="rh-row-tt">Nadège Kpodo</div><div class="rh-row-meta">Maître-assistant · CDI</div></div><span class="rh-row-side"><span class="em-badge em-badge--neutral em-badge--sm"><span class="em-badge-dot"></span>Mission</span></span></div>
-        </div>
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1 id="ck-title">Tableau de bord RH</h1>
+        <p class="sub" id="ck-sub">Vue d'ensemble — files de travail, effectifs et échéances.</p>
       </div>
-      <div class="rh-card">
-        <div class="rh-card-head"><span class="rh-card-title"><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-shieldcheck"/></svg>À valider</span><a class="rh-card-link" href="/validation">Ouvrir<svg class="ico-sm"><use href="#i-caret"/></svg></a></div>
-        <div>
-          <a class="rh-row" href="/validation"><span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)"><svg class="ico-sm"><use href="#i-cal"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Congé annuel — G. Fanou</div><div class="rh-row-meta">10 j · 20 → 31 juil.</div></div><svg class="ico-sm" style="color:var(--sand-400)"><use href="#i-caret"/></svg></a>
-          <a class="rh-row" href="/validation"><span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)"><svg class="ico-sm"><use href="#i-clock"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Permission — M. Akplogan</div><div class="rh-row-meta">1 j · 3 juil.</div></div><svg class="ico-sm" style="color:var(--sand-400)"><use href="#i-caret"/></svg></a>
-        </div>
+      <div class="rh-pagehead-actions">
+        <span class="em-badge em-badge--neutral em-badge--lg"
+          ><svg class="ico-sm"><use href="#i-cal"></use></svg>Au {aujourdhui}</span
+        >
       </div>
     </div>
-  </section>
 
-  <!-- Vue RH/Direction : pilotage -->
-  <section data-roles="gest_rh dir admin">
-    <div class="rh-grid-2">
-      <div style="display:flex;flex-direction:column;gap:var(--space-6)">
-        <div class="rh-card">
-          <div class="rh-card-head"><span class="rh-card-title"><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-users"/></svg>Effectif par catégorie</span><span class="em-table-meta">342 agents</span></div>
-          <div style="padding:var(--space-6)">
-            <div class="ms-bar">
-              <div class="ms-row"><span class="lbl">Enseignants-chercheurs</span><span class="track"><i style="width:49%;background:var(--ink-700)"></i></span><span class="val">168</span></div>
-              <div class="ms-row"><span class="lbl">Personnel administratif</span><span class="track"><i style="width:28%;background:var(--rh-manager)"></i></span><span class="val">96</span></div>
-              <div class="ms-row"><span class="lbl">Personnel technique</span><span class="track"><i style="width:16%;background:var(--rh-finance)"></i></span><span class="val">54</span></div>
-              <div class="ms-row"><span class="lbl">Vacataires</span><span class="track"><i style="width:7%;background:var(--accent-500)"></i></span><span class="val">24</span></div>
+    <!-- Indicateurs -->
+    <section class="rh-grid-4" style="margin-bottom:var(--space-8)">
+      {
+        kpis && (
+          <>
+            <div class="em-kpi">
+              <span class="em-kpi-label">Effectif actif</span>
+              <span class="em-kpi-value num" id="ck-effectif">
+                {kpi('effectif')?.value ?? '—'}
+              </span>
+              <span class="em-kpi-meta">dossiers actifs</span>
             </div>
+            <div class="em-kpi">
+              <span class="em-kpi-label">{masse?.label ?? 'Masse salariale'}</span>
+              <span class="em-kpi-value num" style="font-size:20px;line-height:1.3">
+                {masse?.value ?? '—'}
+              </span>
+              <span class="em-kpi-meta">brut, bulletins générés</span>
+            </div>
+          </>
+        )
+      }
+      <div class="em-kpi">
+        <span class="em-kpi-label">Congés à valider</span><span class="em-kpi-value num" id="ck-conges"
+          >{nbConges ?? '—'}</span
+        ><span class="em-kpi-meta">dans votre périmètre</span>
+      </div>
+      {
+        runs && (
+          <div class="em-kpi">
+            <span class="em-kpi-label">Cycle de paie</span>
+            <span class="em-kpi-value" style="font-size:20px;line-height:1.3">
+              {current ? periodLabel(current.periodMonth, current.periodYear) : 'Aucun'}
+            </span>
+            <span class="em-kpi-meta">
+              {current ? (
+                <span class={`em-badge em-badge--${PAYROLL_STATUS[current.status].variant} em-badge--sm`}>
+                  <span class="em-badge-dot" />
+                  {PAYROLL_STATUS[current.status].label}
+                </span>
+              ) : (
+                'aucune campagne ouverte'
+              )}
+            </span>
           </div>
+        )
+      }
+    </section>
+
+    <!-- Responsable d'équipe : ce qui attend sa décision -->
+    <section data-roles="manager" style="margin-bottom:var(--space-8)">
+      <div class="rh-card">
+        <div class="rh-card-head">
+          <span class="rh-card-title"
+            ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-shieldcheck"></use></svg>Congés à
+            valider</span
+          ><a class="rh-card-link" href="/validation">Ouvrir<svg class="ico-sm"><use href="#i-caret"></use></svg></a>
+        </div>
+        {
+          !attente ? (
+            <Vide title="Demandes indisponibles" icon="i-warning">
+              Le serveur n'a pas rendu la liste. Rechargez la page dans un instant.
+            </Vide>
+          ) : attente.conges.length === 0 ? (
+            <Vide title="Aucune demande en attente" icon="i-check">
+              Les demandes de congé de votre équipe s'afficheront ici.
+            </Vide>
+          ) : (
+            attente.conges.slice(0, 5).map((c) => (
+              <a class="rh-row" href="/validation">
+                <span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)">
+                  <svg class="ico-sm">
+                    <use href="#i-cal" />
+                  </svg>
+                </span>
+                <div class="rh-row-main">
+                  <div class="rh-row-tt">
+                    {c.leave_type} — {c.employee_name}
+                  </div>
+                  <div class="rh-row-meta">
+                    {c.total_leave_days} j · {jour(c.from_date)} → {jour(c.to_date)}
+                  </div>
+                </div>
+                <svg class="ico-sm" style="color:var(--sand-400)">
+                  <use href="#i-caret" />
+                </svg>
+              </a>
+            ))
+          )
+        }
+      </div>
+    </section>
+
+    <!-- RH et direction : pilotage -->
+    <section data-roles="gest_rh dir admin">
+      <div class="rh-grid-2">
+        <div class="rh-card">
+          <div class="rh-card-head">
+            <span class="rh-card-title"
+              ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-users"></use></svg>Effectif par
+              catégorie salariale</span
+            >{totalGroupes > 0 && <span class="em-table-meta">{pluriel(totalGroupes, 'dossier')}</span>}
+          </div>
+          {
+            totalGroupes === 0 ? (
+              <Vide title={categories ? 'Aucun dossier actif' : 'Effectif non visible'} icon="i-users">
+                {categories
+                  ? "Les dossiers créés s'ajouteront à ce décompte."
+                  : "Votre profil n'a pas accès à cet indicateur."}
+              </Vide>
+            ) : (
+              <div class="ms-bar" style="padding:var(--space-6)">
+                {groupes.map((g) => (
+                  <div class="ms-row">
+                    <span class="lbl">{g.key === '(non renseigné)' ? 'Non renseignée' : g.key}</span>
+                    <span class="track">
+                      <i style={`width:${Math.round((g.count / totalGroupes) * 100)}%`} />
+                    </span>
+                    <span class="val">{g.count}</span>
+                  </div>
+                ))}
+              </div>
+            )
+          }
         </div>
         <div class="rh-card">
-          <div class="rh-card-head"><span class="rh-card-title"><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-megaphone"/></svg>Échéances déclaratives</span><a class="rh-card-link" href="/declarations">Déclarations<svg class="ico-sm"><use href="#i-caret"/></svg></a></div>
+          <div class="rh-card-head">
+            <span class="rh-card-title"
+              ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-list"></use></svg>Files RH</span
+            >
+          </div>
           <div>
-            <div class="rh-row"><span class="rh-row-av" style="background:var(--warning-50);color:var(--warning-700)"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Déclaration CNSS — mai 2026</div><div class="rh-row-meta">Échéance 15 juin · dans 1 jour</div></div><span class="em-badge em-badge--warning em-badge--sm">À transmettre</span></div>
-            <div class="rh-row"><span class="rh-row-av" style="background:var(--success-50);color:var(--success-700)"><svg class="ico-sm"><use href="#i-check"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Déclaration ITS — mai 2026</div><div class="rh-row-meta">Échéance 10 juin · transmise</div></div><span class="em-badge em-badge--success em-badge--sm">Transmise</span></div>
+            {
+              nbConges !== null && (
+                <a class="rh-row" href="/demandes">
+                  <span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)">
+                    <svg class="ico-sm">
+                      <use href="#i-cal" />
+                    </svg>
+                  </span>
+                  <div class="rh-row-main">
+                    <div class="rh-row-tt">Congés à valider</div>
+                    <div class="rh-row-meta">{pluriel(nbConges, 'demande')} en attente</div>
+                  </div>
+                  {nbConges > 0 && <span class="em-counter">{nbConges}</span>}
+                </a>
+              )
+            }
+            {
+              nbAutres !== null && (
+                <a class="rh-row" href="/demandes">
+                  <span class="rh-row-av" style="background:var(--ink-50);color:var(--ink-700)">
+                    <svg class="ico-sm">
+                      <use href="#i-doc" />
+                    </svg>
+                  </span>
+                  <div class="rh-row-main">
+                    <div class="rh-row-tt">Autres demandes</div>
+                    <div class="rh-row-meta">acomptes, frais, heures, attestations · {nbAutres} à traiter</div>
+                  </div>
+                  {nbAutres > 0 && <span class="em-counter">{nbAutres}</span>}
+                </a>
+              )
+            }
+            {
+              nbEcheances !== null && (
+                <a class="rh-row" href="/contrats">
+                  <span class="rh-row-av" style="background:var(--warning-50);color:var(--warning-700)">
+                    <svg class="ico-sm">
+                      <use href="#i-clock" />
+                    </svg>
+                  </span>
+                  <div class="rh-row-main">
+                    <div class="rh-row-tt">Contrats à échéance (90 j)</div>
+                    <div class="rh-row-meta">
+                      {nbEcheances === 0
+                        ? 'aucun terme proche'
+                        : `${pluriel(nbEcheances, 'contrat')} à renouveler ou clôturer`}
+                    </div>
+                  </div>
+                  {nbEcheances > 0 && <span class="em-counter em-counter--alert">{nbEcheances}</span>}
+                </a>
+              )
+            }
+            {
+              nbConges === null && nbAutres === null && nbEcheances === null && (
+                <Vide title="Files indisponibles" icon="i-warning">
+                  Le serveur n'a pas rendu les files de travail.
+                </Vide>
+              )
+            }
           </div>
         </div>
       </div>
-      <div class="rh-card">
-        <div class="rh-card-head"><span class="rh-card-title"><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-list"/></svg>Files RH</span></div>
-        <div>
-          <a class="rh-row" href="/validation"><span class="rh-row-av" style="background:var(--accent-50);color:var(--accent-700)"><svg class="ico-sm"><use href="#i-cal"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Congés à valider</div><div class="rh-row-meta">7 demandes en attente</div></div><span class="em-counter">7</span></a>
-          <a class="rh-row" href="/personnel"><span class="rh-row-av" style="background:var(--ink-50);color:var(--ink-700)"><svg class="ico-sm"><use href="#i-doc"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Demandes RH (acomptes, frais)</div><div class="rh-row-meta">4 à traiter</div></div><span class="em-counter">4</span></a>
-          <a class="rh-row" href="/contrats"><span class="rh-row-av" style="background:var(--warning-50);color:var(--warning-700)"><svg class="ico-sm"><use href="#i-clock"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Contrats à échéance (90 j)</div><div class="rh-row-meta">3 CDD arrivent à terme</div></div><span class="em-counter em-counter--alert">3</span></a>
-          <a class="rh-row" href="/separations"><span class="rh-row-av" style="background:var(--sand-100);color:var(--sand-700)"><svg class="ico-sm"><use href="#i-door"/></svg></span><div class="rh-row-main"><div class="rh-row-tt">Séparations en cours</div><div class="rh-row-meta">1 cas protégé à examiner</div></div><span class="em-counter">2</span></a>
-        </div>
-      </div>
-    </div>
-  </section>
-</main>
-<script is:inline>
-  window.onRhRole = function (role, info) {
-    var t = document.getElementById('ck-title'), s = document.getElementById('ck-sub');
-    if (role === 'manager') { t.textContent = 'Mon équipe'; s.textContent = 'Vue de proximité — votre équipe et ses demandes à valider.'; }
-    else if (role === 'dir') { t.textContent = 'Tableau de bord RH'; s.textContent = 'Pilotage — effectifs, masse salariale et conformité déclarative.'; }
-    else { t.textContent = 'Tableau de bord RH'; s.textContent = 'Vue d\u2019ensemble — files de travail, effectifs et échéances.'; }
-  };
-</script>
-
+    </section>
+  </main>
+  <script is:inline>
+    window.onRhRole = function (role) {
+      if (role !== 'manager') return;
+      document.getElementById('ck-title').textContent = 'Mon équipe';
+      document.getElementById('ck-sub').textContent = 'Les demandes de votre équipe qui attendent votre décision.';
+    };
+  </script>
 </Layout>

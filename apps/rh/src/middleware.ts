@@ -50,6 +50,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],
   '/api/recrutement/validation': ['dir', 'admin'],
   '/api/recrutement/creation': ['gest_rh', 'admin'],
+  // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
+  '/api/contrats/creer': ['gest_rh', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
@@ -87,7 +89,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const apiAllowed = API_PROFILES[path];
     if (apiAllowed && (!prof.is_rh || !apiAllowed.some((p) => prof.profiles.includes(p)))) {
       return new Response(JSON.stringify({ error: 'Non autorisé.' }), {
-        status: 403, headers: { 'Content-Type': 'application/json' },
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
   } else if (path !== '/acces-refuse') {

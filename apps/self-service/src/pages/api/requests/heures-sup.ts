@@ -15,8 +15,13 @@ export const POST: APIRoute = async ({ request }) => {
     return json({ error: 'Mois et année de la période sont requis.' }, 400);
   }
   const n = (v: unknown) => (v == null || v === '' ? 0 : Number(v));
-  const totalH = [body.h_41_48, body.h_beyond_48, body.night_weekday, body.day_sunday_holiday, body.night_sunday_holiday]
-    .reduce((s: number, v: unknown) => s + n(v), 0);
+  const totalH = [
+    body.h_41_48,
+    body.h_beyond_48,
+    body.night_weekday,
+    body.day_sunday_holiday,
+    body.night_sunday_holiday,
+  ].reduce((s: number, v: unknown) => s + n(v), 0);
   if (totalH <= 0) {
     return json({ error: 'Indiquez au moins une heure supplémentaire.' }, 400);
   }

@@ -1,0 +1,175 @@
+"""Données et comptes fictifs des parcours d'écran, pour un bench Frappe de développement.
+
+Depuis le dossier `sites` du bench :
+    ../env/bin/python <dépôt>/tests/ecrans/banc/donnees.py gestion-dev /chemin/hors-depot/comptes.json
+
+Le fichier des comptes est celui que lit EMELA_COMPTES. Les mots de passe sont tirés ici, écrits en 600, jamais
+affichés. Relancé, le script garde les comptes et ôte ce que les parcours précédents ont laissé.
+"""
+
+import json
+import os
+import secrets
+import sys
+from pathlib import Path
+
+import frappe
+from frappe.utils.password import update_password
+
+if len(sys.argv) != 3:
+    sys.exit(__doc__)
+SITE, COMPTES = sys.argv[1], Path(sys.argv[2]).resolve()
+if not SITE.endswith(("-dev", "-test")):
+    sys.exit("Refusé : ces données ne vont que sur un site de développement, « …-dev » ou « …-test ».")
+if any((dossier / ".git").exists() for dossier in COMPTES.parents):
+    sys.exit("Refusé : le fichier des comptes porte des mots de passe, il reste hors de tout dépôt.")
+
+SOCIETE = "Universite LaNEM"
+FERIES = "RF-G 2026-2027"
+CONGE = "Congé annuel"
+ESSAI_CONGE = "Parcours d’écran"  # le motif posé par conges.spec.ts
+ESSAI_CONTRAT = "Parcours%"  # le profil de paie posé par contrats.spec.ts
+
+frappe.init(site=SITE)
+frappe.connect()
+frappe.flags.mute_emails = True
+comptes = json.loads(COMPTES.read_text()) if COMPTES.exists() else {}
+
+
+def creer(doctype, **champs):
+    return frappe.get_doc({"doctype": doctype, **champs}).insert(ignore_permissions=True)
+
+
+def adresse(cle):
+    return f"rf-g-{cle}@exemple.test"
+
+
+def poser_mot_de_passe(cle):
+    comptes.setdefault(cle, "Rf-" + secrets.token_urlsafe(18) + "-9z")
+    update_password(adresse(cle), comptes[cle])
+
+
+def compte(cle, nom, *roles):
+    if not frappe.db.exists("User", adresse(cle)):
+        frappe.flags.in_import = True  # le site limite le nombre de comptes créés par heure
+        creer("User", email=adresse(cle), first_name="Rf-g", last_name=nom, send_welcome_email=0, enabled=1)
+        frappe.flags.in_import = False
+    frappe.get_doc("User", adresse(cle)).add_roles(*roles)
+    poser_mot_de_passe(cle)
+
+
+def salarie(cle, nom, rang, *roles, responsable=None):
+    """Un compte relié à sa fiche d'employé."""
+    compte(cle, nom, "Employee", *roles)
+    fiche = frappe.db.get_value("Employee", {"user_id": adresse(cle)})
+    return fiche or creer(
+        "Employee",
+        custom_person_id=f"PERS-{90000 + rang:05d}",
+        first_name="Rf-g",
+        last_name=nom,
+        gender="Female",
+        date_of_birth="1990-01-01",
+        date_of_joining="2024-01-15",
+        company=SOCIETE,
+        status="Active",
+        user_id=adresse(cle),
+        reports_to=responsable,
+        holiday_list=FERIES,
+        # Coché, ce champ limite le compte à sa seule fiche : un gestionnaire RH ne verrait personne.
+        create_user_permission=0 if "HR User" in roles else 1,
+    ).name
+
+
+# --- Ce que les parcours précédents ont laissé ---
+for nom in frappe.get_all("Leave Application", {"description": ESSAI_CONGE}, pluck="name"):
+    demande = frappe.get_doc("Leave Application", nom)
+    if demande.docstatus == 1:
+        demande.cancel()
+    frappe.delete_doc("Leave Application", nom, force=1, ignore_permissions=True)
+for nom in frappe.get_all(
+    "Localized Contract", {"payroll_profile": ["like", ESSAI_CONTRAT]}, order_by="creation desc", pluck="name"
+):
+    frappe.delete_doc("Localized Contract", nom, force=1, ignore_permissions=True)
+
+# --- L'équipe ---
+if not frappe.db.exists("Holiday List", FERIES):
+    creer("Holiday List", holiday_list_name=FERIES, from_date="2026-01-01", to_date="2027-12-31")
+direction = salarie("direction", "Direction", 1, "Director")
+salarie("rh", "Ressources", 2, "HR User", "HR Manager", responsable=direction)
+salarie("paie", "Paie", 3, "Payment User", responsable=direction)
+responsable = salarie("responsable", "Responsable", 5, responsable=direction)
+employe = salarie("salarie", "Salarie", 6, responsable=responsable)
+salarie("autre", "Autre", 7, responsable=direction)
+
+# --- Des droits à congé, pour deux ans ---
+for personne in (employe, responsable):
+    for annee in ("2026", "2027"):
+        debut = f"{annee}-01-01"
+        if not frappe.db.exists("Leave Allocation", {"employee": personne, "from_date": debut, "docstatus": 1}):
+            creer(
+                "Leave Allocation",
+                employee=personne,
+                leave_type=CONGE,
+                from_date=debut,
+                to_date=f"{annee}-12-31",
+                new_leaves_allocated=24,
+            ).submit()
+
+# Un congé du salarié : chacun-le-sien.spec.ts prouve qu'un compte RH ne le voit pas dans son propre espace.
+if not frappe.db.exists("Leave Application", {"employee": employe, "from_date": "2027-12-01", "docstatus": ["<", 2]}):
+    creer(
+        "Leave Application",
+        employee=employe,
+        leave_type=CONGE,
+        from_date="2027-12-01",
+        to_date="2027-12-02",
+        status="Open",
+    )
+
+# --- Deux comptes ouverts par `provision_user`, comme en service ---
+compte("gestion", "Gestion", "Gestion SM")
+from benin_hr.api.provisioning import provision_user  # noqa: E402  (se lit une fois le site ouvert)
+
+for cle, nom, role in (("gestrh", "Gestionnaire", "HR User"), ("gestpaie", "Gestion paie", "Payroll User")):
+    frappe.set_user(adresse("gestion"))
+    provision_user(adresse(cle), f"Rf-g {nom}", ["Employee", role])
+    frappe.set_user("Administrator")
+    poser_mot_de_passe(cle)
+
+# --- Un contrat actif, et deux campagnes générées d'un bulletin ---
+if not frappe.db.exists("Localized Contract", {"employee": employe, "status": "Actif"}):
+    contrat = creer(
+        "Localized Contract",
+        employee=employe,
+        contract_type="CDI",
+        start_date="2024-01-15",
+        base_salary=250000,
+        payroll_profile="Administratif",
+        status="Brouillon",
+    )
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
+
+for mois in ("09", "11"):
+    if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois}):
+        continue
+    campagne = creer("Payroll Run", period_month=mois, period_year="2026", company=SOCIETE, status="Preparation")
+    bulletin = creer("Payroll Slip", payroll_run=campagne.name, employee=employe, gross_salary=250000)
+    # Le cycle de paie n'est pas l'objet de ces parcours : l'état final est posé directement.
+    frappe.db.set_value(
+        "Payroll Run",
+        campagne.name,
+        {
+            "status": "Generee",
+            "total_gross": bulletin.gross_salary,
+            "total_net": bulletin.net_salary,
+            "total_employer_cost": bulletin.employer_total_cost,
+        },
+    )
+
+frappe.db.commit()
+descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(descripteur, "w") as fichier:
+    json.dump(comptes, fichier)
+COMPTES.chmod(0o600)
+print(f"{SITE} : {len(comptes)} comptes fictifs prêts, mots de passe dans {COMPTES}")

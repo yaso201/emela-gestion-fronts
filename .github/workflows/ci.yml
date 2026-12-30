@@ -10,14 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # La version de pnpm est celle de `packageManager` (package.json) : la redire ici arrête tout.
       - uses: pnpm/action-setup@v4
-        with:
-          version: 9
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Écrans sincères (aucun succès annoncé avant la réponse du serveur)
+        run: pnpm test:statique
       - name: Typecheck (.astro)
         run: pnpm -r check
       - name: Build

@@ -1,0 +1,135 @@
+/* Congé : la demande part de l'accueil ou du calendrier, le responsable la trouve et
+   tranche, le salarié voit la décision. Chaque effet est relu dans la base. */
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { attendreRefus, Base, ESS, ouvrir, RH } from './outils';
+
+const ESSAI = 'Parcours d’écran';
+const CHAMPS = ['name', 'status', 'docstatus', 'from_date', 'to_date', 'total_leave_days'];
+let rh: Base;
+
+const VIVANTES = { description: ESSAI, docstatus: ['<', 2] };
+
+/** Libère les dates des essais : une demande tranchée s'annule, une demande ouverte se supprime. */
+async function nettoyer(): Promise<void> {
+  for (const d of await rh.liste('Leave Application', VIVANTES, ['name', 'docstatus'])) {
+    if (d.docstatus === 1) await rh.modifier('Leave Application', d.name, { docstatus: 2 });
+    else await rh.supprimer('Leave Application', d.name);
+  }
+}
+const demandes = (du: string) => rh.liste('Leave Application', { ...VIVANTES, from_date: du }, CHAMPS);
+
+test.beforeAll(async () => {
+  rh = await Base.ouvrir('gestrh');
+  await nettoyer();
+});
+test.afterAll(async () => {
+  await nettoyer();
+  await rh.fermer();
+});
+
+async function demander(page: Page, du: string, au: string): Promise<void> {
+  await page.locator('[data-drawer-open="drawer-conge"]').first().click();
+  await page.getByLabel('Du', { exact: true }).fill(du);
+  await page.getByLabel('Au', { exact: true }).fill(au);
+  await page.getByLabel(/Motif/).fill(ESSAI);
+  // Double clic : le bouton ne doit partir qu'une fois.
+  await page.getByRole('button', { name: 'Envoyer la demande' }).dblclick();
+}
+
+const DEPARTS = [
+  { nom: 'accueil', page: '/', du: '2027-04-12', au: '2027-04-14' },
+  { nom: 'calendrier', page: '/calendrier', du: '2027-06-07', au: '2027-06-08' },
+];
+for (const depart of DEPARTS) {
+  test(`[P04] ${depart.nom} → décision : la demande est en base, le responsable accepte, le salarié le voit`, async ({
+    browser,
+  }) => {
+    const salarie = await ouvrir(browser, ESS, 'salarie', depart.page);
+    await demander(salarie, depart.du, depart.au);
+    await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
+
+    const [posee, ...doublons] = await demandes(depart.du);
+    expect(doublons).toHaveLength(0);
+    expect(posee).toMatchObject({ status: 'Open', docstatus: 0, to_date: depart.au });
+
+    const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+    const ligne = responsable.locator(`[data-demande="${posee.name}"]`);
+    await expect(ligne).toBeVisible();
+    await ligne.getByRole('button', { name: /^Approuver/ }).click();
+    await expect(ligne).toContainText('Congé approuvé');
+    expect((await demandes(depart.du))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+
+    await salarie.goto(`${ESS}/conges`);
+    await expect(salarie.locator(`[data-conge="${posee.name}"]`)).toContainText(/Approuvé|Validé|Accordé/i);
+  });
+}
+
+test('[P04] calendrier → décision : la demande est en base, le responsable refuse, le salarié le voit', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie', '/calendrier');
+  await demander(salarie, '2027-04-19', '2027-04-20');
+  await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
+  const [posee, ...doublons] = await demandes('2027-04-19');
+  expect(doublons).toHaveLength(0);
+  expect(posee.status).toBe('Open');
+
+  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+  const ligne = responsable.locator(`[data-demande="${posee.name}"]`);
+  await ligne.getByRole('button', { name: /^Refuser/ }).click();
+  await expect(ligne).toContainText('Congé refusé');
+  expect((await demandes('2027-04-19'))[0]).toMatchObject({ status: 'Rejected', docstatus: 1 });
+
+  await salarie.goto(`${ESS}/conges`);
+  await expect(salarie.locator(`[data-conge="${posee.name}"]`)).toContainText(/Refusé/i);
+});
+
+test('[P04] refus au salarié : des dates déjà demandées, dit en français, sans seconde demande en base', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie');
+  await demander(salarie, '2027-04-26', '2027-04-27');
+  await expect(salarie.locator('.hr-toast.ok')).toBeVisible();
+  await salarie.goto(`${ESS}/calendrier`);
+  await demander(salarie, '2027-04-26', '2027-04-27');
+  await attendreRefus(salarie, /déjà une demande de congé/);
+  expect(await demandes('2027-04-26')).toHaveLength(1);
+});
+
+test('[P04] refus au responsable : au-delà de son seuil, la raison s’affiche et la demande reste ouverte', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie');
+  await demander(salarie, '2027-05-03', '2027-05-14');
+  await expect(salarie.locator('.hr-toast.ok')).toBeVisible();
+  const [longue] = await demandes('2027-05-03');
+
+  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+  const ligne = responsable.locator(`[data-demande="${longue.name}"]`);
+  await ligne.getByRole('button', { name: /^Approuver/ }).click();
+  await attendreRefus(responsable, /\S/);
+  await expect(ligne.getByRole('button', { name: /^Approuver/ })).toBeEnabled();
+  expect((await demandes('2027-05-03'))[0]).toMatchObject({ status: 'Open', docstatus: 0 });
+});
+
+test('[P04] refus au responsable : une demande déjà tranchée ailleurs ne se refuse pas une seconde fois', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie');
+  await demander(salarie, '2027-05-24', '2027-05-25');
+  await expect(salarie.locator('.hr-toast.ok')).toBeVisible();
+  const [demande] = await demandes('2027-05-24');
+
+  // La page reste ouverte pendant que la demande est acceptée par une autre voie.
+  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+  const ligne = responsable.locator(`[data-demande="${demande.name}"]`);
+  await expect(ligne).toBeVisible();
+  const autreVoie = await Base.ouvrir('responsable');
+  await autreVoie.appeler('benin_hr.api.self_requests.decide_conge', { name: demande.name, approve: 1 });
+  await autreVoie.fermer();
+
+  await ligne.getByRole('button', { name: /^Refuser/ }).click();
+  await attendreRefus(responsable, /déjà été traité/);
+  expect((await demandes('2027-05-24'))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+});

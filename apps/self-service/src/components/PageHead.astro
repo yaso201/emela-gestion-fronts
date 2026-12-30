@@ -8,10 +8,17 @@ interface Props {
 const { title, sub } = Astro.props;
 const hasActions = Astro.slots.has('actions');
 ---
+
 <div class="hr-pagehead">
   <div>
     <h1>{title}</h1>
     {sub && <p set:html={sub} />}
   </div>
-  {hasActions && <div class="hr-pagehead-actions"><slot name="actions" /></div>}
+  {
+    hasActions && (
+      <div class="hr-pagehead-actions">
+        <slot name="actions" />
+      </div>
+    )
+  }
 </div>
