@@ -35,15 +35,18 @@ const pending = requests.filter((r) => r.status === 'pending').length;
       >
     </PageHead>
 
-    <div class="filters">
-      <button class="em-chip is-active"
+    <div class="filters" id="dem-filtres" role="group" aria-label="Filtrer mes demandes">
+      <button type="button" class="em-chip is-active" data-filtre="" aria-pressed="true"
         >Toutes <span class="em-counter" style="background:rgba(255,255,255,.25)">{total}</span></button
       >
-      <button class="em-chip">Congés</button>
-      <button class="em-chip">Acomptes</button>
-      <button class="em-chip">Notes de frais</button>
-      <button class="em-chip">Attestations</button>
-      <button class="em-chip">En attente <span class="em-counter em-counter--alert">{pending}</span></button>
+      <button type="button" class="em-chip" data-filtre="leave" aria-pressed="false">Congés</button>
+      <button type="button" class="em-chip" data-filtre="advance" aria-pressed="false">Acomptes</button>
+      <button type="button" class="em-chip" data-filtre="expense" aria-pressed="false">Notes de frais</button>
+      <button type="button" class="em-chip" data-filtre="overtime" aria-pressed="false">Heures sup.</button>
+      <button type="button" class="em-chip" data-filtre="attestation" aria-pressed="false">Attestations</button>
+      <button type="button" class="em-chip" data-filtre="pending" aria-pressed="false"
+        >En attente <span class="em-counter em-counter--alert">{pending}</span></button
+      >
     </div>
 
     <div class="em-table-wrap">
@@ -58,7 +61,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
               const cat = REQUEST_CATEGORY[r.category];
               const st = REQUEST_STATUS[r.status];
               return (
-                <tr>
+                <tr data-categorie={r.category} data-statut={r.status}>
                   <td>
                     <b>{r.subject}</b>
                     {r.detail && (
@@ -82,10 +85,36 @@ const pending = requests.filter((r) => r.status === 'pending').length;
               );
             })
           }
+          <tr id="dem-vide" hidden={total > 0}>
+            <td colspan="5" style="color:var(--text-tertiary)">Aucune demande à afficher.</td>
+          </tr>
         </tbody>
       </table>
     </div>
   </main>
+
+  <script is:inline>
+    // Filtres : ils portent sur la liste déjà reçue, sans nouvel appel.
+    (function () {
+      var groupe = document.getElementById('dem-filtres');
+      var lignes = document.querySelectorAll('tr[data-categorie]');
+      groupe.addEventListener('click', function (e) {
+        var choisi = e.target.closest('[data-filtre]');
+        if (!choisi) return;
+        groupe.querySelectorAll('[data-filtre]').forEach(function (b) {
+          b.classList.toggle('is-active', b === choisi);
+          b.setAttribute('aria-pressed', String(b === choisi));
+        });
+        var f = choisi.dataset.filtre;
+        var vues = 0;
+        lignes.forEach(function (l) {
+          l.hidden = f !== '' && l.dataset.categorie !== f && l.dataset.statut !== f;
+          if (!l.hidden) vues++;
+        });
+        document.getElementById('dem-vide').hidden = vues > 0;
+      });
+    })();
+  </script>
 
   <div class="hr-scrim" id="hr-scrim"></div>
 
@@ -137,7 +166,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
           class="em-input"
           id="dd-pyear"
           inputmode="numeric"
-          value="2026"
+          value={String(new Date().getFullYear())}
         />
       </div>
     </div>

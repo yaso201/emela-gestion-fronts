@@ -2,9 +2,10 @@
 import Layout from '../layouts/SelfServiceLayout.astro';
 import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
-import Drawer from '../components/Drawer.astro';
-import { getCalendarEvents, getHolidays } from '@emela/shared/data';
+import CongeDrawer from '../components/CongeDrawer.astro';
+import { getCalendarEvents, getHolidays, getLeaveBalances } from '@emela/shared/data';
 
+const balances = await getLeaveBalances();
 const events = await getCalendarEvents();
 const holidays = await getHolidays();
 ---
@@ -302,8 +303,8 @@ const holidays = await getHolidays();
   <main class="hr-page">
     <PageHead title="Calendrier" sub="Vos congés et absences. Week-ends et jours fériés grisés.">
       <Fragment slot="actions"
-        ><a class="em-btn em-btn--accent" data-drawer-open="drawer-conge" href="javascript:void(0)"
-          ><Icon name="i-plane" cls="ico-sm" />Demander un congé</a
+        ><button type="button" class="em-btn em-btn--accent" data-drawer-open="drawer-conge"
+          ><Icon name="i-plane" cls="ico-sm" />Demander un congé</button
         ></Fragment
       >
     </PageHead>
@@ -315,11 +316,11 @@ const holidays = await getHolidays();
         <span class="cal-label" id="cal-label"></span>
         <button class="em-btn em-btn--secondary em-btn--sm" id="cal-today">Aujourd'hui</button>
       </div>
-      <div class="em-btn-group" id="cal-views" role="tablist">
-        <button class="em-btn em-btn--sm" data-view="day">Jour</button>
-        <button class="em-btn em-btn--sm" data-view="week">Semaine</button>
-        <button class="em-btn em-btn--sm is-active" data-view="month">Mois</button>
-        <button class="em-btn em-btn--sm" data-view="year">Année</button>
+      <div class="em-btn-group" id="cal-views" role="group" aria-label="Vue du calendrier">
+        <button class="em-btn em-btn--sm" data-view="day" aria-pressed="false">Jour</button>
+        <button class="em-btn em-btn--sm" data-view="week" aria-pressed="false">Semaine</button>
+        <button class="em-btn em-btn--sm is-active" data-view="month" aria-pressed="true">Mois</button>
+        <button class="em-btn em-btn--sm" data-view="year" aria-pressed="false">Année</button>
       </div>
     </div>
 
@@ -333,42 +334,12 @@ const holidays = await getHolidays();
     </div>
   </main>
 
-  <!-- Drawer demande de congé -->
-  <div class="hr-scrim" id="hr-scrim"></div>
-  <Drawer id="drawer-conge" title="Demander un congé" sub="Votre demande sera transmise à votre manager.">
-    <div class="em-field">
-      <label class="em-field-label" for="dc-type">Type de congé</label><select class="em-select" id="dc-type"
-        ><option>Congé annuel — 18 j restants</option><option>Congé maladie — 5 j restants</option><option
-          >Permission exceptionnelle — 2 j restants</option
-        ></select
-      >
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)">
-      <div class="em-field">
-        <label class="em-field-label" for="dc-from">Du</label><input
-          class="em-input"
-          id="dc-from"
-          type="date"
-          value="2026-08-10"
-        />
-      </div>
-      <div class="em-field">
-        <label class="em-field-label" for="dc-to">Au</label><input
-          class="em-input"
-          id="dc-to"
-          type="date"
-          value="2026-08-14"
-        />
-      </div>
-    </div>
-    <Fragment slot="foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button class="em-btn em-btn--primary" onclick="HrDrawer.close(); hrToast('Demande de congé transmise', true);"
-        >Envoyer la demande</button
-      ></Fragment
-    >
-  </Drawer>
-  <script type="application/json" id="cal-data" set:html={JSON.stringify({ events, holidays })} />
+  <CongeDrawer balances={balances} />
+  <script
+    type="application/json"
+    id="cal-data"
+    set:html={JSON.stringify({ events, holidays }).replace(/</g, '\\u003c')}
+  />
   <script is:inline>
     (function () {
       var MONTHS = [
@@ -386,7 +357,7 @@ const holidays = await getHolidays();
         'décembre',
       ];
       var DOW = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
-      var TODAY = new Date(2026, 5, 16);
+      var TODAY = new Date();
       var CAL = JSON.parse(document.getElementById('cal-data').textContent);
       var HOL = {};
       CAL.holidays.forEach(function (h) {
@@ -395,7 +366,7 @@ const holidays = await getHolidays();
       var EVENTS = CAL.events.map(function (ev) {
         return { s: ev.start, e: ev.end, label: ev.label, cls: ev.kind };
       });
-      var state = { view: 'month', ref: new Date(2026, 5, 16) };
+      var state = { view: 'month', ref: new Date() };
 
       function key(d) {
         return (
@@ -596,7 +567,7 @@ const holidays = await getHolidays();
         step(1);
       });
       document.getElementById('cal-today').addEventListener('click', function () {
-        state.ref = new Date(2026, 5, 16);
+        state.ref = new Date();
         render();
       });
       document.getElementById('cal-views').addEventListener('click', function (e) {
@@ -605,6 +576,7 @@ const holidays = await getHolidays();
         state.view = b.getAttribute('data-view');
         document.querySelectorAll('#cal-views button').forEach(function (x) {
           x.classList.toggle('is-active', x === b);
+          x.setAttribute('aria-pressed', String(x === b));
         });
         render();
       });

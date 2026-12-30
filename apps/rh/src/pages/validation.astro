@@ -1,11 +1,67 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import { getPayrollRuns, getValidations, periodLabel, fcfa } from '@emela/shared/rh-data';
+import Bientot from '../components/Bientot.astro';
+import Vide from '../components/Vide.astro';
+import { getPayrollRuns, getPendingValidations, periodLabel, fcfa, PAYROLL_STATUS } from '@emela/shared/rh-data';
+import type { PayrollRun, PendingRow } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 
-const runs = await getPayrollRuns();
-const run = runs.find((r) => r.status === 'Validee finance') ?? runs.find((r) => r.status !== 'Preparation') ?? runs[0];
-const label = periodLabel(run.periodMonth, run.periodYear);
-const employerCharges = run.totalEmployerCost - run.totalGross;
+const profils = getProfiles();
+const a = (...p: string[]) => p.some((x) => profils.includes(x));
+
+// Congés de l'équipe : la liste du serveur, propre au responsable connecté.
+let conges: PendingRow[] = [];
+let autres = 0;
+let erreurDemandes = false;
+if (a('manager')) {
+  try {
+    const p = await getPendingValidations();
+    conges = p.conges;
+    autres = p.acomptes.length + p.heures_sup.length + p.notes_de_frais.length + p.attestations.length;
+  } catch {
+    erreurDemandes = true;
+  }
+}
+
+// Campagnes de paie en attente : lecture seule tant que le circuit n'est pas livré.
+let runs: PayrollRun[] = [];
+let erreurPaie = false;
+if (a('finance', 'dir', 'admin')) {
+  try {
+    runs = await getPayrollRuns();
+  } catch {
+    erreurPaie = true;
+  }
+}
+const NIVEAUX = [
+  {
+    cle: 'finance',
+    roles: 'finance admin',
+    titre: 'Paie à valider — niveau finance',
+    bouton: 'Valider (finance)',
+    vide: 'Aucune campagne de paie n’attend la validation de la finance.',
+    runs: runs.filter((r) => r.status === 'Preparation'),
+  },
+  {
+    cle: 'direction',
+    roles: 'dir',
+    titre: 'Paie à valider — validation finale',
+    bouton: 'Valider (final)',
+    vide: 'Aucune campagne de paie n’attend la validation de la direction.',
+    runs: runs.filter((r) => r.status === 'Validee finance'),
+  },
+];
+
+const jour = (iso?: string) =>
+  iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : '';
+const initiales = (nom: string) =>
+  nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((m) => m[0].toUpperCase())
+    .join('');
+const sousTitre = a('manager') ? 'Congés de votre équipe en attente de décision.' : 'Campagnes de paie en attente.';
 ---
 
 <Layout title="Validations — emela RH" page="validation">
@@ -70,271 +126,190 @@ const employerCharges = run.totalEmployerCost - run.totalGross;
       .val-totals > div:nth-child(2) {
         border-right: 0;
       }
+      .val-card .rh-row {
+        flex-wrap: wrap;
+      }
     }
     .val-foot {
       padding: var(--space-5) var(--space-7);
       display: flex;
-      gap: var(--space-3);
+      gap: var(--space-5);
       justify-content: flex-end;
       flex-wrap: wrap;
       background: var(--sand-25);
-    }
-    .imput {
-      padding: var(--space-6) var(--space-7);
-    }
-    table.imput-t {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    table.imput-t td,
-    table.imput-t th {
-      padding: var(--space-3) var(--space-3);
-      font-size: var(--text-sm);
-      border-bottom: 1px solid var(--border-subtle);
-      text-align: right;
-    }
-    table.imput-t th {
-      font-size: var(--text-2xs);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--text-tertiary);
-      font-weight: 600;
-    }
-    table.imput-t td:first-child,
-    table.imput-t th:first-child {
-      text-align: left;
-    }
-    table.imput-t .acct {
-      font-family: var(--font-mono);
-      font-size: var(--text-xs);
-      color: var(--text-tertiary);
-    }
-    .emp-name {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    .emp-av {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      background: var(--ink-100);
-      color: var(--ink-800);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 12px;
-      flex-shrink: 0;
     }
   </style>
 
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1 id="v-title">Validations</h1><p class="sub" id="v-sub">Cycles de paie en attente de votre validation.</p>
+        <h1>Validations</h1><p class="sub">{sousTitre}</p>
       </div>
     </div>
 
-    <!-- MANAGER : demandes équipe -->
-    <section data-roles="manager">
-      <p class="rh-section-label">Demandes de l'équipe — 2 en attente</p>
-      <div class="val-card">
-        <div style="padding:var(--space-2) 0">
-          <div class="rh-row">
-            <span class="emp-av">GF</span>
-            <div class="rh-row-main">
-              <div class="rh-row-tt">Gisèle Fanou — Congé annuel</div><div class="rh-row-meta">
-                20 → 31 juillet · 10 jours ouvrés · solde après : 8 j
+    <!-- RESPONSABLE : congés de l'équipe -->
+    <section data-roles="manager" id="v-conges">
+      <p class="rh-section-label">Congés de l'équipe — <span id="v-nb">{conges.length}</span> en attente</p>
+      <div class="val-card" data-zone-refus>
+        {
+          erreurDemandes ? (
+            <Vide title="Demandes indisponibles" icon="i-warning">
+              Le serveur n'a pas rendu la liste. Rechargez la page dans un instant.
+            </Vide>
+          ) : conges.length === 0 ? (
+            <Vide title="Aucune demande en attente" icon="i-check">
+              Les demandes de congé de votre équipe s'afficheront ici.
+            </Vide>
+          ) : (
+            conges.map((c) => (
+              <div class="rh-row" data-demande={c.name}>
+                <span class="rh-row-av">{initiales(c.employee_name)}</span>
+                <div class="rh-row-main">
+                  <div class="rh-row-tt">
+                    {c.employee_name} — {c.leave_type}
+                  </div>
+                  <div class="rh-row-meta">
+                    Du {jour(c.from_date)} au {jour(c.to_date)} · {c.total_leave_days} j
+                  </div>
+                </div>
+                <div class="rh-row-side">
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-decision="refuser"
+                    aria-label={`Refuser le congé de ${c.employee_name}`}
+                  >
+                    Refuser
+                  </button>
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-decision="approuver"
+                    aria-label={`Approuver le congé de ${c.employee_name}`}
+                  >
+                    <svg class="ico-sm">
+                      <use href="#i-check" />
+                    </svg>
+                    Approuver
+                  </button>
+                </div>
               </div>
-            </div>
-            <div class="rh-row-side">
-              <button class="em-btn em-btn--secondary em-btn--sm" onclick="rhToast('Demande refusée')">Refuser</button
-              ><button class="em-btn em-btn--primary em-btn--sm" onclick="rhToast('Congé approuvé', true)"
-                ><svg class="ico-sm"><use href="#i-check"></use></svg>Approuver</button
-              >
-            </div>
-          </div>
-          <div class="rh-row">
-            <span class="emp-av">MA</span>
-            <div class="rh-row-main">
-              <div class="rh-row-tt">Mahougnon Akplogan — Permission</div><div class="rh-row-meta">
-                3 juillet · 1 jour · événement familial
-              </div>
-            </div>
-            <div class="rh-row-side">
-              <button class="em-btn em-btn--secondary em-btn--sm" onclick="rhToast('Demande refusée')">Refuser</button
-              ><button class="em-btn em-btn--primary em-btn--sm" onclick="rhToast('Permission approuvée', true)"
-                ><svg class="ico-sm"><use href="#i-check"></use></svg>Approuver</button
-              >
-            </div>
-          </div>
-        </div>
+            ))
+          )
+        }
       </div>
+      {
+        autres > 0 && (
+          <p style="font-size:var(--text-sm);margin:0 0 var(--space-7)">
+            <a class="rh-card-link" href="/demandes">
+              {autres} autre{autres > 1 ? 's' : ''} demande{autres > 1 ? 's' : ''} (acomptes, frais, heures) à traiter
+              <svg class="ico-sm">
+                <use href="#i-caret" />
+              </svg>
+            </a>
+          </p>
+        )
+      }
     </section>
 
-    <!-- FINANCE : validation cycle (1er niveau) -->
-    <section data-roles="finance admin">
-      <p class="rh-section-label">Paie à valider — niveau finance</p>
-      <div class="val-card">
-        <div class="val-head">
-          <div>
-            <h2>Cycle — {label}</h2><div class="meta">
-              {run.slipCount} bulletins · transmis par Bertin Aïkpé le 31 mai · réf. <span
-                class="num"
-                style="font-size:var(--text-xs)">{run.id}</span
-              >
+    <!-- PAIE : lecture, sans geste (circuit de paie à venir) -->
+    {
+      NIVEAUX.map((n) => (
+        <section data-roles={n.roles} id={`v-${n.cle}`}>
+          <p class="rh-section-label">{n.titre}</p>
+          {erreurPaie ? (
+            <div class="val-card">
+              <Vide title="Campagnes indisponibles" icon="i-warning">
+                Le serveur n'a pas rendu les campagnes de paie. Rechargez la page dans un instant.
+              </Vide>
             </div>
-          </div>
-          <span class="em-badge em-badge--warning em-badge--lg"
-            ><span class="em-badge-dot"></span>Étape 3 — validation finance</span
-          >
-        </div>
-        <div class="val-totals">
-          <div><div class="k">Masse brute</div><div class="v num">{fcfa(run.totalGross)}</div></div>
-          <div><div class="k">Total net</div><div class="v num">{fcfa(run.totalNet)}</div></div>
-          <div><div class="k">Charges patronales</div><div class="v num">{fcfa(employerCharges)}</div></div>
-          <div><div class="k">Coût employeur</div><div class="v num">{fcfa(run.totalEmployerCost)}</div></div>
-        </div>
-        <div class="imput">
-          <div class="rh-section-label" style="margin-bottom:var(--space-4)">
-            Imputation comptable (vers University Finance)
-          </div>
-          <table class="imput-t">
-            <thead><tr><th>Compte</th><th>Libellé</th><th>Débit</th><th>Crédit</th></tr></thead>
-            <tbody>
-              <tr
-                ><td class="acct">6411</td><td>Rémunérations du personnel</td><td class="num">187 600 000</td><td
-                  class="num">—</td
-                ></tr
-              >
-              <tr
-                ><td class="acct">6451</td><td>Charges patronales CNSS</td><td class="num">30 800 000</td><td
-                  class="num">—</td
-                ></tr
-              >
-              <tr
-                ><td class="acct">4211</td><td>Personnel — net à payer</td><td class="num">—</td><td class="num"
-                  >150 900 000</td
-                ></tr
-              >
-              <tr
-                ><td class="acct">4311</td><td>CNSS à reverser</td><td class="num">—</td><td class="num">52 854 000</td
-                ></tr
-              >
-              <tr
-                ><td class="acct">4471</td><td>ITS à reverser (État)</td><td class="num">—</td><td class="num"
-                  >14 646 000</td
-                ></tr
-              >
-            </tbody>
-          </table>
-        </div>
-        <div class="val-foot">
-          <button class="em-btn em-btn--secondary" data-drawer-open="drawer-renvoi"
-            ><svg class="ico-sm"><use href="#i-arrowright"></use></svg>Renvoyer au responsable paie</button
-          >
-          <button class="em-btn em-btn--primary" onclick="rhToast('Cycle validé — niveau finance', true)"
-            ><svg class="ico-sm"><use href="#i-check"></use></svg>Valider (finance)</button
-          >
-        </div>
-      </div>
-      <div class="em-alert em-alert--neutral">
-        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span><div
-          class="em-alert-body"
-        >
-          <span class="em-alert-text"
-            >La validation finance est l'<b>étape 2 du circuit</b>. Après votre accord, le cycle passe en validation
-            direction. La comptabilité générale reste gérée dans University Finance.</span
-          >
-        </div>
-      </div>
-    </section>
-
-    <!-- DIRECTION : validation finale -->
-    <section data-roles="dir">
-      <p class="rh-section-label">Paie à valider — validation finale</p>
-      <div class="val-card">
-        <div class="val-head">
-          <div>
-            <h2>Cycle — {label}</h2><div class="meta">
-              {run.slipCount} bulletins · <span style="color:var(--success-700);font-weight:600">validé finance</span> par
-              Carine Zinsou · réf. <span class="num" style="font-size:var(--text-xs)">{run.id}</span>
+          ) : n.runs.length === 0 ? (
+            <div class="val-card">
+              <Vide title="Rien à valider" icon="i-coins">
+                {n.vide}
+              </Vide>
             </div>
-          </div>
-          <span class="em-badge em-badge--info em-badge--lg"
-            ><span class="em-badge-dot"></span>Étape 4 — validation direction</span
-          >
-        </div>
-        <div class="val-totals">
-          <div><div class="k">Masse brute</div><div class="v num">{fcfa(run.totalGross)}</div></div>
-          <div><div class="k">Total net</div><div class="v num">{fcfa(run.totalNet)}</div></div>
-          <div><div class="k">Charges patronales</div><div class="v num">{fcfa(employerCharges)}</div></div>
-          <div><div class="k">Coût employeur</div><div class="v num">{fcfa(run.totalEmployerCost)}</div></div>
-        </div>
-        <div class="val-foot">
-          <button class="em-btn em-btn--secondary" data-drawer-open="drawer-renvoi"
-            ><svg class="ico-sm"><use href="#i-arrowright"></use></svg>Renvoyer</button
-          >
-          <button class="em-btn em-btn--primary" onclick="rhToast('Cycle validé — paie autorisée', true)"
-            ><svg class="ico-sm"><use href="#i-check"></use></svg>Valider (final) &amp; autoriser le paiement</button
-          >
-        </div>
-      </div>
-      <div class="em-alert em-alert--neutral">
-        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span><div
-          class="em-alert-body"
-        >
-          <span class="em-alert-text"
-            >Validation finale. Après votre accord, le cycle est transmis à la comptabilité et les virements sont
-            autorisés. Les <b>décisions sensibles</b> (fins de contrat) se finalisent depuis l'onglet <a
-              href="/separations"
-              style="color:var(--ink-700);font-weight:600">Séparations</a
-            >.</span
-          >
-        </div>
-      </div>
-    </section>
+          ) : (
+            n.runs.map((r) => (
+              <div class="val-card">
+                <div class="val-head">
+                  <div>
+                    <h2>Cycle — {periodLabel(r.periodMonth, r.periodYear)}</h2>
+                    <div class="meta">
+                      Réf.{' '}
+                      <span class="num" style="font-size:var(--text-xs)">
+                        {r.id}
+                      </span>
+                    </div>
+                  </div>
+                  <span class={`em-badge em-badge--${PAYROLL_STATUS[r.status].variant} em-badge--lg`}>
+                    <span class="em-badge-dot" />
+                    {PAYROLL_STATUS[r.status].label}
+                  </span>
+                </div>
+                <div class="val-totals">
+                  <div>
+                    <div class="k">Masse brute</div>
+                    <div class="v num">{fcfa(r.totalGross)}</div>
+                  </div>
+                  <div>
+                    <div class="k">Total net</div>
+                    <div class="v num">{fcfa(r.totalNet)}</div>
+                  </div>
+                  <div>
+                    <div class="k">Charges patronales</div>
+                    <div class="v num">{fcfa(Math.max(0, r.totalEmployerCost - r.totalGross))}</div>
+                  </div>
+                  <div>
+                    <div class="k">Coût employeur</div>
+                    <div class="v num">{fcfa(r.totalEmployerCost)}</div>
+                  </div>
+                </div>
+                <div class="val-foot">
+                  <Bientot icon="i-arrowright">Renvoyer</Bientot>
+                  <Bientot icon="i-check" variant="primary">
+                    {n.bouton}
+                  </Bientot>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      ))
+    }
   </main>
 
-  <!-- Drawer renvoi (motif obligatoire) -->
-  <div class="rh-scrim" id="rh-scrim"></div>
-  <aside class="rh-drawer" id="drawer-renvoi" role="dialog" aria-modal="true" aria-labelledby="dre-title">
-    <div class="rh-drawer-head">
-      <div><h3 id="dre-title">Renvoyer le cycle</h3><p>Le cycle repart en préparation. Un motif est requis.</p></div>
-      <button class="em-btn em-btn--ghost em-btn--icon-only" data-drawer-close aria-label="Fermer"
-        ><svg class="ico"><use href="#i-x"></use></svg></button
-      >
-    </div>
-    <div class="rh-drawer-body">
-      <div class="em-field">
-        <label class="em-field-label">Motif du renvoi <span class="em-required">*</span></label><textarea
-          class="em-textarea"
-          placeholder="Précisez les corrections attendues…"></textarea>
-      </div>
-    </div>
-    <div class="rh-drawer-foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button
-        class="em-btn em-btn--destructive"
-        onclick="RhDrawer.close(); rhToast('Cycle renvoyé au responsable paie');">Renvoyer le cycle</button
-      >
-    </div>
-  </aside>
   <script is:inline>
-    window.onRhRole = function (role) {
-      var t = document.getElementById('v-title'),
-        s = document.getElementById('v-sub');
-      if (role === 'manager') {
-        t.textContent = 'Demandes à valider';
-        s.textContent = 'Congés et frais de votre équipe en attente de décision.';
-      } else if (role === 'dir') {
-        t.textContent = 'Validations — Direction';
-        s.textContent = 'Validation finale des cycles de paie et décisions sensibles.';
-      } else {
-        t.textContent = 'Validations — Finance';
-        s.textContent = 'Validation du volet financier de la paie (1er niveau).';
-      }
-    };
+    // Décision sur un congé → POST /api/validations/conge. Le serveur décide de qui
+    // peut trancher ; la ligne ne change qu'après sa réponse.
+    (function () {
+      var zone = document.getElementById('v-conges');
+      if (!zone) return;
+      zone.addEventListener('click', async function (e) {
+        var bouton = e.target.closest('[data-decision]');
+        if (!bouton) return;
+        var ligne = bouton.closest('[data-demande]');
+        var approuver = bouton.getAttribute('data-decision') === 'approuver';
+        var boutons = ligne.querySelectorAll('[data-decision]');
+        boutons.forEach(function (b) {
+          b.disabled = true;
+        });
+        var rep = await EmelaEnvoi.envoyer(bouton, '/api/validations/conge', {
+          name: ligne.getAttribute('data-demande'),
+          approve: approuver,
+        });
+        if (!rep.ok) {
+          boutons.forEach(function (b) {
+            b.disabled = false;
+          });
+          return;
+        }
+        var badge = document.createElement('span');
+        badge.className = 'em-badge em-badge--sm em-badge--' + (approuver ? 'success' : 'neutral');
+        badge.textContent = approuver ? 'Congé approuvé' : 'Congé refusé';
+        ligne.querySelector('.rh-row-side').replaceChildren(badge);
+        var nb = document.getElementById('v-nb');
+        nb.textContent = String(Math.max(0, Number(nb.textContent) - 1));
+        rhToast(approuver ? 'Congé approuvé' : 'Congé refusé', true);
+      });
+    })();
   </script>
 </Layout>

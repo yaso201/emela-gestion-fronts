@@ -1,0 +1,126 @@
+---
+import Drawer from './Drawer.astro';
+import Icon from './Icon.astro';
+import type { LeaveBalance } from '@emela/shared/types';
+
+// Demande de congé : UN tiroir pour l'accueil, le calendrier et « Mes congés ».
+// Ouvert par data-drawer-open="drawer-conge". Types et soldes viennent du serveur ;
+// c'est lui qui compte les jours et qui accepte ou refuse.
+interface Props {
+  balances: LeaveBalance[];
+}
+const { balances } = Astro.props;
+const ouvert = balances.length > 0;
+---
+
+<div class="hr-scrim" id="hr-scrim"></div>
+<Drawer
+  id="drawer-conge"
+  title="Demander un congé"
+  sub="Votre demande est transmise à votre responsable pour validation."
+>
+  {
+    ouvert ? (
+      <Fragment>
+        <div class="em-field">
+          <label class="em-field-label" for="dc-type">
+            Type de congé
+          </label>
+          <select class="em-select" id="dc-type">
+            {balances.map((b) => (
+              <option value={b.id}>
+                {b.label} — {b.remaining} j restants
+              </option>
+            ))}
+          </select>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)">
+          <div class="em-field">
+            <label class="em-field-label" for="dc-from">
+              Du
+            </label>
+            <input class="em-input" id="dc-from" type="date" />
+          </div>
+          <div class="em-field">
+            <label class="em-field-label" for="dc-to">
+              Au
+            </label>
+            <input class="em-input" id="dc-to" type="date" />
+          </div>
+        </div>
+        <div class="em-alert em-alert--info">
+          <span class="em-alert-icon">
+            <Icon name="i-clock" cls="ico-sm" />
+          </span>
+          <div class="em-alert-body">
+            <span class="em-alert-text">
+              Le nombre de jours décomptés est calculé à l’envoi. Vous le retrouverez dans « Mes congés ».
+            </span>
+          </div>
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="dc-note">
+            Motif / commentaire <span style="font-weight:400;color:var(--text-tertiary)">(optionnel)</span>
+          </label>
+          <textarea class="em-textarea" id="dc-note" placeholder="Précisez si nécessaire…" />
+        </div>
+      </Fragment>
+    ) : (
+      <div class="em-alert em-alert--neutral">
+        <span class="em-alert-icon">
+          <Icon name="i-info" cls="ico-sm" />
+        </span>
+        <div class="em-alert-body">
+          <span class="em-alert-text">
+            Aucun droit à congé n’est ouvert à votre nom pour la période en cours. Adressez-vous au service RH.
+          </span>
+        </div>
+      </div>
+    )
+  }
+  <Fragment slot="foot">
+    <button class="em-btn em-btn--secondary" data-drawer-close>{ouvert ? 'Annuler' : 'Fermer'}</button>
+    {
+      ouvert && (
+        <button class="em-btn em-btn--primary" id="dc-submit">
+          Envoyer la demande
+        </button>
+      )
+    }
+  </Fragment>
+</Drawer>
+
+<script is:inline>
+  // Dépôt d'une demande de congé → POST /api/requests/conge (salarié résolu par le serveur).
+  (function () {
+    var submit = document.getElementById('dc-submit');
+    if (!submit) return;
+    var du = document.getElementById('dc-from');
+    var au = document.getElementById('dc-to');
+    // La fin ne peut pas précéder le début : le sélecteur de dates suit.
+    du.addEventListener('change', function () {
+      au.min = du.value;
+      if (!au.value || au.value < du.value) au.value = du.value;
+    });
+    submit.addEventListener('click', async function () {
+      if (!du.value || !au.value) {
+        EmelaEnvoi.afficherRefus(submit, 'Indiquez la date de début et la date de fin.');
+        return;
+      }
+      var rep = await EmelaEnvoi.envoyer(submit, '/api/requests/conge', {
+        leave_type: document.getElementById('dc-type').value,
+        from_date: du.value,
+        to_date: au.value,
+        reason: document.getElementById('dc-note').value.trim(),
+      });
+      if (!rep.ok) return;
+      HrDrawer.close();
+      hrToast('Demande de congé transmise', true);
+      // Le bouton reste bloqué jusqu'au rechargement : pas de second envoi entre-temps.
+      submit.disabled = true;
+      setTimeout(function () {
+        location.reload();
+      }, 1200);
+    });
+  })();
+</script>
