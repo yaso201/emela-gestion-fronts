@@ -10,7 +10,17 @@ export const RH = env.EMELA_RH_URL ?? 'http://127.0.0.1:4322';
 const FRAPPE = env.EMELA_FRAPPE_URL ?? 'http://127.0.0.1:8001';
 const SITE = env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
 
-export type Compte = 'salarie' | 'rh' | 'responsable' | 'autre' | 'paie' | 'gestpaie' | 'gestrh';
+export type Compte =
+  | 'salarie'
+  | 'rh'
+  | 'responsable'
+  | 'autre'
+  | 'direction'
+  | 'admin'
+  | 'paie'
+  | 'gestion'
+  | 'gestpaie'
+  | 'gestrh';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');

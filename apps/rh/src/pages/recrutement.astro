@@ -100,21 +100,31 @@ const me = ctx.current_user;
       font-weight: 400;
       color: var(--text-tertiary);
     }
+    @media (max-width: 560px) {
+      /* Les boutons passent dessous : le texte garde toute la largeur. */
+      .ob-row {
+        flex-wrap: wrap;
+      }
+      .ob-side {
+        flex-basis: 100%;
+        justify-content: flex-end;
+      }
+    }
   </style>
-  <main class="hr-page">
+  <main class="rh-page">
     <PageHead
       title="Recrutement"
-      sub="Réquisition d'embauche : le manager demande, la direction valide, les RH créent le dossier (séparation des tâches)."
+      sub="Un responsable demande, la direction valide, les RH créent le dossier. Personne ne valide sa propre demande."
     />
 
     {
       fetchError ? (
         <Card>
-          <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-            <Icon name="i-warning" cls="ico-lg" />
-            <p style="margin-top:var(--space-3);font-size:var(--text-sm)">
-              Impossible de charger les demandes pour le moment. Réessayez plus tard.
-            </p>
+          <div class="em-empty">
+            <span class="em-empty-icon">
+              <Icon name="i-warning" cls="ico-lg" />
+            </span>
+            <p class="em-empty-desc">Impossible de charger les demandes pour le moment. Réessayez plus tard.</p>
           </div>
         </Card>
       ) : (
@@ -175,11 +185,11 @@ const me = ctx.current_user;
 
           <Card title={`Demandes (${ctx.requests.length})`} icon="i-list">
             {ctx.requests.length === 0 ? (
-              <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-                <Icon name="i-target" cls="ico-lg" />
-                <p style="margin-top:var(--space-3);font-size:var(--text-sm)">
-                  Aucune demande d'embauche pour le moment.
-                </p>
+              <div class="em-empty">
+                <span class="em-empty-icon">
+                  <Icon name="i-target" cls="ico-lg" />
+                </span>
+                <p class="em-empty-desc">Aucune demande d'embauche pour le moment.</p>
               </div>
             ) : (
               ctx.requests.map((r) => {
@@ -268,7 +278,7 @@ const me = ctx.current_user;
     <div class="em-field">
       <label class="em-field-label" for="cr-person">Matricule (identifiant personne)</label>
       <input class="em-input" id="cr-person" placeholder="PERS-90001" />
-      <span class="em-field-help">Identifiant unique du dossier (custom person id).</span>
+      <span class="em-field-help">Identifiant unique du dossier.</span>
     </div>
     <div class="em-field">
       <label class="em-field-label" for="cr-gender">Genre</label>

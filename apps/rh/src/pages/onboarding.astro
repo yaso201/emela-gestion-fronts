@@ -7,20 +7,20 @@ import Card from '../components/Card.astro';
 // Provisioning contraint : la liste blanche réelle est imposée côté back
 // (Gestion-SM : Employee/HR User/Payroll User ; Director réservé à l'Admin SI).
 const ROLES = [
-  { value: 'Employee', label: 'Salarié (self-service)' },
+  { value: 'Employee', label: 'Salarié (espace personnel)' },
   { value: 'HR User', label: 'Gestionnaire RH' },
   { value: 'Payroll User', label: 'Responsable paie' },
 ];
 ---
 
 <Layout title="Onboarding & accès — emela RH" page="onboarding">
-  <main class="hr-page hr-page--narrow">
+  <main class="rh-page" style="max-width:880px">
     <PageHead
       title="Onboarding & accès"
-      sub="Créer un compte et attribuer des rôles. Aucune donnée RH sensible n'est requise ; le mot de passe est défini par l'utilisateur via invitation."
+      sub="Créer un compte et attribuer des rôles. La personne choisit son mot de passe en répondant à l'invitation."
     />
 
-    <Card title="Provisionner un compte" icon="i-users">
+    <Card title="Créer un compte" icon="i-users">
       <div class="ob-form">
         <div class="em-field">
           <label class="em-field-label" for="ob-name">Nom complet</label>
@@ -64,15 +64,15 @@ const ROLES = [
           <span class="em-alert-icon"><Icon name="i-lock" cls="ico-sm" /></span>
           <div class="em-alert-body">
             <span class="em-alert-text"
-              >Vous ne pouvez pas attribuer de rôle hors de votre périmètre ni à vous-même. Le compte est créé sans mot
-              de passe ; l'utilisateur l'initialise par invitation.</span
+              >Vous ne pouvez pas attribuer de rôle que vous ne gérez pas, ni en attribuer à vous-même. Le compte est
+              créé sans mot de passe ; l'utilisateur l'initialise par invitation.</span
             >
           </div>
         </div>
 
         <div class="ob-actions">
           <button class="em-btn em-btn--primary" id="ob-submit"
-            ><Icon name="i-plus" cls="ico-sm" />Provisionner le compte</button
+            ><Icon name="i-plus" cls="ico-sm" />Créer le compte</button
           >
         </div>
       </div>
@@ -128,9 +128,9 @@ const ROLES = [
             return {};
           });
           if (res.ok) {
-            rhToast('Compte provisionné : ' + data.user, true);
+            rhToast('Compte créé : ' + data.user, true);
           } else {
-            rhToast(data.error || 'Échec du provisioning', false);
+            rhToast(data.error || 'Le compte n’a pas été créé', false);
           }
         } catch (e) {
           rhToast('Erreur réseau', false);

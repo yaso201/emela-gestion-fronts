@@ -176,11 +176,7 @@ const jour = (iso: string) =>
                     </div>
                   ))
                 }
-                {
-                  taux.length === 0 && (
-                    <Vide title="Aucun taux enregistré">Le back n'a rendu aucun taux CNSS actif.</Vide>
-                  )
-                }
+                {taux.length === 0 && <Vide title="Aucun taux enregistré">Aucun taux CNSS actif n'est réglé.</Vide>}
               </div>
             </div>
             <div class="rh-card">
@@ -214,7 +210,7 @@ const jour = (iso: string) =>
             </div>
             {
               bareme.length === 0 ? (
-                <Vide title="Aucun barème enregistré">Le back n'a rendu aucun barème ITS actif.</Vide>
+                <Vide title="Aucun barème enregistré">Aucun barème ITS actif n'est réglé.</Vide>
               ) : (
                 <div class="em-table-wrap" style="border:0;border-radius:0">
                   <table class="em-table em-table--dense">

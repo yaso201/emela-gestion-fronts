@@ -3,7 +3,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
-import { getPendingValidations, fcfa } from '@emela/shared/rh-data';
+import { getPendingValidations, fcfa, dateFr } from '@emela/shared/rh-data';
 import type { PendingValidations } from '@emela/shared/rh-data';
 
 const MONTHS = [
@@ -84,8 +84,18 @@ const total =
       gap: var(--space-3);
       flex-shrink: 0;
     }
+    @media (max-width: 560px) {
+      /* Les boutons passent dessous : le texte garde toute la largeur. */
+      .pv-row {
+        flex-wrap: wrap;
+      }
+      .pv-act {
+        flex-basis: 100%;
+        justify-content: flex-end;
+      }
+    }
   </style>
-  <main class="hr-page">
+  <main class="rh-page">
     <PageHead
       title="Demandes à valider"
       sub="Acomptes, notes de frais et heures supplémentaires en attente de votre validation."
@@ -94,18 +104,20 @@ const total =
     {
       fetchError ? (
         <Card>
-          <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-            <Icon name="i-warning" cls="ico-lg" />
-            <p style="margin-top:var(--space-3);font-size:var(--text-sm)">
-              Impossible de charger les demandes pour le moment. Réessayez plus tard.
-            </p>
+          <div class="em-empty">
+            <span class="em-empty-icon">
+              <Icon name="i-warning" cls="ico-lg" />
+            </span>
+            <p class="em-empty-desc">Impossible de charger les demandes pour le moment. Réessayez plus tard.</p>
           </div>
         </Card>
       ) : total === 0 ? (
         <Card>
-          <div style="padding:var(--space-9) var(--space-7);text-align:center;color:var(--text-tertiary)">
-            <Icon name="i-list" cls="ico-lg" />
-            <p style="margin-top:var(--space-3);font-size:var(--text-sm)">Aucune demande en attente de validation.</p>
+          <div class="em-empty">
+            <span class="em-empty-icon">
+              <Icon name="i-list" cls="ico-lg" />
+            </span>
+            <p class="em-empty-desc">Aucune demande en attente de validation.</p>
           </div>
         </Card>
       ) : (
@@ -120,7 +132,7 @@ const total =
                   <div class="pv-main">
                     <div class="t">{a.employee_name}</div>
                     <div class="m">
-                      {fcfa(a.amount ?? 0)} · demandé le {a.request_date}
+                      {fcfa(a.amount ?? 0)} · demandé le {dateFr(a.request_date)}
                     </div>
                   </div>
                   <div class="pv-act">
@@ -155,7 +167,7 @@ const total =
                   <div class="pv-main">
                     <div class="t">{f.employee_name}</div>
                     <div class="m">
-                      {f.category} · {fcfa(f.amount ?? 0)} · {f.expense_date}
+                      {f.category} · {fcfa(f.amount ?? 0)} · {dateFr(f.expense_date)}
                       {f.justificatif && (
                         <>
                           {' '}
@@ -239,7 +251,7 @@ const total =
                   <div class="pv-main">
                     <div class="t">{c.employee_name}</div>
                     <div class="m">
-                      {c.leave_type} · {c.from_date} → {c.to_date}
+                      {c.leave_type} · du {dateFr(c.from_date)} au {dateFr(c.to_date)}
                       {c.total_leave_days ? ` · ${c.total_leave_days} j` : ''}
                     </div>
                   </div>
@@ -275,7 +287,7 @@ const total =
                   <div class="pv-main">
                     <div class="t">{a.employee_name}</div>
                     <div class="m">
-                      Attestation {a.attestation_type} · demandée le {a.request_date}
+                      Attestation {a.attestation_type} · demandée le {dateFr(a.request_date)}
                     </div>
                   </div>
                   <div class="pv-act">

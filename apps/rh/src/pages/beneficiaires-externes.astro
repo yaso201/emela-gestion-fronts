@@ -214,7 +214,7 @@ const COMPOSANTES_EXISTANTES = [
             <th>Bénéficiaire</th>
             <th>Type</th>
             <th class="hide-md">Identifiant fiscal / composante</th>
-            <th class="hide-md">Réf. fournisseur UF</th>
+            <th class="hide-md">Réf. comptable</th>
             <th>Statut</th>
             <th style="text-align:right">Actions</th>
           </tr>
@@ -363,7 +363,7 @@ const COMPOSANTES_EXISTANTES = [
     <div class="em-field" data-when="Prestataire" hidden>
       <label class="em-field-label">IFU — identifiant fiscal unique <span class="em-required">*</span></label>
       <input class="em-input" data-f="ifu" inputmode="numeric" placeholder="0000 0000 0000 0" />
-      <span class="em-field-help">Obligatoire pour un prestataire (personne morale) — contrôlé au back.</span>
+      <span class="em-field-help">Obligatoire pour un prestataire.</span>
     </div>
     <div class="em-field" data-when="Vacataire" hidden>
       <label class="em-field-label">Composante de rattachement <span class="em-required">*</span></label>
@@ -377,7 +377,7 @@ const COMPOSANTES_EXISTANTES = [
         placeholder="Ex. FAST — Sciences & techniques"
       />
       <datalist id="composantes-list">{COMPOSANTES_EXISTANTES.map((c) => <option value={c} />)}</datalist>
-      <span class="em-field-help">Obligatoire pour un vacataire — contrôlé au back.</span>
+      <span class="em-field-help">Obligatoire pour un vacataire.</span>
     </div>
     <div class="em-field" data-when="Vacataire" hidden>
       <label class="em-field-label"
@@ -415,7 +415,7 @@ const COMPOSANTES_EXISTANTES = [
       <div class="em-alert-body">
         <span class="em-alert-text"
           >Ce répertoire ne gère <b>aucun compte ni accès</b> : il sert uniquement à facturer un vacataire ou un prestataire.
-          La référence fournisseur UF est renseignée automatiquement à la première transmission de facture.</span
+          La référence comptable est renseignée automatiquement à la première transmission de facture.</span
         >
       </div>
     </div>

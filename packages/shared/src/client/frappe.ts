@@ -16,6 +16,7 @@
    renvoient un repli typé vide + un TODO précis, plutôt qu'un appel fictif.
    Activer depuis ../data/index.ts : const source = frappeSource.
    ============================================================ */
+import { dateFr } from '../dates';
 import type {
   DataSource,
   LeaveBalance,
@@ -182,9 +183,6 @@ const aMoi = async (): Promise<{ employee: string }> => {
   if (!moi?.employee) throw new Error('Aucun dossier salarié pour ce compte.');
   return { employee: moi.employee };
 };
-
-/** "2027-02-01" → "01/02/2027" ; vide si la date manque. */
-const dateFr = (iso?: string | null): string => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '');
 
 const REQUEST_STATUS: Record<string, HrRequest['status']> = {
   Open: 'pending',

@@ -134,6 +134,7 @@ export const PRESENCE: Record<Presence, { variant: string; label: string }> = {
 };
 
 /** Format monétaire FCFA. */
+export { dateFr } from '../dates';
 export const fcfa = (n: number): string => new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
 
 /** Pourcentage entier d'un solde restant. */
