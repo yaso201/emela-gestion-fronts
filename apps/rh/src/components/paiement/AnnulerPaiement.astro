@@ -1,0 +1,25 @@
+---
+import Champ from './Champ.astro';
+import MotifPaiement from './MotifPaiement.astro';
+import Tiroir from './Tiroir.astro';
+// « Annuler un paiement » : le nom que donne le serveur quand le bureau comptable refuse.
+---
+
+<Tiroir
+  geste="annuler_paiement"
+  titre="Annuler un paiement"
+  sous="Toutes les personnes de cette écriture redeviennent à payer."
+  bouton="Annuler ce paiement"
+  defait
+>
+  <div class="em-alert em-alert--warning">
+    <div class="em-alert-body">
+      <div class="em-alert-title">Seulement si l’argent n’est pas parti.</div>
+      <div class="em-alert-text">
+        Si la banque a payé, une seule personne rejetée se note par « Noter un rejet », sans annuler les autres.
+      </div>
+    </div>
+  </div>
+  <Champ nom="ecriture" libelle="Numéro de l’écriture" aide="Il commence par ACC-JV. Il est au contrôle du mois." />
+  <MotifPaiement />
+</Tiroir>

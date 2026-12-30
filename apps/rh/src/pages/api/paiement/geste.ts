@@ -1,0 +1,77 @@
+import type { APIRoute } from 'astro';
+import {
+  direFaitPaiement,
+  direRefusPaiement,
+  faireGestePaiement,
+  gestePaiementComplet,
+  RefusServeur,
+  repondre,
+  SANS_CONFIRMATION,
+} from '@emela/shared/rh-data';
+import type { CorpsPaiement } from '@emela/shared/rh-data';
+
+export const prerender = false;
+
+const TEXTES = [
+  'campagne', 'mode', 'banque', 'empreinte', 'date', 'reference', 'frais', 'motif', 'ordre', 'operateur', 'ecriture',
+  'bulletin', 'cheque', 'numero', 'carnet', 'cas',
+] as const; // prettier-ignore
+const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const liste = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+/** Un trou de plus de cent numéros n'est pas un oubli : c'est un autre carnet. */
+const TROP = 100;
+
+type Explication = { quoi: 'gache' | 'carnet'; du: string; au: string; motif: string };
+const explication = (l: any): Explication => ({
+  quoi: l?.quoi === 'carnet' ? 'carnet' : 'gache',
+  du: texte(l?.du),
+  au: texte(l?.au) || texte(l?.du),
+  motif: texte(l?.motif),
+});
+/** « du 0045004 au 0045006 » : trois numéros, qui gardent leurs zéros. */
+function numeros({ du, au }: Explication): string[] | null {
+  if (!/^\d{1,18}$/.test(du) || !/^\d{1,18}$/.test(au)) return null;
+  const nombre = Number(BigInt(au) - BigInt(du)) + 1;
+  if (nombre < 1 || nombre > TROP) return null;
+  return Array.from({ length: nombre }, (_, i) => String(BigInt(du) + BigInt(i)).padStart(du.length, '0'));
+}
+
+/** Un geste de paiement. Le serveur décide de tout ; ici, on traduit. */
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
+  const lu = await request.json().catch(() => null);
+  const corps: CorpsPaiement = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
+  corps.rendu = lu?.rendu === true;
+  corps.malgre = lu?.malgre === true;
+  corps.acomptes = liste(lu?.acomptes).map(texte).filter(Boolean);
+  corps.cheques = liste(lu?.cheques).map((c) => ({ piece: texte(c?.piece), number: texte(c?.number) }));
+  corps.sautes = [];
+  corps.carnets = [];
+  for (const e of liste(lu?.explications).map(explication)) {
+    const trouves = numeros(e);
+    if (!trouves)
+      return repondre(
+        {
+          error: `« ${e.du || 'vide'} » à « ${e.au || 'vide'} » : donnez des numéros en chiffres, cent au plus à la fois.`,
+        },
+        400,
+      );
+    if (!e.motif)
+      return repondre({ error: `Dites ce qui est arrivé au chèque ${e.du} : le motif reste au carnet.` }, 400);
+    if (e.quoi === 'carnet') corps.carnets.push({ number: e.du, reason: e.motif });
+    else corps.sautes.push(...trouves.map((number) => ({ number, reason: e.motif })));
+  }
+  if (!gestePaiementComplet(lu?.geste, corps))
+    return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
+  try {
+    const rep = await faireGestePaiement(lu.geste, corps);
+    return repondre({ dit: direFaitPaiement(lu.geste, rep), ecriture: rep.journal_entry, statut: rep.status });
+  } catch (e) {
+    if (e instanceof RefusServeur && e.status < 500) {
+      console.error('[api/paiement/geste]', lu.geste, e.message, e.type);
+      return repondre(direRefusPaiement(e), e.status === 403 ? 403 : 400);
+    }
+    console.error('[api/paiement/geste]', lu.geste, e instanceof Error ? e.message : 'erreur inconnue');
+    return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
+  }
+};

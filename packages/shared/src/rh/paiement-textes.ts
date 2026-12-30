@@ -1,0 +1,85 @@
+/* ============================================================
+   @emela/shared — Ce que l'écran du paiement dit aux personnes.
+   ============================================================ */
+import { RefusServeur } from '../erreurs';
+import type { ModePaiement, NumeroCheque, Ordre, ReponsePaiement, StatutCheque } from './client/paiement';
+import type { RefusDit } from './paie-textes';
+
+const entier = new Intl.NumberFormat('fr-FR');
+const exact = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Un montant à payer se lit exact : ses centimes, s'il en a, sont ce qu'il faut voir. */
+export const francs = (n: number): string =>
+  `${(Number.isInteger(n) ? entier : exact).format(n)} F`.replace(/\s/g, ' ');
+export const personnes = (n: number): string => `${n} personne${n > 1 ? 's' : ''}`;
+
+export const MODES: Record<ModePaiement, string> = {
+  Cheque: 'Chèques',
+  Bank: 'Virements',
+  'Mobile Money': 'Mobile money',
+  Cash: 'Espèces',
+};
+/** Ce qui manque à une fiche pour être payée. */
+const MANQUES: Record<string, string> = {
+  payment_mode: 'le mode de paiement',
+  bank_name: 'la banque',
+  account: 'le numéro de compte',
+  operator: 'l’opérateur de mobile money',
+  mobile_number: 'le numéro de mobile money',
+};
+export const direManques = (codes: string[]): string => `Il manque ${codes.map((c) => MANQUES[c] ?? c).join(' et ')}.`;
+
+export const ETAT_ORDRE: Record<Ordre['status'], { variant: string; label: string }> = {
+  Prepare: { variant: 'warning', label: 'En attente de la banque' },
+  Execute: { variant: 'success', label: 'Payé' },
+  Annule: { variant: 'neutral', label: 'Annulé' },
+};
+export const ETAT_CHEQUE: Record<StatutCheque, { variant: string; label: string }> = {
+  Servi: { variant: 'success', label: 'Utilisé' },
+  Gache: { variant: 'neutral', label: 'Gâché' },
+  Annule: { variant: 'error', label: 'Annulé' },
+  Rendu: { variant: 'warning', label: 'À expliquer' },
+  'Hors paie': { variant: 'info', label: 'Hors paie' },
+};
+/** Un numéro noté gâché ou annulé peut l'avoir été par erreur ; un chèque utilisé peut s'annuler. */
+export const chequeModifiable = (n: NumeroCheque): boolean =>
+  Boolean(n.cheque) && ['Servi', 'Gache', 'Annule'].includes(n.status);
+
+// --------------------------------------------------------------------- réponses
+
+const FAIT: Record<string, (r: ReponsePaiement) => string> = {
+  payer: (r) => `Paiement noté : écriture ${r.journal_entry}`,
+  verser: (r) => `Versement noté : écriture ${r.journal_entry}`,
+  enregistrer_cheques: (r) => (r.count === 1 ? 'Chèque enregistré' : `${r.count} chèques enregistrés`),
+  gacher: (r) => `Chèque ${r.number} noté gâché`,
+  annuler_cheque: (r) =>
+    r.status === 'given_back' ? `Numéro ${r.number} rendu : il peut servir` : `Chèque ${r.number} annulé`,
+  preparer_ordre: (r) => `Ordre ${r.transfer_order} préparé`,
+  payer_ordre: (r) => `Ordre ${r.transfer_order} noté payé`,
+  annuler_ordre: (r) => `Ordre ${r.transfer_order} annulé`,
+  annuler_paiement: () => 'Paiement annulé : ces personnes sont de nouveau à payer',
+  noter_rejet: () => 'Rejet noté : cette personne est de nouveau à payer',
+};
+/** Ce que le serveur a fait, y compris quand il n'a rien eu à faire. */
+export const direFaitPaiement = (geste: string, r: ReponsePaiement): string =>
+  r.status === 'already_paid'
+    ? 'C’était déjà payé : rien de plus n’a été écrit'
+    : r.status === 'already_prepared'
+      ? `L’ordre ${r.transfer_order} couvre déjà ces personnes`
+      : FAIT[geste](r);
+
+/** Un refus du paiement → la phrase de l'écran. La raison du serveur nomme ce qui bloque : elle passe entière. */
+export function direRefusPaiement(e: RefusServeur): RefusDit {
+  const { type, raison } = e;
+  if (type === 'PermissionError')
+    return {
+      type,
+      error: !raison || /^Votre (rôle|compte)/.test(raison) ? 'Ce geste revient à la personne qui paie.' : raison,
+    };
+  if (type === 'PaymentChangedError')
+    return {
+      type,
+      recharger: true,
+      error: `Rien n’a été écrit : la liste a changé depuis que vous l’avez lue. ${raison}`,
+    };
+  return { type, error: raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.` };
+}

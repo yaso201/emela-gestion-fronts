@@ -1,0 +1,241 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import MotifPaiement from '../../components/paiement/MotifPaiement.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import {
+  chequeModifiable,
+  direRefusPaiement,
+  estPayeur,
+  ETAT_CHEQUE,
+  getCarnet,
+  getNomsComptes,
+  quand,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { Carnet } from '@emela/shared/rh-data';
+
+// Tous les numéros du compte, du premier au dernier. Le serveur ne donne ici aucun nom de salarié.
+let carnet: Carnet | null = null;
+let refus = '';
+let payeur = false;
+try {
+  [carnet, payeur] = await Promise.all([getCarnet(), estPayeur()]);
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusPaiement(e).error
+      : 'Le serveur n’a pas rendu le carnet. Rechargez la page dans un instant.';
+}
+const livres = [...(carnet?.books ?? [])].reverse();
+const trous = livres.flatMap((l) => l.holes);
+const noms = await getNomsComptes(livres.flatMap((l) => l.numbers.map((n) => n.by)));
+const json = JSON.stringify;
+---
+
+<Layout title="Carnet de chèques — emela RH" page="paiement">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Carnet de chèques</h1>
+        <p class="sub">Chaque numéro a une histoire : utilisé, gâché, annulé. Aucun ne manque.</p>
+      </div>
+      {
+        payeur && carnet && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--secondary" data-ouvre="gacher">
+              Noter un chèque gâché
+            </button>
+          </div>
+        )
+      }
+    </div>
+    <p class="mois-liens entete"><a href="/paiement">Revenir au paiement</a></p>
+
+    {
+      !carnet ? (
+        <div class="rh-card">
+          <Vide title="Carnet indisponible" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {trous.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="trous-titre">
+              <div class="bloc-tete">
+                <h2 id="trous-titre">Que sont devenus ces chèques ?</h2>
+                <span class="em-badge em-badge--error">{trous.length}</span>
+              </div>
+              <ul class="lignes">
+                {trous.map(([de, a]) => (
+                  <li>
+                    <span class="qui">
+                      <b>{de === a ? de : `${de} à ${a}`}</b>
+                      <small>Personne ne l’a dit. Retrouvez {de === a ? 'ce chèque' : 'ces chèques'}.</small>
+                    </span>
+                    {payeur && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="gacher"
+                        data-valeurs={json({ numero: de })}
+                      >
+                        Noter {de} gâché
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {livres.length === 0 && (
+            <div class="rh-card">
+              <Vide title="Aucun chèque enregistré" icon="i-doc">
+                Le carnet se remplit quand vous enregistrez les premiers chèques.
+              </Vide>
+            </div>
+          )}
+          {livres.map((l, rang) => (
+            <section class="rh-card bloc">
+              <div class="bloc-tete">
+                <h2>{l.first === l.last ? `Chèque ${l.first}` : `Chèques ${l.first} à ${l.last}`}</h2>
+                {rang === 0 && carnet!.next_number && (
+                  <span class="bloc-note prochain">Prochain : {carnet!.next_number}</span>
+                )}
+              </div>
+              {l.opened_because && <p class="bloc-note motif-carnet">Carnet ouvert : « {l.opened_because} »</p>}
+              <details class="groupe" open={rang === 0 && l.numbers.length <= 40}>
+                <summary>{l.numbers.length > 1 ? `Voir les ${l.numbers.length} numéros` : 'Voir le numéro'}</summary>
+                <ul class="lignes">
+                  {[...l.numbers].reverse().map((n) => (
+                    <li id={`n-${n.number}`}>
+                      <span class="qui">
+                        <b class="num">{n.number}</b>
+                        <small>
+                          {n.journal_entry && `${n.journal_entry} · `}
+                          {[
+                            n.at && `le ${quand(n.at)}${noms[n.by ?? ''] ? `, par ${noms[n.by!]}` : ''}`,
+                            n.reason && `« ${n.reason} »`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </small>
+                        {n.corrections.map((c) => (
+                          <small>
+                            Corrigé le {quand(c.at)} : « {c.reason} »
+                          </small>
+                        ))}
+                      </span>
+                      <span class="etat">
+                        <span class={`em-badge em-badge--${ETAT_CHEQUE[n.status].variant} em-badge--sm`}>
+                          <span class="em-badge-dot" />
+                          {ETAT_CHEQUE[n.status].label}
+                        </span>
+                        {payeur && chequeModifiable(n) && (
+                          <button
+                            class={`em-btn em-btn--${n.status === 'Servi' ? 'destructive-ghost' : 'ghost'} em-btn--sm`}
+                            data-ouvre="annuler_cheque"
+                            data-valeurs={json({
+                              cheque: n.cheque,
+                              ...(n.status === 'Servi' ? {} : { cas: 'numero' }),
+                            })}
+                            data-sujet={`Chèque ${n.number}`}
+                            data-traits={n.status === 'Servi' ? 'servi' : 'erreur'}
+                            aria-label={
+                              n.status === 'Servi'
+                                ? `Annuler le chèque ${n.number}`
+                                : `Noté par erreur : chèque ${n.number}`
+                            }
+                          >
+                            {n.status === 'Servi' ? 'Annuler' : 'Noté par erreur'}
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          ))}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    payeur && (
+      <>
+        <Tiroir
+          geste="gacher"
+          titre="Noter un chèque gâché"
+          sous="Déchiré, raturé ou sauté : il ne servira plus."
+          bouton="Noter ce chèque"
+        >
+          <Champ nom="numero" libelle="Numéro du chèque" chiffres aide="Avec ses zéros, comme sur le papier." />
+          <MotifPaiement />
+          <Champ
+            nom="carnet"
+            libelle="Il ouvre un nouveau carnet : pourquoi ?"
+            facultatif
+            aide="À remplir seulement si l’ancien carnet n’était pas fini."
+          />
+        </Tiroir>
+        <Tiroir geste="annuler_cheque" titre="Annuler un chèque" bouton="Confirmer" defait>
+          <div class="em-field" data-si="servi">
+            <span class="em-field-label" id="cas-titre">
+              Que s’est-il passé ?
+            </span>
+            <div role="radiogroup" aria-labelledby="cas-titre" data-obligatoire data-libelle="ce qui s’est passé">
+              {[
+                ['perdu', 'Perdu, volé ou refusé', 'La personne redevient à payer. Ce numéro ne servira plus.'],
+                ['numero', 'Numéro mal noté', 'Le chèque est bon. Son numéro est rendu : notez ensuite le bon.'],
+                [
+                  'rendu',
+                  'Payé, puis rendu par la banque',
+                  'Le relevé le montre payé, mais la personne n’a rien reçu.',
+                ],
+              ].map(([valeur, titre, texte]) => (
+                <label class="choix">
+                  <input type="radio" name="cas" value={valeur} />
+                  <span>
+                    <b>{titre}</b>
+                    {texte}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+          <p class="tiroir-texte" data-si="erreur">
+            Ce numéro a été noté par erreur : il est rendu, et peut servir. Le contrôle du mois le réclame jusque-là.
+          </p>
+          <MotifPaiement />
+          <Champ nom="date" libelle="Annulé le" sorte="date" si="servi" />
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+  // Arrivé par « Chèque 0045003 » : son carnet est peut-être replié.
+  const vise = location.hash.startsWith('#n-') ? document.getElementById(location.hash.slice(1)) : null;
+  if (vise) {
+    vise.closest('details')!.open = true;
+    vise.scrollIntoView({ block: 'center' });
+  }
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .prochain,
+  .motif-carnet {
+    margin: 0;
+  }
+</style>

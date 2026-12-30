@@ -175,10 +175,34 @@ export const CONTROLE: Table = {
   ACOMPTE_NOT_PAID: { remede: 'Vérifiez que l’acompte a bien été versé ; sinon, la retenue est à rendre.' },
   ACOMPTE_PAYMENT_AMOUNT: { remede: 'Retrouvez l’acompte changé ou supprimé, avec la personne qui paie.' },
   ACOMPTE_PAID_REJECTED: { remede: 'Convenez d’un remboursement avec la personne.' },
+  CHEQUE_NO_NUMBER: { remede: 'La personne qui paie annule ce paiement, puis enregistre un chèque par personne.' },
+  CHEQUE_DUPLICATE: { remede: 'Comparez les deux paiements au talon, puis annulez le chèque mal noté.' },
+  CHEQUE_HOLE: { remede: 'La personne qui paie retrouve ces chèques, et les note dans le carnet.' },
+  CHEQUE_ON_STATEMENT: {
+    remede:
+      'Si la banque a rendu l’argent, attendez le retour au relevé. Si le chèque était bon, notez-le de nouveau. Sinon, la personne a été payée deux fois.',
+  },
+  CANCELLED_ON_STATEMENT: {
+    remede:
+      'Demandez le retour à la banque. Si la ligne est celle d’un autre paiement, la comptabilité la rapproche avec lui.',
+  },
+  ORDER_CHANGED: { remede: 'Vérifiez ces bulletins avant tout. N’annulez pas un ordre que la banque a exécuté.' },
+  ORDER_ON_STATEMENT: {
+    remede: 'Si l’ordre a vraiment payé, notez-le payé quand même. Sinon, attendez le retour au relevé.',
+  },
   NOT_FINAL: { remede: 'Terminez les validations, puis émettez les bulletins.' },
   NOT_TRANSMITTED: { remede: 'La paie envoie le mois en comptabilité.' },
   NOT_PAID: { remede: 'La personne qui paie termine les paiements.' },
   NO_COORDINATES: { remede: 'Les RH complètent le mode de paiement, la banque et le compte dans chaque fiche.' },
+  ORDER_NOT_EXECUTED: { remede: 'Quand la banque l’a exécuté, notez-le payé. S’il n’est pas parti, annulez-le.' },
+  // À relire, sans bloquer le mois.
+  TRANSFER_WITHOUT_ORDER: { remede: 'Comparez sa référence à celle de la banque ou de l’opérateur.' },
+  RETURN_NOT_RECORDED: { remede: 'La personne qui paie annule le chèque, ou note le rejet du virement.' },
+  ORDER_SAME_TOTAL: { remede: 'Demandez à la banque ce que ce débit a payé, avant de payer de nouveau.' },
+  REJECTION_NOT_ON_STATEMENT: { remede: 'Attendez le retour au relevé. S’il tarde, demandez-le à la banque.' },
+  ORDER_MOVED: { remede: 'Demandez à la personne si elle a reçu son argent sur l’ancien compte.' },
+  SHARED_ACCOUNT: { remede: 'Rien si c’est voulu, un couple par exemple. Sinon, les RH corrigent la fiche.' },
+  CHEQUE_NEW_BOOK: { remede: 'Retrouvez les chèques qui restaient à l’ancien carnet.' },
 };
 
 const INCONNU = 'Voyez cette personne avec les RH avant de valider.';

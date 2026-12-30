@@ -1,0 +1,45 @@
+---
+import { jourCourant } from './jour';
+
+// Un champ d'un tiroir de paiement. `date` part d'aujourd'hui et ne va jamais dans le futur, comme au serveur.
+interface Props {
+  nom: string;
+  libelle: string;
+  sorte?: 'texte' | 'date' | 'long';
+  aide?: string;
+  facultatif?: boolean;
+  /** Ne se montre que si le tiroir est ouvert avec ce trait (`data-traits`). */
+  si?: string;
+  chiffres?: boolean;
+}
+const { nom, libelle, sorte = 'texte', aide, facultatif = false, si, chiffres } = Astro.props;
+const id = `c-${nom}-${Math.random().toString(36).slice(2, 8)}`;
+const commun = {
+  id,
+  name: nom,
+  'data-libelle': libelle,
+  'data-obligatoire': facultatif ? undefined : '',
+  'aria-describedby': aide ? `${id}-aide` : undefined,
+};
+const jour = jourCourant();
+---
+
+<div class="em-field" data-si={si}>
+  <label class="em-field-label" for={id}>{libelle}{facultatif && ' (facultatif)'}</label>
+  {
+    sorte === 'long' ? (
+      <textarea class="em-textarea" {...commun} />
+    ) : sorte === 'date' ? (
+      <input class="em-input" type="date" value={jour} max={jour} {...commun} />
+    ) : (
+      <input class="em-input" type="text" inputmode={chiffres ? 'numeric' : undefined} autocomplete="off" {...commun} />
+    )
+  }
+  {
+    aide && (
+      <span class="em-field-help" id={`${id}-aide`}>
+        {aide}
+      </span>
+    )
+  }
+</div>

@@ -101,7 +101,9 @@ export type {
 
 import type { Prime } from '../client/paie';
 export * from '../client/paie';
+export * from '../client/paiement';
 export * from '../paie-textes';
+export * from '../paiement-textes';
 export * from '../mois';
 export { RefusServeur } from '../../erreurs';
 

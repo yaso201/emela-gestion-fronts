@@ -1,0 +1,97 @@
+/* Listes de personnes à payer : qui, où, combien, où en est-on. Une ligne se replie sur un téléphone. */
+.lignes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.lignes > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.lignes .qui {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.lignes .qui b,
+.lignes .qui small {
+  display: block;
+}
+.lignes small {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.lignes .combien {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lignes .etat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 0 1 260px;
+  justify-content: flex-end;
+}
+.lignes > li:target {
+  background: var(--ink-50);
+}
+.groupe summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: var(--space-3) 0;
+}
+.groupe + .groupe {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+}
+.groupe h3 {
+  font-size: var(--text-base);
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.tiroir-sujet {
+  margin: 0;
+  font-weight: 600;
+}
+.tiroir-texte {
+  margin: 0;
+}
+.choix {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  font-size: var(--text-sm);
+  padding: var(--space-3) 0;
+}
+.choix input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.choix b {
+  display: block;
+}
+@media (max-width: 760px) {
+  .lignes .etat {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+  .actions .em-btn,
+  .bloc-tete .em-btn {
+    height: auto;
+    min-height: var(--touch-min);
+    white-space: normal;
+  }
+}

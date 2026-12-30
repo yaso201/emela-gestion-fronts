@@ -154,12 +154,35 @@ export async function libererMois(periode: Periode): Promise<void> {
   await base.fermer();
 }
 
+/** Annule les ordres et les paiements d'un mois, puis le mois : une paie payée ne s'annule pas. */
+export async function libererPaiements(periode: Periode): Promise<void> {
+  const { exists, payroll_run, status } = await mois(periode);
+  const reason = 'Parcours d’écran';
+  const API = 'benin_hr.api';
+  if (exists && status === 'Transmise ERPNext') {
+    const base = await Base.ouvrir('finance');
+    // Deux tours : annuler le paiement d'un ordre le remet en attente, et il s'annule alors.
+    for (let tour = 0; tour < 2; tour++) {
+      for (const o of await base.lire(`${API}.payment_documents.list_transfer_orders`, { payroll_run }))
+        if (o.status === 'Prepare')
+          await base.appeler(`${API}.payment_documents.cancel_transfer_order`, { order: o.transfer_order, reason });
+      const { groups } = await base.appeler(`${API}.payroll_payment.get_net_payment_list`, { payroll_run });
+      const ecritures = new Set(groups.flatMap((g: any) => g.lines.map((l: any) => l.payment_journal_entry)));
+      for (const journal_entry of ecritures)
+        if (journal_entry) await base.appeler(`${API}.payroll_payment.cancel_payment`, { journal_entry, reason });
+    }
+    await base.fermer();
+  }
+  await libererMois(periode);
+}
+
 const AVANCER: [string, Compte, string, Record<string, unknown>][] = [
   ['Preparation', 'paie', 'open_cycle', {}],
   ['Preparation', 'paie', 'generate_slips', {}],
   ['Validee finance', 'finance', 'validate_cycle', { step: 'finance' }],
   ['Validee direction', 'direction', 'validate_cycle', { step: 'direction' }],
   ['Generee', 'paie', 'issue_slips', {}],
+  ['Transmise ERPNext', 'paie', 'benin_hr.api.payroll_journal.transmit_run', {}],
 ];
 
 /** Amène un mois neuf à un statut, par le serveur, pour les parcours qui partent de là. Rend la campagne. */
@@ -169,7 +192,10 @@ export async function amenerMois(periode: Periode, statut: string): Promise<stri
   const fin = AVANCER.map(([s]) => s).lastIndexOf(statut);
   for (const [, compte, methode, corps] of AVANCER.slice(0, fin + 1)) {
     const base = await Base.ouvrir(compte);
-    const r = await base.appeler(`${CYCLE}.${methode}`, campagne ? { payroll_run: campagne, ...corps } : periode);
+    const r = await base.appeler(
+      methode.includes('.') ? methode : `${CYCLE}.${methode}`,
+      campagne ? { payroll_run: campagne, ...corps } : periode,
+    );
     campagne = r.payroll_run;
     await base.fermer();
   }

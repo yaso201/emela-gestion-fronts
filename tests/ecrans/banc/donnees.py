@@ -293,6 +293,61 @@ for mois in ("09", "11"):
         },
     )
 
+# --- Le paiement : dix-sept personnes qui ne travaillent qu'en mars 2027, pour les parcours de paiement.spec.ts ---
+MARS = ("2027-03-01", "2027-03-31")
+A_PAYER = (
+    [(f"Cheque {n:02d}", {"salary_mode": "Cheque"}) for n in range(1, 11)]
+    + [(f"Virement {n}", {"salary_mode": "Bank", "bank_name": f"Banque d’essai {'A' if n < 3 else 'B'}",
+                          "bank_ac_no": f"ESSAI-000{n}"}) for n in range(1, 4)]
+    + [(f"Mobile {n}", {"salary_mode": "Mobile Money", "custom_mobile_money_operator": "MTN",
+                        "custom_mobile_money_number": f"019700000{n}"}) for n in range(1, 3)]
+    + [("Especes", {"salary_mode": "Cash"}), ("Incomplet", {"salary_mode": "Bank"})]
+)  # fmt: skip
+for rang, (nom, coordonnees) in enumerate(A_PAYER):
+    fiche = frappe.db.get_value("Employee", {"last_name": nom, "first_name": "Rf-g"}) or creer(
+        "Employee",
+        custom_person_id=f"PERS-{90050 + rang:05d}",
+        first_name="Rf-g",
+        last_name=nom,
+        gender="Female",
+        date_of_birth="1990-01-01",
+        date_of_joining=MARS[0],
+        relieving_date=MARS[1],
+        company=SOCIETE,
+        status="Active",
+        holiday_list=FERIES,
+        create_user_permission=0,
+    ).name
+    frappe.db.set_value("Employee", fiche, {"bank_name": None, "bank_ac_no": None, "iban": None, **coordonnees})
+    if not frappe.db.exists("Localized Contract", {"employee": fiche}):
+        contrat = creer(
+            "Localized Contract",
+            employee=fiche,
+            contract_type="CDD",
+            start_date=MARS[0],
+            end_date=MARS[1],
+            base_salary=100000 + 10000 * rang,
+            payroll_profile="Administratif",
+            status="Brouillon",
+        )
+        contrat.status = "Actif"
+        contrat.save(ignore_permissions=True)
+# La banque et l'opérateur : livrés « à renseigner ».
+for cle, valeur in {
+    "PAYROLL.BANK.NAME": "Banque d’essai",
+    "PAYROLL.BANK.BRANCH": "Agence d’essai",
+    "PAYROLL.BANK.ADDRESS": "01 BP 0000 Cotonou",
+    "PAYROLL.BANK.ACCOUNT_HOLDER": "Titulaire d’essai",
+    "PAYROLL.BANK.DEBIT_ACCOUNT": "ESSAI-COMPTE-0001",
+    "PAYROLL.BANK.SIGNATORIES": '["Le Directeur"]',
+    "PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN": "5711",
+    "PAYROLL.ACCOUNT.PAYMENT_FEES": "6611",
+}.items():
+    frappe.db.set_value("Payroll Parameter", {"parameter_key": cle}, "parameter_value", valeur)
+# Un carnet neuf : les chèques des passages précédents, et leurs numéros dans les écritures, ne comptent plus.
+frappe.db.delete("Payroll Cheque")
+frappe.db.sql("update `tabJournal Entry` set cheque_no = null where user_remark like '%. Chèque %'")
+
 frappe.db.commit()
 descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(descripteur, "w") as fichier:

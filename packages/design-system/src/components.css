@@ -104,11 +104,11 @@
 }
 
 .em-btn--destructive {
-  background: var(--error-500);
+  background: var(--error-700);
   color: var(--text-inverse);
 }
 .em-btn--destructive:hover {
-  background: var(--error-700);
+  background: var(--error-900);
 }
 .em-btn--destructive:active {
   background: var(--error-900);

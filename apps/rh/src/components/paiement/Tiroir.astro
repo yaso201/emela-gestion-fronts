@@ -1,0 +1,23 @@
+---
+import Drawer from '../Drawer.astro';
+
+// Un geste de paiement à confirmer. Les champs portés par un `name` partent avec lui (navigateur.ts).
+interface Props {
+  /** Nom du geste, celui de `GESTES` (client/paiement.ts). */
+  geste: string;
+  titre: string;
+  sous?: string;
+  bouton: string;
+  defait?: boolean;
+}
+const { geste, titre, sous, bouton, defait } = Astro.props;
+---
+
+<Drawer id={`t-${geste}`} title={titre} sub={sous}>
+  <p class="tiroir-sujet" data-sujet hidden></p>
+  <slot />
+  <Fragment slot="foot">
+    <button class="em-btn em-btn--secondary" data-drawer-close>Revenir</button>
+    <button class={`em-btn em-btn--${defait ? 'destructive' : 'primary'}`} data-envoyer={geste}>{bouton}</button>
+  </Fragment>
+</Drawer>
