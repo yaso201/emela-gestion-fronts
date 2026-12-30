@@ -2,7 +2,7 @@
    autre session : ce que dit l'écran ne prouve rien. */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import type { Page, Response } from '@playwright/test';
+import type { Page, Response, Route } from '@playwright/test';
 import { amenerMois, attendreRefus, Base, ESS, libererMois, mois, ouvrir, RH } from './outils';
 import type { Compte, Periode } from './outils';
 
@@ -156,7 +156,8 @@ for (const s of STATUTS)
       const interdit = ['generate', 'validate_finance', 'validate_direction', 'issue'].find(
         (g) => !allowed_actions.includes(g),
       )!;
-      const force = await appeler(ecran, '/api/paie/geste', { geste: interdit, campagne });
+      const vu = await ecran.locator('[data-mois-paie]').getAttribute('data-vu');
+      const force = await appeler(ecran, '/api/paie/geste', { geste: interdit, campagne, vu });
       expect(force.status, `${role} force ${interdit}`).toBeGreaterThanOrEqual(400);
       expect(JSON.parse(force.corps).error).toMatch(/revient à|avancé entre-temps|droit/);
       await ecran.context().close();
@@ -234,5 +235,73 @@ test('[P11] serveur coupé, session expirée, deux onglets : aucun faux succès,
     .click();
   await statut(AVRIL, 'Generee');
   await confirmer(second, 'issue', /^Émettre/);
-  await attendreRefus(second, /avancé entre-temps/);
+  await attendreRefus(second, /a changé pendant que vous le lisiez/);
+  await expect(second.getByRole('button', { name: 'Recharger la page' })).toBeVisible();
+});
+
+/** La même campagne, ramenée au même statut, mais générée de nouveau : la page ouverte avant ne le sait pas. */
+async function refaire(campagne: string, etapes: [Compte, string, Record<string, unknown>][]): Promise<void> {
+  for (const [compte, methode, corps] of etapes) {
+    const base = await Base.ouvrir(compte);
+    await base.appeler(`benin_hr.api.payroll_cycle.${methode}`, { payroll_run: campagne, ...corps });
+    await base.fermer();
+  }
+}
+const RENVOI: [Compte, string, Record<string, unknown>] = ['finance', 'return_cycle', { reason: 'Parcours' }];
+const GENERER: [Compte, string, Record<string, unknown>] = ['paie', 'generate_slips', {}];
+const FINANCE: [Compte, string, Record<string, unknown>] = ['finance', 'validate_cycle', { step: 'finance' }];
+const DIRECTION: [Compte, string, Record<string, unknown>] = ['direction', 'validate_cycle', { step: 'direction' }];
+
+for (const [geste, compte, etat, bouton, etapes] of [
+  ['validate_finance', 'finance', 'Preparation', /^Valider pour la finance/, [GENERER]],
+  ['validate_direction', 'direction', 'Validee finance', /^Valider pour la direction/, [RENVOI, GENERER, FINANCE]],
+  ['issue', 'paie', 'Validee direction', /^Émettre/, [RENVOI, GENERER, FINANCE, DIRECTION]],
+  ['cancel', 'paie', 'Validee direction', /^Annuler ce mois/, [RENVOI, GENERER, FINANCE, DIRECTION]],
+] as [string, Compte, string, RegExp, [Compte, string, Record<string, unknown>][]][])
+  test(`[P11] « ${geste} » : un mois généré de nouveau depuis la lecture ne se décide pas sans être relu`, async ({
+    browser,
+  }) => {
+    test.setTimeout(60_000);
+    const campagne = await amenerMois(AVRIL, etat);
+    const ecran = await ouvrir(browser, RH, compte, page(AVRIL));
+    await refaire(campagne, etapes);
+    await confirmer(ecran, geste, bouton);
+    await attendreRefus(ecran, /Ce mois a changé pendant que vous le lisiez/);
+    expect(await mois(AVRIL)).toMatchObject({ payroll_run: campagne, status: etat });
+
+    // Relu, il se décide.
+    await ecran.getByRole('button', { name: 'Recharger la page' }).click();
+    await ecran.waitForLoadState();
+    await confirmer(ecran, geste, bouton);
+    await expect.poll(async () => (await mois(AVRIL)).status, { timeout: 15_000 }).not.toBe(etat);
+  });
+
+test('[P11] une page d’erreur à la place de la réponse n’est pas une session expirée', async ({ browser }) => {
+  await amenerMois(AVRIL, 'Validee direction');
+  const paie = await ouvrir(browser, RH, 'paie', page(AVRIL));
+  const panne = (r: Route) => r.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' });
+  await paie.route('**/api/paie/{geste,ecarts*}', panne);
+  await confirmer(paie, 'issue', /^Émettre/);
+  await attendreRefus(paie, /la demande a pu passer/);
+  await expect(paie.getByRole('button', { name: 'Recharger la page' })).toBeVisible();
+  await expect(paie.getByText('session a expiré')).toHaveCount(0);
+  await paie.keyboard.press('Escape');
+  await paie.getByRole('button', { name: 'Vérifier maintenant' }).click();
+  await attendreRefus(paie, /Pas de réponse du serveur/);
+});
+
+test('[P07] un mois annulé le dit, et l’administrateur ne reçoit pas de lien qui lui serait refusé', async ({
+  browser,
+}) => {
+  await amenerMois(AVRIL, 'Preparation');
+  const admin = await ouvrir(browser, RH, 'admin', page(AVRIL));
+  await expect(admin.getByRole('heading', { name: 'avril 2027' })).toBeVisible();
+  await expect(admin.getByRole('link', { name: /Contrôler ce mois/ })).toHaveCount(0);
+  await libererMois(AVRIL);
+  await admin.reload();
+  await expect(admin.locator('[data-mois-paie]')).toContainText(
+    'a été annulée. La paie peut ouvrir ce mois de nouveau',
+  );
+  const finance = await ouvrir(browser, RH, 'finance', '/validation?mois=2027-04');
+  await expect(finance.getByText('Paie annulée : avril 2027')).toBeVisible();
 });

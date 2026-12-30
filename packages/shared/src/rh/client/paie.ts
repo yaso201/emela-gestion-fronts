@@ -84,6 +84,9 @@ export const getBulletins = async (campagne: string): Promise<LigneBulletin[]> =
   (await method<{ slips?: LigneBulletin[] }>(`${CYCLE}.get_cycle`, { payroll_run: campagne, with_slips: '1' })).slips ??
   [];
 
+/** Ce que la personne a sous les yeux : statut, date de la génération, nombre de bulletins. Un geste le porte ; s'il a changé, il ne part pas. */
+export const repereDuMois = (c: Campagne): string => [c.status, c.last_generation?.at ?? '', c.slips_count].join('|');
+
 async function aLeRole(role: string): Promise<boolean> {
   try {
     const uid = await method<string>('frappe.auth.get_logged_user');
@@ -199,6 +202,21 @@ export type Prime = {
 export type NouvellePrime = Pick<Prime, 'prime_type' | 'target_type' | 'amount_type' | 'effective_from'> &
   Partial<Pick<Prime, 'target_employee' | 'target_group' | 'amount' | 'percent'>>;
 
+/** Le premier mois plein qui la verse, « 2027-06 » : le serveur la compte si elle est en vigueur le premier jour payé. */
+export const premierMois = (p: Pick<Prime, 'effective_from'>): string => {
+  const [a, m, j] = p.effective_from.split('-').map(Number);
+  return new Date(Date.UTC(a, j > 1 ? m : m - 1, 1)).toISOString().slice(0, 7);
+};
+/** Celles qui seraient versées si celle-ci s'arrêtait : même type, encore en vigueur. */
+export const remplacantes = (p: Prime, toutes: Prime[], aujourdhui: string): Prime[] =>
+  toutes.filter(
+    (q) =>
+      q.name !== p.name &&
+      q.is_active &&
+      q.prime_type === p.prime_type &&
+      (!q.effective_to || q.effective_to >= aujourdhui),
+  );
+
 const CHAMPS_PRIME = [
   'name',
   'prime_type',
@@ -213,7 +231,7 @@ const CHAMPS_PRIME = [
   'effective_to',
   'is_active',
 ];
-const lirePrimes = (filtre: Partial<Prime>): Promise<Prime[]> =>
+const lirePrimes = (filtre: Partial<Prime> | unknown[]): Promise<Prime[]> =>
   resource('Prime Assignment', CHAMPS_PRIME, filtre, 'effective_from desc');
 
 export type CiblePrime = { salarie: string } | { groupe: string };
@@ -240,9 +258,38 @@ export const getGroupesPrime = async (): Promise<string[]> =>
   (await resource<{ name: string }[]>('Prime Group', ['name'], {}, 'name')).map((g) => g.name);
 export const affecterPrime = (prime: NouvellePrime): Promise<{ name: string }> =>
   resourceCreate('Prime Assignment', { ...prime, is_active: 1 });
-/** Une fin, jamais une désactivation : `is_active` à zéro effacerait la prime des mois déjà payés. */
-export const getDebutPrime = async (name: string): Promise<string | undefined> =>
-  (await resource<Prime>('Prime Assignment', ['effective_from'], { name }))[0]?.effective_from;
+export const getPrime = async (name: string): Promise<Prime | undefined> => (await lirePrimes({ name }))[0];
+/** Dernier jour d'un mois « 2027-06 ». */
+export const finDeMois = (mois: string): string => {
+  const [a, m] = mois.split('-').map(Number);
+  return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
+};
+/** La prime active de même type, pour la même cible, qui commence le même mois : le serveur en paierait une des deux
+ *  sans dire laquelle. */
+export const getJumelle = async (p: NouvellePrime): Promise<Prime | undefined> =>
+  (
+    await lirePrimes([
+      ['prime_type', '=', p.prime_type],
+      p.target_group ? ['target_group', '=', p.target_group] : ['target_employee', '=', p.target_employee],
+      ['is_active', '=', 1],
+      ['effective_from', 'between', [p.effective_from, finDeMois(p.effective_from.slice(0, 7))]],
+    ])
+  )[0];
+
+/** Les mois dont les montants ne bougent plus, « 2027-06 ». */
+export const getMoisFiges = async (): Promise<string[]> =>
+  (
+    await resource<{ period_year: string; period_month: string }[]>(
+      'Payroll Run',
+      ['period_year', 'period_month'],
+      [['status', 'in', ['Validee finance', 'Validee direction', 'Generee', 'Transmise ERPNext']]],
+    )
+  ).map((r) => `${r.period_year}-${r.period_month}`);
+export const moisCouvert = (p: Prime, mois: string[]): string | undefined =>
+  mois.find((m) => p.effective_from.slice(0, 7) <= m && (!p.effective_to || p.effective_to.slice(0, 7) >= m));
+/** Retirer efface la prime de tous les mois, passés compris : jamais si un mois figé la couvre. */
+export const retirerPrime = (name: string): Promise<unknown> =>
+  resourceUpdate('Prime Assignment', name, { is_active: 0 });
 /** Le début repart avec la fin : reçue seule, le serveur la compare à une date et rend une erreur 500. */
 export const terminerPrime = (name: string, effective_from: string, effective_to: string): Promise<unknown> =>
   resourceUpdate('Prime Assignment', name, { effective_from, effective_to });

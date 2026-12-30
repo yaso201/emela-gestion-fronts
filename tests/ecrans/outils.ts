@@ -90,6 +90,12 @@ export class Base {
     expect(r.ok(), `modification ${doctype} : ${r.status()}`).toBeTruthy();
   }
 
+  async creer(doctype: string, valeurs: Record<string, unknown>): Promise<string> {
+    const r = await this.api.post(`/api/resource/${encodeURIComponent(doctype)}`, { data: valeurs });
+    expect(r.ok(), `création ${doctype} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).data.name;
+  }
+
   async supprimer(doctype: string, nom: string): Promise<void> {
     const r = await this.api.delete(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`);
     expect(r.ok(), `suppression ${doctype} : ${r.status()}`).toBeTruthy();
@@ -110,6 +116,16 @@ export class Base {
   fermer(): Promise<void> {
     return this.api.dispose();
   }
+}
+
+/** Le serveur reconnaît-il encore cette session ? `jeton` : lui en faire créer un, comme une première écriture. */
+export async function sessionVivante(sid: string, jeton = false): Promise<boolean> {
+  const api = await request.newContext({ baseURL: FRAPPE, extraHTTPHeaders: { Host: SITE, Cookie: `sid=${sid}` } });
+  if (jeton) await api.get('/api/method/benin_hr.api.cockpit.get_csrf_token');
+  const r = await api.get('/api/method/frappe.auth.get_logged_user');
+  const vivante = r.ok() && (await r.json()).message !== 'Guest';
+  await api.dispose();
+  return vivante;
 }
 
 // ------------------------------------------------------------------ la paie

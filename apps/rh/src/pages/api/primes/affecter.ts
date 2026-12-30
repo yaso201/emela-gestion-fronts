@@ -1,5 +1,15 @@
 import type { APIRoute } from 'astro';
-import { affecterPrime, RefusServeur, repondre, repondreRefus, SANS_CONFIRMATION } from '@emela/shared/rh-data';
+import {
+  affecterPrime,
+  dateFr,
+  getJumelle,
+  RefusServeur,
+  repondre,
+  repondreRefus,
+  SANS_CONFIRMATION,
+  valeurPrime,
+} from '@emela/shared/rh-data';
+import type { NouvellePrime } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -25,15 +35,30 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       },
       400,
     );
+  const prime: NouvellePrime = {
+    prime_type: String(lu.prime),
+    effective_from: `${lu.depuis}-01`,
+    ...(lu.groupe
+      ? { target_type: 'Groupe' as const, target_group: String(lu.groupe) }
+      : { target_type: 'Salarié' as const, target_employee: String(lu.salarie) }),
+    ...(part
+      ? { amount_type: 'Pourcentage' as const, percent: valeur }
+      : { amount_type: 'Fixe' as const, amount: valeur }),
+  };
   try {
-    const { name } = await affecterPrime({
-      prime_type: String(lu.prime),
-      effective_from: `${lu.depuis}-01`,
-      ...(lu.groupe
-        ? { target_type: 'Groupe', target_group: String(lu.groupe) }
-        : { target_type: 'Salarié', target_employee: String(lu.salarie) }),
-      ...(part ? { amount_type: 'Pourcentage', percent: valeur } : { amount_type: 'Fixe', amount: valeur }),
-    });
+    const jumelle = await getJumelle(prime);
+    if (jumelle)
+      return repondre(
+        {
+          error: `Cette prime existe déjà pour ce premier mois : ${valeurPrime(jumelle)}, à partir du ${dateFr(jumelle.effective_from)}. Retirez-la d’abord, ou choisissez un autre premier mois.`,
+        },
+        409,
+      );
+  } catch (e) {
+    return repondreRefus(e, 'api/primes/affecter', 'La prime n’a pas été affectée.');
+  }
+  try {
+    const { name } = await affecterPrime(prime);
     return repondre({ prime: name }, 201);
   } catch (e) {
     if (!(e instanceof RefusServeur) || e.status >= 500) {

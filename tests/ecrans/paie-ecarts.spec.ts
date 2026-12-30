@@ -122,4 +122,14 @@ test('[P10 P11] écart après la validation : la paie voit et ne peut pas accept
     .getByRole('button', { name: /^Émettre/ })
     .click();
   await expect.poll(async () => (await mois(MAI)).status, { timeout: 15_000 }).toBe('Generee');
+
+  // Émis, il ne se renvoie plus : l'écran ne le conseille plus.
+  await paie.waitForLoadState();
+  await expect(paie.locator('[data-mois-paie]')).toContainText('Bulletins émis');
+  await changerBase(1, 4444);
+  await paie.reload();
+  await paie.getByRole('button', { name: 'Vérifier maintenant' }).click();
+  await expect(liste(paie)).toContainText('corrigez sa date ; sinon, annulez tout le mois');
+  await expect(liste(paie)).toContainText('ce mois ne se renvoie plus');
+  await expect(liste(paie)).not.toContainText(/renvoyez le mois|renvoie le mois/i);
 });

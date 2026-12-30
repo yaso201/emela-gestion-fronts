@@ -199,6 +199,9 @@ for (const node of NAV) {
         <span class="av">{initials}</span>
         <span><span class="nm">{fullName}</span><span class="rl">{profileLabel}</span></span>
       </div>
+      <form class="nav-sortir" method="POST" action="/api/logout">
+        <button class="em-btn em-btn--secondary em-btn--sm">Se déconnecter</button>
+      </form>
     </aside>
 
     <div class="nav-scrim" data-nav-close></div>
@@ -213,3 +216,13 @@ for (const node of NAV) {
     </script>
   </body>
 </html>
+
+<style>
+  .nav-sortir {
+    flex-shrink: 0;
+    padding: 0 var(--space-5) var(--space-4);
+  }
+  .nav-sortir .em-btn {
+    width: 100%;
+  }
+</style>

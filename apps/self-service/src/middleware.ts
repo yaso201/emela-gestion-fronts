@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import type { APIContext, MiddlewareNext } from 'astro';
 import { sessionStore, frappeEmployeeContext } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
@@ -6,6 +7,13 @@ const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 export const onRequest = defineMiddleware(async (context, next) => {
+  const reponse = await garder(context, next);
+  // Ni page ni réponse au cache : « Précédent », après la déconnexion, ne remontre rien.
+  reponse.headers.set('Cache-Control', 'no-store');
+  return reponse;
+});
+
+const garder = async (context: APIContext, next: MiddlewareNext): Promise<Response> => {
   const sid = context.cookies.get('sid')?.value;
   const path = context.url.pathname;
   const isPublic = isAsset(path) || PUBLIC.some((p) => path === p || path.startsWith(p + '/'));
@@ -35,7 +43,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Session scopée à la requête : frappeSource forwarde ce `sid` au back.
   return sessionStore.run({ sid, fullName }, () => next());
-});
+};
 
 const unauth = () =>
   new Response(JSON.stringify({ error: 'Non authentifié.' }), {

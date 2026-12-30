@@ -3,7 +3,10 @@ import {
   direRefusPaie,
   estUnGeste,
   faireGeste,
+  getCampagne,
+  MOIS_CHANGE,
   RefusServeur,
+  repereDuMois,
   repondre,
   SANS_CONFIRMATION,
 } from '@emela/shared/rh-data';
@@ -26,15 +29,27 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   };
   const complet = lu?.geste === 'open' ? corps.annee && corps.mois : corps.campagne;
   if (!estUnGeste(lu?.geste) || !complet) return repondre({ error: 'Requête invalide.' }, 400);
+  const refuser = (e: RefusServeur) => {
+    console.error('[api/paie/geste]', lu.geste, e.message, e.type);
+    return repondre(direRefusPaie(e, lu.geste), e.status === 403 ? 403 : 400);
+  };
+  if (lu.geste !== 'open') {
+    // On ne décide que de ce qu'on a lu : le mois est relu, et comparé à celui de la page.
+    try {
+      const mois = await getCampagne({ campagne: corps.campagne! });
+      if (!mois.exists || repereDuMois(mois) !== lu.vu)
+        return repondre({ error: MOIS_CHANGE, type: 'MoisChange', recharger: true }, 409);
+    } catch (e) {
+      if (e instanceof RefusServeur && e.status < 500) return refuser(e);
+      return repondre({ error: 'Le serveur ne répond pas. Rien n’a été fait.' }, 502);
+    }
+  }
   try {
     // La page se recharge : elle n'a besoin que du nouveau statut, jamais d'un montant.
     const { status } = await faireGeste(lu.geste, corps);
     return repondre({ statut: status });
   } catch (e) {
-    if (e instanceof RefusServeur && e.status < 500) {
-      console.error('[api/paie/geste]', lu.geste, e.message, e.type);
-      return repondre(direRefusPaie(e, lu.geste), e.status === 403 ? 403 : 400);
-    }
+    if (e instanceof RefusServeur && e.status < 500) return refuser(e);
     console.error('[api/paie/geste]', lu.geste, e instanceof Error ? e.message : 'erreur inconnue');
     return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
   }

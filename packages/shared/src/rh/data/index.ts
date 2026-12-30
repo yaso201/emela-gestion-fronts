@@ -99,6 +99,7 @@ export type {
   HrLetterTemplate,
 } from '../client/frappe';
 
+import type { Prime } from '../client/paie';
 export * from '../client/paie';
 export * from '../paie-textes';
 export * from '../mois';
@@ -255,6 +256,8 @@ export const periodLabel = (month: string, year: string): string =>
 /** Format monétaire FCFA. */
 export { dateFr } from '../../dates';
 export const fcfa = (n: number): string => new Intl.NumberFormat('fr-FR').format(Math.round(n)) + ' F';
+export const valeurPrime = (p: Pick<Prime, 'amount_type' | 'amount' | 'percent'>): string =>
+  p.amount_type === 'Fixe' ? `${fcfa(p.amount)} par mois` : `${p.percent.toLocaleString('fr-FR')} % du salaire de base`;
 
 /** Format compact (M / k) pour les KPIs. */
 export const fcfaShort = (n: number): string => {

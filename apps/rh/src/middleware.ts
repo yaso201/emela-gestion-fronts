@@ -1,5 +1,6 @@
 import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
+import type { APIContext, MiddlewareNext } from 'astro';
 import { sessionStore, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
@@ -65,19 +66,34 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
   // Les montants de chacun : à la paie seulement, jamais à la finance ni à la direction.
+  '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
+  '/api/paie/ecarts': ['*'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,
   '/api/paie/bulletin-pdf': VOIENT_LES_MONTANTS,
   '/api/primes/affecter': ['paie', 'gest_rh', 'admin'],
   '/api/primes/terminer': ['paie', 'gest_rh', 'admin'],
+  '/api/primes/retirer': ['paie', 'gest_rh', 'admin'],
   '/api/retraite/status': ['gest_rh', 'paie', 'dir', 'admin'],
   // Courriers RH (M2b) : cycle DEC-30 — le back gate chaque transition (rôle réel).
   '/api/courriers/lettres': ['gest_rh', 'dir', 'admin'],
 };
 
+/** Là, une route oubliée dans la table est refusée, au lieu de compter sur le serveur seul. */
+const API_FERMEES = ['/api/paie/', '/api/primes/'];
+
 export const onRequest = defineMiddleware(async (context, next) => {
+  const reponse = await garder(context, next);
+  // Ni page ni réponse au cache : « Précédent », après la déconnexion, ne remontre rien.
+  reponse.headers.set('Cache-Control', 'no-store');
+  return reponse;
+});
+
+const garder = async (context: APIContext, next: MiddlewareNext): Promise<Response> => {
   const sid = context.cookies.get('sid')?.value;
-  const path = context.url.pathname;
-  const isPublic = isAsset(path) || PUBLIC.some((p) => path === p || path.startsWith(p + '/'));
+  // La route reconnue par l'application, et non l'adresse écrite : une barre finale, une barre double ou une lettre
+  // encodée mènent à la même page, et ne doivent pas sauter la garde.
+  const path = context.routePattern;
+  const isPublic = PUBLIC.includes(path) || (path === '/404' && isAsset(context.url.pathname));
 
   if (isPublic) return sessionStore.run({ sid }, () => next());
 
@@ -97,7 +113,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const isApi = path.startsWith('/api/');
   if (isApi) {
     const apiAllowed = API_PROFILES[path];
-    if (apiAllowed && (!prof.is_rh || !apiAllowed.some((p) => prof.profiles.includes(p)))) {
+    const admis = !apiAllowed
+      ? !API_FERMEES.some((p) => path.startsWith(p))
+      : prof.is_rh && (apiAllowed[0] === '*' || apiAllowed.some((p) => prof.profiles.includes(p)));
+    if (!admis) {
       return new Response(JSON.stringify({ error: 'Non autorisé.' }), {
         status: 403,
         headers: { 'Content-Type': 'application/json' },
@@ -114,4 +133,4 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
   return sessionStore.run({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
-});
+};

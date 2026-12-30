@@ -37,14 +37,15 @@ const VALIDER = ['validate_finance', 'validate_direction'];
 const voitLaPaie = a('paie', 'finance', 'dir', 'admin');
 let attente: PayrollRun[] = [];
 let campagne: Campagne | null = null;
+let annule = false;
 const voulu = moisDemande(Astro.url);
 let erreurPaie = false;
 if (voitLaPaie) {
   try {
     // Le mois le plus ancien d'abord : c'est lui qui bloque les suivants.
-    attente = (await getPayrollRuns())
-      .filter((r) => ['Preparation', 'Validee finance', 'Validee direction'].includes(r.status))
-      .reverse();
+    const runs = await getPayrollRuns();
+    annule = runs.some((r) => r.status === 'Annulee' && r.periodYear === voulu?.annee && r.periodMonth === voulu?.mois);
+    attente = runs.filter((r) => ['Preparation', 'Validee finance', 'Validee direction'].includes(r.status)).reverse();
     if (voulu) {
       const lue = await getCampagne(voulu);
       campagne = lue.exists ? lue : null;
@@ -191,7 +192,7 @@ const sousTitre = [a('manager') && 'les congés de votre équipe', voitLaPaie &&
                   erreurPaie
                     ? 'Paie indisponible'
                     : voulu
-                      ? `Mois pas ouvert : ${nomDuMois(voulu)}`
+                      ? `${annule ? 'Paie annulée' : 'Mois pas ouvert'} : ${nomDuMois(voulu)}`
                       : 'Aucune paie à valider'
                 }
                 icon={erreurPaie ? 'i-warning' : 'i-check'}
@@ -199,7 +200,9 @@ const sousTitre = [a('manager') && 'les congés de votre équipe', voitLaPaie &&
                 {erreurPaie
                   ? "Le serveur n'a pas rendu la paie. Rechargez la page dans un instant."
                   : voulu
-                    ? 'La paie ne l’a pas encore ouvert. Choisissez un autre mois.'
+                    ? annule
+                      ? 'La paie peut ouvrir ce mois de nouveau. Il s’affichera alors ici.'
+                      : 'La paie ne l’a pas encore ouvert. Choisissez un autre mois.'
                     : 'Aucun mois n’attend une validation. Le mois ouvert par la paie s’affichera ici.'}
               </Vide>
             </div>

@@ -1,6 +1,6 @@
 /* Les primes, les acomptes et les heures, jusqu'à la ligne du bulletin. */
 import { expect, test } from '@playwright/test';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, RH } from './outils';
 import type { Periode } from './outils';
 
@@ -104,6 +104,94 @@ test('[P03 P08] une prime affectée ne change pas un bulletin émis, paie le moi
   expect(finie).toEqual({ effective_to: '2027-07-31', is_active: 1 });
   const aout = await amenerMois(AOUT, 'Preparation');
   expect(primes(await bulletin(aout))).toEqual([]);
+});
+
+/** Pose une prime à l'écran, dans la page ouverte. */
+async function affecter(ecran: Page, somme: string, p: Periode): Promise<void> {
+  await ecran.getByRole('button', { name: 'Affecter une prime' }).click();
+  const tiroir = ecran.getByRole('dialog').filter({ hasText: 'Affecter une prime' });
+  await tiroir.locator('#prime').selectOption('LOGEMENT');
+  await tiroir.getByLabel(/Somme en francs/).fill(somme);
+  await choisirMois(tiroir, /À partir de la paie de/, p);
+  await tiroir.getByRole('button', { name: 'Affecter la prime' }).click();
+}
+const laPrime = (ecran: Page, somme: string) => ecran.locator('[data-prime]').filter({ hasText: somme });
+const logements = (champs = ['name', 'amount', 'effective_to', 'is_active']) =>
+  base.liste('Prime Assignment', { target_employee: paye, prime_type: 'LOGEMENT' }, champs);
+
+test('[P03] une prime mal saisie se retire, puis se refait : jamais deux pour le même premier mois', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await nettoyer();
+  const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${paye}`);
+  await affecter(ecran, '250000', JUIN);
+  await expect(laPrime(ecran, '250 000 F')).toContainText('À venir');
+  await affecter(ecran, '25000', JUIN);
+  await attendreRefus(ecran, /existe déjà pour ce premier mois : 250\s000 F par mois.*Retirez-la d’abord/);
+  expect(await logements()).toHaveLength(1);
+
+  await ecran.reload();
+  await laPrime(ecran, '250 000 F')
+    .getByRole('button', { name: /^Retirer/ })
+    .click();
+  await ecran.getByRole('dialog').getByRole('button', { name: 'Retirer la prime' }).dblclick();
+  await expect(laPrime(ecran, '250 000 F')).toContainText('Retirée');
+  await affecter(ecran, '25000', JUIN);
+  await expect(laPrime(ecran, '25 000 F')).toContainText('À venir');
+  const juin = await amenerMois(JUIN, 'Validee finance');
+  expect(primes(await bulletin(juin))).toEqual([['LOGEMENT', 25000]]);
+
+  // Un mois validé la compte : la retirer d'une page ouverte avant est refusé, et le bouton n'y est plus.
+  await laPrime(ecran, '25 000 F')
+    .getByRole('button', { name: /^Retirer/ })
+    .click();
+  await ecran.getByRole('dialog').getByRole('button', { name: 'Retirer la prime' }).click();
+  await attendreRefus(ecran, /juin 2027 est validée et la compte/);
+  await ecran.reload();
+  await expect(laPrime(ecran, '25 000 F').getByRole('button', { name: /^Retirer/ })).toHaveCount(0);
+  await expect(laPrime(ecran, '25 000 F').getByRole('button', { name: /^Mettre fin/ })).toBeVisible();
+});
+
+test('[P03] fin d’une prime : l’écran nomme celle qui reprend, et une page ancienne ne prolonge rien', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await nettoyer();
+  // La plus ancienne commence le 15 juin : la paie ne la compte, pour un mois plein, qu'en juillet.
+  const commune = { prime_type: 'LOGEMENT', target_type: 'Salarié', target_employee: paye, amount_type: 'Fixe' };
+  await base.creer('Prime Assignment', { ...commune, amount: 20000, effective_from: '2027-06-15', is_active: 1 });
+  await base.creer('Prime Assignment', { ...commune, amount: 30000, effective_from: '2027-07-01', is_active: 1 });
+  const juin = await amenerMois(JUIN, 'Preparation');
+  expect(primes(await bulletin(juin))).toEqual([]);
+
+  const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${paye}`);
+  await expect(laPrime(ecran, '20 000 F')).toContainText(
+    'du 15/06/2027, donc versée à partir de la paie de juillet 2027',
+  );
+  const ancienne = await ecran.context().newPage();
+  await ancienne.goto(ecran.url());
+
+  const finir = async (page: Page, p: Periode) => {
+    await laPrime(page, '30 000 F')
+      .getByRole('button', { name: /^Mettre fin/ })
+      .click();
+    await choisirMois(page.getByRole('dialog'), /Dernière paie qui la verse/, p);
+    await expect(page.getByRole('dialog')).toContainText(/sera versée à la place : 20\s000 F par mois/);
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Mettre fin/ })
+      .click();
+  };
+  await finir(ecran, JUILLET);
+  await expect(laPrime(ecran, '30 000 F')).toContainText('jusqu’à celle de juillet 2027');
+  // C'est bien ce que fait le serveur : en août, l'ancienne est payée.
+  const aout = await amenerMois(AOUT, 'Preparation');
+  expect(primes(await bulletin(aout))).toEqual([['LOGEMENT', 20000]]);
+
+  await finir(ancienne, AOUT);
+  await attendreRefus(ancienne, /a déjà une fin/);
+  expect((await logements()).map((p) => p.effective_to).sort()).toEqual(['2027-07-31', null]);
 });
 
 test('[P03] nul n’affecte une prime à soi-même : le refus est dit, rien n’est en base', async ({ browser }) => {

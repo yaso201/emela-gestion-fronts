@@ -12,6 +12,7 @@ import {
   nomDuMois,
   PAYROLL_STATUS,
   quand,
+  repereDuMois,
   SUITE,
 } from '@emela/shared/rh-data';
 import type { Campagne, MoisVide, PayrollRunStatus } from '@emela/shared/rh-data';
@@ -25,8 +26,10 @@ interface Props {
   adresse: string;
   /** Proposer la liste des bulletins (à la demande) : jamais sur « Validations ». */
   bulletins?: boolean;
+  /** Ce mois n'est plus ouvert parce que sa paie a été annulée. */
+  annule?: boolean;
 }
-const { campagne, profils, adresse, bulletins = false } = Astro.props;
+const { campagne, profils, adresse, bulletins = false, annule = false } = Astro.props;
 const mois = { annee: campagne.period_year, mois: campagne.period_month };
 const permis = await gestesPermis(campagne, profils);
 const c = campagne.exists ? campagne : null;
@@ -63,6 +66,7 @@ const etapes = [
   dit: e.dit || (i < faites ? 'fait' : i === faites ? 'en cours' : ''),
 }));
 
+const emis = c?.status === 'Generee' || c?.status === 'Transmise ERPNext';
 const fige = c && !['Preparation', 'Annulee'].includes(c.status);
 const deciderPar = ['validate_direction', 'accept_gaps'].find((g) => permis.includes(g));
 const laisses = rapport?.skipped.length ?? 0;
@@ -82,6 +86,7 @@ const totaux = c && [
   data-annee={mois.annee}
   data-mois={mois.mois}
   data-adresse={adresse}
+  data-vu={c && repereDuMois(c)}
   data-libelle={deMois(mois)}
 >
   <section class="rh-card bloc" aria-labelledby="mois-titre">
@@ -99,7 +104,13 @@ const totaux = c && [
       }
     </div>
     <p class="mois-suite">
-      {c ? SUITE[c.status] : 'Personne n’a encore ouvert ce mois. C’est la paie qui l’ouvre.'}
+      {
+        c
+          ? SUITE[c.status]
+          : annule
+            ? 'La paie de ce mois a été annulée. La paie peut ouvrir ce mois de nouveau.'
+            : 'Personne n’a encore ouvert ce mois. C’est la paie qui l’ouvre.'
+      }
     </p>
     {
       c && (
@@ -178,7 +189,9 @@ const totaux = c && [
         <p class="bloc-note" data-sinon>
           {deciderPar
             ? 'Ou renvoyez le mois : la paie corrige et génère de nouveau.'
-            : 'La direction peut accepter ces écarts, avec un motif. Sinon, la finance ou la direction renvoie le mois.'}
+            : emis
+              ? 'Les bulletins sont émis : ce mois ne se renvoie plus. Il s’annule en entier, ou les fiches se corrigent.'
+              : 'La direction peut accepter ces écarts, avec un motif. Sinon, la finance ou la direction renvoie le mois.'}
         </p>
       </section>
     )
@@ -300,10 +313,11 @@ const totaux = c && [
     try {
       const rep = await fetch(adresse);
       const estJson = (rep.headers.get('Content-Type') ?? '').includes('application/json');
-      if (rep.status === 401 || rep.redirected || !estJson) {
+      if (rep.status === 401 || rep.redirected) {
         afficherRefus(bouton, 'Votre session a expiré. Reconnectez-vous, puis recommencez.');
         return null;
       }
+      if (!estJson) throw new Error('réponse illisible');
       const lu = await rep.json();
       if (rep.ok) return lu;
       afficherRefus(bouton, lu?.error || 'La lecture a échoué.');
@@ -316,7 +330,7 @@ const totaux = c && [
   }
 
   function brancher(racine: HTMLElement) {
-    const { campagne, annee, mois, adresse } = racine.dataset;
+    const { campagne, annee, mois, adresse, vu } = racine.dataset;
     const un = <T extends HTMLElement>(s: string, dans: ParentNode = racine) => dans.querySelector<T>(s);
     const panneau = un('[data-ecarts]');
     let empreinte = '';
@@ -392,7 +406,8 @@ const totaux = c && [
     async function faire(bouton: HTMLButtonElement, geste: string, plus: Record<string, string> = {}) {
       const attente = un(`[data-attente="${geste}"]`);
       if (attente) attente.hidden = false;
-      const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/paie/geste', { geste, campagne, annee, mois, ...plus });
+      const demande = { geste, campagne, annee, mois, vu, ...plus };
+      const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/paie/geste', demande);
       if (rep.ok) {
         history.replaceState(null, '', adresse);
         window.EmelaEnvoi.annoncerEtRecharger(FAIT[geste] ?? 'C’est fait');
@@ -405,9 +420,9 @@ const totaux = c && [
         if (!ecarts) return;
         if (ecarts.length === 0) {
           // Le bouton a pu disparaître avec la liste : le refus se dit alors près de la vérification.
-          const vu = panneau?.contains(bouton) ? un<HTMLButtonElement>('[data-verifier]')! : bouton;
-          window.EmelaEnvoi.afficherRefus(vu, refus.error);
-          proposerRecharger(vu);
+          const pres = panneau?.contains(bouton) ? un<HTMLButtonElement>('[data-verifier]')! : bouton;
+          window.EmelaEnvoi.afficherRefus(pres, refus.error);
+          proposerRecharger(pres);
           return;
         }
         window.RhDrawer.close();

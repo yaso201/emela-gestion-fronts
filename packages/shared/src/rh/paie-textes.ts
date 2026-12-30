@@ -147,6 +147,10 @@ export const ECARTS: Table = {
   },
 };
 
+/** Un mois émis ne se renvoie plus : il s'annule en entier. */
+export const remedeEmis = (remede: string): string =>
+  remede.replace('renvoyez le mois', 'annulez tout le mois').replace('Renvoyez le mois', 'Annulez tout le mois');
+
 /** Contrôle du mois : le message est celui du serveur ; l'écran ajoute ce qu'il faut faire. */
 export const CONTROLE: Table = {
   ENTRY_MISSING: {
@@ -224,6 +228,8 @@ const DITS: Record<string, string> = {
 /** Le serveur n'a pas confirmé une écriture : elle a pu passer. Dire « rien n'est fait » serait une supposition. */
 export const SANS_CONFIRMATION =
   'Le serveur n’a pas confirmé : la demande a pu passer. Rechargez la page avant de recommencer.';
+export const MOIS_CHANGE =
+  'Ce mois a changé pendant que vous le lisiez. Rien n’a été fait. Rechargez la page, relisez-le, puis décidez.';
 const COMPTA = 'La comptabilité a refusé. Le mois n’a pas bougé.';
 
 /** Un refus du cycle de paie → la phrase de l'écran. Le motif d'une erreur inconnue n'est jamais inventé. */

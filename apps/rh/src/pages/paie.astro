@@ -61,9 +61,10 @@ const listes = [
             campagne={campagne}
             profils={profils}
             adresse={`/paie?mois=${cle}`}
+            annule={runs.some((r) => r.status === 'Annulee' && `${r.periodYear}-${r.periodMonth}` === cle)}
             bulletins={VOIENT_LES_MONTANTS.some((p) => profils.includes(p))}
           />
-          {campagne.exists && (
+          {campagne.exists && ['paie', 'finance', 'dir'].some((p) => profils.includes(p)) && (
             <p class="mois-liens">
               <a href={`/paie/controle?mois=${cle}`}>
                 Contrôler ce mois : bulletins, écriture, déclarations, paiements

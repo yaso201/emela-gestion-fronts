@@ -110,10 +110,15 @@ export async function frappeEmployeeContext(sid: string): Promise<{ isEmployee: 
 
 /** Logout Frappe (best-effort) ; le front efface ensuite son cookie `sid`. */
 export async function frappeLogout(sid?: string): Promise<void> {
+  if (!sid) return;
+  const headers = { Accept: 'application/json', Cookie: `sid=${sid}` };
   try {
+    // Dès la première écriture, la session a un jeton, et Frappe refuse un POST qui ne le porte pas.
+    const lu = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_csrf_token`, { headers });
+    const csrf = (await lu.json().catch(() => null))?.message?.csrf_token;
     await fetch(`${ROOT}/api/method/logout`, {
       method: 'POST',
-      headers: { Accept: 'application/json', ...(sid ? { Cookie: `sid=${sid}` } : {}) },
+      headers: { ...headers, 'X-Frappe-CSRF-Token': csrf ?? '' },
     });
   } catch {
     /* best-effort */

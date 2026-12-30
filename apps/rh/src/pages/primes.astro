@@ -6,18 +6,23 @@ import Icon from '../components/Icon.astro';
 import Vide from '../components/Vide.astro';
 import ListesMois from '../components/paie/ListesMois.astro';
 import {
-  fcfa,
+  dateFr,
   getDirectory,
   getGroupesPrime,
+  getMoisFiges,
   getPrimes,
   getTypesPrime,
   moisCourant,
+  moisCouvert,
   nomDuMois,
+  premierMois,
+  remplacantes,
+  valeurPrime as valeur,
 } from '@emela/shared/rh-data';
 import type { CiblePrime, DirectoryEmployee, Prime } from '@emela/shared/rh-data';
 
-// Les primes d'un salarié ou d'un groupe. On en affecte une à partir d'un mois, on y met fin après un mois ;
-// on n'en désactive ni n'en supprime aucune : les mois déjà payés la perdraient.
+// Les primes d'un salarié ou d'un groupe. On en affecte une à partir d'un mois, on y met fin après un mois.
+// On retire une erreur tant qu'aucun mois validé ne la couvre : après, ce mois-là la perdrait.
 const [salarie, groupe] = (Astro.url.searchParams.get('pour') ?? '').startsWith('groupe:')
   ? ['', Astro.url.searchParams.get('pour')!.slice(7)]
   : [Astro.url.searchParams.get('pour') ?? '', ''];
@@ -27,13 +32,15 @@ let personnes: DirectoryEmployee[] = [];
 let groupes: string[] = [];
 let types: { code: string; prime_name: string; is_active: 0 | 1 }[] = [];
 let primes: Prime[] = [];
+let figes: string[] = [];
 let refus = '';
 try {
-  [personnes, groupes, types, primes] = await Promise.all([
+  [personnes, groupes, types, primes, figes] = await Promise.all([
     getDirectory(),
     getGroupesPrime(),
     getTypesPrime(),
     cible ? getPrimes(cible) : [],
+    cible ? getMoisFiges() : [],
   ]);
 } catch (e) {
   refus =
@@ -51,9 +58,9 @@ const ici = moisCourant();
 const cle = `${ici.annee}-${ici.mois}`;
 const enMois = (iso: string) => ({ annee: iso.slice(0, 4), mois: iso.slice(5, 7) });
 const etat = (p: Prime): [string, string] => {
-  if (!p.is_active) return ['Désactivée', 'neutral'];
+  if (!p.is_active) return ['Retirée', 'neutral'];
   if (p.effective_to && p.effective_to.slice(0, 7) < cle) return ['Terminée', 'neutral'];
-  return p.effective_from.slice(0, 7) > cle ? ['À venir', 'info'] : ['En cours', 'success'];
+  return premierMois(p) > cle ? ['À venir', 'info'] : ['En cours', 'success'];
 };
 const origine = (p: Prime) =>
   p.target_type === 'Groupe'
@@ -62,13 +69,27 @@ const origine = (p: Prime) =>
       ? `par la catégorie « ${p.target_category} »`
       : 'pour cette personne';
 const periode = (p: Prime) =>
-  `à partir de la paie de ${nomDuMois(enMois(p.effective_from))}` +
+  (p.effective_from.endsWith('-01') ? '' : `du ${dateFr(p.effective_from)}, donc versée `) +
+  `à partir de la paie de ${nomDuMois(enMois(premierMois(p)))}` +
   (p.effective_to ? `, jusqu’à celle de ${nomDuMois(enMois(p.effective_to))} comprise` : '');
-const valeur = (p: Prime) =>
-  p.amount_type === 'Fixe' ? `${fcfa(p.amount)} par mois` : `${p.percent.toLocaleString('fr-FR')} % du salaire de base`;
 /** Seule la prime posée sur ce qu'on regarde s'arrête d'ici : celle d'un groupe touche d'autres personnes. */
-const arretable = (p: Prime) =>
-  p.is_active && !p.effective_to && (groupe ? p.target_group === groupe : p.target_employee === salarie);
+const dIci = (p: Prime) => p.is_active && (groupe ? p.target_group === groupe : p.target_employee === salarie);
+const boutons = (p: Prime): [string, string][] =>
+  !dIci(p)
+    ? []
+    : [
+        ...(moisCouvert(p, figes) ? [] : [['retirer', 'Retirer'] as [string, string]]),
+        ...(p.effective_to ? [] : [['finir', 'Mettre fin'] as [string, string]]),
+      ];
+/** Une prime du même type, plus ancienne ou plus large, reprend quand celle-ci s'arrête : on la nomme. */
+const relais = (p: Prime) => {
+  const autres = remplacantes(p, primes, `${cle}-01`);
+  const dites = autres.map((q) => `${valeur(q)}, ${origine(q)}, ${periode(q)}`).join(' ; ');
+  if (!dites) return 'Si une autre prime du même type est en vigueur, elle sera versée à la place.';
+  return autres.length > 1
+    ? `Attention, une de ces primes du même type sera versée à la place, la plus récente d’abord : ${dites}.`
+    : `Attention, une autre prime du même type sera versée à la place : ${dites}.`;
+};
 ---
 
 <Layout title="Primes — emela RH" page="primes">
@@ -140,17 +161,19 @@ const arretable = (p: Prime) =>
                       </div>
                       <div class="droite">
                         <span class={`em-badge em-badge--${etat(p)[1]} em-badge--sm`}>{etat(p)[0]}</span>
-                        {arretable(p) && (
+                        {boutons(p).map(([geste, libelle]) => (
                           <button
                             class="em-btn em-btn--secondary em-btn--sm"
-                            data-finir={p.name}
-                            data-debut={p.effective_from.slice(0, 7)}
+                            data-agir={geste}
+                            data-prime-visee={p.name}
+                            data-debut={premierMois(p)}
+                            data-relais={relais(p)}
                             data-nom={`${nomPrime(p.prime_type)}, ${valeur(p)}`}
-                            aria-label={`Mettre fin : ${nomPrime(p.prime_type)}, ${valeur(p)}`}
+                            aria-label={`${libelle} : ${nomPrime(p.prime_type)}, ${valeur(p)}`}
                           >
-                            Mettre fin
+                            {libelle}
                           </button>
-                        )}
+                        ))}
                       </div>
                     </li>
                   ))}
@@ -220,21 +243,42 @@ const arretable = (p: Prime) =>
 
         <Drawer id="t-finir" title="Mettre fin à une prime" sub={nom}>
           <p class="texte">
-            <b id="finir-nom" />
+            <b data-nom />
           </p>
           <fieldset class="periode" id="dernier" aria-describedby="dernier-aide">
             <legend class="em-field-label">Dernière paie qui la verse</legend>
             <ListesMois {...ici} />
             <span class="em-field-help" id="dernier-aide">
-              Les bulletins déjà faits gardent cette prime. Après ce mois, elle n'est plus versée.
+              Un mois en préparation se recalcule quand la paie génère de nouveau. Un mois déjà validé ne change pas.
+              S'il vient après la fin choisie, il paraîtra comme un écart.
             </span>
           </fieldset>
+          <p class="texte" data-relais />
           <Fragment slot="foot">
             <button class="em-btn em-btn--secondary" data-drawer-close>
               Revenir
             </button>
             <button class="em-btn em-btn--primary" id="finir">
               Mettre fin à la prime
+            </button>
+          </Fragment>
+        </Drawer>
+
+        <Drawer id="t-retirer" title="Retirer une prime" sub={nom}>
+          <p class="texte">
+            <b data-nom />
+          </p>
+          <p class="texte">
+            Pour une erreur de saisie : cette prime ne comptera pour aucun mois. Elle reste au dossier, marquée «
+            Retirée ». Un mois en préparation se recalcule quand la paie génère de nouveau.
+          </p>
+          <p class="texte" data-relais />
+          <Fragment slot="foot">
+            <button class="em-btn em-btn--secondary" data-drawer-close>
+              Revenir
+            </button>
+            <button class="em-btn em-btn--primary" id="retirer">
+              Retirer la prime
             </button>
           </Fragment>
         </Drawer>
@@ -270,21 +314,31 @@ const arretable = (p: Prime) =>
 
   const finir = id<HTMLButtonElement>('finir');
   const cetteFois = finir ? moisDe('dernier') : '';
-  document.querySelectorAll<HTMLButtonElement>('[data-finir]').forEach((bouton) =>
+  const retirer = id<HTMLButtonElement>('retirer');
+  document.querySelectorAll<HTMLButtonElement>('[data-agir]').forEach((bouton) =>
     bouton.addEventListener('click', () => {
-      const { finir: prime, nom, debut = '' } = bouton.dataset;
-      finir.dataset.prime = prime;
-      id('finir-nom').textContent = nom ?? '';
-      // On part d'aujourd'hui, ou du début de la prime si elle est à venir.
-      const [annee, mois] = (debut > cetteFois ? debut : cetteFois).split('-');
-      const [listeMois, listeAnnee] = id('dernier').querySelectorAll('select');
-      if (![...listeAnnee.options].some((o) => o.value === annee)) listeAnnee.add(new Option(annee));
-      listeMois.value = mois;
-      listeAnnee.value = annee;
-      window.EmelaEnvoi.effacerRefus(finir);
-      window.RhDrawer.open('t-finir');
+      const { agir = '', primeVisee: prime, nom = '', relais = '', debut = '' } = bouton.dataset;
+      const tiroir = id(`t-${agir}`);
+      const envoi = agir === 'finir' ? finir : retirer;
+      envoi.dataset.prime = prime;
+      tiroir.querySelector('[data-nom]')!.textContent = nom;
+      tiroir.querySelector('[data-relais]')!.textContent = relais;
+      if (agir === 'finir') {
+        // On part d'aujourd'hui, ou du début de la prime si elle est à venir.
+        const [annee, mois] = (debut > cetteFois ? debut : cetteFois).split('-');
+        const [listeMois, listeAnnee] = id('dernier').querySelectorAll('select');
+        if (![...listeAnnee.options].some((o) => o.value === annee)) listeAnnee.add(new Option(annee));
+        listeMois.value = mois;
+        listeAnnee.value = annee;
+      }
+      window.EmelaEnvoi.effacerRefus(envoi);
+      window.RhDrawer.open(`t-${agir}`);
     }),
   );
+  retirer?.addEventListener('click', async () => {
+    const rep = await window.EmelaEnvoi.envoyer(retirer, '/api/primes/retirer', { prime: retirer.dataset.prime });
+    if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger('Prime retirée');
+  });
   finir?.addEventListener('click', async () => {
     const rep = await window.EmelaEnvoi.envoyer(finir, '/api/primes/terminer', {
       prime: finir.dataset.prime,
@@ -334,6 +388,7 @@ const arretable = (p: Prime) =>
   }
   .droite {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
   }
