@@ -313,13 +313,24 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   await expect.poll(() => payees(campagne, 'Especes')).toBe(1);
 });
 
+/** Un acompte versé ne se supprime pas : oublié, il rougirait d'autres parcours. Ses versements s'annulent, puis il se refuse. */
+async function rendreAcomptes(rh: Base, employee: string): Promise<void> {
+  const finance = await Base.ouvrir('finance');
+  for (const { name } of await rh.liste('Acompte', { employee, status: ['in', ['Demande', 'Approuve']] })) {
+    const { payment_journal_entry: journal_entry } = await rh.document('Acompte', name);
+    if (journal_entry)
+      await finance.appeler(`${PAIEMENT}.cancel_payment`, { journal_entry, reason: 'Fin du parcours' });
+    await rh.modifier('Acompte', name, { status: 'Rejete' });
+  }
+  await finance.fermer();
+}
+
 test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis versé par chèque', async ({ browser }) => {
   test.setTimeout(90_000);
   // Demandé par la personne, approuvé par les RH : qui demande n'approuve pas.
   const rh = await Base.ouvrir('rh');
   const [{ name: employee }] = await rh.liste('Employee', { user_id: 'rf-g-paye@exemple.test' });
-  for (const { name } of await rh.liste('Acompte', { employee, status: 'Demande' }))
-    await rh.appeler('benin_hr.api.self_requests.decide_acompte', { name, approve: 0 });
+  await rendreAcomptes(rh, employee);
   const paye = await Base.ouvrir('paye');
   const acompte = await paye.creer('Acompte', {
     employee,
@@ -332,43 +343,41 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
   await rh.appeler('benin_hr.api.self_requests.decide_acompte', { name: acompte, approve: 1 });
   const verse = async () => (await rh.document('Acompte', acompte)).payment_journal_entry || null;
 
-  const ecran = await ouvrir(browser, RH, 'finance', '/paiement/acomptes');
-  await ecran.getByRole('button', { name: 'Verser autrement' }).click();
-  await attendreRefus(ecran, /Cochez d’abord/);
-  await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
-  await ecran.getByRole('button', { name: 'Verser autrement' }).click();
-  await tiroir(ecran).getByLabel('Versé par').selectOption('Cash');
-  await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
-  // La réponse se perd ; la même demande, refaite, ne verse pas deux fois et rend quand même le numéro.
-  await ecran.route('**/api/paiement/geste', async (route) => {
-    await route.fetch();
-    await route.abort();
-  });
-  await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).click();
-  await attendreRefus(ecran, /la demande a pu partir/);
-  await ecran.unroute('**/api/paiement/geste');
-  await expect.poll(verse).toMatch(/^ACC-JV/);
-  await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
-  // Le serveur ne rend plus un acompte versé : l'écran donne le numéro qui sert à l'annuler.
-  await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
-  await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
-  await tiroir(ecran).getByLabel('Pourquoi ?').fill('Pas remis');
-  await tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' }).click();
-  await expect.poll(verse).toBeNull();
+  try {
+    const ecran = await ouvrir(browser, RH, 'finance', '/paiement/acomptes');
+    await ecran.getByRole('button', { name: 'Verser autrement' }).click();
+    await attendreRefus(ecran, /Cochez d’abord/);
+    await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
+    await ecran.getByRole('button', { name: 'Verser autrement' }).click();
+    await tiroir(ecran).getByLabel('Versé par').selectOption('Cash');
+    await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
+    // La réponse se perd ; la même demande, refaite, ne verse pas deux fois et rend quand même le numéro.
+    await ecran.route('**/api/paiement/geste', async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).click();
+    await attendreRefus(ecran, /la demande a pu partir/);
+    await ecran.unroute('**/api/paiement/geste');
+    await expect.poll(verse).toMatch(/^ACC-JV/);
+    await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
+    // Le serveur ne rend plus un acompte versé : l'écran donne le numéro qui sert à l'annuler.
+    await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
+    await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
+    await tiroir(ecran).getByLabel('Pourquoi ?').fill('Pas remis');
+    await tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' }).click();
+    await expect.poll(verse).toBeNull();
 
-  await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
-  await ecran.getByRole('button', { name: 'Verser par chèque' }).click();
-  await numeroter(ecran);
-  await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
-  await expect.poll(verse).toMatch(/^ACC-JV/);
-  expect(await tete(await telecharger(ecran, /Feuille de remise/), 4)).toBe('%PDF');
-
-  // On rend la base comme on l'a trouvée.
-  const finance = await Base.ouvrir('finance');
-  await finance.appeler(`${PAIEMENT}.cancel_payment`, { journal_entry: await verse(), reason: 'Fin du parcours' });
-  await finance.fermer();
-  await rh.modifier('Acompte', acompte, { status: 'Rejete' });
-  await rh.fermer();
+    await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
+    await ecran.getByRole('button', { name: 'Verser par chèque' }).click();
+    await numeroter(ecran);
+    await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
+    await expect.poll(verse).toMatch(/^ACC-JV/);
+    expect(await tete(await telecharger(ecran, /Feuille de remise/), 4)).toBe('%PDF');
+  } finally {
+    await rendreAcomptes(rh, employee);
+    await rh.fermer();
+  }
 });
 
 test('[P13] réponse perdue : jamais un faux succès, et la même demande ne paie pas deux fois', async ({ browser }) => {
