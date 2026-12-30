@@ -350,6 +350,16 @@ for cle, valeur in {
 frappe.db.delete("Payroll Cheque")
 frappe.db.sql("update `tabJournal Entry` set cheque_no = null where user_remark like '%. Chèque %'")
 
+# Les mois annulés par les parcours, jamais comptabilisés ni payés. Le contrôle d'un mois relit chacune de ses campagnes
+# annulées : à quatre cents, il répondait en vingt-cinq secondes. En service, un mois en a une ou deux.
+annulees = frappe.get_all("Payroll Run", {"status": "Annulee", "erp_journal_entry": ["is", "not set"]}, pluck="name")
+bulletins = frappe.get_all("Payroll Slip", {"payroll_run": ["in", annulees or ["—"]]}, pluck="name")
+for doctype, noms in (("Payroll Slip", bulletins), ("Payroll Run", annulees)):
+    for debut in range(0, len(noms), 500):
+        lot = ["in", noms[debut : debut + 500]]
+        for table in frappe.get_meta(doctype).get_table_fields():
+            frappe.db.delete(table.options, {"parenttype": doctype, "parent": lot})
+        frappe.db.delete(doctype, {"name": lot})
 frappe.db.commit()
 descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(descripteur, "w") as fichier:
