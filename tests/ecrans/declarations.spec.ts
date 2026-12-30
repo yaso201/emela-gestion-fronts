@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { attendreRefus, Base, ouvrir, RH } from './outils';
+import { adresse, attendreRefus, Base, ouvrir, RH } from './outils';
 
 let base: Base;
 test.beforeAll(async () => {
@@ -90,7 +90,11 @@ for (const c of CAS) {
 test('déclarations : le serveur refuse un compte sans droit, la raison s’affiche, aucun fichier', async ({
   browser,
 }) => {
-  // « Payroll User » ouvre la page, mais le back réserve les états à d'autres rôles.
+  // « Payroll User » ouvre la page, mais le back réserve les états à d'autres rôles. Chaque `bench migrate` lui
+  // ajoute « Payment User », qui en a le droit : on remet le compte tel qu'à son ouverture.
+  const admin = await Base.ouvrir('admin');
+  await admin.modifier('User', adresse('gestpaie'), { roles: [{ role: 'Payroll User' }] });
+  await admin.fermer();
   const page = await ouvrir(browser, RH, 'gestpaie', '/declarations');
   let fichiers = 0;
   page.on('download', () => fichiers++);
