@@ -10,6 +10,7 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import {
   deMois,
+  demandeDesRappels,
   direMontantRappel,
   direSuivi,
   ETAT_RAPPEL,
@@ -18,12 +19,10 @@ import {
   getRappels,
   moisCourant,
 } from '@emela/shared/rh-data';
-import { getProfiles } from '@emela/shared/session';
 import type { Rappel } from '@emela/shared/rh-data';
 
 // Les rappels : ce qu'un mois déjà validé a payé en moins, ou en trop. Une personne demande, une autre approuve.
 // Les boutons de chaque ligne sont ceux du serveur ; les montants aussi.
-const profils = getProfiles();
 let rappels: Rappel[] = [];
 let refus = '';
 try {
@@ -36,18 +35,20 @@ try {
 }
 const noms = await getNomsComptes(rappels.flatMap((r) => [r.requested_by, r.approved_by]));
 const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
-const demandeur = profils.some((p) => ['paie', 'gest_rh', 'admin'].includes(p));
+const demandeur = await demandeDesRappels();
 
 const mois = (r: Rappel) => ({ annee: r.origin_year, mois: r.origin_month });
 const nom = (r: Rappel) => r.employee_name ?? r.employee;
 /** Le montant demandé contre celui du calcul : c'est cet écart que juge la personne qui approuve. */
+const calcule = (r: Rappel) => r.proposal_code === 'PROPOSED' || r.proposal_code === 'NOTHING_DUE';
 const calcul = (r: Rappel) =>
-  r.proposal_code === 'PROPOSED' || r.proposal_code === 'NOTHING_DUE'
+  calcule(r)
     ? r.proposed_amount
       ? direMontantRappel(r.proposed_amount)
       : 'rien n’est dû pour ce mois'
     : 'le système ne sait pas calculer ce mois';
-const contraire = (r: Rappel) => r.proposed_amount !== r.amount;
+/** Sans calcul, le serveur rend 0 : ce n'est pas un désaccord. */
+const contraire = (r: Rappel) => calcule(r) && r.proposed_amount !== r.amount;
 
 const blocs: { titre: string; id: string; lignes: Rappel[]; replie?: boolean }[] = [
   { titre: 'À approuver', id: 'a-approuver', lignes: rappels.filter((r) => r.status === 'Demande') },
@@ -106,8 +107,8 @@ const ici = moisCourant();
                   <div class="qui">
                     <b>{nom(r)}</b>
                     <small>
-                      Paie {deMois(mois(r))}, demandé par {qui(r.requested_by)}
-                      {r.approved_by && `, approuvé par ${qui(r.approved_by)}`}
+                      {`Paie ${deMois(mois(r))}, demandé par ${qui(r.requested_by)}`}
+                      {r.approved_by && `et approuvé par ${qui(r.approved_by)}`}
                     </small>
                     <small>« {r.reason} »</small>
                     {r.monthly_cap > 0 && <small>Au plus {francs(r.monthly_cap)} par mois.</small>}
@@ -208,7 +209,9 @@ const ici = moisCourant();
             </div>
           </dl>
           <p class="tiroir-texte">
-            Motif, que la personne lira sur son bulletin : « <span data-dit="motif" /> »
+            Motif, que la personne lira sur son bulletin : «&nbsp;
+            <span data-dit="motif" />
+            &nbsp;»
           </p>
           <p class="tiroir-texte">
             Pièce jointe : <span data-dit="piece" />
@@ -218,7 +221,7 @@ const ici = moisCourant();
             libelle="Pourquoi approuver malgré le calcul ?"
             sorte="long"
             si="contraire"
-            aide="Votre réponse reste au dossier."
+            aide="Demandez d’abord à la personne qui a fait la demande."
           />
           <p class="tiroir-texte">
             Il passera au prochain bulletin généré. Une fois sur un bulletin validé, il ne change plus : une erreur se
@@ -364,7 +367,6 @@ const ici = moisCourant();
     const voir = un<HTMLButtonElement>('#rappel-voir');
     const [listeMois, listeAnnee] = un('#rappel-mois').querySelectorAll('select');
     const recherche = un<HTMLInputElement>('#rappel-personne');
-    const piece = un<HTMLInputElement>('#rappel-piece');
     let choisie: { employee: string; employee_name: string } | null = null;
 
     const saisie = (ouverte: boolean) => {
@@ -376,6 +378,9 @@ const ici = moisCourant();
     /** Une autre personne, un autre mois : ce qui a été lu ne vaut plus, ni ce qui a été écrit pour lui. */
     const oublier = () => {
       suite.hidden = true;
+      for (const c of formulaire.querySelectorAll<HTMLInputElement>('input:not([type="radio"]), textarea'))
+        c.value = '';
+      formulaire.querySelectorAll<HTMLInputElement>('[type="radio"]').forEach((c) => (c.checked = false));
       saisie(false);
     };
     function montrerPlafond() {
@@ -387,7 +392,6 @@ const ici = moisCourant();
       choisie = null;
       recherche.value = '';
       recherche.dispatchEvent(new Event('input', { bubbles: true }));
-      piece.value = '';
       oublier();
     });
     tiroir.addEventListener('choisi', (e) => {

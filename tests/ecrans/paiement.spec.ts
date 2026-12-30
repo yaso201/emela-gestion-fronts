@@ -492,7 +492,7 @@ test('[P13] réponse perdue : jamais un faux succès, et la même demande ne pai
   expect((await lignes(campagne)).map((l) => l.payment_journal_entry)).toEqual(avant);
 });
 
-test('[P13] la paie lit sans payer ; qui a transmis ne paie pas ; la finance et la direction ne voient que des totaux', async ({
+test('[P13] la paie lit sans payer ; qui a transmis ne paie pas ; la comptabilité ne voit que des totaux', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -525,7 +525,7 @@ test('[P13] la paie lit sans payer ; qui a transmis ne paie pas ; la finance et 
   expect(refus.status).toBe(403);
   expect(refus.corps).toContain('Ce geste revient à la personne qui paie');
 
-  for (const compte of ['compta', 'direction'] as const) {
+  for (const compte of ['compta'] as const) {
     const ecran = await ouvrir(browser, RH, compte);
     const recues: Promise<string>[] = [];
     ecran.on('response', (r) => recues.push(r.text().catch(() => '')));

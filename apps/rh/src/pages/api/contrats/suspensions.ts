@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { dateFr, getContratSuspendable, repondre, repondreRefus } from '@emela/shared/rh-data';
+import { jourCourant } from '../../../components/paiement/jour';
 
 export const prerender = false;
 
@@ -10,11 +11,14 @@ export const GET: APIRoute = async ({ url, cookies }) => {
   if (!contrat) return repondre({ error: 'Requête invalide.' }, 400);
   try {
     const { modified, status, suspensions } = await getContratSuspendable(contrat);
+    // On reprend la suspension qui court ; une autre, prévue plus tard, reste comme elle est.
+    const jour = jourCourant();
+    const enCours = suspensions.findLast((s) => s.start_date <= jour) ?? suspensions.at(-1);
     return repondre({
       version: modified,
       suspendu: status === 'Suspendu',
       suspendable: status === 'Actif' || status === 'Suspendu',
-      periodes: suspensions.map((s, i) => ({
+      periodes: suspensions.map((s) => ({
         ligne: s.name,
         dates: s.end_date
           ? `Du ${dateFr(s.start_date)} au ${dateFr(s.end_date)}`
@@ -24,7 +28,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
         piece: s.decision
           ? `/api/contrats/piece?contrat=${encodeURIComponent(contrat)}&ligne=${encodeURIComponent(s.name)}`
           : '',
-        reprend: !s.end_date || (status === 'Suspendu' && i === suspensions.length - 1),
+        reprend: !s.end_date || (status === 'Suspendu' && s === enCours),
       })),
     });
   } catch (e) {

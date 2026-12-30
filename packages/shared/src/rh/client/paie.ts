@@ -92,20 +92,28 @@ export const getBulletins = async (campagne: string): Promise<LigneBulletin[]> =
 /** Ce que la personne a sous les yeux : statut, date de la génération, nombre de bulletins. Un geste le porte ; s'il a changé, il ne part pas. */
 export const repereDuMois = (c: Campagne): string => [c.status, c.last_generation?.at ?? '', c.slips_count].join('|');
 
-async function aLeRole(role: string): Promise<boolean> {
+async function aUnRole(...roles: string[]): Promise<boolean> {
   try {
     const uid = await method<string>('frappe.auth.get_logged_user');
-    return (await method<string[]>('frappe.core.doctype.user.user.get_roles', { uid })).includes(role);
+    const siens = await method<string[]>('frappe.core.doctype.user.user.get_roles', { uid });
+    return roles.some((r) => siens.includes(r));
   } catch {
     return false;
   }
 }
 
 /** La personne qui paie : elle seule écrit un paiement. Le serveur le vérifie à chaque geste. */
-export const estPayeur = (): Promise<boolean> => aLeRole('Payment Manager');
+export const estPayeur = (): Promise<boolean> => aUnRole('Payment Manager');
+/** Qui demande un rappel. Le profil « paie » ne suffit pas : la personne qui paie le porte aussi, et elle approuve. */
+export const demandeDesRappels = (): Promise<boolean> =>
+  aUnRole('Payment User', 'Payroll User', 'HR Manager', 'System Manager');
 
-/** Les profils qui lisent les montants de chacun, à l'écran comme dans les routes (D-G-DIRECTION-NETS-01). */
-export const VOIENT_LES_MONTANTS = ['paie'];
+/** Qui saisit une prime. La direction les lit, sans plus. */
+export const tientLesPrimes = (): Promise<boolean> => aUnRole('HR User', 'Payroll User', 'System Manager');
+
+/** Les profils qui lisent les montants de chacun, à l'écran comme dans les routes : la paie, et la direction (DEC-386).
+ *  Lire n'est pas agir : les gestes ont leurs propres droits. La comptabilité garde des totaux. */
+export const VOIENT_LES_MONTANTS = ['paie', 'dir'];
 
 /** Les gestes à montrer. Le serveur les dit ; l'écran ne complète que ce qu'un serveur d'avant G14 ne sait pas dire :
  *  envoyer en comptabilité (les rôles de `cancel` sur un mois émis) et annuler une paie transmise. */
@@ -192,7 +200,7 @@ export type Controle = {
   pending: LigneControle[];
   /** À relire par quelqu'un, sans bloquer le mois. Absent d'un serveur d'avant G05-B. */
   to_check?: LigneControle[];
-  /** La liste pour la paie, le nombre seul pour la finance et la direction. */
+  /** La liste pour la paie, et la direction ; le nombre seul pour la comptabilité. */
   cancelled_payments:
     | number
     | { journal_entry: string; reverse_journal_entry: string; total: number; by: string; at: string; reason: string }[];

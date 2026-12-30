@@ -790,7 +790,12 @@ export const frappeSource: RhDataSource = {
         value: total(t.cout_employeur),
         roles: ['finance', 'dir', 'admin'],
       },
-      { id: 'net', label: `Net versé ${year}`, value: total(t.masse_nette), roles: ['paie', 'finance', 'admin'] },
+      {
+        id: 'net',
+        label: `Net versé ${year}`,
+        value: total(t.masse_nette),
+        roles: ['paie', 'finance', 'dir', 'admin'],
+      },
     ] as RhKpi[];
   },
 

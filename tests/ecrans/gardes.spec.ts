@@ -92,7 +92,7 @@ test('[P10] les montants de chacun restent fermés à qui ne fait pas la paie, q
   const base = await Base.ouvrir('gestpaie');
   const [{ name: bulletin }] = await base.liste('Payroll Slip', { payroll_run: campagne });
   await base.fermer();
-  for (const compte of ['direction', 'compta'] as const) {
+  for (const compte of ['responsable', 'compta'] as const) {
     const cookie = await cookieDe(await ouvrir(browser, RH, compte));
     for (const [route, suite] of [
       ['/api/paie/bulletins', `?campagne=${campagne}`],

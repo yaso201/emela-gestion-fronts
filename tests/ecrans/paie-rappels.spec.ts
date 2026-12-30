@@ -261,6 +261,54 @@ test('[P17] coupure, session finie, clavier et 360 px : une demande ne part jama
   expect(await vivants()).toHaveLength(0);
 });
 
+test('[P17] le système ne sait pas : le montant reste vide, rien n’est repris d’une autre saisie, aucun écart inventé', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const name = await base.creer('Prime Assignment', {
+    prime_type: 'LOGEMENT',
+    target_type: 'Salarié',
+    target_employee: paye,
+    amount_type: 'Fixe',
+    amount: 44000,
+    effective_from: '2027-09-01',
+    is_active: 1,
+  });
+  await amenerMois(SEPTEMBRE, 'Generee');
+  await base.modifier('Prime Assignment', name, { amount: 50000 }); // corrigée à la main : sans date
+  const paie = await ouvrir(browser, RH, 'paie');
+  const tiroir = await preparer(paie, SEPTEMBRE);
+  const montant = tiroir.getByLabel('Montant brut, en francs');
+  const motif = tiroir.getByLabel('Motif', { exact: true });
+  await expect(tiroir.locator('#rappel-dit')).toContainText('a changé sans date');
+  await expect(montant).toHaveValue('');
+  await tiroir.getByRole('radio', { name: /On lui doit/ }).check();
+  await motif.fill('écrit pour septembre');
+  await tiroir
+    .getByLabel(/Pièce qui le justifie/)
+    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await attendreRefus(paie, /À remplir : montant/);
+  expect(await vivants()).toHaveLength(0);
+
+  // Un autre mois : ce qui était écrit pour septembre ne part pas avec lui.
+  await tiroir.getByLabel('Mois', { exact: true }).selectOption('08');
+  await tiroir.getByRole('button', { name: 'Voir ce que ce mois devait' }).click();
+  await expect(tiroir.locator('#rappel-dit')).toContainText('n’a pas été payé dans ce logiciel');
+  await expect(motif).toHaveValue('');
+  await expect(tiroir.getByLabel(/Pièce qui le justifie/)).toHaveValue('');
+  await expect(tiroir.getByRole('radio', { name: /On lui doit/ })).not.toBeChecked();
+  await tiroir.getByRole('radio', { name: /On lui doit/ }).check();
+  await montant.fill('1000');
+  await motif.fill('payé hors du logiciel');
+  await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
+  await expect(paie.locator('.rh-toast.ok')).toContainText('Rappel demandé');
+  const [demande] = await vivants();
+  expect(demande).toMatchObject({ amount: 1000, proposal_code: 'NO_CAMPAIGN', document: null });
+  // Pas de calcul, donc pas de désaccord : aucun motif n'est exigé de qui approuve.
+  await approuver(browser, 'finance', demande.name);
+});
+
 test('[P18] le mois d’origine refait : l’approbation est refusée, en clair', async ({ browser }) => {
   test.setTimeout(90_000);
   await amenerMois(SEPTEMBRE, 'Generee');
@@ -408,10 +456,38 @@ test('[P21] suspendre sans date de reprise, puis reprendre ; une page ancienne n
   expect(await base.document('Localized Contract', contrat)).toMatchObject({ status: 'Actif' });
 });
 
+test('[P21] une suspension court, une autre est prévue : « Reprendre » vise celle qui court', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const jour = (n: number) =>
+    new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(Date.now() + n * 86_400_000);
+  const rh = await Base.ouvrir('rh');
+  await rh.modifier('Localized Contract', contrat, {
+    status: 'Suspendu',
+    suspensions: [
+      { start_date: jour(-5), end_date: jour(5), reason: 'En cours' },
+      { start_date: jour(60), end_date: jour(70), reason: 'Prévue' },
+    ],
+  });
+  await rh.fermer();
+  const ecran = await ouvrir(browser, RH, 'gestrh', '/contrats');
+  await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
+  const reprendre = ecran.getByRole('button', { name: /^Reprendre le contrat/ });
+  await expect(reprendre).toHaveCount(1);
+  await reprendre.click();
+  const t = ecran.getByRole('dialog', { name: 'Reprendre un contrat' });
+  await t.getByLabel('Dernier jour suspendu').fill(jour(0));
+  await t.getByRole('button', { name: 'Reprendre le contrat' }).click();
+  await expect(ecran.locator('.rh-toast.ok')).toContainText('Dernier jour suspendu');
+  const { status, suspensions } = await base.document('Localized Contract', contrat);
+  expect(status).toBe('Actif');
+  expect(suspensions.map((s: any) => s.end_date)).toEqual([jour(0), jour(70)]);
+});
+
 test('[P22] la page des rappels et ses gestes : ouverts à qui les fait, fermés aux autres', async ({ browser }) => {
   test.setTimeout(90_000);
   for (const [compte, page, geste] of [
     ['direction', 200, 403],
+    ['finance', 200, 403], // elle approuve ; demander ne lui revient pas
     ['compta', 403, 403],
     ['responsable', 403, 403],
   ] as [Compte, number, number][]) {

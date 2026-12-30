@@ -16,7 +16,7 @@ const entier = new Intl.NumberFormat('fr-FR');
 const exact = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Un montant à payer se lit exact : ses centimes, s'il en a, sont ce qu'il faut voir. */
 export const francs = (n: number): string =>
-  `${(Number.isInteger(n) ? entier : exact).format(n)} F`.replace(/\s/g, ' ');
+  `${(Number.isInteger(n) ? entier : exact).format(n)} F`.replace(/\s/g, '\u00a0'); // jamais coupé en fin de ligne
 export const personnes = (n: number): string => `${n} personne${n > 1 ? 's' : ''}`;
 
 export const MODES: Record<ModePaiement, string> = {

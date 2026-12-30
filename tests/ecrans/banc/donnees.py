@@ -189,7 +189,8 @@ for cle, nom, rang in (("fini", "Contrat fini", 33), ("nu", "Sans contrat", 34))
     ).name
 
 # --- Deux mois au compte rendu posé d'avance, pour voir ce que le banc ne produit pas : plus de dix personnes,
-#     un code que l'écran ne connaît pas, un acompte trop gros ; puis un mois où il n'y a rien à dire. ---
+#     un code que l'écran ne connaît pas, un acompte trop gros ; puis un mois où il n'y a rien à dire.
+#     En 2028 : aucun parcours ne conduit ces mois-là. ---
 RIEN = {
     "at": "2026-12-30 08:00:00", "by": adresse("paie"), "created": 3, "updated": 0, "removed": 0,
     "skipped": [], "warnings": [], "vacataires": [], "deferred_acomptes": [], "carried_acomptes": [],
@@ -203,15 +204,15 @@ CHARGE = {
         for n in range(1, 13)
     ] + [{**UNE, "code": "CODE_NOUVEAU", "reason": "Une raison que l’écran ne connaît pas encore"}],
     "deferred_acomptes": [
-        {**UNE, "acompte": "ACPT-ESSAI-1", "code": "QUOTA", "due": "2027-10", "reason": "Quotité", "amount": 900000,
+        {**UNE, "acompte": "ACPT-ESSAI-1", "code": "QUOTA", "due": "2028-10", "reason": "Quotité", "amount": 900000,
          "exceeds_quota": True, "last_pay": True},
     ],
-    "unpaid_overtime": [{**UNE, "overtime": "HS-ESSAI-1", "period": "2027-09"}],
+    "unpaid_overtime": [{**UNE, "overtime": "HS-ESSAI-1", "period": "2028-09"}],
 }  # fmt: skip
 for mois, compte_rendu in (("10", CHARGE), ("11", RIEN)):
-    cle_mois = {"period_year": "2027", "period_month": mois, "status": ["!=", "Annulee"]}
+    cle_mois = {"period_year": "2028", "period_month": mois, "status": ["!=", "Annulee"]}
     campagne = frappe.db.get_value("Payroll Run", cle_mois) or creer(
-        "Payroll Run", company=SOCIETE, period_year="2027", period_month=mois, status="Preparation"
+        "Payroll Run", company=SOCIETE, period_year="2028", period_month=mois, status="Preparation"
     ).name
     frappe.db.set_value("Payroll Run", campagne, "generation_report", json.dumps(compte_rendu, ensure_ascii=False))
 

@@ -50,7 +50,7 @@ export type Nets = Totaux & {
   shared_accounts: string[];
   touched_payments: string[];
 };
-/** Ce que lisent la finance et la direction : des totaux et des nombres, aucun nom. */
+/** Ce que lisent la comptabilité : des totaux et des nombres, aucun nom. */
 export type ResumePaiement = Totaux & {
   people_by_mode: { payment_mode: ModePaiement | null; payment_mode_label: string | null; count: number }[];
   incomplete: number;

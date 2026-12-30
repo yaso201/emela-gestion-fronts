@@ -25,13 +25,13 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paie/controle': ['paie', 'finance', 'dir'],
   // Le responsable RH demande un rappel ; le reste de la paie lui est fermé.
   '/paie/rappels': ['paie', 'gest_rh', 'dir', 'admin'],
-  // La finance et la direction n'y lisent que des totaux ; les trois autres pages portent des noms et des comptes.
+  // La comptabilité n'y lit que des totaux ; les trois autres pages portent des noms et des comptes.
   '/paiement': ['paie', 'finance', 'dir'],
   '/paiement/cheques': VOIENT_LES_MONTANTS,
   '/paiement/carnet': VOIENT_LES_MONTANTS,
   '/paiement/acomptes': VOIENT_LES_MONTANTS,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
-  '/primes': ['paie', 'gest_rh', 'admin'],
+  '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   '/declarations': ['paie', 'gest_rh', 'dir', 'admin'],
@@ -75,12 +75,12 @@ const API_PROFILES: Record<string, string[]> = {
   // Bénéficiaires externes : écriture REST gardée finement par les DocPerm back.
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
-  // Les montants de chacun : à la paie seulement, jamais à la finance ni à la direction.
+  // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
   '/api/paie/rappel': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/piece': ['paie', 'gest_rh', 'dir', 'admin'],
-  '/api/paie/personnes': ['paie', 'gest_rh', 'admin'],
+  '/api/paie/personnes': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,
   '/api/paie/bulletin-pdf': VOIENT_LES_MONTANTS,
   '/api/paiement/geste': VOIENT_LES_MONTANTS,

@@ -15,6 +15,7 @@ import {
   nomDuMois,
   premierMois,
   remplacantes,
+  tientLesPrimes,
   trouverPersonne,
   valeurPrime as valeur,
 } from '@emela/shared/rh-data';
@@ -31,13 +32,15 @@ let personne: PersonneTrouvee | undefined;
 let groupes: string[] = [];
 let types: { code: string; prime_name: string; is_active: 0 | 1 }[] = [];
 let primes: Prime[] = [];
+let ecrit = false;
 let refus = '';
 try {
-  [personne, groupes, types, primes] = await Promise.all([
+  [personne, groupes, types, primes, ecrit] = await Promise.all([
     salarie ? trouverPersonne(salarie) : undefined,
     getGroupesPrime(),
     getTypesPrime(),
     cible ? getPrimes(cible) : [],
+    tientLesPrimes(),
   ]);
 } catch (e) {
   refus =
@@ -69,7 +72,7 @@ const periode = (p: Prime) =>
 /** Seule la prime posée sur ce qu'on regarde s'arrête d'ici : celle d'un groupe touche d'autres personnes. */
 const dIci = (p: Prime) => p.is_active && (groupe ? p.target_group === groupe : p.target_employee === salarie);
 const boutons = (p: Prime): [string, string][] =>
-  !dIci(p)
+  !ecrit || !dIci(p)
     ? []
     : [
         ...(p.effective_to ? [] : [['finir', 'Mettre fin'] as [string, string]]),
@@ -131,10 +134,12 @@ const relais = (p: Prime) => {
                   {nom}
                   {personne?.active === false && <span class="em-badge em-badge--neutral">Parti ou inactif</span>}
                 </h2>
-                <button class="em-btn em-btn--primary" data-drawer-open="t-affecter">
-                  <Icon name="i-plus" cls="ico-sm" />
-                  Affecter une prime
-                </button>
+                {ecrit && (
+                  <button class="em-btn em-btn--primary" data-drawer-open="t-affecter">
+                    <Icon name="i-plus" cls="ico-sm" />
+                    Affecter une prime
+                  </button>
+                )}
               </div>
               {primes.length === 0 ? (
                 <Vide title="Aucune prime" icon="i-coins">
@@ -183,7 +188,7 @@ const relais = (p: Prime) => {
   <div class="rh-scrim" id="rh-scrim"></div>
 
   {
-    cible && !refus && (
+    cible && ecrit && !refus && (
       <>
         <Drawer id="t-affecter" title="Affecter une prime" sub={nom}>
           <div class="em-field">

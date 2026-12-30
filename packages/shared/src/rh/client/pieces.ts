@@ -70,7 +70,7 @@ export async function deposerPiece(
 
 /** Rend une pièce au navigateur. Son type vient de son contenu : une page déguisée en pièce ne s'ouvre pas. */
 export async function rendrePiece(adresse: string): Promise<Response> {
-  if (!/^\/private\/files\/[^?#]+$/.test(adresse) || adresse.includes('..'))
+  if (!/^\/(private\/)?files\/[^?#]+$/.test(adresse) || adresse.includes('..'))
     throw new RefusServeur('piece', 404, 'Cette pièce est introuvable.');
   const res = await fetch(`${ROOT}${adresse.split('/').map(encodeURIComponent).join('/')}`, { headers: authHeaders() });
   if (!res.ok) throw new RefusServeur('piece', res.status, 'Votre compte ne peut pas ouvrir cette pièce.');
@@ -78,6 +78,11 @@ export async function rendrePiece(adresse: string): Promise<Response> {
   const type = Object.values(TYPES).find((t) => t.debut.every((o, i) => octets[i] === o));
   if (!type) throw new RefusServeur('piece', 404, 'Cette pièce n’est ni un PDF ni une image : ouvrez-la au bureau.');
   return new Response(octets, {
-    headers: { 'Content-Type': type.mime, 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff' },
+    headers: {
+      'Content-Type': type.mime,
+      'Content-Disposition': 'inline',
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    },
   });
 }
