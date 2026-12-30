@@ -10,18 +10,26 @@ const AOUT: Periode = { period_year: '2027', period_month: '08' };
 let base: Base;
 let paye: string;
 
+/** Rien ne reste d'un passage : une prime, un acompte ou des heures oubliés changeraient la paie des autres parcours. */
+async function nettoyer(): Promise<void> {
+  for (const p of [JUIN, JUILLET, AOUT, moisProchain()]) await libererMois(p);
+  const admin = await Base.ouvrir('admin'); // la paie ne supprime rien
+  for (const [doctype, filtre] of [
+    ['Prime Assignment', { target_employee: paye }],
+    ['Acompte', { employee: paye, payroll_slip: ['is', 'not set'] }],
+    ['Heures Supplementaires', { employee: paye, payroll_slip: ['is', 'not set'] }],
+  ] as const)
+    for (const { name } of await admin.liste(doctype, filtre)) await admin.supprimer(doctype, name);
+  await admin.fermer();
+}
+
 test.beforeAll(async () => {
   base = await Base.ouvrir('gestpaie');
   [{ name: paye }] = await base.liste('Employee', { user_id: 'rf-g-paye@exemple.test' });
-  for (const p of [JUIN, JUILLET, AOUT]) await libererMois(p);
-  // Ce qu'un passage précédent a laissé.
-  const admin = await Base.ouvrir('admin'); // la paie ne supprime aucune prime
-  for (const { name } of await admin.liste('Prime Assignment', { target_employee: paye }))
-    await admin.supprimer('Prime Assignment', name);
-  await admin.fermer();
+  await nettoyer();
 });
 test.afterAll(async () => {
-  for (const p of [JUIN, JUILLET, AOUT]) await libererMois(p);
+  await nettoyer();
   await base.fermer();
 });
 
