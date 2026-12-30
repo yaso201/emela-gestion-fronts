@@ -1,12 +1,65 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import { getPayrollParameters } from '@emela/shared/rh-data';
+import Bientot from '../components/Bientot.astro';
+import Vide from '../components/Vide.astro';
+import { getHolidays, getPayrollParameters, fcfa } from '@emela/shared/rh-data';
+import type { PublicHoliday } from '@emela/shared/rh-data';
 
 const params = await getPayrollParameters();
-const cnss = params.filter((p) => p.group === 'CNSS');
-const convention = params.find((p) => p.key === 'PAYROLL.CONVENTION_COLLECTIVE');
-const fmtVal = (p: (typeof params)[number]) =>
-  p.unit === '%' ? `${p.value} %` : p.unit ? `${p.value} ${p.unit}` : p.value;
+const valeur = (cle: string) => params.find((p) => p.key === cle)?.value ?? null;
+/** Paramètre structuré (JSON) du back, ou null s'il est absent ou illisible. */
+const structure = (cle: string): any => {
+  try {
+    return JSON.parse(valeur(cle) ?? 'null');
+  } catch {
+    return null;
+  }
+};
+
+// Taux modifiables : les libellés sont ceux de l'écran, les valeurs celles du back.
+const TAUX: [string, string][] = [
+  ['PAYROLL.CNSS.SALARIE_RATE', 'Part salariale'],
+  ['PAYROLL.CNSS.PATRONAL_VIEILLESSE_RATE', 'Vieillesse, part patronale'],
+  ['PAYROLL.CNSS.PRESTATIONS_FAMILIALES_RATE', 'Prestations familiales'],
+  ['PAYROLL.CNSS.RISQUES_PRO_RATE', 'Risques professionnels'],
+];
+const taux = TAUX.flatMap(([cle, libelle]) => {
+  const v = valeur(cle);
+  return v === null ? [] : [{ cle, libelle, v }];
+});
+const pct = (v: string | number) => (Number(v) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' %';
+
+const plafond = valeur('PAYROLL.CNSS.PLAFOND_MENSUEL');
+const smig = valeur('PAYROLL.SMIG.MENSUEL');
+const ortb = structure('PAYROLL.ITS.REDEVANCE_ORTB');
+const congeBase = valeur('PAYROLL.LEAVE.ANNUAL_BASE');
+const congePlafond = valeur('PAYROLL.LEAVE.CAP');
+const autres: [string, string, string][] = [
+  [
+    'Plafond mensuel CNSS',
+    'Assiette soumise à cotisation',
+    !plafond || plafond === 'null' ? 'Aucun' : fcfa(Number(plafond)),
+  ],
+];
+if (smig) autres.push(['SMIG mensuel', 'Salaire minimum interprofessionnel garanti', fcfa(Number(smig))]);
+if (ortb) autres.push(['Redevance ORTB', 'Retenue en mars et en juin', `${fcfa(ortb.mars)} · ${fcfa(ortb.juin)}`]);
+if (congeBase) autres.push(['Congé annuel, droit de base', 'Hors ancienneté', `${congeBase} j`]);
+if (congePlafond) autres.push(['Congé annuel, plafond', 'Ancienneté comprise', `${congePlafond} j`]);
+
+const n = (v: number) => v.toLocaleString('fr-FR');
+const bareme: { min: number; max: number | null; rate: number }[] = structure('PAYROLL.ITS.BAREME') ?? [];
+const tranche = (t: (typeof bareme)[number]) => (t.max ? `${n(t.min)} — ${n(t.max)}` : `à partir de ${n(t.min)}`);
+
+const annee = String(new Date().getFullYear());
+let feries: PublicHoliday[] = [];
+let erreurFeries = false;
+try {
+  feries = await getHolidays(annee);
+} catch {
+  erreurFeries = true;
+}
+const jour = (iso: string) =>
+  new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
 ---
 
 <Layout title="Paramètres de paie — emela RH" page="parametres">
@@ -57,7 +110,7 @@ const fmtVal = (p: (typeof params)[number]) =>
 
   <main class="rh-page">
     <!-- Gate non-admin -->
-    <div data-roles="manager gest_rh paie finance dir">
+    <div data-roles="manager gest_rh paie finance dir gestion_sm">
       <div
         class="rh-card access-gate"
         style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--space-4)"
@@ -79,13 +132,8 @@ const fmtVal = (p: (typeof params)[number]) =>
       <div class="rh-pagehead">
         <div>
           <h1>Paramètres &amp; exploitation</h1><p class="sub">
-            Taux, barèmes, référentiels et migration. Toute modification est <b>versionnée</b>.
+            Taux, barèmes et référentiels en vigueur, lus sur le serveur.
           </p>
-        </div>
-        <div class="rh-pagehead-actions">
-          <span class="em-badge em-badge--neutral em-badge--lg"
-            ><svg class="ico-sm"><use href="#i-clock"></use></svg>Version en vigueur — 01/01/2026</span
-          >
         </div>
       </div>
 
@@ -110,22 +158,29 @@ const fmtVal = (p: (typeof params)[number]) =>
               </div>
               <div>
                 {
-                  cnss.map((p) => (
+                  taux.map((t) => (
                     <div class="param-row">
-                      <>
-                        <div class="lbl">
-                          <div class="t">{p.label}</div>
-                        </div>
-                        <input class="em-input param-edit" data-key={p.key} value={p.value} />
-                      </>
+                      <div class="lbl">
+                        <label class="t" for={t.cle}>
+                          {t.libelle}
+                        </label>
+                        <div class="d">en vigueur : {pct(t.v)}</div>
+                      </div>
+                      <input
+                        class="em-input param-edit"
+                        id={t.cle}
+                        inputmode="decimal"
+                        value={t.v}
+                        data-initial={t.v}
+                      />
                     </div>
                   ))
                 }
-                <div class="param-row">
-                  <div class="lbl"><div class="t">Plafond mensuel — branche pension</div></div><span class="val"
-                    >1 000 000 F</span
-                  >
-                </div>
+                {
+                  taux.length === 0 && (
+                    <Vide title="Aucun taux enregistré">Le back n'a rendu aucun taux CNSS actif.</Vide>
+                  )
+                }
               </div>
             </div>
             <div class="rh-card">
@@ -136,22 +191,17 @@ const fmtVal = (p: (typeof params)[number]) =>
                 >
               </div>
               <div>
-                <div class="param-row">
-                  <div class="lbl">
-                    <div class="t">SMIG mensuel</div><div class="d">Salaire minimum interprofessionnel garanti</div>
-                  </div><span class="val">52 000 F</span>
-                </div>
-                <div class="param-row">
-                  <div class="lbl"><div class="t">Redevance ORTB</div><div class="d">Forfait mensuel</div></div><span
-                    class="val">1 000 F</span
-                  >
-                </div>
-                <div class="param-row">
-                  <div class="lbl"><div class="t">Convention collective</div></div><span
-                    class="val"
-                    style="font-family:var(--font-sans)">{convention?.value ?? 'Enseignement sup.'}</span
-                  >
-                </div>
+                {
+                  autres.map(([t, d, v]) => (
+                    <div class="param-row">
+                      <div class="lbl">
+                        <div class="t">{t}</div>
+                        <div class="d">{d}</div>
+                      </div>
+                      <span class="val">{v}</span>
+                    </div>
+                  ))
+                }
               </div>
             </div>
           </div>
@@ -162,26 +212,38 @@ const fmtVal = (p: (typeof params)[number]) =>
                 — tranches mensuelles</span
               >
             </div>
-            <div class="em-table-wrap" style="border:0;border-radius:0">
-              <table class="em-table em-table--dense">
-                <thead><tr><th>Tranche (FCFA)</th><th class="em-cell-num">Taux</th></tr></thead>
-                <tbody>
-                  <tr><td>0 — 60 000</td><td class="em-cell-num num">0 %</td></tr>
-                  <tr><td>60 001 — 150 000</td><td class="em-cell-num num">10 %</td></tr>
-                  <tr><td>150 001 — 250 000</td><td class="em-cell-num num">15 %</td></tr>
-                  <tr><td>250 001 — 500 000</td><td class="em-cell-num num">19 %</td></tr>
-                  <tr><td>au-delà de 500 000</td><td class="em-cell-num num">30 %</td></tr>
-                </tbody>
-              </table>
-            </div>
+            {
+              bareme.length === 0 ? (
+                <Vide title="Aucun barème enregistré">Le back n'a rendu aucun barème ITS actif.</Vide>
+              ) : (
+                <div class="em-table-wrap" style="border:0;border-radius:0">
+                  <table class="em-table em-table--dense">
+                    <thead>
+                      <tr>
+                        <th>Tranche (FCFA)</th>
+                        <th class="em-cell-num">Taux</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bareme.map((t) => (
+                        <tr>
+                          <td>{tranche(t)}</td>
+                          <td class="em-cell-num num">{pct(t.rate)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            }
             <div style="padding:var(--space-5) var(--space-6);border-top:1px solid var(--border-subtle)">
               <div class="em-alert em-alert--info" style="margin:0">
                 <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span><div
                   class="em-alert-body"
                 >
                   <span class="em-alert-text"
-                    >Les taux et tranches alimentent le moteur de paie. Une modification crée une nouvelle version
-                    applicable au prochain cycle.</span
+                    >Les taux et tranches alimentent le moteur de paie. Un taux enregistré ici remplace le précédent dès
+                    le prochain calcul.</span
                   >
                 </div>
               </div>
@@ -192,73 +254,36 @@ const fmtVal = (p: (typeof params)[number]) =>
 
       <!-- REFERENTIELS -->
       <div class="tabpane" data-pane="ref">
-        <div class="rh-grid-2">
-          <div class="rh-card">
-            <div class="rh-card-head">
-              <span class="rh-card-title"
-                ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-cal"></use></svg>Jours fériés 2026</span
-              ><button class="em-btn em-btn--ghost em-btn--sm"
-                ><svg class="ico-sm"><use href="#i-plus"></use></svg>Ajouter</button
-              >
-            </div>
-            <div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Fête du Travail</div></div><span
-                  class="val"
-                  style="font-family:var(--font-sans)">1 mai</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Fête de l'Indépendance</div></div><span
-                  class="val"
-                  style="font-family:var(--font-sans)">1 août</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Fête nationale du Vodoun</div></div><span
-                  class="val"
-                  style="font-family:var(--font-sans)">10 janvier</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Toussaint</div></div><span
-                  class="val"
-                  style="font-family:var(--font-sans)">1 novembre</span
-                >
-              </div>
-            </div>
+        <div class="rh-card" style="max-width:760px">
+          <div class="rh-card-head">
+            <span class="rh-card-title"
+              ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-cal"></use></svg>Jours fériés {
+                annee
+              }</span
+            >
           </div>
-          <div class="rh-card">
-            <div class="rh-card-head">
-              <span class="rh-card-title"
-                ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-list"></use></svg>Types de congés
-                &amp; catégories</span
-              >
-            </div>
-            <div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Congé annuel</div><div class="d">2,5 j ouvrables / mois</div></div><span
-                  class="em-badge em-badge--info em-badge--sm">30 j/an</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Congé maladie</div><div class="d">justificatif requis</div></div><span
-                  class="em-badge em-badge--info em-badge--sm">7 j/an</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl"><div class="t">Permission exceptionnelle</div></div><span
-                  class="em-badge em-badge--info em-badge--sm">10 j/an</span
-                >
-              </div>
-              <div class="param-row">
-                <div class="lbl">
-                  <div class="t">Catégories salariales</div><div class="d">
-                    Cadre · Agent de maîtrise · Employé · Ouvrier
+          <div>
+            {
+              feries.map((f) => (
+                <div class="param-row">
+                  <div class="lbl">
+                    <div class="t">{f.holiday_name}</div>
                   </div>
-                </div><span class="em-badge em-badge--neutral em-badge--sm">4</span>
-              </div>
-            </div>
+                  <span class="val" style="font-family:var(--font-sans)">
+                    {jour(f.holiday_date)}
+                  </span>
+                </div>
+              ))
+            }
+            {
+              feries.length === 0 && (
+                <Vide title={erreurFeries ? 'Jours fériés indisponibles' : `Aucun jour férié en ${annee}`} icon="i-cal">
+                  {erreurFeries
+                    ? "Le serveur n'a pas rendu la liste. Rechargez la page dans un instant."
+                    : 'Le calendrier se règle dans le bureau Frappe.'}
+                </Vide>
+              )
+            }
           </div>
         </div>
       </div>
@@ -269,7 +294,7 @@ const fmtVal = (p: (typeof params)[number]) =>
           <div class="rh-card-head">
             <span class="rh-card-title"
               ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-refresh"></use></svg>Migration /
-              reprise de données (Lot 3)</span
+              reprise de données</span
             >
           </div>
           <div style="padding:var(--space-7)">
@@ -278,23 +303,14 @@ const fmtVal = (p: (typeof params)[number]) =>
                 class="em-alert-body"
               >
                 <div class="em-alert-title">Opération sensible</div><span class="em-alert-text"
-                  >Toujours exécuter un <b>test à blanc</b> avant la migration réelle. Les exécutions sont idempotentes et
-                  journalisées.</span
+                  >Une reprise ne se lance pas depuis cet écran : elle demande un fichier contrôlé, puis un essai à
+                  blanc.</span
                 >
               </div>
             </div>
-            <div class="param-row" style="border:0;padding-left:0;padding-right:0">
-              <div class="lbl">
-                <div class="t">Dernier test à blanc</div><div class="d">14 juin 2026 · 0 rejet sur 342 lignes</div>
-              </div><span class="em-badge em-badge--success"><span class="em-badge-dot"></span>Concluant</span>
-            </div>
-            <div style="display:flex;gap:var(--space-3);margin-top:var(--space-6);flex-wrap:wrap">
-              <button class="em-btn em-btn--secondary" onclick="rhToast('Test à blanc lancé…')"
-                ><svg class="ico-sm"><use href="#i-play"></use></svg>Lancer un test à blanc</button
-              >
-              <button class="em-btn em-btn--primary" onclick="rhToast('Migration lancée (idempotente)', true)"
-                ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Lancer la migration</button
-              >
+            <div style="display:flex;gap:var(--space-5);flex-wrap:wrap">
+              <Bientot icon="i-play">Lancer un essai à blanc</Bientot>
+              <Bientot icon="i-refresh">Lancer la migration</Bientot>
             </div>
           </div>
         </div>
@@ -314,39 +330,45 @@ const fmtVal = (p: (typeof params)[number]) =>
       });
     });
 
-    // Enregistrement des taux CNSS → POST /api/parametres (back gate Gestion-SM/admin).
-    var save = document.getElementById('cnss-save');
-    if (save)
-      save.addEventListener('click', async function () {
-        var inputs = Array.prototype.slice.call(document.querySelectorAll('.param-edit'));
-        save.disabled = true;
-        try {
-          var n = 0;
-          for (var i = 0; i < inputs.length; i++) {
-            var res = await fetch('/api/parametres', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                parameter_key: inputs[i].getAttribute('data-key'),
-                parameter_value: inputs[i].value,
-              }),
-            });
-            if (!res.ok) {
-              var d = await res.json().catch(function () {
-                return {};
-              });
-              rhToast(d.error || 'Échec', false);
-              save.disabled = false;
-              return;
-            }
-            n++;
-          }
-          rhToast(n + ' paramètre(s) enregistré(s)', true);
-        } catch (e) {
-          rhToast('Erreur réseau', false);
-        } finally {
-          save.disabled = false;
-        }
+    // Taux CNSS → POST /api/parametres (le back garde les droits). Seuls les taux
+    // changés partent ; l'annonce compte ceux que le serveur a acceptés.
+    document.getElementById('cnss-save').addEventListener('click', async function () {
+      var bouton = document.getElementById('cnss-save');
+      var changes = Array.prototype.filter.call(document.querySelectorAll('.param-edit'), function (i) {
+        return i.value.trim() !== i.getAttribute('data-initial');
       });
+      if (!changes.length) {
+        EmelaEnvoi.afficherRefus(bouton, 'Aucun taux n’a été modifié.');
+        return;
+      }
+      var lu = function (champ) {
+        return champ.value.trim().replace(',', '.');
+      };
+      var fautif = changes.some(function (champ) {
+        return !/^0(\.\d+)?$/.test(lu(champ));
+      });
+      if (fautif) {
+        EmelaEnvoi.afficherRefus(bouton, 'Un taux s’écrit entre 0 et 1 : 0,036 pour 3,6 %.');
+        return;
+      }
+      var faits = 0;
+      for (var i = 0; i < changes.length; i++) {
+        var v = lu(changes[i]);
+        var rep = await EmelaEnvoi.envoyer(bouton, '/api/parametres', {
+          parameter_key: changes[i].id,
+          parameter_value: v,
+        });
+        if (!rep.ok) return;
+        changes[i].setAttribute('data-initial', v);
+        changes[i].value = v;
+        faits++;
+        if (faits < changes.length) continue;
+        bouton.disabled = true;
+        rhToast(faits + (faits > 1 ? ' taux enregistrés' : ' taux enregistré'), true);
+        setTimeout(function () {
+          location.reload();
+        }, 900);
+      }
+    });
   </script>
 </Layout>

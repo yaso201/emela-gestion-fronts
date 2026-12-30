@@ -126,7 +126,7 @@ const me = ctx.current_user;
                   <label class="em-field-label" for="ob-cand">
                     Nom du candidat
                   </label>
-                  <input class="em-input" id="ob-cand" placeholder="ex. Awa Koudjo" />
+                  <input class="em-input" id="ob-cand" placeholder="Prénom Nom" />
                 </div>
                 <div class="em-field">
                   <label class="em-field-label" for="ob-mail">
@@ -258,7 +258,11 @@ const me = ctx.current_user;
     sub="Depuis une demande validée. Le créateur ne peut pas être le validateur."
   >
     <div class="em-field">
-      <label class="em-field-label">Candidat</label><input class="em-input" id="cr-candidate" readonly />
+      <label class="em-field-label" for="cr-candidate">Candidat</label><input
+        class="em-input"
+        id="cr-candidate"
+        readonly
+      />
     </div>
     <input type="hidden" id="cr-name" />
     <div class="em-field">

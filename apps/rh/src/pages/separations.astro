@@ -1,364 +1,163 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import { getSeparations, getDirectory, SEPARATION_KIND, separationBadge, separationSteps } from '@emela/shared/rh-data';
+import Bientot from '../components/Bientot.astro';
+import { getDirectory } from '@emela/shared/rh-data';
 
-const separations = await getSeparations();
-const directory = await getDirectory();
-const enCours = separations.filter((s) => s.stage !== 'cloturee').length;
-const protege = separations.filter((s) => s.protected && s.stage === 'autorisation').length;
-const aFinaliser = separations.filter((s) => s.stage === 'finalisation').length;
-const initials = (n: string) =>
-  n
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+// Le back sait simuler une séparation ; il n'en enregistre aucune. La page est donc
+// un simulateur : ni dossiers, ni étapes, ni compteurs.
+const directory = (await getDirectory())
+  .filter((e) => e.status === 'Active')
+  .sort((x, y) => x.employeeName.localeCompare(y.employeeName, 'fr'));
+const choisi = Astro.url.searchParams.get('id');
 ---
 
 <Layout title="Séparations — emela RH" page="separations">
-  <style is:global>
-    .sep-card {
-      background: var(--surface-paper);
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-lg);
-      padding: var(--space-6) var(--space-7);
-      margin-bottom: var(--space-5);
-    }
-    .sep-card.protected {
-      border-color: var(--error-100);
-      background: var(--error-50);
-    }
-    .sep-top {
-      display: flex;
-      align-items: center;
-      gap: var(--space-5);
-      flex-wrap: wrap;
-    }
-    .emp-av {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      background: var(--ink-100);
-      color: var(--ink-800);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 14px;
-      flex-shrink: 0;
-    }
-    .sep-id {
-      flex: 1;
-      min-width: 200px;
-    }
-    .sep-id .nm {
-      font-size: var(--text-base);
-      font-weight: 700;
-    }
-    .sep-id .mt {
-      font-size: var(--text-xs);
-      color: var(--text-tertiary);
-      margin-top: 2px;
-    }
-    .sep-steps {
-      display: flex;
-      gap: var(--space-2);
-      margin-top: var(--space-6);
-      flex-wrap: wrap;
-    }
-    .sep-step {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2);
-      padding: 4px 12px;
-      border-radius: var(--radius-full);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      background: var(--sand-100);
-      color: var(--sand-600);
-    }
-    .sep-step.done {
-      background: var(--success-50);
-      color: var(--success-700);
-    }
-    .sep-step.cur {
-      background: var(--ink-800);
-      color: #fff;
-    }
-    .sep-step .d {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-  </style>
-
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Séparations</h1><p class="sub">Fins de contrat — initiation, documents de sortie et finalisation.</p>
-      </div>
-      <div class="rh-pagehead-actions">
-        <button class="em-btn em-btn--primary" data-roles="gest_rh admin" data-drawer-open="drawer-sep"
-          ><svg class="ico-sm"><use href="#i-plus"></use></svg>Initier une séparation</button
-        >
+        <h1>Séparations</h1><p class="sub">
+          Simulation d'une fin de contrat : cas protégés, préavis et indemnité estimée. Rien n'est enregistré.
+        </p>
       </div>
     </div>
 
-    <section class="rh-grid-3" style="margin-bottom:var(--space-7)">
-      <div class="em-kpi">
-        <span class="em-kpi-label">Séparations en cours</span><span class="em-kpi-value num">{enCours}</span><span
-          class="em-kpi-meta">démission · fin de CDD</span
-        >
-      </div>
-      <div class="em-kpi">
-        <span class="em-kpi-label">Cas protégés</span><span class="em-kpi-value num" style="color:var(--error-700)"
-          >{protege}</span
-        ><span class="em-kpi-meta">contrôle bloquant</span>
-      </div>
-      <div class="em-kpi">
-        <span class="em-kpi-label">À finaliser (direction)</span><span class="em-kpi-value num">{aFinaliser}</span><span
-          class="em-kpi-meta">solde de tout compte prêt</span
-        >
-      </div>
-    </section>
-
-    <p class="rh-section-label">Dossiers en cours</p>
-
-    {
-      separations.map((s) => {
-        const badge = separationBadge(s);
-        const steps = separationSteps(s);
-        const fmtDate = new Date(s.effectiveDate + 'T00:00:00').toLocaleDateString('fr-FR', {
-          day: 'numeric',
-          month: 'short',
-          year: 'numeric',
-        });
-        return (
-          <div class:list={['sep-card', { protected: s.protected && s.stage === 'autorisation' }]}>
-            <div class="sep-top">
-              <span
-                class="emp-av"
-                style={
-                  s.protected && s.stage === 'autorisation' ? 'background:var(--error-100);color:var(--error-700)' : ''
-                }
-              >
-                {initials(s.employeeName)}
-              </span>
-              <div class="sep-id">
-                <div class="nm">{s.employeeName}</div>
-                <div class="mt">
-                  {s.designation} · {s.matricule} · {SEPARATION_KIND[s.kind]} ({fmtDate})
-                </div>
-              </div>
-              {s.protected && s.stage === 'autorisation' ? (
-                <span class="em-badge em-badge--error em-badge--lg">
-                  <svg class="ico-sm">
-                    <use href="#i-lock" />
-                  </svg>
-                  {badge.label}
-                </span>
-              ) : (
-                <span class:list={['em-badge', `em-badge--${badge.variant}`, 'em-badge--lg']}>
-                  <span class="em-badge-dot" />
-                  {badge.label}
-                </span>
-              )}
-            </div>
-
-            {s.protected && s.stage === 'autorisation' && (
-              <div class="em-alert em-alert--error" style="margin-top:var(--space-6)">
-                <span class="em-alert-icon">
-                  <svg class="ico-sm">
-                    <use href="#i-warning" />
-                  </svg>
-                </span>
-                <div class="em-alert-body">
-                  <div class="em-alert-title">{s.protectionReason}</div>
-                  <span class="em-alert-text">
-                    La séparation ne peut être finalisée sans autorisation préalable de l'inspection du travail (D10
-                    §21). Le contrôle serveur bloque la finalisation.
-                  </span>
-                </div>
-              </div>
-            )}
-
-            <div class="sep-steps">
-              {steps.map((st) => (
-                <span class:list={['sep-step', { done: st.done, cur: st.cur }]}>
-                  <span class="d" />
-                  {st.label}
-                </span>
-              ))}
-            </div>
-
-            {s.stage === 'documents' && (
-              <div style="display:flex;gap:var(--space-3);margin-top:var(--space-6);flex-wrap:wrap">
-                <button
-                  class="em-btn em-btn--secondary"
-                  onclick="rhToast('Génération du certificat et du solde de tout compte…')"
-                >
-                  <svg class="ico-sm">
-                    <use href="#i-download" />
-                  </svg>
-                  Documents de sortie
-                </button>
-              </div>
-            )}
-            {s.stage === 'finalisation' && (
-              <div style="display:flex;gap:var(--space-3);margin-top:var(--space-6);flex-wrap:wrap">
-                <button
-                  class="em-btn em-btn--primary"
-                  data-roles="dir admin"
-                  onclick="rhToast('Séparation finalisée', true)"
-                >
-                  <svg class="ico-sm">
-                    <use href="#i-check" />
-                  </svg>
-                  Finaliser la séparation
-                </button>
-                <span class="em-badge em-badge--neutral" data-roles="gest_rh" style="align-self:center">
-                  <svg class="ico-sm">
-                    <use href="#i-info" />
-                  </svg>
-                  Finalisation réservée à la direction
-                </span>
-              </div>
-            )}
-          </div>
-        );
-      })
-    }
-  </main>
-
-  <!-- Drawer initiation -->
-  <div class="rh-scrim" id="rh-scrim"></div>
-  <aside class="rh-drawer" id="drawer-sep" role="dialog" aria-modal="true" aria-labelledby="ds-title">
-    <div class="rh-drawer-head">
-      <div>
-        <h3 id="ds-title">Initier une séparation</h3><p>Le type de motif conditionne le préavis et les documents.</p>
-      </div>
-      <button class="em-btn em-btn--ghost em-btn--icon-only" data-drawer-close aria-label="Fermer"
-        ><svg class="ico"><use href="#i-x"></use></svg></button
-      >
+    <div class="rh-rolebar readonly" data-roles="dir">
+      <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
+      <span>La simulation relève du gestionnaire RH.</span>
     </div>
-    <div class="rh-drawer-body">
-      <div class="em-field">
-        <label class="em-field-label">Salarié</label><select class="em-select" id="sep-emp"
-          ><option value="">Rechercher un salarié…</option>{
-            directory.map((e) => (
-              <option value={e.id}>
-                {e.employeeName} — {e.id}
-              </option>
-            ))
-          }</select
-        >
-      </div>
-      <div class="em-field">
-        <label class="em-field-label">Motif de séparation</label><select class="em-select" id="sep-type"
-          ><option value="demission">Démission</option><option value="fin_contrat">Fin de CDD</option><option
-            value="licenciement">Licenciement</option
-          ><option value="retraite">Départ à la retraite</option><option value="rupture">Rupture conventionnelle</option
-          ></select
-        >
-      </div>
-      <div class="em-field">
-        <label class="em-field-label">Date d'effet</label><input class="em-input" type="date" value="2026-07-31" />
-      </div>
-      <div class="em-alert em-alert--warning">
-        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"></use></svg></span><div
-          class="em-alert-body"
-        >
-          <span class="em-alert-text"
-            >Un contrôle de <b>cas protégé</b> est exécuté à l'initiation. Si le salarié est protégé, la finalisation sera
-            bloquée jusqu'à autorisation.</span
+
+    <div class="rh-grid-2">
+      <div class="rh-card" data-roles="gest_rh admin">
+        <div class="rh-card-head">
+          <span class="rh-card-title"
+            ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-door"></use></svg>Simuler une
+            séparation</span
           >
         </div>
+        <div style="padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-5)">
+          <div class="em-field">
+            <label class="em-field-label" for="sep-emp">Salarié</label>
+            <select class="em-select" id="sep-emp">
+              <option value="">Choisir un salarié…</option>
+              {
+                directory.map((e) => (
+                  <option value={e.id} selected={e.id === choisi}>
+                    {e.employeeName} — {e.id}
+                  </option>
+                ))
+              }
+            </select>
+          </div>
+          <div class="em-field">
+            <label class="em-field-label" for="sep-type">Motif de séparation</label>
+            <select class="em-select" id="sep-type">
+              <option value="demission">Démission</option>
+              <option value="fin_contrat">Fin de contrat à durée déterminée</option>
+              <option value="licenciement">Licenciement</option>
+              <option value="rupture_amiable">Rupture amiable</option>
+            </select>
+          </div>
+          <div>
+            <button class="em-btn em-btn--primary" id="sep-run"
+              ><svg class="ico-sm"><use href="#i-play"></use></svg>Simuler</button
+            >
+          </div>
+          <div id="sep-result" role="status"></div>
+        </div>
       </div>
-      <div id="sep-result" hidden></div>
+
+      <div class="rh-card" data-roles="gest_rh dir admin">
+        <div class="rh-card-head">
+          <span class="rh-card-title"
+            ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-doc"></use></svg>Suites d'une
+            séparation</span
+          >
+        </div>
+        <div style="padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-5)">
+          <p style="font-size:var(--text-sm);color:var(--text-secondary);margin:0">
+            Le certificat de travail, le solde de tout compte et la clôture du dossier se traitent encore hors de cette
+            application.
+          </p>
+          <Bientot icon="i-download">Documents de sortie</Bientot>
+          <Bientot icon="i-check">Finaliser la séparation</Bientot>
+        </div>
+      </div>
     </div>
-    <div class="rh-drawer-foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button class="em-btn em-btn--primary" id="sep-run"
-        ><svg class="ico-sm"><use href="#i-play"></use></svg>Simuler</button
-      >
-    </div>
-  </aside>
+  </main>
 
   <script is:inline>
-    // Simulateur de séparation : POST /api/separations/preview (lecture, gate RH back).
+    // Simulateur : POST /api/separations/preview (lecture seule, droits gardés par le back).
     (function () {
-      var run = document.getElementById('sep-run');
-      if (!run) return;
-      var fcfa = function (n) {
-        return new Intl.NumberFormat('fr-FR').format(Math.round(n || 0)) + ' F';
+      var $ = function (id) {
+        return document.getElementById(id);
       };
       var esc = function (s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
           return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
         });
       };
-      run.addEventListener('click', async function () {
-        var emp = document.getElementById('sep-emp').value;
-        var type = document.getElementById('sep-type').value;
-        var box = document.getElementById('sep-result');
-        if (!emp) {
-          rhToast('Sélectionnez un salarié', false);
+      var liste = function (valeurs) {
+        if (!valeurs || !valeurs.length) return '';
+        return (
+          '<ul style="margin:var(--space-2) 0 0;padding-left:var(--space-5)"><li>' +
+          valeurs.map(esc).join('</li><li>') +
+          '</li></ul>'
+        );
+      };
+      var encadre = function (ton, icone, titre, corps) {
+        return (
+          '<div class="em-alert em-alert--' +
+          ton +
+          '" style="margin:0"><span class="em-alert-icon"><svg class="ico-sm"><use href="#' +
+          icone +
+          '"/></svg></span><div class="em-alert-body"><div class="em-alert-title">' +
+          titre +
+          '</div><div class="em-alert-text">' +
+          corps +
+          '</div></div></div>'
+        );
+      };
+      // Une réponse ne vaut que pour le salarié et le motif simulés.
+      ['sep-emp', 'sep-type'].forEach(function (id) {
+        $(id).addEventListener('change', function () {
+          $('sep-result').innerHTML = '';
+        });
+      });
+      $('sep-run').addEventListener('click', async function () {
+        var bouton = $('sep-run');
+        $('sep-result').innerHTML = '';
+        if (!$('sep-emp').value) {
+          EmelaEnvoi.afficherRefus(bouton, 'Choisissez un salarié.');
           return;
         }
-        run.disabled = true;
-        try {
-          var res = await fetch('/api/separations/preview', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ employee: emp, separation_type: type }),
-          });
-          var d = await res.json();
-          if (!res.ok) {
-            rhToast(d.error || 'Échec de la simulation', false);
-            run.disabled = false;
-            return;
-          }
-          var html;
-          if (d.status === 'blocked') {
-            var reasons = (d.blocking_reasons || [])
-              .map(function (r) {
-                return '<li>' + esc(r.message || r.reason || r) + '</li>';
-              })
-              .join('');
-            html =
-              '<div class="em-alert em-alert--error" style="margin-top:var(--space-4)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Cas protégé — finalisation bloquée</div><ul class="em-alert-text" style="margin:var(--space-2) 0 0;padding-left:var(--space-5)">' +
-              reasons +
-              '</ul></div></div>';
-          } else {
-            var sev =
-              d.severance_estimate && typeof d.severance_estimate === 'object'
-                ? d.severance_estimate.severance
-                : d.severance_estimate;
-            var alerts = (d.alerts || [])
-              .map(function (a) {
-                return '<li>' + esc(a.message || a) + '</li>';
-              })
-              .join('');
-            html =
-              '<div class="em-alert em-alert--info" style="margin-top:var(--space-4)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-shieldcheck"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Simulation — préavis &amp; indemnité</div>' +
-              '<div class="em-alert-text"><div>Préavis : <b>' +
-              (d.notice_period_days != null ? esc(d.notice_period_days) + ' jour(s)' : '—') +
-              '</b></div>' +
-              '<div>Indemnité estimée : <b>' +
-              fcfa(sev) +
-              '</b></div>' +
-              (alerts ? '<ul style="margin:var(--space-2) 0 0;padding-left:var(--space-5)">' + alerts + '</ul>' : '') +
-              '</div></div></div>';
-          }
-          box.innerHTML = html;
-          box.hidden = false;
-        } catch (e) {
-          rhToast('Erreur réseau', false);
-        } finally {
-          run.disabled = false;
+        var rep = await EmelaEnvoi.envoyer(bouton, '/api/separations/preview', {
+          employee: $('sep-emp').value,
+          separation_type: $('sep-type').value,
+        });
+        if (!rep.ok) return;
+        var d = rep.data;
+        if (d.status === 'blocked') {
+          $('sep-result').innerHTML = encadre(
+            'error',
+            'i-warning',
+            'Cas protégé : séparation impossible en l’état',
+            liste(d.blocking_reasons) + liste(d.alerts),
+          );
+          return;
         }
+        var indemnite = d.severance_estimate || {};
+        var montant = indemnite.estimated_severance != null ? indemnite.estimated_severance : indemnite.severance;
+        $('sep-result').innerHTML = encadre(
+          'info',
+          'i-shieldcheck',
+          'Estimation',
+          '<div>Préavis : <b>' +
+            esc(d.notice_period_days) +
+            ' jour(s)</b></div><div>Indemnité estimée : <b>' +
+            Math.round(Number(montant) || 0).toLocaleString('fr-FR') +
+            ' F</b></div>' +
+            liste(d.alerts),
+        );
       });
     })();
   </script>
