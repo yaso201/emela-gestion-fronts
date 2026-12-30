@@ -28,7 +28,7 @@ interface Props {
 }
 const { campagne, profils, adresse, bulletins = false } = Astro.props;
 const mois = { annee: campagne.period_year, mois: campagne.period_month };
-const permis = gestesPermis(campagne, profils);
+const permis = await gestesPermis(campagne, profils);
 const c = campagne.exists ? campagne : null;
 const rapport = c?.last_generation ?? null;
 
@@ -385,6 +385,7 @@ const totaux = c && [
       const lu = await lire(bouton, `/api/paie/ecarts?campagne=${encodeURIComponent(campagne ?? '')}`);
       if (!lu) return null;
       empreinte = lu.empreinte;
+      if (panneau && lu.ecarts.length === 0) panneau.hidden = true;
       return lu.ecarts;
     }
 
@@ -403,7 +404,10 @@ const totaux = c && [
         const ecarts = await lireEcarts(bouton);
         if (!ecarts) return;
         if (ecarts.length === 0) {
-          window.EmelaEnvoi.afficherRefus(bouton, refus.error);
+          // Le bouton a pu disparaître avec la liste : le refus se dit alors près de la vérification.
+          const vu = panneau?.contains(bouton) ? un<HTMLButtonElement>('[data-verifier]')! : bouton;
+          window.EmelaEnvoi.afficherRefus(vu, refus.error);
+          proposerRecharger(vu);
           return;
         }
         window.RhDrawer.close();

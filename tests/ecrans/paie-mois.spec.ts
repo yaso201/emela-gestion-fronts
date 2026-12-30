@@ -122,6 +122,9 @@ test('[P06 P07 P10 P11 P14] un mois entier, quatre comptes, sans le bureau', asy
   await paie.goto(RH + page(FEVRIER));
   await confirmer(paie, 'transmit', /^Envoyer en comptabilité/);
   await statut(FEVRIER, 'Transmise ERPNext');
+  // Annuler une paie transmise revient à qui paie : la paie n'en voit pas le bouton.
+  await expect(paie.locator('[data-mois-paie]')).toContainText('En comptabilité');
+  await expect(paie.locator('[data-geste="cancel_transmitted"]')).toHaveCount(0);
   await paie.goto(`${RH}/paie/controle?mois=2027-02`);
   await expect(paie.locator('main')).toContainText('Aucun écart');
   await expect(paie.locator('main')).toContainText('Des nets restent à payer');
@@ -202,6 +205,17 @@ test('[P11] serveur coupé, session expirée, deux onglets : aucun faux succès,
   await confirmer(paie, 'issue', /^Émettre/);
   await expect(paie.getByRole('alert').filter({ hasText: 'a pu partir' })).toBeVisible();
   expect((await mois(AVRIL)).status).toBe('Validee direction');
+
+  // Le front n'a pas eu la réponse du serveur : l'écran ne dit pas que rien n'est fait.
+  await paie.unroute('**/api/paie/geste');
+  await paie.route('**/api/paie/geste', (r) =>
+    r.fulfill({ status: 502, json: { error: 'Le serveur n’a pas confirmé', recharger: true } }),
+  );
+  await paie
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Émettre/ })
+    .click();
+  await expect(paie.getByRole('button', { name: 'Recharger la page' })).toBeVisible();
 
   await paie.unroute('**/api/paie/geste');
   const biscuits = await paie.context().cookies();

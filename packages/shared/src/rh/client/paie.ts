@@ -84,13 +84,27 @@ export const getBulletins = async (campagne: string): Promise<LigneBulletin[]> =
   (await method<{ slips?: LigneBulletin[] }>(`${CYCLE}.get_cycle`, { payroll_run: campagne, with_slips: '1' })).slips ??
   [];
 
+async function aLeRole(role: string): Promise<boolean> {
+  try {
+    const uid = await method<string>('frappe.auth.get_logged_user');
+    return (await method<string[]>('frappe.core.doctype.user.user.get_roles', { uid })).includes(role);
+  } catch {
+    return false;
+  }
+}
+
+/** Les profils qui lisent les montants de chacun, à l'écran comme dans les routes (D-G-DIRECTION-NETS-01). */
+export const VOIENT_LES_MONTANTS = ['paie'];
+
 /** Les gestes à montrer. Le serveur les dit ; l'écran ne complète que ce qu'un serveur d'avant G14 ne sait pas dire :
  *  envoyer en comptabilité (les rôles de `cancel` sur un mois émis) et annuler une paie transmise. */
-export function gestesPermis(campagne: Campagne | MoisVide, profils: string[]): string[] {
+export async function gestesPermis(campagne: Campagne | MoisVide, profils: string[]): Promise<string[]> {
   const permis = campagne.allowed_actions;
   if (campagne.known_actions || !campagne.exists) return permis;
   if (campagne.status === 'Generee' && permis.includes('cancel')) return ['transmit', ...permis];
-  if (campagne.status === 'Transmise ERPNext' && profils.includes('paie')) return [...permis, 'cancel_transmitted'];
+  // Le profil « paie » réunit trois rôles ; un seul annule une paie transmise.
+  if (campagne.status === 'Transmise ERPNext' && profils.includes('paie') && (await aLeRole('Payment Manager')))
+    return [...permis, 'cancel_transmitted'];
   return permis;
 }
 

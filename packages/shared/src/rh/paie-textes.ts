@@ -221,6 +221,9 @@ const DITS: Record<string, string> = {
   ReturnReasonRequiredError: 'Dites pourquoi : le motif reste au dossier.',
   CycleLockedError: 'Ce mois est validé : ses montants ne bougent plus. Il faut d’abord le renvoyer.',
 };
+/** Le serveur n'a pas confirmé une écriture : elle a pu passer. Dire « rien n'est fait » serait une supposition. */
+export const SANS_CONFIRMATION =
+  'Le serveur n’a pas confirmé : la demande a pu passer. Rechargez la page avant de recommencer.';
 const COMPTA = 'La comptabilité a refusé. Le mois n’a pas bougé.';
 
 /** Un refus du cycle de paie → la phrase de l'écran. Le motif d'une erreur inconnue n'est jamais inventé. */

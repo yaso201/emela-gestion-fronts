@@ -1,3 +1,4 @@
+import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
 import { sessionStore, frappeProfile } from '@emela/shared/session';
 
@@ -64,8 +65,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
   // Les montants de chacun : à la paie seulement, jamais à la finance ni à la direction.
-  '/api/paie/bulletins': ['paie'],
-  '/api/paie/bulletin-pdf': ['paie'],
+  '/api/paie/bulletins': VOIENT_LES_MONTANTS,
+  '/api/paie/bulletin-pdf': VOIENT_LES_MONTANTS,
   '/api/primes/affecter': ['paie', 'gest_rh', 'admin'],
   '/api/primes/terminer': ['paie', 'gest_rh', 'admin'],
   '/api/retraite/status': ['gest_rh', 'paie', 'dir', 'admin'],

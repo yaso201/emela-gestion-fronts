@@ -87,13 +87,16 @@ test('pages du salarié sur un téléphone : largeur, marges, icônes, dates, mo
   );
 });
 
-// La direction voit tout, sauf l'ouverture des comptes et les réglages.
+// La direction voit tout, sauf l'ouverture des comptes, les réglages et les primes.
 const AILLEURS = ['/onboarding', '/parametres'];
 const PAR_COMPTE: [Compte, string[]][] = [
-  ['direction', pages('rh').filter((p) => !AILLEURS.includes(p))],
+  ['direction', pages('rh').filter((p) => ![...AILLEURS, '/primes'].includes(p))],
   ['admin', AILLEURS],
   // Les mêmes pages, avec les boutons et les lignes propres à ces métiers.
-  ['gestrh', ['/personnel', '/demandes', '/contrats', '/recrutement', '/separations', '/courriers', '/retraite']],
+  [
+    'gestrh',
+    ['/personnel', '/demandes', '/contrats', '/recrutement', '/separations', '/courriers', '/retraite', '/primes'],
+  ],
   ['responsable', ['/cockpit', '/demandes', '/validation', '/recrutement']],
   ['gestion', AILLEURS],
   ['paie', ['/paie', '/declarations', '/retraite', '/courriers']],

@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { affecterPrime, repondre, repondreRefus } from '@emela/shared/rh-data';
+import { affecterPrime, RefusServeur, repondre, repondreRefus, SANS_CONFIRMATION } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -36,6 +36,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     });
     return repondre({ prime: name }, 201);
   } catch (e) {
+    if (!(e instanceof RefusServeur) || e.status >= 500) {
+      console.error('[api/primes/affecter]', e instanceof Error ? e.message : 'erreur inconnue');
+      return repondre({ error: SANS_CONFIRMATION }, 502);
+    }
     return repondreRefus(e, 'api/primes/affecter', 'La prime n’a pas été affectée.');
   }
 };

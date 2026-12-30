@@ -1,5 +1,12 @@
 import type { APIRoute } from 'astro';
-import { direRefusPaie, estUnGeste, faireGeste, RefusServeur, repondre, repondreRefus } from '@emela/shared/rh-data';
+import {
+  direRefusPaie,
+  estUnGeste,
+  faireGeste,
+  RefusServeur,
+  repondre,
+  SANS_CONFIRMATION,
+} from '@emela/shared/rh-data';
 import type { Corps } from '@emela/shared/rh-data';
 
 export const prerender = false;
@@ -28,6 +35,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       console.error('[api/paie/geste]', lu.geste, e.message, e.type);
       return repondre(direRefusPaie(e, lu.geste), e.status === 403 ? 403 : 400);
     }
-    return repondreRefus(e, 'api/paie/geste', 'Le geste n’a pas été fait.');
+    console.error('[api/paie/geste]', lu.geste, e instanceof Error ? e.message : 'erreur inconnue');
+    return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
   }
 };

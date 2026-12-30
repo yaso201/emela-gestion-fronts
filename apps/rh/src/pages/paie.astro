@@ -11,6 +11,7 @@ import {
   moisDemande,
   nomDuMois,
   PAYROLL_STATUS,
+  VOIENT_LES_MONTANTS,
 } from '@emela/shared/rh-data';
 import type { Campagne, MoisVide, PayrollRun } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -60,7 +61,7 @@ const listes = [
             campagne={campagne}
             profils={profils}
             adresse={`/paie?mois=${cle}`}
-            bulletins={profils.includes('paie')}
+            bulletins={VOIENT_LES_MONTANTS.some((p) => profils.includes(p))}
           />
           {campagne.exists && (
             <p class="mois-liens">

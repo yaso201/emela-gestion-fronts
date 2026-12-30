@@ -100,6 +100,13 @@ test('[P10 P11] écart après la validation : la paie voit et ne peut pas accept
   await expect(liste(paie).getByRole('button', { name: /malgré|Accepter/ })).toHaveCount(0);
   expect((await mois(MAI)).status).toBe('Validee direction');
 
+  // La fiche est corrigée : la vérification retire la liste, elle ne laisse pas l'ancienne à l'écran.
+  await remettre();
+  await paie.getByRole('button', { name: 'Vérifier maintenant' }).click();
+  await expect(paie.locator('[data-verdict]')).toContainText('Aucun écart');
+  await expect(liste(paie)).toBeHidden();
+  await changerBase(0, 3333);
+
   const direction = await ouvrir(browser, RH, 'direction', ECRAN);
   await direction.locator('[data-geste="accept_gaps"]').click();
   await liste(direction).getByRole('textbox').fill('Voulu');

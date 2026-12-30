@@ -1,5 +1,12 @@
 import type { APIRoute } from 'astro';
-import { getDebutPrime, repondre, repondreRefus, terminerPrime } from '@emela/shared/rh-data';
+import {
+  getDebutPrime,
+  RefusServeur,
+  repondre,
+  repondreRefus,
+  SANS_CONFIRMATION,
+  terminerPrime,
+} from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -18,6 +25,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     await terminerPrime(String(lu.prime), debut, fin);
     return repondre({ fin });
   } catch (e) {
+    if (!(e instanceof RefusServeur) || e.status >= 500) {
+      console.error('[api/primes/terminer]', e instanceof Error ? e.message : 'erreur inconnue');
+      return repondre({ error: SANS_CONFIRMATION }, 502);
+    }
     return repondreRefus(e, 'api/primes/terminer', 'La prime n’a pas été arrêtée.');
   }
 };

@@ -14,6 +14,11 @@ test.beforeAll(async () => {
   base = await Base.ouvrir('gestpaie');
   [{ name: paye }] = await base.liste('Employee', { user_id: 'rf-g-paye@exemple.test' });
   for (const p of [JUIN, JUILLET, AOUT]) await libererMois(p);
+  // Ce qu'un passage précédent a laissé.
+  const admin = await Base.ouvrir('admin'); // la paie ne supprime aucune prime
+  for (const { name } of await admin.liste('Prime Assignment', { target_employee: paye }))
+    await admin.supprimer('Prime Assignment', name);
+  await admin.fermer();
 });
 test.afterAll(async () => {
   for (const p of [JUIN, JUILLET, AOUT]) await libererMois(p);
@@ -37,11 +42,6 @@ test('[P03 P08] une prime affectée ne change pas un bulletin émis, paie le moi
   browser,
 }) => {
   test.setTimeout(90_000);
-  for (const { name } of await base.liste('Prime Assignment', {
-    target_employee: paye,
-    effective_to: ['is', 'not set'],
-  }))
-    await base.modifier('Prime Assignment', name, { effective_to: '2027-05-31' });
   const juin = await amenerMois(JUIN, 'Generee');
   const avant = await bulletin(juin);
 

@@ -94,6 +94,14 @@ test('[P10] compte rendu vide : il le dit', async ({ browser }) => {
   await expect(ecran.getByRole('link', { name: /personne n’est laissé de côté/ })).toBeVisible();
 });
 
+test('[P07] un mois pas encore ouvert : « Validations » le dit et laisse en choisir un autre', async ({ browser }) => {
+  const ecran = await ouvrir(browser, RH, 'finance', '/validation?mois=2027-09');
+  await expect(ecran.getByText('Mois pas ouvert : septembre 2027')).toBeVisible();
+  await ecran.getByLabel('Mois', { exact: true }).selectOption('10');
+  await ecran.getByRole('button', { name: 'Voir' }).click();
+  await expect(ecran.getByRole('heading', { name: 'octobre 2027' })).toBeVisible();
+});
+
 test('[P11] clavier : un tiroir fermé ne prend pas le curseur ; ouvert, il le garde et le rend', async ({
   browser,
 }) => {
