@@ -14,7 +14,9 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   if (!sid) return redirect('/connexion?error=auth');
 
   cookies.set('sid', sid, {
-    path: '/', httpOnly: true, sameSite: 'lax',
+    path: '/',
+    httpOnly: true,
+    sameSite: 'lax',
     secure: Boolean((import.meta as any).env?.PROD),
   });
   return redirect('/');

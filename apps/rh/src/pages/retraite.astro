@@ -28,211 +28,648 @@ try {
   console.error('[retraite] cohorte indisponible', e);
   cohortError = 'Cohorte indisponible (erreur back) — le statut individuel reste fonctionnel.';
 }
-const fmtFr = (s?: string) => { if (!s) return '—'; const p = String(s).split('-'); return p.length < 3 ? s : `${+p[2]}/${+p[1]}/${p[0]}`; };
+const fmtFr = (s?: string) => {
+  if (!s) return '—';
+  const p = String(s).split('-');
+  return p.length < 3 ? s : `${+p[2]}/${+p[1]}/${p[0]}`;
+};
 ---
+
 <Layout title="Retraite — emela RH" page="retraite">
-<style is:global>
-  .rt-grid { display:grid; grid-template-columns:340px 1fr; gap:var(--space-6); align-items:start; }
-  @media (max-width:980px){ .rt-grid { grid-template-columns:1fr; } }
-  .rt-list { background:var(--surface-paper); border:1px solid var(--border-default); border-radius:var(--radius-lg); overflow:hidden; }
-  .rt-list-head { padding:var(--space-4) var(--space-5); border-bottom:1px solid var(--border-subtle); }
-  .rt-list-scroll { max-height:560px; overflow-y:auto; }
-  .rt-emp { display:flex; align-items:center; gap:var(--space-4); padding:var(--space-4) var(--space-5); border-top:1px solid var(--border-subtle); cursor:pointer; background:none; border-left:0; border-right:0; border-bottom:0; width:100%; text-align:left; font:inherit; color:inherit; transition:background var(--duration-fast); }
-  .rt-emp:first-child { border-top:0; }
-  .rt-emp:hover { background:var(--sand-25); }
-  .rt-emp.is-sel { background:var(--ink-50); }
-  .rt-emp .av { width:34px; height:34px; border-radius:50%; background:var(--ink-100); color:var(--ink-800); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex-shrink:0; }
-  .rt-emp .m { flex:1; min-width:0; display:flex; flex-direction:column; }
-  .rt-emp .nm { font-size:var(--text-sm); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .rt-emp .mt { font-size:var(--text-xs); color:var(--text-tertiary); }
-  .rt-detail { background:var(--surface-paper); border:1px solid var(--border-default); border-radius:var(--radius-lg); overflow:hidden; }
-  .rt-dhead { display:flex; align-items:center; gap:var(--space-4); padding:var(--space-6) var(--space-7); border-bottom:1px solid var(--border-subtle); }
-  .rt-dhead .av { width:46px; height:46px; border-radius:50%; background:var(--ink-100); color:var(--ink-800); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:15px; flex-shrink:0; }
-  .rt-dhead .nm { font-size:var(--text-lg); font-weight:600; }
-  .rt-dhead .mt { font-size:var(--text-sm); color:var(--text-tertiary); margin-top:1px; }
-  .rt-facts { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--border-subtle); }
-  @media (max-width:560px){ .rt-facts { grid-template-columns:repeat(2,1fr); } }
-  .rt-fact { background:var(--surface-paper); padding:var(--space-5) var(--space-6); }
-  .rt-fact .k { font-size:var(--text-2xs); font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--text-tertiary); }
-  .rt-fact .v { font-size:var(--text-lg); font-weight:700; margin-top:var(--space-2); font-variant-numeric:tabular-nums; }
-  .rt-fact .v.sm { font-size:var(--text-base); }
-  .rt-career { padding:var(--space-6) var(--space-7); border-top:1px solid var(--border-subtle); }
-  .rt-tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--space-4); margin-top:var(--space-4); }
-  @media (max-width:560px){ .rt-tiles { grid-template-columns:1fr; } }
-  .rt-tile { border:1px solid var(--border-default); border-radius:var(--radius-md); padding:var(--space-5); }
-  .rt-tile .tk { font-size:var(--text-xs); color:var(--text-tertiary); display:flex; align-items:center; gap:var(--space-2); }
-  .rt-tile .tv { font-size:var(--text-xl); font-weight:700; font-family:var(--font-mono); font-variant-numeric:tabular-nums; margin-top:var(--space-3); }
-  .rt-foot { display:flex; gap:var(--space-3); align-items:center; padding:var(--space-5) var(--space-7); border-top:1px solid var(--border-subtle); background:var(--sand-25); flex-wrap:wrap; }
-  .rt-empty { padding:var(--space-13) var(--space-7); text-align:center; color:var(--text-tertiary); }
-  .gap-card { border:1.5px dashed var(--border-strong); border-radius:var(--radius-lg); background:var(--sand-25); padding:var(--space-7); display:flex; gap:var(--space-5); align-items:flex-start; margin-bottom:var(--space-4); }
-  .gap-card .g-ic { width:44px; height:44px; border-radius:var(--radius-md); background:var(--warning-50); color:var(--warning-700); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
-  .gap-card .g-tt { font-size:var(--text-base); font-weight:600; margin-bottom:var(--space-2); }
-  .gap-card p { font-size:var(--text-sm); color:var(--text-secondary); line-height:var(--leading-relaxed); margin:0; }
-  .gap-card .todo { font-family:var(--font-mono); font-size:var(--text-xs); background:var(--ink-900); color:#fff; padding:2px 8px; border-radius:var(--radius-xs); display:inline-block; margin-top:var(--space-3); }
-  .mono-sm { font-family:var(--font-mono); font-size:var(--text-xs); color:var(--text-tertiary); }
-</style>
-
-<main class="rh-page" data-alert-months={cohort.alert_months_before != null ? String(cohort.alert_months_before) : ""}>
-  <div class="rh-pagehead">
-    <div>
-      <h1>Retraite</h1>
-      <p class="sub">Suivi des départs · régime CNSS (âge légal <b>60 ans</b>) · le SIRH <b>suit</b>, la CNSS <b>calcule</b> la pension</p>
-    </div>
-  </div>
-
-  <div class="em-alert em-alert--info" style="margin-bottom:var(--space-7)">
-    <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span>
-    <div class="em-alert-body"><span class="em-alert-text">Consultation <b>HR-administrée</b> : statut et relevé de carrière de n'importe quel salarié, réservés RH / paie / direction. Le montant de la pension n'est <b>pas</b> calculé ici — il relève de la CNSS (réf. A7).</span></div>
-  </div>
-
-  <!-- Cohorte d'approche — M0-⑦ : alimentée par retirement_cohort (seuil = paramètre back) -->
-  <p class="rh-section-label"><svg class="ico-sm"><use href="#i-flag"/></svg>Cohorte d'approche{cohort.alert_months_before != null && <> — fenêtre <b>{cohort.alert_months_before} mois</b> <span class="mono-sm">(RETIREMENT.ALERT_MONTHS_BEFORE)</span></>}</p>
-  {(cohortError || cohort.error) ? (
-    <div class="gap-card">
-      <span class="g-ic"><svg class="ico-lg"><use href="#i-warning"/></svg></span>
-      <div>
-        <div class="g-tt">Cohorte indisponible</div>
-        <p>{cohortError || <>Réponse back (pattern L6a) : <span class="mono-sm">{cohort.error}</span>. Renseigner les paramètres retraite (<span class="mono-sm">{(cohort.missing ?? []).join(', ')}</span>) dans Payroll Parameter — la page reste fonctionnelle, aucune alerte n'est fabriquée.</>}</p>
-      </div>
-    </div>
-  ) : (
-    <div style="margin-bottom:var(--space-7)">
-      <div class="em-table-wrap">
-        <table class="em-table">
-          <thead><tr><th>Salarié</th><th>Départ légal</th><th class="em-cell-num">Mois restants</th><th>Statut</th></tr></thead>
-          <tbody>
-            {cohort.alertes.length === 0 && <tr><td colspan="4" style="color:var(--text-tertiary)">Aucun salarié actif dans la fenêtre d'alerte.</td></tr>}
-            {cohort.alertes.map((a) => (
-              <tr>
-                <td><b>{a.employee_name}</b> <span class="mono-sm">{a.employee}</span></td>
-                <td>{fmtFr(a.legal_retirement_date)}</td>
-                <td class="em-cell-num num">{a.overdue ? '—' : a.months_to_retirement}</td>
-                <td>{a.overdue
-                  ? <span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>Âge légal dépassé</span>
-                  : <span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Départ proche</span>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {cohort.incomplets.length > 0 && (
-        <div class="em-alert em-alert--warning" style="margin-top:var(--space-4)">
-          <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span>
-          <div class="em-alert-body"><span class="em-alert-text"><b>{cohort.incomplets.length}</b> dossier(s) actif(s) sans date de naissance — invisibles de la cohorte tant que le dossier n'est pas complété : {cohort.incomplets.map((i) => i.employee_name || i.employee).join(', ')}.</span></div>
-        </div>
-      )}
-    </div>
-  )}
-
-  {directoryUnavailable && <div class="rh-rolebar readonly"><span class="em-badge em-badge--warning"><svg class="ico-sm"><use href="#i-warning"/></svg>Annuaire indisponible</span><span>Annuaire non lisible pour votre profil (permission Employee absente) — la consultation par la liste est indisponible. Frontière de permission, pas une panne. Élargissement éventuel = décision de la matrice des rôles (CH-RÔLES).</span></div>}
-
-  <p class="rh-section-label"><svg class="ico-sm"><use href="#i-clock"/></svg>Statut individuel &amp; relevé de carrière</p>
-  <div class="rt-grid">
-    <div class="rt-list">
-      <div class="rt-list-head">
-        <div class="em-input-wrap">
-          <span class="em-input-icon"><svg class="ico-sm"><use href="#i-search"/></svg></span>
-          <input class="em-input" type="search" placeholder="Rechercher un salarié…" aria-label="Rechercher" data-search />
-        </div>
-      </div>
-      <div class="rt-list-scroll">
-        {directory.map((e) => (
-          <button class="rt-emp" data-emp={e.id} data-name={e.employeeName} data-search={`${e.employeeName} ${e.id} ${e.department}`.toLowerCase()}>
-            <span class="av">{e.initials}</span>
-            <span class="m"><span class="nm">{e.employeeName}</span><span class="mt">{e.designation} · {e.department}</span></span>
-          </button>
-        ))}
-      </div>
-    </div>
-
-    <div class="rt-detail" data-detail>
-      <div class="rt-empty">
-        <svg class="ico-lg" style="width:40px;height:40px;color:var(--border-strong)"><use href="#i-clock"/></svg>
-        <div style="font-size:var(--text-sm);margin-top:var(--space-4)">Sélectionnez un salarié pour afficher son statut retraite.</div>
-      </div>
-    </div>
-  </div>
-</main>
-
-<script is:inline>
-  // Retraite : sélection salarié → POST /api/retraite/status → rendu du statut (back)
-  // + relevé de carrière. Aucun calcul retraite côté client : le back est l'autorité.
-  (function () {
-    var ELIG_LABEL = { pension: 'Pension (≥ 180 mois)', allocation: 'Allocation de vieillesse', aucun: 'Aucun droit constitué' };
-    var ELIG_VAR = { pension: 'success', allocation: 'info', aucun: 'neutral' };
-    // M0-⑦ : seuil dérivé de la réponse retirement_cohort (SSR, data-attr) —
-    // plus AUCUNE fenêtre codée front ; seuil absent → badge « Départ proche » omis.
-    var amRaw = (document.querySelector('main[data-alert-months]') || {getAttribute:function(){return '';}}).getAttribute('data-alert-months');
-    var ALERT_MONTHS = amRaw === '' || amRaw == null ? null : parseInt(amRaw, 10);
-
-    function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-    function initials(n) { return (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(function (w) { return w[0] || ''; }).join('').toUpperCase(); }
-    function fmtD(s) { if (!s) return '—'; var p = String(s).split('-'); if (p.length < 3) return s; return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }); }
-    function badge(s) {
-      if (s.error) return '<span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>Paramètre manquant</span>';
-      if (s.retired) return '<span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Âge légal atteint</span>';
-      if (ALERT_MONTHS != null && typeof s.months_to_retirement === 'number' && s.months_to_retirement <= ALERT_MONTHS) return '<span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Départ proche</span>';
-      if (s.early_retirement_possible) return '<span class="em-badge em-badge--sm em-badge--info"><span class="em-badge-dot"></span>Anticipé possible</span>';
-      return '<span class="em-badge em-badge--sm em-badge--neutral"><span class="em-badge-dot"></span>En activité</span>';
+  <style is:global>
+    .rt-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: var(--space-6);
+      align-items: start;
     }
-    function fact(k, v, sm) { return '<div class="rt-fact"><div class="k">' + k + '</div><div class="v' + (sm ? ' sm' : '') + '">' + v + '</div></div>'; }
-
-    var box = document.querySelector('[data-detail]');
-    var selected = null;
-
-    function loading(name) {
-      box.innerHTML = '<div class="rt-empty"><div style="font-size:var(--text-sm)">Lecture du statut de ' + esc(name) + '…</div></div>';
-    }
-    function renderError(msg) {
-      box.innerHTML = '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><span class="em-alert-text">' + esc(msg) + '</span></div></div></div>';
-    }
-    function render(name, id, data) {
-      var s = data.status || {}; var c = data.career || {};
-      var head = '<div class="rt-dhead"><span class="av">' + initials(name) + '</span><div style="flex:1;min-width:0"><div class="nm">' + esc(name) + '</div><div class="mt"><span class="mono-sm">' + esc(id) + '</span></div></div>' + badge(s) + '</div>';
-      if (s.error) {
-        box.innerHTML = head + '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Statut indisponible</div><span class="em-alert-text">Réponse back : <span class="mono-sm">{ "employee": "' + esc(s.employee || id) + '", "error": "' + esc(s.error) + '" }</span>. Le dossier salarié doit être complété avant tout suivi retraite (pattern L6a — la page affiche l\'erreur sans planter).</span></div></div></div>';
-        return;
+    @media (max-width: 980px) {
+      .rt-grid {
+        grid-template-columns: 1fr;
       }
-      var facts = '<div class="rt-facts">'
-        + fact('Âge', esc(s.age) + ' ans')
-        + fact('Départ légal', fmtD(s.legal_retirement_date), true)
-        + fact('Mois avant départ', s.retired ? '<span style="color:var(--warning-700)">atteint</span>' : esc(s.months_to_retirement))
-        + fact('Mois cotisés', esc(s.months_contributed))
-        + fact('Éligibilité', '<span class="em-badge em-badge--sm em-badge--' + (ELIG_VAR[s.eligibility] || 'neutral') + '">' + (ELIG_LABEL[s.eligibility] || esc(s.eligibility)) + '</span>', true)
-        + fact('Départ anticipé', s.early_retirement_possible ? '<span style="color:var(--success-700)">possible</span>' : '—')
-        + '</div>';
-      var career = '<div class="rt-career"><p class="rh-section-label" style="margin:0 0 var(--space-2)"><svg class="ico-sm"><use href="#i-coins"/></svg>Relevé de carrière</p>'
-        + '<div class="rt-tiles">'
-        + '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-cal"/></svg>Mois cotisés</div><div class="tv">' + esc(c.mois_cotises != null ? c.mois_cotises : '—') + '</div></div>'
-        + '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-money"/></svg>Brut cotisé cumulé</div><div class="tv" style="font-size:var(--text-lg)">' + window.fcfa(c.total_brut_cotise || 0) + '</div></div>'
-        + '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-shieldcheck"/></svg>CNSS salariale</div><div class="tv" style="font-size:var(--text-lg)">' + window.fcfa(c.total_cnss_salarie || 0) + '</div></div>'
-        + '</div>'
-        + '<div class="em-alert em-alert--neutral" style="margin-top:var(--space-5)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span><div class="em-alert-body"><span class="em-alert-text">Le <b>montant de pension</b> n\'est pas calculé par le SIRH : ces éléments pré-constituent le dossier CNSS, source officielle du calcul.</span></div></div>'
-        + '</div>';
-      box.innerHTML = head + facts + career;
+    }
+    .rt-list {
+      background: var(--surface-paper);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .rt-list-head {
+      padding: var(--space-4) var(--space-5);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .rt-list-scroll {
+      max-height: 560px;
+      overflow-y: auto;
+    }
+    .rt-emp {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      padding: var(--space-4) var(--space-5);
+      border-top: 1px solid var(--border-subtle);
+      cursor: pointer;
+      background: none;
+      border-left: 0;
+      border-right: 0;
+      border-bottom: 0;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      transition: background var(--duration-fast);
+    }
+    .rt-emp:first-child {
+      border-top: 0;
+    }
+    .rt-emp:hover {
+      background: var(--sand-25);
+    }
+    .rt-emp.is-sel {
+      background: var(--ink-50);
+    }
+    .rt-emp .av {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--ink-100);
+      color: var(--ink-800);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .rt-emp .m {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .rt-emp .nm {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .rt-emp .mt {
+      font-size: var(--text-xs);
+      color: var(--text-tertiary);
+    }
+    .rt-detail {
+      background: var(--surface-paper);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .rt-dhead {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      padding: var(--space-6) var(--space-7);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .rt-dhead .av {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--ink-100);
+      color: var(--ink-800);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+    .rt-dhead .nm {
+      font-size: var(--text-lg);
+      font-weight: 600;
+    }
+    .rt-dhead .mt {
+      font-size: var(--text-sm);
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+    .rt-facts {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border-subtle);
+    }
+    @media (max-width: 560px) {
+      .rt-facts {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+    .rt-fact {
+      background: var(--surface-paper);
+      padding: var(--space-5) var(--space-6);
+    }
+    .rt-fact .k {
+      font-size: var(--text-2xs);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+    }
+    .rt-fact .v {
+      font-size: var(--text-lg);
+      font-weight: 700;
+      margin-top: var(--space-2);
+      font-variant-numeric: tabular-nums;
+    }
+    .rt-fact .v.sm {
+      font-size: var(--text-base);
+    }
+    .rt-career {
+      padding: var(--space-6) var(--space-7);
+      border-top: 1px solid var(--border-subtle);
+    }
+    .rt-tiles {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--space-4);
+      margin-top: var(--space-4);
+    }
+    @media (max-width: 560px) {
+      .rt-tiles {
+        grid-template-columns: 1fr;
+      }
+    }
+    .rt-tile {
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: var(--space-5);
+    }
+    .rt-tile .tk {
+      font-size: var(--text-xs);
+      color: var(--text-tertiary);
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .rt-tile .tv {
+      font-size: var(--text-xl);
+      font-weight: 700;
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      margin-top: var(--space-3);
+    }
+    .rt-foot {
+      display: flex;
+      gap: var(--space-3);
+      align-items: center;
+      padding: var(--space-5) var(--space-7);
+      border-top: 1px solid var(--border-subtle);
+      background: var(--sand-25);
+      flex-wrap: wrap;
+    }
+    .rt-empty {
+      padding: var(--space-13) var(--space-7);
+      text-align: center;
+      color: var(--text-tertiary);
+    }
+    .gap-card {
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      background: var(--sand-25);
+      padding: var(--space-7);
+      display: flex;
+      gap: var(--space-5);
+      align-items: flex-start;
+      margin-bottom: var(--space-4);
+    }
+    .gap-card .g-ic {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: var(--warning-50);
+      color: var(--warning-700);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .gap-card .g-tt {
+      font-size: var(--text-base);
+      font-weight: 600;
+      margin-bottom: var(--space-2);
+    }
+    .gap-card p {
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+      line-height: var(--leading-relaxed);
+      margin: 0;
+    }
+    .gap-card .todo {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      background: var(--ink-900);
+      color: #fff;
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
+      display: inline-block;
+      margin-top: var(--space-3);
+    }
+    .mono-sm {
+      font-family: var(--font-mono);
+      font-size: var(--text-xs);
+      color: var(--text-tertiary);
+    }
+  </style>
+
+  <main
+    class="rh-page"
+    data-alert-months={cohort.alert_months_before != null ? String(cohort.alert_months_before) : ''}
+  >
+    <div class="rh-pagehead">
+      <div>
+        <h1>Retraite</h1>
+        <p class="sub">
+          Suivi des départs · régime CNSS (âge légal <b>60 ans</b>) · le SIRH <b>suit</b>, la CNSS <b>calcule</b> la pension
+        </p>
+      </div>
+    </div>
+
+    <div class="em-alert em-alert--info" style="margin-bottom:var(--space-7)">
+      <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span>
+      <div class="em-alert-body">
+        <span class="em-alert-text"
+          >Consultation <b>HR-administrée</b> : statut et relevé de carrière de n'importe quel salarié, réservés RH / paie
+          / direction. Le montant de la pension n'est <b>pas</b> calculé ici — il relève de la CNSS (réf. A7).</span
+        >
+      </div>
+    </div>
+
+    <!-- Cohorte d'approche — M0-⑦ : alimentée par retirement_cohort (seuil = paramètre back) -->
+    <p class="rh-section-label">
+      <svg class="ico-sm"><use href="#i-flag"></use></svg>Cohorte d'approche{
+        cohort.alert_months_before != null && (
+          <>
+            {' '}
+            — fenêtre <b>{cohort.alert_months_before} mois</b>{' '}
+            <span class="mono-sm">(RETIREMENT.ALERT_MONTHS_BEFORE)</span>
+          </>
+        )
+      }
+    </p>
+    {
+      cohortError || cohort.error ? (
+        <div class="gap-card">
+          <span class="g-ic">
+            <svg class="ico-lg">
+              <use href="#i-warning" />
+            </svg>
+          </span>
+          <div>
+            <div class="g-tt">Cohorte indisponible</div>
+            <p>
+              {cohortError || (
+                <>
+                  Réponse back (pattern L6a) : <span class="mono-sm">{cohort.error}</span>. Renseigner les paramètres
+                  retraite (<span class="mono-sm">{(cohort.missing ?? []).join(', ')}</span>) dans Payroll Parameter —
+                  la page reste fonctionnelle, aucune alerte n'est fabriquée.
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div style="margin-bottom:var(--space-7)">
+          <div class="em-table-wrap">
+            <table class="em-table">
+              <thead>
+                <tr>
+                  <>
+                    <th>Salarié</th>
+                    <th>Départ légal</th>
+                    <th class="em-cell-num">Mois restants</th>
+                    <th>Statut</th>
+                  </>
+                </tr>
+              </thead>
+              <tbody>
+                {cohort.alertes.length === 0 && (
+                  <tr>
+                    <td colspan="4" style="color:var(--text-tertiary)">
+                      Aucun salarié actif dans la fenêtre d'alerte.
+                    </td>
+                  </tr>
+                )}
+                {cohort.alertes.map((a) => (
+                  <tr>
+                    <td>
+                      <b>{a.employee_name}</b> <span class="mono-sm">{a.employee}</span>
+                    </td>
+                    <td>{fmtFr(a.legal_retirement_date)}</td>
+                    <td class="em-cell-num num">{a.overdue ? '—' : a.months_to_retirement}</td>
+                    <td>
+                      {a.overdue ? (
+                        <span class="em-badge em-badge--sm em-badge--error">
+                          <span class="em-badge-dot" />
+                          Âge légal dépassé
+                        </span>
+                      ) : (
+                        <span class="em-badge em-badge--sm em-badge--warning">
+                          <span class="em-badge-dot" />
+                          Départ proche
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {cohort.incomplets.length > 0 && (
+            <div class="em-alert em-alert--warning" style="margin-top:var(--space-4)">
+              <span class="em-alert-icon">
+                <svg class="ico-sm">
+                  <use href="#i-warning" />
+                </svg>
+              </span>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  <b>{cohort.incomplets.length}</b> dossier(s) actif(s) sans date de naissance — invisibles de la
+                  cohorte tant que le dossier n'est pas complété :{' '}
+                  {cohort.incomplets.map((i) => i.employee_name || i.employee).join(', ')}.
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )
     }
 
-    async function select(btn) {
-      var id = btn.getAttribute('data-emp'); var name = btn.getAttribute('data-name');
-      if (selected === id) return;
-      selected = id;
-      document.querySelectorAll('.rt-emp').forEach(function (b) { b.classList.toggle('is-sel', b === btn); });
-      loading(name);
-      try {
-        var res = await fetch('/api/retraite/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ employee: id }) });
-        var d = await res.json();
-        if (!res.ok) { renderError(d.error || 'Échec de la lecture du statut retraite.'); return; }
-        render(name, id, d);
-      } catch (_) { renderError('Erreur réseau.'); }
+    {
+      directoryUnavailable && (
+        <div class="rh-rolebar readonly">
+          <>
+            <span class="em-badge em-badge--warning">
+              <svg class="ico-sm">
+                <use href="#i-warning" />
+              </svg>
+              Annuaire indisponible
+            </span>
+            <span>
+              Annuaire non lisible pour votre profil (permission Employee absente) — la consultation par la liste est
+              indisponible. Frontière de permission, pas une panne. Élargissement éventuel = décision de la matrice des
+              rôles (CH-RÔLES).
+            </span>
+          </>
+        </div>
+      )
     }
 
-    document.querySelectorAll('.rt-emp').forEach(function (b) { b.addEventListener('click', function () { select(b); }); });
+    <p class="rh-section-label">
+      <svg class="ico-sm"><use href="#i-clock"></use></svg>Statut individuel &amp; relevé de carrière
+    </p>
+    <div class="rt-grid">
+      <div class="rt-list">
+        <div class="rt-list-head">
+          <div class="em-input-wrap">
+            <span class="em-input-icon"><svg class="ico-sm"><use href="#i-search"></use></svg></span>
+            <input
+              class="em-input"
+              type="search"
+              placeholder="Rechercher un salarié…"
+              aria-label="Rechercher"
+              data-search
+            />
+          </div>
+        </div>
+        <div class="rt-list-scroll">
+          {
+            directory.map((e) => (
+              <button
+                class="rt-emp"
+                data-emp={e.id}
+                data-name={e.employeeName}
+                data-search={`${e.employeeName} ${e.id} ${e.department}`.toLowerCase()}
+              >
+                <span class="av">{e.initials}</span>
+                <span class="m">
+                  <>
+                    <span class="nm">{e.employeeName}</span>
+                    <span class="mt">
+                      {e.designation} · {e.department}
+                    </span>
+                  </>
+                </span>
+              </button>
+            ))
+          }
+        </div>
+      </div>
 
-    var search = document.querySelector('[data-search]');
-    if (search) search.addEventListener('input', function (e) {
-      var q = e.target.value.toLowerCase();
-      document.querySelectorAll('.rt-emp').forEach(function (b) { b.hidden = q && b.getAttribute('data-search').indexOf(q) < 0; });
-    });
-  })();
-</script>
+      <div class="rt-detail" data-detail>
+        <div class="rt-empty">
+          <svg class="ico-lg" style="width:40px;height:40px;color:var(--border-strong)"><use href="#i-clock"></use></svg
+          >
+          <div style="font-size:var(--text-sm);margin-top:var(--space-4)">
+            Sélectionnez un salarié pour afficher son statut retraite.
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script is:inline>
+    // Retraite : sélection salarié → POST /api/retraite/status → rendu du statut (back)
+    // + relevé de carrière. Aucun calcul retraite côté client : le back est l'autorité.
+    (function () {
+      var ELIG_LABEL = {
+        pension: 'Pension (≥ 180 mois)',
+        allocation: 'Allocation de vieillesse',
+        aucun: 'Aucun droit constitué',
+      };
+      var ELIG_VAR = { pension: 'success', allocation: 'info', aucun: 'neutral' };
+      // M0-⑦ : seuil dérivé de la réponse retirement_cohort (SSR, data-attr) —
+      // plus AUCUNE fenêtre codée front ; seuil absent → badge « Départ proche » omis.
+      var amRaw = (
+        document.querySelector('main[data-alert-months]') || {
+          getAttribute: function () {
+            return '';
+          },
+        }
+      ).getAttribute('data-alert-months');
+      var ALERT_MONTHS = amRaw === '' || amRaw == null ? null : parseInt(amRaw, 10);
+
+      function esc(s) {
+        return (s == null ? '' : String(s)).replace(/[&<>"]/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+        });
+      }
+      function initials(n) {
+        return (n || '?')
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map(function (w) {
+            return w[0] || '';
+          })
+          .join('')
+          .toUpperCase();
+      }
+      function fmtD(s) {
+        if (!s) return '—';
+        var p = String(s).split('-');
+        if (p.length < 3) return s;
+        return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('fr-FR', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        });
+      }
+      function badge(s) {
+        if (s.error)
+          return '<span class="em-badge em-badge--sm em-badge--error"><span class="em-badge-dot"></span>Paramètre manquant</span>';
+        if (s.retired)
+          return '<span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Âge légal atteint</span>';
+        if (
+          ALERT_MONTHS != null &&
+          typeof s.months_to_retirement === 'number' &&
+          s.months_to_retirement <= ALERT_MONTHS
+        )
+          return '<span class="em-badge em-badge--sm em-badge--warning"><span class="em-badge-dot"></span>Départ proche</span>';
+        if (s.early_retirement_possible)
+          return '<span class="em-badge em-badge--sm em-badge--info"><span class="em-badge-dot"></span>Anticipé possible</span>';
+        return '<span class="em-badge em-badge--sm em-badge--neutral"><span class="em-badge-dot"></span>En activité</span>';
+      }
+      function fact(k, v, sm) {
+        return (
+          '<div class="rt-fact"><div class="k">' +
+          k +
+          '</div><div class="v' +
+          (sm ? ' sm' : '') +
+          '">' +
+          v +
+          '</div></div>'
+        );
+      }
+
+      var box = document.querySelector('[data-detail]');
+      var selected = null;
+
+      function loading(name) {
+        box.innerHTML =
+          '<div class="rt-empty"><div style="font-size:var(--text-sm)">Lecture du statut de ' +
+          esc(name) +
+          '…</div></div>';
+      }
+      function renderError(msg) {
+        box.innerHTML =
+          '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><span class="em-alert-text">' +
+          esc(msg) +
+          '</span></div></div></div>';
+      }
+      function render(name, id, data) {
+        var s = data.status || {};
+        var c = data.career || {};
+        var head =
+          '<div class="rt-dhead"><span class="av">' +
+          initials(name) +
+          '</span><div style="flex:1;min-width:0"><div class="nm">' +
+          esc(name) +
+          '</div><div class="mt"><span class="mono-sm">' +
+          esc(id) +
+          '</span></div></div>' +
+          badge(s) +
+          '</div>';
+        if (s.error) {
+          box.innerHTML =
+            head +
+            '<div style="padding:var(--space-7)"><div class="em-alert em-alert--error"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"/></svg></span><div class="em-alert-body"><div class="em-alert-title">Statut indisponible</div><span class="em-alert-text">Réponse back : <span class="mono-sm">{ "employee": "' +
+            esc(s.employee || id) +
+            '", "error": "' +
+            esc(s.error) +
+            '" }</span>. Le dossier salarié doit être complété avant tout suivi retraite (pattern L6a — la page affiche l\'erreur sans planter).</span></div></div></div>';
+          return;
+        }
+        var facts =
+          '<div class="rt-facts">' +
+          fact('Âge', esc(s.age) + ' ans') +
+          fact('Départ légal', fmtD(s.legal_retirement_date), true) +
+          fact(
+            'Mois avant départ',
+            s.retired ? '<span style="color:var(--warning-700)">atteint</span>' : esc(s.months_to_retirement),
+          ) +
+          fact('Mois cotisés', esc(s.months_contributed)) +
+          fact(
+            'Éligibilité',
+            '<span class="em-badge em-badge--sm em-badge--' +
+              (ELIG_VAR[s.eligibility] || 'neutral') +
+              '">' +
+              (ELIG_LABEL[s.eligibility] || esc(s.eligibility)) +
+              '</span>',
+            true,
+          ) +
+          fact(
+            'Départ anticipé',
+            s.early_retirement_possible ? '<span style="color:var(--success-700)">possible</span>' : '—',
+          ) +
+          '</div>';
+        var career =
+          '<div class="rt-career"><p class="rh-section-label" style="margin:0 0 var(--space-2)"><svg class="ico-sm"><use href="#i-coins"/></svg>Relevé de carrière</p>' +
+          '<div class="rt-tiles">' +
+          '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-cal"/></svg>Mois cotisés</div><div class="tv">' +
+          esc(c.mois_cotises != null ? c.mois_cotises : '—') +
+          '</div></div>' +
+          '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-money"/></svg>Brut cotisé cumulé</div><div class="tv" style="font-size:var(--text-lg)">' +
+          window.fcfa(c.total_brut_cotise || 0) +
+          '</div></div>' +
+          '<div class="rt-tile"><div class="tk"><svg class="ico-sm"><use href="#i-shieldcheck"/></svg>CNSS salariale</div><div class="tv" style="font-size:var(--text-lg)">' +
+          window.fcfa(c.total_cnss_salarie || 0) +
+          '</div></div>' +
+          '</div>' +
+          '<div class="em-alert em-alert--neutral" style="margin-top:var(--space-5)"><span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"/></svg></span><div class="em-alert-body"><span class="em-alert-text">Le <b>montant de pension</b> n\'est pas calculé par le SIRH : ces éléments pré-constituent le dossier CNSS, source officielle du calcul.</span></div></div>' +
+          '</div>';
+        box.innerHTML = head + facts + career;
+      }
+
+      async function select(btn) {
+        var id = btn.getAttribute('data-emp');
+        var name = btn.getAttribute('data-name');
+        if (selected === id) return;
+        selected = id;
+        document.querySelectorAll('.rt-emp').forEach(function (b) {
+          b.classList.toggle('is-sel', b === btn);
+        });
+        loading(name);
+        try {
+          var res = await fetch('/api/retraite/status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ employee: id }),
+          });
+          var d = await res.json();
+          if (!res.ok) {
+            renderError(d.error || 'Échec de la lecture du statut retraite.');
+            return;
+          }
+          render(name, id, d);
+        } catch (_) {
+          renderError('Erreur réseau.');
+        }
+      }
+
+      document.querySelectorAll('.rt-emp').forEach(function (b) {
+        b.addEventListener('click', function () {
+          select(b);
+        });
+      });
+
+      var search = document.querySelector('[data-search]');
+      if (search)
+        search.addEventListener('input', function (e) {
+          var q = e.target.value.toLowerCase();
+          document.querySelectorAll('.rt-emp').forEach(function (b) {
+            b.hidden = q && b.getAttribute('data-search').indexOf(q) < 0;
+          });
+        });
+    })();
+  </script>
 </Layout>

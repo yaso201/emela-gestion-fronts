@@ -25,11 +25,11 @@ Les 2 apps sont en **SSR** (`output: 'server'`, adapter **`@astrojs/cloudflare`*
 frontmatter (`const x = await getX()`) s'exécute **PAR REQUÊTE**, ce qui propage la session de
 l'utilisateur au back → chaque salarié voit SES données (indispensable avec `frappeSource`).
 
-| Mode | Effet | Statut |
-|---|---|---|
-| **SSR + `frappeSource`** | frontmatter par requête, session propagée | ✅ **configuré (prod)** |
-| Statique + `mockSource` | données de démo figées au build | démo (repasser `source = mockSource`) |
-| Statique + `frappeSource` | ❌ fetch au build sans session → faux | à ne pas faire |
+| Mode                      | Effet                                     | Statut                                |
+| ------------------------- | ----------------------------------------- | ------------------------------------- |
+| **SSR + `frappeSource`**  | frontmatter par requête, session propagée | ✅ **configuré (prod)**               |
+| Statique + `mockSource`   | données de démo figées au build           | démo (repasser `source = mockSource`) |
+| Statique + `frappeSource` | ❌ fetch au build sans session → faux     | à ne pas faire                        |
 
 > Alternative serveur Node si vous ne déployez pas sur Cloudflare : remplacer l'adapter par
 > `@astrojs/node` (`adapter: node({ mode: 'standalone' })`) dans `apps/*/astro.config.mjs`.
@@ -43,20 +43,24 @@ l'utilisateur au back → chaque salarié voit SES données (indispensable avec 
 
 La source active est **`frappeSource`** dans les deux `index.ts` (`mockSource` conservé pour
 revenir à la démo : remettre `const source = mockSource`).
+
 ```ts
 // packages/shared/src/{,rh/}data/index.ts
-const source: DataSource = frappeSource;   // ← actif (back benin_hr)
+const source: DataSource = frappeSource; // ← actif (back benin_hr)
 ```
+
 **Aucune page à modifier.** Les clients ciblent la surface back RÉELLE (méthodes
 whitelistées `cockpit.*`/`analytics.*`/`declarations.*`/`get_team_pending`/`retirement_*`
-+ REST `/api/resource` scopé par les permissions back). Voir le tableau **BACK-GAP** du
-README principal pour les getters encore en repli vide (à combler côté back si l'écran les exige).
+
+- REST `/api/resource` scopé par les permissions back). Voir le tableau **BACK-GAP** du
+  README principal pour les getters encore en repli vide (à combler côté back si l'écran les exige).
 
 ---
 
 ## 3. Environnement
 
 `PUBLIC_FRAPPE_URL` (cf. `apps/*/.env.example`), lue par les deux clients :
+
 - **VIDE = même origine** (recommandé) : le front est servi **sous le domaine Frappe**
   (reverse-proxy). Les appels `/api/...` portent le cookie de session → auth transparente.
 - **URL absolue = cross-origin** (ex. `https://hr.lanem.bj`) : nécessite côté Frappe le **CORS**
@@ -80,11 +84,13 @@ README principal pour les getters encore en repli vide (à combler côté back s
 ## 5. Cibles de déploiement
 
 ### Option A — même origine (recommandée)
+
 Servir le build derrière le **reverse-proxy du serveur Frappe** (nginx) sous des chemins dédiés,
 ex. `/hr/` (self-service) et `/hr/admin/` (rh), même domaine que `benin_hr`. Cookie de session
 partagé, zéro CORS. Régler `base` dans `astro.config` si sous-chemin.
 
 ### Option B — Cloudflare (convention des autres fronts LaNEM)
+
 Build SSR (adapter Cloudflare) déployé sur **Cloudflare Workers/Pages au push GitHub**, comme
 `admission-lanem` / `staff-lanem`. Configurer `PUBLIC_FRAPPE_URL` + le CORS/cookies Frappe
 (option cross-origin du §3). Un projet Cloudflare par app (ou un Worker routant les 2).

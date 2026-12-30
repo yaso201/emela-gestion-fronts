@@ -87,7 +87,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
     const apiAllowed = API_PROFILES[path];
     if (apiAllowed && (!prof.is_rh || !apiAllowed.some((p) => prof.profiles.includes(p)))) {
       return new Response(JSON.stringify({ error: 'Non autorisé.' }), {
-        status: 403, headers: { 'Content-Type': 'application/json' },
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
   } else if (path !== '/acces-refuse') {

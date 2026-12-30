@@ -9,7 +9,11 @@ const ACTIONS = new Set(['creer', 'valider', 'signer', 'diffuser']);
  *  vrai rôle (contrôleur HR Letter) — ici on relaie avec la session. */
 export const POST: APIRoute = async ({ request }) => {
   let body: any;
-  try { body = await request.json(); } catch { return json({ error: 'Requête invalide.' }, 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête invalide.' }, 400);
+  }
   const action = String(body?.action ?? '');
   if (!ACTIONS.has(action)) return json({ error: 'Action invalide.' }, 400);
   try {
@@ -22,8 +26,12 @@ export const POST: APIRoute = async ({ request }) => {
   } catch (e) {
     console.error('[api/courriers/lettres]', e);
     const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé pour cette transition.' : "Échec de l'opération." }, denied ? 403 : 400);
+    return json(
+      { error: denied ? 'Non autorisé pour cette transition.' : "Échec de l'opération." },
+      denied ? 403 : 400,
+    );
   }
 };
 
-const json = (d: unknown, s: number) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
+const json = (d: unknown, s: number) =>
+  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

@@ -30,7 +30,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   } catch (e) {
     console.error('[api/onboarding]', e);
     const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé pour ce provisioning.' : 'Échec du provisioning.' }, denied ? 403 : 400);
+    return json(
+      { error: denied ? 'Non autorisé pour ce provisioning.' : 'Échec du provisioning.' },
+      denied ? 403 : 400,
+    );
   }
 };
 

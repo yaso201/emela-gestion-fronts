@@ -8,4 +8,5 @@ interface Props {
 }
 const { name, cls = 'ico', style } = Astro.props;
 ---
+
 <svg class={cls} style={style}><use href={`#${name}`}></use></svg>

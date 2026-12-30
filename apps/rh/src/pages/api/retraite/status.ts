@@ -11,7 +11,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return json({ error: 'Non authentifié.' }, 401);
 
   let body: any;
-  try { body = await request.json(); } catch { return json({ error: 'Requête invalide.' }, 400); }
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'Requête invalide.' }, 400);
+  }
   const employee = String(body?.employee ?? '').trim();
   if (!employee) return json({ error: 'employee est requis.' }, 400);
   const reference_date = body?.reference_date ? String(body.reference_date) : undefined;
@@ -29,4 +33,5 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
 };
 
-const json = (d: unknown, s: number) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
+const json = (d: unknown, s: number) =>
+  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

@@ -62,11 +62,11 @@ export interface LeaveRequest {
 export type RequestCategory = 'leave' | 'advance' | 'expense' | 'attestation';
 
 export type RequestStatus =
-  | 'pending'     // En attente
-  | 'approved'    // Approuvée
-  | 'rejected'    // Refusée
-  | 'reimbursed'  // Remboursée
-  | 'issued';     // Délivrée (attestation)
+  | 'pending' // En attente
+  | 'approved' // Approuvée
+  | 'rejected' // Refusée
+  | 'reimbursed' // Remboursée
+  | 'issued'; // Délivrée (attestation)
 
 /** Une demande générique (congé, acompte, note de frais, attestation). */
 export interface HrRequest {

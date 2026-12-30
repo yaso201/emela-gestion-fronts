@@ -11,5 +11,7 @@
     "./rh-data": "./src/rh/data/index.ts",
     "./session": "./src/session.ts"
   },
-  "files": ["src"]
+  "files": [
+    "src"
+  ]
 }

@@ -21,7 +21,8 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       `${ROOT}/api/method/benin_hr.api.attestation_pdf.download_attestation_pdf?name=${encodeURIComponent(name)}`,
       { headers: { Cookie: `sid=${sid}` } },
     );
-    if (!res.ok) return new Response(res.status === 403 ? 'Non autorisé.' : 'Document indisponible.', { status: res.status });
+    if (!res.ok)
+      return new Response(res.status === 403 ? 'Non autorisé.' : 'Document indisponible.', { status: res.status });
     const buf = await res.arrayBuffer();
     return new Response(buf, {
       status: 200,

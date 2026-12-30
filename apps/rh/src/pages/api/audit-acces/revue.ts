@@ -7,7 +7,11 @@ export const prerender = false;
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return json({ error: 'Non authentifié.' }, 401);
   let body: any = {};
-  try { body = await request.json(); } catch { /* notes optionnelles */ }
+  try {
+    body = await request.json();
+  } catch {
+    /* notes optionnelles */
+  }
   try {
     return json(await recordAccessReview(body?.notes ? String(body.notes).trim() : undefined), 200);
   } catch (e) {
@@ -16,4 +20,5 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return json({ error: denied ? 'Non autorisé.' : 'Échec de l’enregistrement.' }, denied ? 403 : 400);
   }
 };
-const json = (d: unknown, s: number) => new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });
+const json = (d: unknown, s: number) =>
+  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

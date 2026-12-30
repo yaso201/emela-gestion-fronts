@@ -69,7 +69,9 @@ export async function frappeValidate(sid: string): Promise<boolean> {
 
 /** Profil RH dérivé des vrais rôles back. Sert AUSSI de validation de session
  *  (allow_guest=False → 403 si sid invalide). null = session invalide. */
-export async function frappeProfile(sid: string): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
+export async function frappeProfile(
+  sid: string,
+): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
   try {
     const res = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_my_profile`, {
       headers: { Accept: 'application/json', Cookie: `sid=${sid}` },
@@ -108,5 +110,7 @@ export async function frappeLogout(sid?: string): Promise<void> {
       method: 'POST',
       headers: { Accept: 'application/json', ...(sid ? { Cookie: `sid=${sid}` } : {}) },
     });
-  } catch { /* best-effort */ }
+  } catch {
+    /* best-effort */
+  }
 }

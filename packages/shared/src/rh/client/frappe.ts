@@ -13,9 +13,22 @@
    separation.list_separations… qui N'EXISTENT PAS).
    ============================================================ */
 import type {
-  RhDataSource, RhKpi, DirectoryEmployee, Contract, PayrollRun, PayrollSlipRow,
-  ValidationItem, Declaration, RhEvaluation, Separation, DocumentTemplate, PayrollParameter,
-  EmployeeStatus, ContractStatus, ContractType, PayrollRunStatus,
+  RhDataSource,
+  RhKpi,
+  DirectoryEmployee,
+  Contract,
+  PayrollRun,
+  PayrollSlipRow,
+  ValidationItem,
+  Declaration,
+  RhEvaluation,
+  Separation,
+  DocumentTemplate,
+  PayrollParameter,
+  EmployeeStatus,
+  ContractStatus,
+  ContractType,
+  PayrollRunStatus,
 } from '../types';
 import { authHeaders } from '../../session';
 
@@ -34,11 +47,16 @@ async function method<T>(path: string, params: Record<string, string> = {}): Pro
 }
 
 async function resource<T = any[]>(
-  doctype: string, fields: string[], filters: Record<string, unknown> = {}, order_by = '',
+  doctype: string,
+  fields: string[],
+  filters: Record<string, unknown> = {},
+  order_by = '',
 ): Promise<T> {
   const qs = new URLSearchParams({
-    fields: JSON.stringify(fields), filters: JSON.stringify(filters),
-    limit_page_length: '0', ...(order_by ? { order_by } : {}),
+    fields: JSON.stringify(fields),
+    filters: JSON.stringify(filters),
+    limit_page_length: '0',
+    ...(order_by ? { order_by } : {}),
   }).toString();
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}?${qs}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
@@ -55,8 +73,10 @@ async function writeMethod<T>(path: string, body: Record<string, unknown>): Prom
   const res = await fetch(`${BASE}/method/${path}`, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json', Accept: 'application/json',
-      'X-Frappe-CSRF-Token': csrf ?? '', ...authHeaders(),
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Frappe-CSRF-Token': csrf ?? '',
+      ...authHeaders(),
     },
     body: JSON.stringify(body),
   });
@@ -65,18 +85,30 @@ async function writeMethod<T>(path: string, body: Record<string, unknown>): Prom
 }
 
 export type PendingRow = {
-  name: string; employee: string; employee_name: string; amount?: number;
-  request_date?: string; expense_date?: string; category?: string;
-  period_month?: string; period_year?: string;
-  leave_type?: string; from_date?: string; to_date?: string; total_leave_days?: number;
+  name: string;
+  employee: string;
+  employee_name: string;
+  amount?: number;
+  request_date?: string;
+  expense_date?: string;
+  category?: string;
+  period_month?: string;
+  period_year?: string;
+  leave_type?: string;
+  from_date?: string;
+  to_date?: string;
+  total_leave_days?: number;
   attestation_type?: string;
   /** Note de frais : file_url du reçu joint (M0-②), servi via le proxy download. */
   justificatif?: string;
 };
 export type PendingValidations = {
   scope: 'hr' | 'team' | 'none';
-  acomptes: PendingRow[]; heures_sup: PendingRow[]; notes_de_frais: PendingRow[];
-  conges: PendingRow[]; attestations: PendingRow[];
+  acomptes: PendingRow[];
+  heures_sup: PendingRow[];
+  notes_de_frais: PendingRow[];
+  conges: PendingRow[];
+  attestations: PendingRow[];
 };
 
 /** Demandes en attente que l'utilisateur connecté est autorisé à valider. */
@@ -109,11 +141,15 @@ export const decideAttestation = (name: string, approve: boolean): Promise<Decis
 // La FILE à délivrer réutilise getPendingValidations().attestations (SoD back).
 // Ici : l'historique via REST Attestation (Delivree/Rejete) + jointure des noms.
 export type AttestationRow = {
-  name: string; employee: string; employee_name: string;
+  name: string;
+  employee: string;
+  employee_name: string;
   attestation_type: string;
   status: 'Demande' | 'Delivree' | 'Rejete' | string;
-  delivered_by?: string; issued_on?: string;
-  verification_id?: string; document?: string;
+  delivered_by?: string;
+  issued_on?: string;
+  verification_id?: string;
+  document?: string;
 };
 
 /** Attestations délivrées / refusées (historique). DocPerm : HR User / Payroll User
@@ -122,7 +158,8 @@ export const getDeliveredAttestations = async (): Promise<AttestationRow[]> => {
   const rows = await resource<any[]>(
     'Attestation',
     ['name', 'employee', 'attestation_type', 'status', 'delivered_by', 'issued_on', 'verification_id', 'document'],
-    { status: ['in', ['Delivree', 'Rejete']] }, 'modified desc',
+    { status: ['in', ['Delivree', 'Rejete']] },
+    'modified desc',
   );
   const ids = [...new Set(rows.map((r) => r.employee).filter(Boolean))];
   // Leçon ressource-par-ressource : Payroll User n'a pas read Employee (cf. /retraite,
@@ -130,9 +167,7 @@ export const getDeliveredAttestations = async (): Promise<AttestationRow[]> => {
   // reste fonctionnelle.
   let byId: Record<string, string> = {};
   try {
-    const emps = ids.length
-      ? await resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', ids] })
-      : [];
+    const emps = ids.length ? await resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', ids] }) : [];
     byId = Object.fromEntries(emps.map((e) => [e.name, e.employee_name]));
   } catch {
     byId = {};
@@ -142,12 +177,18 @@ export const getDeliveredAttestations = async (): Promise<AttestationRow[]> => {
 
 /** Onboarding contraint : crée/complète un compte + rôles (whitelist back). */
 export const provisionUser = (input: {
-  email: string; full_name: string; roles: string[]; employee?: string;
+  email: string;
+  full_name: string;
+  roles: string[];
+  employee?: string;
 }): Promise<{ user: string; roles: string[]; employee: string | null }> =>
   writeMethod('benin_hr.api.provisioning.provision_user', input);
 
 /** Édition d'un paramètre de paie (config — Gestion-SM/admin ; POST + CSRF). */
-export const updatePayrollParameter = (parameter_key: string, parameter_value: string): Promise<{ parameter_key: string; parameter_value: string }> =>
+export const updatePayrollParameter = (
+  parameter_key: string,
+  parameter_value: string,
+): Promise<{ parameter_key: string; parameter_value: string }> =>
   writeMethod('benin_hr.api.config.update_payroll_parameter', { parameter_key, parameter_value });
 
 /** Simulateur de séparation (lecture : préavis + indemnité + cas protégés). */
@@ -162,17 +203,26 @@ export const previewSeparation = (employee: string, separation_type: string, rea
 
 export type RetirementStatus =
   | {
-      employee: string; date_of_birth: string; age: number;
-      legal_retirement_date: string; months_to_retirement: number; retired: boolean;
-      months_contributed: number; eligibility: 'pension' | 'allocation' | 'aucun';
-      early_retirement_possible: boolean; error?: undefined;
+      employee: string;
+      date_of_birth: string;
+      age: number;
+      legal_retirement_date: string;
+      months_to_retirement: number;
+      retired: boolean;
+      months_contributed: number;
+      eligibility: 'pension' | 'allocation' | 'aucun';
+      early_retirement_possible: boolean;
+      error?: undefined;
     }
   | { employee: string; error: string; date_of_birth?: string | null };
 
 export type CareerLine = { period: string; brut: number; cnss_salarie: number };
 export type CareerStatement = {
-  employee: string; mois_cotises: number;
-  total_brut_cotise: number; total_cnss_salarie: number; lignes: CareerLine[];
+  employee: string;
+  mois_cotises: number;
+  total_brut_cotise: number;
+  total_cnss_salarie: number;
+  lignes: CareerLine[];
 };
 
 /** Statut retraite d'un salarié (lecture ; only_for RH/paie/dir au back). */
@@ -185,16 +235,22 @@ export const getCareerStatement = (employee: string): Promise<CareerStatement> =
 
 // ---- M0-③④ : cohorte retraite + référentiel composantes (lecture gated) ----
 export type RetirementCohort = {
-  alert_months_before?: number; reference_date?: string;
-  alertes: Array<{ employee: string; employee_name: string; legal_retirement_date: string;
-    months_to_retirement: number; overdue: boolean }>;
+  alert_months_before?: number;
+  reference_date?: string;
+  alertes: Array<{
+    employee: string;
+    employee_name: string;
+    legal_retirement_date: string;
+    months_to_retirement: number;
+    overdue: boolean;
+  }>;
   incomplets: Array<{ employee: string; employee_name?: string; error: string }>;
-  error?: string; missing?: string[];
+  error?: string;
+  missing?: string[];
 };
 
 /** Cohorte d'approche retraite — le SEUIL vient de la réponse (jamais codé front). */
-export const getRetirementCohort = (): Promise<RetirementCohort> =>
-  method('benin_hr.api.retirement.retirement_cohort');
+export const getRetirementCohort = (): Promise<RetirementCohort> => method('benin_hr.api.retirement.retirement_cohort');
 
 /** Référentiel des composantes (Department natif, D05 §5) — méthode gated only_for. */
 export const getComposantes = async (): Promise<string[]> =>
@@ -204,10 +260,16 @@ export const getComposantes = async (): Promise<string[]> =>
 const COURRIERS = 'benin_hr.api.courriers_rh';
 
 export type HrLetter = {
-  name: string; employee: string; employee_name?: string;
-  letter_type?: string; sujet: string;
+  name: string;
+  employee: string;
+  employee_name?: string;
+  letter_type?: string;
+  sujet: string;
   statut: 'Brouillon' | 'Valide' | 'Signe' | 'Diffuse' | string;
-  valide_par?: string; signe_par?: string; diffuse_le?: string; document?: string;
+  valide_par?: string;
+  signe_par?: string;
+  diffuse_le?: string;
+  document?: string;
   creation?: string;
 };
 export type HrLetterTemplate = { name: string; letter_type: string; sujet: string };
@@ -216,18 +278,27 @@ export type HrLetterTemplate = { name: string; letter_type: string; sujet: strin
 export const getHrLetters = async (): Promise<HrLetter[]> => {
   const rows = await resource<any[]>(
     'HR Letter',
-    ['name', 'employee', 'letter_type', 'sujet', 'statut', 'valide_par', 'signe_par',
-     'diffuse_le', 'document', 'creation'],
-    {}, 'creation desc',
+    [
+      'name',
+      'employee',
+      'letter_type',
+      'sujet',
+      'statut',
+      'valide_par',
+      'signe_par',
+      'diffuse_le',
+      'document',
+      'creation',
+    ],
+    {},
+    'creation desc',
   );
   // Leçon ressource-par-ressource : jointure noms dégradée en matricules si le
   // profil n'a pas read Employee.
   const ids = [...new Set(rows.map((r) => r.employee).filter(Boolean))];
   let byId: Record<string, string> = {};
   try {
-    const emps = ids.length
-      ? await resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', ids] })
-      : [];
+    const emps = ids.length ? await resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', ids] }) : [];
     byId = Object.fromEntries(emps.map((e) => [e.name, e.employee_name]));
   } catch {
     byId = {};
@@ -236,14 +307,19 @@ export const getHrLetters = async (): Promise<HrLetter[]> => {
 };
 
 /** Modèles actifs (méthode gated only_for — pour le drawer de création). */
-export const getHrLetterTemplates = (): Promise<HrLetterTemplate[]> =>
-  method(`${COURRIERS}.list_templates`);
+export const getHrLetterTemplates = (): Promise<HrLetterTemplate[]> => method(`${COURRIERS}.list_templates`);
 
-export const createHrLetter = (template: string, employee: string): Promise<{ name: string; statut: string; sujet: string }> =>
+export const createHrLetter = (
+  template: string,
+  employee: string,
+): Promise<{ name: string; statut: string; sujet: string }> =>
   writeMethod(`${COURRIERS}.create_letter_from_template`, { template, employee });
 
 /** Transition du cycle DEC-30 (gates de rôle au contrôleur back). */
-export const transitionHrLetter = (name: string, action: 'valider' | 'signer' | 'diffuser'): Promise<{ name: string; statut: string; document: boolean }> =>
+export const transitionHrLetter = (
+  name: string,
+  action: 'valider' | 'signer' | 'diffuser',
+): Promise<{ name: string; statut: string; document: boolean }> =>
   writeMethod(`${COURRIERS}.${action}_lettre`, { name });
 
 /** Génération d'une déclaration/état social à la demande. POST (et non GET) :
@@ -257,17 +333,30 @@ export const generateDeclaration = (methodName: string, params: Record<string, s
 const FEXT = 'benin_hr.api.ess_facture';
 
 export type FactureExterne = {
-  name: string; beneficiaire: string; beneficiaire_nom: string;
+  name: string;
+  beneficiaire: string;
+  beneficiaire_nom: string;
   type_beneficiaire?: 'Vacataire' | 'Prestataire' | string;
-  montant: number; periode: string; date_facture?: string;
-  reference_piece?: string; piece_jointe?: string;
+  montant: number;
+  periode: string;
+  date_facture?: string;
+  reference_piece?: string;
+  piece_jointe?: string;
   statut: 'Soumise' | 'A transmettre' | 'Transmise' | 'Rejetee';
-  validated_by?: string; integration_log?: string; transmis_le?: string; creation?: string;
+  validated_by?: string;
+  integration_log?: string;
+  transmis_le?: string;
+  creation?: string;
 };
 export type FactureDecision = { name: string; statut: string; idempotency_key?: string };
 export type FactureTransmission = {
-  ok: boolean; statut: string; purchase_invoice?: string; supplier?: string;
-  integration_log?: string; idempotent?: boolean; reason?: string;
+  ok: boolean;
+  statut: string;
+  purchase_invoice?: string;
+  supplier?: string;
+  integration_log?: string;
+  idempotent?: boolean;
+  reason?: string;
 };
 
 /** File des factures externes (lecture REST scopée par les DocPerms back :
@@ -275,14 +364,29 @@ export type FactureTransmission = {
 export const getFacturesExternes = async (): Promise<FactureExterne[]> => {
   const rows = await resource<any[]>(
     'Facture Externe',
-    ['name', 'beneficiaire', 'type_beneficiaire', 'montant', 'periode', 'date_facture',
-     'reference_piece', 'piece_jointe', 'statut', 'validated_by', 'integration_log',
-     'transmis_le', 'creation'],
-    {}, 'creation desc',
+    [
+      'name',
+      'beneficiaire',
+      'type_beneficiaire',
+      'montant',
+      'periode',
+      'date_facture',
+      'reference_piece',
+      'piece_jointe',
+      'statut',
+      'validated_by',
+      'integration_log',
+      'transmis_le',
+      'creation',
+    ],
+    {},
+    'creation desc',
   );
   const benefIds = [...new Set(rows.map((r) => r.beneficiaire).filter(Boolean))];
   const benefs = benefIds.length
-    ? await resource<any[]>('Beneficiaire Externe', ['name', 'nom_complet', 'type_beneficiaire'], { name: ['in', benefIds] })
+    ? await resource<any[]>('Beneficiaire Externe', ['name', 'nom_complet', 'type_beneficiaire'], {
+        name: ['in', benefIds],
+      })
     : [];
   const byId = Object.fromEntries(benefs.map((b) => [b.name, b]));
   return rows.map((r) => ({
@@ -311,9 +415,12 @@ export type BeneficiaireExterne = {
   name: string;
   type_beneficiaire: 'Vacataire' | 'Prestataire' | string;
   nom_complet: string;
-  ifu?: string; npi?: string;
-  contact_email?: string; contact_tel?: string;
-  composante?: string; discipline?: string;
+  ifu?: string;
+  npi?: string;
+  contact_email?: string;
+  contact_tel?: string;
+  composante?: string;
+  discipline?: string;
   reference_supplier_uf?: string;
   statut_beneficiaire: 'Actif' | 'Archive' | string;
   creation?: string;
@@ -322,9 +429,12 @@ export type BeneficiaireInput = {
   name?: string;
   type_beneficiaire: 'Vacataire' | 'Prestataire';
   nom_complet: string;
-  ifu?: string; npi?: string;
-  contact_email?: string; contact_tel?: string;
-  composante?: string; discipline?: string;
+  ifu?: string;
+  npi?: string;
+  contact_email?: string;
+  contact_tel?: string;
+  composante?: string;
+  discipline?: string;
 };
 
 /** Jeton CSRF de la session (même source que writeMethod). */
@@ -338,7 +448,12 @@ async function resourceCreate<T = any>(doctype: string, doc: Record<string, unkn
   const csrf = await csrfToken();
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Frappe-CSRF-Token': csrf, ...authHeaders() },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Frappe-CSRF-Token': csrf,
+      ...authHeaders(),
+    },
     body: JSON.stringify(doc),
   });
   if (!res.ok) throw new Error(`benin_hr ${doctype} POST → ${res.status}`);
@@ -350,7 +465,12 @@ async function resourceUpdate<T = any>(doctype: string, name: string, patch: Rec
   const csrf = await csrfToken();
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Frappe-CSRF-Token': csrf, ...authHeaders() },
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'X-Frappe-CSRF-Token': csrf,
+      ...authHeaders(),
+    },
     body: JSON.stringify(patch),
   });
   if (!res.ok) throw new Error(`benin_hr ${doctype}/${name} PUT → ${res.status}`);
@@ -363,17 +483,31 @@ const BENEF = 'Beneficiaire Externe';
 export const getBeneficiaires = (): Promise<BeneficiaireExterne[]> =>
   resource<BeneficiaireExterne[]>(
     BENEF,
-    ['name', 'type_beneficiaire', 'nom_complet', 'ifu', 'npi', 'contact_email',
-     'contact_tel', 'composante', 'discipline', 'reference_supplier_uf',
-     'statut_beneficiaire', 'creation'],
-    {}, 'creation desc',
+    [
+      'name',
+      'type_beneficiaire',
+      'nom_complet',
+      'ifu',
+      'npi',
+      'contact_email',
+      'contact_tel',
+      'composante',
+      'discipline',
+      'reference_supplier_uf',
+      'statut_beneficiaire',
+      'creation',
+    ],
+    {},
+    'creation desc',
   );
 
 /** Création (si pas de `name`) ou mise à jour d'un bénéficiaire. Le back valide
  *  (nom ; IFU si Prestataire ; composante si Vacataire). Jamais de statut à la
  *  création (défaut back = Actif) ni de reference_supplier_uf (peuplée à la
  *  transmission de facture). */
-export const saveBeneficiaire = async (input: BeneficiaireInput): Promise<{ name: string; statut_beneficiaire: string }> => {
+export const saveBeneficiaire = async (
+  input: BeneficiaireInput,
+): Promise<{ name: string; statut_beneficiaire: string }> => {
   const { name, ...doc } = input;
   const saved = name
     ? await resourceUpdate<BeneficiaireExterne>(BENEF, name, doc)
@@ -383,7 +517,10 @@ export const saveBeneficiaire = async (input: BeneficiaireInput): Promise<{ name
 
 /** Bascule du cycle de vie RH local (Actif ⇄ Archive). PAS une suppression, PAS un
  *  statut d'accès (frontière O2, DEC-40). */
-export const setBeneficiaireStatut = async (name: string, statut_beneficiaire: 'Actif' | 'Archive'): Promise<{ name: string; statut_beneficiaire: string }> => {
+export const setBeneficiaireStatut = async (
+  name: string,
+  statut_beneficiaire: 'Actif' | 'Archive',
+): Promise<{ name: string; statut_beneficiaire: string }> => {
   const saved = await resourceUpdate<BeneficiaireExterne>(BENEF, name, { statut_beneficiaire });
   return { name: saved.name, statut_beneficiaire: saved.statut_beneficiaire };
 };
@@ -392,40 +529,58 @@ export const setBeneficiaireStatut = async (name: string, statut_beneficiaire: '
 const ONB = 'benin_hr.api.onboarding';
 
 export type OnboardingRequest = {
-  name: string; candidate_name: string; candidate_email?: string;
-  designation?: string; department?: string;
+  name: string;
+  candidate_name: string;
+  candidate_email?: string;
+  designation?: string;
+  department?: string;
   status: 'Demande' | 'Validee' | 'Creee' | 'Rejetee';
-  requested_by: string; validated_by?: string; created_employee?: string;
-  reason?: string; rejection_reason?: string; creation: string;
+  requested_by: string;
+  validated_by?: string;
+  created_employee?: string;
+  reason?: string;
+  rejection_reason?: string;
+  creation: string;
 };
 export type OnboardingContext = {
   requests: OnboardingRequest[];
-  can_request: boolean; can_validate: boolean; can_create: boolean;
+  can_request: boolean;
+  can_validate: boolean;
+  can_create: boolean;
   current_user: string;
-  genders: string[]; companies: string[]; default_company: string | null;
+  genders: string[];
+  companies: string[];
+  default_company: string | null;
 };
 
 /** Contexte role-aware de l'écran de recrutement (liste scopée + drapeaux + méta). */
-export const getOnboardingRequests = (): Promise<OnboardingContext> =>
-  method(`${ONB}.get_onboarding_requests`);
+export const getOnboardingRequests = (): Promise<OnboardingContext> => method(`${ONB}.get_onboarding_requests`);
 
 /** Le manager (ou HR/Directeur) initie une demande d'embauche. */
 export const createOnboardingRequest = (input: {
-  candidate_name: string; candidate_email?: string; designation?: string;
-  department?: string; reason?: string;
-}): Promise<{ name: string; status: string }> =>
-  writeMethod(`${ONB}.create_onboarding_request`, input);
+  candidate_name: string;
+  candidate_email?: string;
+  designation?: string;
+  department?: string;
+  reason?: string;
+}): Promise<{ name: string; status: string }> => writeMethod(`${ONB}.create_onboarding_request`, input);
 
 /** Le Directeur valide/refuse une demande (four-eyes : ≠ demandeur — gardé au back). */
 export const decideOnboardingRequest = (
-  name: string, approve: boolean, rejection_reason?: string,
+  name: string,
+  approve: boolean,
+  rejection_reason?: string,
 ): Promise<{ name: string; status: string }> =>
   writeMethod(`${ONB}.validate_onboarding_request`, { name, approve, rejection_reason });
 
 /** Le gestionnaire RH crée le dossier depuis une demande validée (≠ validateur — gardé au back). */
 export const createEmployeeFromRequest = (input: {
-  name: string; person_id: string; gender: string; date_of_birth: string;
-  date_of_joining?: string; company?: string;
+  name: string;
+  person_id: string;
+  gender: string;
+  date_of_birth: string;
+  date_of_joining?: string;
+  company?: string;
 }): Promise<{ name: string; status: string; employee: string }> =>
   writeMethod(`${ONB}.create_employee_from_request`, input);
 
@@ -433,19 +588,31 @@ export const createEmployeeFromRequest = (input: {
 const AG = 'benin_hr.api.access_governance';
 
 export type AccessEvent = {
-  name: string; user: string; action: string;
-  reference_doctype?: string; reference_name?: string;
-  role_context?: string; ip_address?: string; creation: string;
+  name: string;
+  user: string;
+  action: string;
+  reference_doctype?: string;
+  reference_name?: string;
+  role_context?: string;
+  ip_address?: string;
+  creation: string;
 };
 export type AccessHolder = {
-  user: string; full_name: string; roles: string[];
-  enabled: boolean; last_active?: string; last_login?: string;
+  user: string;
+  full_name: string;
+  roles: string[];
+  enabled: boolean;
+  last_active?: string;
+  last_login?: string;
 };
 export type AccessReviewContext = {
-  holders: AccessHolder[]; holder_count: number;
+  holders: AccessHolder[];
+  holder_count: number;
   last_review: { name: string; reviewed_by: string; review_date: string; holder_count: number } | null;
-  last_review_age_days: number | null; overdue: boolean;
-  review_interval_days: number; sensitive_roles: string[];
+  last_review_age_days: number | null;
+  overdue: boolean;
+  review_interval_days: number;
+  sensitive_roles: string[];
 };
 
 /** Journal des accès privilégiés récents (oversight : Admin SI / Direction). */
@@ -453,15 +620,21 @@ export const getAccessAudit = (): Promise<{ events: AccessEvent[]; audited_role:
   method(`${AG}.get_access_audit`);
 
 /** Contexte de revue : détenteurs de rôles sensibles + état de la dernière revue. */
-export const getAccessReview = (): Promise<AccessReviewContext> =>
-  method(`${AG}.get_access_review`);
+export const getAccessReview = (): Promise<AccessReviewContext> => method(`${AG}.get_access_review`);
 
 /** Atteste qu'une revue des accès a eu lieu (ISO 8.2 — POST + CSRF). */
-export const recordAccessReview = (notes?: string): Promise<{ name: string; review_date: string; holder_count: number }> =>
+export const recordAccessReview = (
+  notes?: string,
+): Promise<{ name: string; review_date: string; holder_count: number }> =>
   writeMethod(`${AG}.record_access_review`, { notes });
 
 const initials = (s: string) =>
-  (s || '').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('');
+  (s || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('');
 const fcfa = (n: number) => `${Math.round(n).toLocaleString('fr-FR')} FCFA`;
 
 export const frappeSource: RhDataSource = {
@@ -474,75 +647,178 @@ export const frappeSource: RhDataSource = {
     ]);
     const t = agg?.total ?? {};
     return [
-      { id: 'effectif', label: 'Effectif actif', value: String(hc?.total ?? 0), roles: ['manager', 'gest_rh', 'dir', 'admin'] },
-      { id: 'masse', label: `Masse salariale ${year}`, value: fcfa(t.masse_brute ?? 0), roles: ['paie', 'finance', 'dir', 'admin'] },
-      { id: 'cout', label: `Coût employeur ${year}`, value: fcfa(t.cout_employeur ?? 0), roles: ['finance', 'dir', 'admin'] },
+      {
+        id: 'effectif',
+        label: 'Effectif actif',
+        value: String(hc?.total ?? 0),
+        roles: ['manager', 'gest_rh', 'dir', 'admin'],
+      },
+      {
+        id: 'masse',
+        label: `Masse salariale ${year}`,
+        value: fcfa(t.masse_brute ?? 0),
+        roles: ['paie', 'finance', 'dir', 'admin'],
+      },
+      {
+        id: 'cout',
+        label: `Coût employeur ${year}`,
+        value: fcfa(t.cout_employeur ?? 0),
+        roles: ['finance', 'dir', 'admin'],
+      },
       { id: 'net', label: `Net versé ${year}`, value: fcfa(t.masse_nette ?? 0), roles: ['paie', 'finance', 'admin'] },
     ] as RhKpi[];
   },
 
   getDirectory: async () => {
-    const rows = await resource<any[]>('Employee', ['name', 'employee_name', 'department', 'designation', 'status', 'company_email']);
-    return rows.map((e): DirectoryEmployee => ({
-      id: e.name, employeeName: e.employee_name ?? '', department: e.department ?? '',
-      designation: e.designation ?? '', status: (e.status ?? 'Active') as EmployeeStatus,
-      contractType: null, initials: initials(e.employee_name ?? ''), companyEmail: e.company_email ?? '',
-    }));
+    const rows = await resource<any[]>('Employee', [
+      'name',
+      'employee_name',
+      'department',
+      'designation',
+      'status',
+      'company_email',
+    ]);
+    return rows.map(
+      (e): DirectoryEmployee => ({
+        id: e.name,
+        employeeName: e.employee_name ?? '',
+        department: e.department ?? '',
+        designation: e.designation ?? '',
+        status: (e.status ?? 'Active') as EmployeeStatus,
+        contractType: null,
+        initials: initials(e.employee_name ?? ''),
+        companyEmail: e.company_email ?? '',
+      }),
+    );
   },
 
   getEmployee: async (id) => {
-    const rows = await resource<any[]>('Employee', ['name', 'employee_name', 'department', 'designation', 'status', 'company_email'], { name: id });
+    const rows = await resource<any[]>(
+      'Employee',
+      ['name', 'employee_name', 'department', 'designation', 'status', 'company_email'],
+      { name: id },
+    );
     const e = rows[0] ?? {};
     return {
-      id: e.name ?? id, employeeName: e.employee_name ?? '', department: e.department ?? '',
-      designation: e.designation ?? '', status: (e.status ?? 'Active') as EmployeeStatus,
-      contractType: null, initials: initials(e.employee_name ?? ''), companyEmail: e.company_email ?? '',
+      id: e.name ?? id,
+      employeeName: e.employee_name ?? '',
+      department: e.department ?? '',
+      designation: e.designation ?? '',
+      status: (e.status ?? 'Active') as EmployeeStatus,
+      contractType: null,
+      initials: initials(e.employee_name ?? ''),
+      companyEmail: e.company_email ?? '',
     };
   },
 
   getContracts: async () => {
-    const rows = await resource<any[]>('Localized Contract',
-      ['name', 'employee', 'contract_type', 'start_date', 'end_date', 'probation_end_date', 'payroll_profile', 'base_salary', 'status']);
-    return rows.map((c): Contract => ({
-      id: c.name, employee: c.employee, employeeName: '', contractType: c.contract_type as ContractType,
-      startDate: c.start_date, endDate: c.end_date ?? null, probationEndDate: c.probation_end_date ?? null,
-      payrollProfile: c.payroll_profile ?? null, baseSalary: c.base_salary ?? 0, status: c.status as ContractStatus,
-    }));
+    const rows = await resource<any[]>('Localized Contract', [
+      'name',
+      'employee',
+      'contract_type',
+      'start_date',
+      'end_date',
+      'probation_end_date',
+      'payroll_profile',
+      'base_salary',
+      'status',
+    ]);
+    return rows.map(
+      (c): Contract => ({
+        id: c.name,
+        employee: c.employee,
+        employeeName: '',
+        contractType: c.contract_type as ContractType,
+        startDate: c.start_date,
+        endDate: c.end_date ?? null,
+        probationEndDate: c.probation_end_date ?? null,
+        payrollProfile: c.payroll_profile ?? null,
+        baseSalary: c.base_salary ?? 0,
+        status: c.status as ContractStatus,
+      }),
+    );
   },
 
   getPayrollRuns: async () => {
-    const rows = await resource<any[]>('Payroll Run',
-      ['name', 'period_month', 'period_year', 'status', 'total_gross', 'total_net'], {}, 'period_year desc, period_month desc');
-    return rows.map((r): PayrollRun => ({
-      id: r.name, periodMonth: r.period_month, periodYear: r.period_year, status: r.status as PayrollRunStatus,
-      totalGross: r.total_gross ?? 0, totalNet: r.total_net ?? 0, totalEmployerCost: 0,
-      slipCount: 0, erpTransmissionDate: null,
-    }));
+    const rows = await resource<any[]>(
+      'Payroll Run',
+      ['name', 'period_month', 'period_year', 'status', 'total_gross', 'total_net'],
+      {},
+      'period_year desc, period_month desc',
+    );
+    return rows.map(
+      (r): PayrollRun => ({
+        id: r.name,
+        periodMonth: r.period_month,
+        periodYear: r.period_year,
+        status: r.status as PayrollRunStatus,
+        totalGross: r.total_gross ?? 0,
+        totalNet: r.total_net ?? 0,
+        totalEmployerCost: 0,
+        slipCount: 0,
+        erpTransmissionDate: null,
+      }),
+    );
   },
 
   getPayrollSlips: async (runId) => {
-    const rows = await resource<any[]>('Payroll Slip',
-      ['name', 'employee', 'gross_salary', 'cnss_employee', 'cnss_employer', 'pf_employer', 'rp_employer', 'taxable_base', 'its_amount', 'other_deductions', 'net_salary', 'employer_total_cost'],
-      { payroll_run: runId });
-    return rows.map((s): PayrollSlipRow => ({
-      id: s.name, employee: s.employee, employeeName: '', grossSalary: s.gross_salary ?? 0,
-      cnssEmployee: s.cnss_employee ?? 0, cnssEmployer: s.cnss_employer ?? 0, pfEmployer: s.pf_employer ?? 0,
-      rpEmployer: s.rp_employer ?? 0, taxableBase: s.taxable_base ?? 0, itsAmount: s.its_amount ?? 0,
-      otherDeductions: s.other_deductions ?? 0, netSalary: s.net_salary ?? 0, employerTotalCost: s.employer_total_cost ?? 0,
-    }));
+    const rows = await resource<any[]>(
+      'Payroll Slip',
+      [
+        'name',
+        'employee',
+        'gross_salary',
+        'cnss_employee',
+        'cnss_employer',
+        'pf_employer',
+        'rp_employer',
+        'taxable_base',
+        'its_amount',
+        'other_deductions',
+        'net_salary',
+        'employer_total_cost',
+      ],
+      { payroll_run: runId },
+    );
+    return rows.map(
+      (s): PayrollSlipRow => ({
+        id: s.name,
+        employee: s.employee,
+        employeeName: '',
+        grossSalary: s.gross_salary ?? 0,
+        cnssEmployee: s.cnss_employee ?? 0,
+        cnssEmployer: s.cnss_employer ?? 0,
+        pfEmployer: s.pf_employer ?? 0,
+        rpEmployer: s.rp_employer ?? 0,
+        taxableBase: s.taxable_base ?? 0,
+        itsAmount: s.its_amount ?? 0,
+        otherDeductions: s.other_deductions ?? 0,
+        netSalary: s.net_salary ?? 0,
+        employerTotalCost: s.employer_total_cost ?? 0,
+      }),
+    );
   },
 
   // Validations = campagnes de paie en attente (workflow finance → direction).
   getValidations: async () => {
-    const rows = await resource<any[]>('Payroll Run',
+    const rows = await resource<any[]>(
+      'Payroll Run',
       ['name', 'period_month', 'period_year', 'status', 'total_net', 'modified', 'modified_by'],
-      { status: ['in', ['Preparation', 'Validee finance']] }, 'modified desc');
-    return rows.map((r): ValidationItem => ({
-      runId: r.name, period: `${r.period_month}/${r.period_year}`,
-      stage: r.status === 'Preparation' ? 'finance' : 'direction',
-      totalNet: r.total_net ?? 0, totalEmployerCost: 0, slipCount: 0,
-      submittedOn: r.modified ?? '', submittedBy: r.modified_by ?? '',
-    }));
+      { status: ['in', ['Preparation', 'Validee finance']] },
+      'modified desc',
+    );
+    return rows.map(
+      (r): ValidationItem => ({
+        runId: r.name,
+        period: `${r.period_month}/${r.period_year}`,
+        stage: r.status === 'Preparation' ? 'finance' : 'direction',
+        totalNet: r.total_net ?? 0,
+        totalEmployerCost: 0,
+        slipCount: 0,
+        submittedOn: r.modified ?? '',
+        submittedBy: r.modified_by ?? '',
+      }),
+    );
   },
 
   // BACK-GAP : pas de suivi PERSISTANT des déclarations (elles se GÉNÈRENT à la
@@ -565,10 +841,20 @@ export const frappeSource: RhDataSource = {
   getDocumentTemplates: async (): Promise<DocumentTemplate[]> => [],
 
   getPayrollParameters: async () => {
-    const rows = await resource<any[]>('Payroll Parameter', ['parameter_key', 'parameter_value'], { is_active: 1 }, 'parameter_key asc');
-    return rows.map((p): PayrollParameter => ({
-      key: p.parameter_key, label: p.parameter_key, value: String(p.parameter_value ?? ''),
-      unit: null, group: (p.parameter_key ?? '').split('.')[1] ?? 'PAYROLL',
-    }));
+    const rows = await resource<any[]>(
+      'Payroll Parameter',
+      ['parameter_key', 'parameter_value'],
+      { is_active: 1 },
+      'parameter_key asc',
+    );
+    return rows.map(
+      (p): PayrollParameter => ({
+        key: p.parameter_key,
+        label: p.parameter_key,
+        value: String(p.parameter_value ?? ''),
+        unit: null,
+        group: (p.parameter_key ?? '').split('.')[1] ?? 'PAYROLL',
+      }),
+    );
   },
 };

@@ -8,27 +8,27 @@
 
 :root {
   /* Fonds chauds */
-  --cream:        #FFFBEB;   /* fond de page par défaut */
-  --sable:        #FBF6EC;   /* sections alternées */
+  --cream: #fffbeb; /* fond de page par défaut */
+  --sable: #fbf6ec; /* sections alternées */
 
   /* Violet d'ancrage (primary chaud) */
-  --violet:       #452777;   /* blocs d'ancrage, primary chaud */
-  --violet-deep:  #321A5C;   /* hover / pression */
-  --violet-soft:  #F2ECFB;   /* fond sélectionné, tint clair */
+  --violet: #452777; /* blocs d'ancrage, primary chaud */
+  --violet-deep: #321a5c; /* hover / pression */
+  --violet-soft: #f2ecfb; /* fond sélectionné, tint clair */
 
   /* Or — énergie & CTA */
-  --gold:         #F59E0B;   /* CTA, accents d'énergie */
-  --gold-deep:    #D97706;   /* hover CTA */
-  --gold-ink:     #1F124A;   /* texte sur or (contraste élevé) */
+  --gold: #f59e0b; /* CTA, accents d'énergie */
+  --gold-deep: #d97706; /* hover CTA */
+  --gold-ink: #1f124a; /* texte sur or (contraste élevé) */
 
   /* Argile — info chaleureuse */
-  --clay:         #B45309;
-  --clay-deep:    #7C3A06;
-  --clay-soft:    #FDF1E3;
-  --ochre:        #C2740C;
+  --clay: #b45309;
+  --clay-deep: #7c3a06;
+  --clay-soft: #fdf1e3;
+  --ochre: #c2740c;
 
   /* Lagon — contrepoint froid */
-  --lagoon:       #0E7C86;
-  --lagoon-deep:  #0A5A62;
-  --lagoon-soft:  #E3F0F0;
+  --lagoon: #0e7c86;
+  --lagoon-deep: #0a5a62;
+  --lagoon-soft: #e3f0f0;
 }

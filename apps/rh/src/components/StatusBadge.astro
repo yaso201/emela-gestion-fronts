@@ -7,6 +7,7 @@ interface Props {
 }
 const { variant = 'neutral', dot = true, sm = false } = Astro.props;
 ---
-<span class:list={["em-badge", `em-badge--${variant}`, { "em-badge--sm": sm }]}>
-  {dot && <span class="em-badge-dot"></span>}<slot />
+
+<span class:list={['em-badge', `em-badge--${variant}`, { 'em-badge--sm': sm }]}>
+  {dot && <span class="em-badge-dot" />}<slot />
 </span>
