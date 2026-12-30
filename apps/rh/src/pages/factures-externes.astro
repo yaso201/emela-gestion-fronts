@@ -1,25 +1,30 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
 import StatusBadge from '../components/StatusBadge.astro';
-import { getFacturesExternes, fcfa, type FactureExterne } from '@emela/shared/rh-data';
+import { getFacturesExternes, getMesRoles, fcfa, type FactureExterne } from '@emela/shared/rh-data';
 
-// File des factures externes (guichet unique DEC-38) : vacataires + prestataires.
+// Les factures des prestataires (DEC-38). Celle d'un vacataire naît de ses heures, et se suit à « Notes et pièces ».
 // Lecture REST scopée par les DocPerms back (HR User / Director / System Manager).
 let factures: FactureExterne[] = [];
 let loadError = '';
+let decide = false;
 try {
-  factures = await getFacturesExternes();
+  const [lues, roles] = await Promise.all([getFacturesExternes(), getMesRoles()]);
+  factures = lues.filter((f) => !f.service_fait);
+  decide = roles.some((r) => ['HR User', 'HR Manager', 'System Manager'].includes(r));
 } catch (e) {
   console.error('[factures-externes]', e);
   loadError = 'Les factures n’ont pas pu être lues. Rechargez la page dans un instant.';
 }
 
-const STATUTS = ['Soumise', 'A transmettre', 'Transmise', 'Rejetee'] as const;
+const STATUTS = ['Soumise', 'A transmettre', 'Transmise', 'Payee', 'Rejetee'] as const;
 const FX_STATUS: Record<string, { variant: string; label: string }> = {
   Soumise: { variant: 'warning', label: 'Soumise' },
   'A transmettre': { variant: 'info', label: 'À transmettre' },
   Transmise: { variant: 'success', label: 'Transmise' },
+  Payee: { variant: 'success', label: 'Payée' },
   Rejetee: { variant: 'error', label: 'Rejetée' },
+  Annulee: { variant: 'neutral', label: 'Annulée' },
 };
 const counts = Object.fromEntries(STATUTS.map((s) => [s, factures.filter((f) => f.statut === s).length]));
 const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '—');
@@ -71,7 +76,8 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
       <div>
         <h1>Factures externes</h1>
         <p class="sub">
-          Factures des vacataires et des prestataires. Une facture validée part à la comptabilité, <b>qui la paie</b>.
+          Factures des prestataires. Une facture validée part à la comptabilité, <b>qui la paie</b>. Celles des
+          vacataires sont à <a href="/vacataires/notes">Notes et pièces</a>.
         </p>
       </div>
     </div>
@@ -145,8 +151,8 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
                     <StatusBadge variant={st.variant}>{st.label}</StatusBadge>
                   </td>
                   <td>
-                    <div class="fx-actions">
-                      {f.statut === 'Soumise' && (
+                    <div class="fx-actions" data-zone-refus>
+                      {decide && f.statut === 'Soumise' && (
                         <>
                           <button
                             class="em-btn em-btn--primary em-btn--sm"
@@ -170,7 +176,7 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
                           </button>
                         </>
                       )}
-                      {f.statut === 'A transmettre' && (
+                      {decide && f.statut === 'A transmettre' && (
                         <button
                           class="em-btn em-btn--primary em-btn--sm"
                           data-fx-action="transmettre"
@@ -199,60 +205,17 @@ const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString('fr-FR') : '
   </main>
 
   <script is:inline>
-    // Actions de la file : Valider/Rejeter (decide_facture) + Transmettre (transmettre_facture).
-    // Le back gate rôle + SoD ; ok:false transmission = rejouable (statut inchangé).
-    (function () {
-      document.addEventListener('click', async function (e) {
-        var btn = e.target.closest('[data-fx-action]');
-        if (!btn) return;
-        e.preventDefault();
-        var action = btn.getAttribute('data-fx-action');
-        var name = btn.getAttribute('data-fx-name');
-        btn.disabled = true;
-        try {
-          var res, d;
-          if (action === 'transmettre') {
-            res = await fetch('/api/factures/transmission', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: name }),
-            });
-            d = await res.json();
-            if (!res.ok) {
-              rhToast(d.error || 'Échec de la transmission', false);
-              return;
-            }
-            if (!d.ok) {
-              rhToast(d.reason || 'Transmission indisponible — la facture reste à transmettre.', false);
-              return;
-            }
-            rhToast(
-              'Transmise à la comptabilité' +
-                (d.purchase_invoice ? ' : facture ' + d.purchase_invoice + ', en brouillon' : ''),
-              true,
-            );
-          } else {
-            res = await fetch('/api/factures/decision', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: name, approve: action === 'valider' }),
-            });
-            d = await res.json();
-            if (!res.ok) {
-              rhToast(d.error || 'Échec de la validation', false);
-              return;
-            }
-            rhToast(action === 'valider' ? 'Facture validée — à transmettre' : 'Facture rejetée', true);
-          }
-          setTimeout(function () {
-            location.reload();
-          }, 650);
-        } catch (err) {
-          rhToast('Erreur réseau', false);
-        } finally {
-          btn.disabled = false;
-        }
-      });
-    })();
+    document.addEventListener('click', async function (e) {
+      var btn = e.target.closest('[data-fx-action]');
+      if (!btn) return;
+      var action = btn.getAttribute('data-fx-action');
+      var name = btn.getAttribute('data-fx-name');
+      var rep = await window.EmelaEnvoi.envoyer(
+        btn,
+        action === 'transmettre' ? '/api/factures/transmission' : '/api/factures/decision',
+        action === 'transmettre' ? { name: name } : { name: name, approve: action === 'valider' },
+      );
+      if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
+    });
   </script>
 </Layout>

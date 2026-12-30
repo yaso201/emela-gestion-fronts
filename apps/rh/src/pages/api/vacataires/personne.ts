@@ -1,0 +1,121 @@
+import type { APIRoute } from 'astro';
+import {
+  direIdentite,
+  direRefusVacataire,
+  ecrireFiche,
+  engagerVacataire,
+  fixerFin,
+  getDossierVacataire,
+  getFichesPaiement,
+  jourFr,
+  lireIfu,
+  RefusServeur,
+  repondre,
+  SANS_CONFIRMATION,
+} from '@emela/shared/rh-data';
+
+export const prerender = false;
+
+const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const JOUR = /^\d{4}-\d{2}-\d{2}$/;
+const IFU =
+  'L’IFU a treize chiffres, recopiés de l’attestation fiscale. Sans lui, pas de facture normalisée, donc pas de paiement. Rien n’est parti.';
+
+/** Ce que la fiche dit de la façon de payer. Changer de mode vide les coordonnées de l'ancien. */
+function paiement(t: Record<string, string>): Record<string, string | null> {
+  const [banque, mobile] = [t.mode === 'Bank', t.mode === 'Mobile Money'];
+  return {
+    payment_mode: t.mode || null,
+    bank_name: (banque && t.banque) || null,
+    bank_ac_no: (banque && t.compte) || null,
+    iban: (banque && t.iban) || null,
+    mobile_money_operator: (mobile && t.operateur) || null,
+    mobile_money_number: (mobile && t.numero) || null,
+  };
+}
+
+/** Engager, compléter la fiche de paiement, fixer la fin. Deux écritures font une personne : l'écran dit laquelle a pris. */
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
+  const lu = await request.json().catch(() => null);
+  const t: Record<string, string> = Object.fromEntries(Object.entries(lu ?? {}).map(([cle, v]) => [cle, texte(v)]));
+  const refus = (error: string) => repondre({ error }, 400);
+  try {
+    if (t.geste === 'engager') {
+      const manque = ['prenom', 'nom', 'adresse', 'genre', 'naissance', 'filiere', 'debut'].find((cle) => !t[cle]);
+      if (manque) return refus('Il manque une information. Rien n’est parti.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t.adresse)) return refus('Cette adresse e-mail n’est pas complète.');
+      const ifu = lireIfu(t.ifu ?? '');
+      if (!ifu) return refus(IFU);
+      if (![t.naissance, t.debut].every((j) => JOUR.test(j)) || t.naissance >= t.debut)
+        return refus('Vérifiez la date de naissance et la date de début.');
+      if (!t.fin && lu.sansFin !== true) return refus('Donnez la date de fin, ou cochez « pas encore connue ».');
+      if (t.fin && t.fin < t.debut)
+        return refus(`La fin doit venir après le début, le ${jourFr(t.debut)}. Rien n’a changé.`);
+      const { status } = await engagerVacataire({
+        prenom: t.prenom,
+        nom: t.nom,
+        adresse: t.adresse,
+        genre: t.genre,
+        naissance: t.naissance,
+        telephone: t.telephone,
+        debut: t.debut,
+        fin: t.fin,
+      });
+      const { dit, reste } = direIdentite(status);
+      const nom = `${t.prenom} ${t.nom}`;
+      // Le dossier existe : quoi qu'il arrive à la fiche, un second engagement serait une erreur. On le dit.
+      const fiche = await ecrireFiche(null, {
+        nom_complet: nom,
+        contact_email: t.adresse,
+        contact_tel: t.telephone || null,
+        composante: t.filiere,
+        ifu,
+        grade: t.grade || null,
+      }).then(
+        () => '',
+        (e) =>
+          `${nom} : l’engagement est fait, la fiche de paiement ne l’est pas. ${
+            (e instanceof RefusServeur && e.raison) || 'Le serveur n’a pas répondu.'
+          } Ne l’engagez pas une seconde fois : complétez sa fiche, dans « À régler ».`,
+      );
+      return repondre({ dit, suite: [fiche, reste].filter(Boolean).join(' ') || undefined });
+    }
+    if (t.geste === 'fiche') {
+      const ifu = lireIfu(t.ifu ?? '');
+      if (!t.nom || !t.adresse || !t.filiere) return refus('Il manque une information. Rien n’est parti.');
+      if (!ifu) return refus(IFU);
+      // Deux onglets, ou deux personnes de la RH : la fiche est peut-être née depuis que la page a été lue.
+      const deja = t.fiche || (await getFichesPaiement()).find((f) => f.contact_email === t.adresse)?.name || null;
+      if (deja && !t.fiche)
+        return repondre(
+          { recharger: true, error: `Cette personne a déjà une fiche, ${deja}. Rechargez la page, puis ouvrez-la.` },
+          400,
+        );
+      await ecrireFiche(deja, {
+        nom_complet: t.nom,
+        contact_email: t.adresse,
+        composante: t.filiere,
+        ifu,
+        grade: t.grade || null,
+        ...paiement(t),
+      });
+      return repondre({ dit: 'Fiche de paiement enregistrée' });
+    }
+    if (t.geste === 'fixer_fin') {
+      if (!t.dossier || !JOUR.test(t.fin ?? '')) return refus('Donnez la date du dernier jour. Rien n’est parti.');
+      const dossier = await getDossierVacataire(t.dossier);
+      if (!dossier) return refus('Ce dossier n’est pas celui d’un vacataire. Rien n’a changé.');
+      if (t.fin < (dossier.date_of_joining ?? ''))
+        return refus(`La fin doit venir après le début, le ${jourFr(dossier.date_of_joining)}. Rien n’a changé.`);
+      await fixerFin(t.dossier, t.fin);
+      return repondre({ dit: `Fin fixée au ${jourFr(t.fin)} : l’accès sera coupé dans la nuit qui suit` });
+    }
+    return refus('Requête invalide.');
+  } catch (e) {
+    console.error('[api/vacataires/personne]', t.geste, e instanceof Error ? e.message : 'erreur inconnue');
+    if (e instanceof RefusServeur && e.status < 500)
+      return repondre(direRefusVacataire(e, t.geste), e.status === 403 ? 403 : 400);
+    return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
+  }
+};

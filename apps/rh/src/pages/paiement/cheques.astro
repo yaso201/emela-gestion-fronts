@@ -20,9 +20,14 @@ import {
 import type { CibleCheques, PropositionCheques } from '@emela/shared/rh-data';
 
 // Un chèque, une personne, un numéro. Le serveur propose les numéros ; la personne les corrige d'après le papier.
-const acomptes = Astro.url.searchParams.getAll('acompte').filter(Boolean);
+const vacataires = Astro.url.searchParams.get('pour') === 'vacataires';
+const acomptes = vacataires ? [] : Astro.url.searchParams.getAll('acompte').filter(Boolean);
 const mois = moisDemande(Astro.url) ?? moisCourant();
-const retour = acomptes.length ? '/paiement/acomptes' : `/paiement?mois=${mois.annee}-${mois.mois}`;
+const retour = vacataires
+  ? '/paiement/vacataires'
+  : acomptes.length
+    ? '/paiement/acomptes'
+    : `/paiement?mois=${mois.annee}-${mois.mois}`;
 const demande = Astro.url.searchParams.get('premier')?.trim() ?? '';
 let p: PropositionCheques | null = null;
 let refus = '';
@@ -33,11 +38,17 @@ let connus: string[] = []; // les numéros que le carnet porte déjà : aucun ch
 let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
 try {
   payeur = await estPayeur();
-  if (!acomptes.length) {
+  if (!acomptes.length && !vacataires) {
     const lue = await getCampagne(mois);
     if (lue.exists) [campagne, pret] = [lue.payroll_run, lue.status === 'Transmise ERPNext'];
   }
-  const cible: CibleCheques | null = acomptes.length ? { acomptes } : campagne ? { campagne } : null;
+  const cible: CibleCheques | null = vacataires
+    ? { vacataires }
+    : acomptes.length
+      ? { acomptes }
+      : campagne
+        ? { campagne }
+        : null;
   if (!cible) refus = 'Aucune paie n’est ouverte pour ce mois.';
   else
     try {
@@ -64,7 +75,11 @@ const numerote = Boolean(p?.first_number) && pret;
 /** Un net à centimes ferait refuser tout le lot : pas de chèque pour lui, et les numéros du serveur vont aux autres. */
 const possibles = (p?.lines ?? []).filter((l) => !p!.with_centimes.includes(l.piece)).map((l) => l.piece);
 const numeroDe = (piece: string) => p?.lines[possibles.indexOf(piece)]?.number ?? '';
-const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie ${deMois(mois)}`;
+const titre = vacataires
+  ? 'Chèques des vacataires'
+  : acomptes.length
+    ? 'Chèques des acomptes'
+    : `Chèques de la paie ${deMois(mois)}`;
 ---
 
 <Layout title="Chèques — emela RH" page="paiement">
@@ -76,7 +91,15 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
       </div>
     </div>
     <p class="mois-liens entete">
-      <a href={retour}>{acomptes.length ? 'Revenir aux acomptes' : 'Revenir au paiement'}</a>
+      <a href={retour}>
+        {
+          vacataires
+            ? 'Revenir au paiement des vacataires'
+            : acomptes.length
+              ? 'Revenir aux acomptes'
+              : 'Revenir au paiement'
+        }
+      </a>
       <a href="/paiement/carnet">Carnet de chèques</a>
     </p>
 
@@ -117,7 +140,9 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
                 </h2>
               </div>
               <form method="get" class="premier">
-                {acomptes.length ? (
+                {vacataires ? (
+                  <input type="hidden" name="pour" value="vacataires" />
+                ) : acomptes.length ? (
                   acomptes.map((a) => <input type="hidden" name="acompte" value={a} />)
                 ) : (
                   <input type="hidden" name="mois" value={`${mois.annee}-${mois.mois}`} />
@@ -154,7 +179,8 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
             data-cheques
             data-zone-refus
             data-campagne={campagne}
-            data-empreinte={p.fingerprint}
+            data-empreinte={typeof p.fingerprint === 'string' ? p.fingerprint : JSON.stringify(p.fingerprint)}
+            data-pour={vacataires ? 'vacataires' : ''}
             data-retour={retour}
             data-depart={p.first_number}
             data-connus={JSON.stringify(connus)}
@@ -253,7 +279,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
                 <div class="enregistrer">
                   <Champ nom="date" libelle="Date écrite sur les chèques" sorte="date" />
                   <button class="em-btn em-btn--primary" data-enregistrer>
-                    Enregistrer ces chèques
+                    {vacataires ? 'Enregistrer ces chèques de vacataires' : 'Enregistrer ces chèques'}
                   </button>
                 </div>
                 <p class="bloc-note">
@@ -481,6 +507,7 @@ const titre = acomptes.length ? 'Chèques des acomptes' : `Chèques de la paie $
         {
           geste: 'enregistrer_cheques',
           campagne: zone.dataset.campagne,
+          pour: zone.dataset.pour,
           empreinte: zone.dataset.empreinte,
           date: zone.querySelector<HTMLInputElement>('[name="date"]')!.value,
           cheques: choisis.map((l) => ({ piece: l.piece, number: l.numero.value })),

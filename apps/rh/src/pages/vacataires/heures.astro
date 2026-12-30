@@ -1,0 +1,196 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChoixMois from '../../components/paie/ChoixMois.astro';
+import {
+  deMois,
+  direRefusVacataire,
+  duree,
+  ETAT_HEURES,
+  ETAT_NOTE,
+  francs,
+  getHeures,
+  getMesRoles,
+  getNotes,
+  moisCourant,
+  moisDemande,
+  nomDuMois,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { EtatHeures, Note } from '@emela/shared/rh-data';
+
+// Les heures d'un mois : une ligne par vacataire, et ce qu'elle attend. Le détail s'ouvre avant de signer quoi que ce soit.
+const mois = moisDemande(Astro.url) ?? moisCourant();
+let etats: EtatHeures[] = [];
+let notes: Record<string, Note> = {};
+let saisit = false;
+let refus = '';
+try {
+  const [lus, siennes, roles] = await Promise.all([getHeures(mois), getNotes(), getMesRoles()]);
+  etats = lus;
+  notes = Object.fromEntries(siennes.map((n) => [n.name, n]));
+  saisit = roles.some((r) => ['HR User', 'System Manager'].includes(r));
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'saisir').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const noteDe = (e: EtatHeures) => (e.fee_note ? notes[e.fee_note] : undefined);
+const aTransmettre = (e: EtatHeures) => e.status === 'Note emise' && noteDe(e)?.statut === 'A transmettre';
+const GROUPES: [string, string, (e: EtatHeures) => boolean][] = [
+  [
+    'À corriger par la RH',
+    'Le responsable les a renvoyées, ou la RH les a rouvertes.',
+    (e) => e.status === 'A corriger',
+  ],
+  [
+    'Attendent le responsable de filière',
+    'Il les certifie dans son espace personnel, à « Vacations ».',
+    (e) => e.status === 'A certifier',
+  ],
+  [
+    'Certifiées : note à émettre',
+    'La RH ouvre les heures, relit le montant, puis émet la note.',
+    (e) => e.status === 'Certifie',
+  ],
+  ['Notes à transmettre', 'Tant qu’elle n’est pas transmise, la comptabilité ne la voit pas.', aTransmettre],
+  ['Notes parties', 'La suite se joue à « Notes et pièces ».', (e) => e.status === 'Note emise' && !aTransmettre(e)],
+  ['Annulées', '', (e) => e.status === 'Annule'],
+];
+const adresse = (e: EtatHeures) => `/vacataires/etat?nom=${encodeURIComponent(e.name)}`;
+---
+
+<Layout title="Heures des vacataires — emela RH" page="vacataires-heures">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Heures des vacataires</h1>
+        <p class="sub">Saisies par la RH, certifiées par le responsable de filière, puis payées sur une note.</p>
+      </div>
+      {
+        saisit && (
+          <div class="rh-pagehead-actions">
+            <a class="em-btn em-btn--primary" href={`/vacataires/saisie?mois=${mois.annee}-${mois.mois}`}>
+              <Icon name="i-plus" cls="ico-sm" />
+              Saisir des heures
+            </a>
+          </div>
+        )
+      }
+    </div>
+    {
+      !saisit && !refus && (
+        <p class="bloc-note entete">Saisir, corriger et émettre la note reviennent à un gestionnaire RH.</p>
+      )
+    }
+    <div class="entete"><ChoixMois {...mois} action="/vacataires/heures" annees={[]} /></div>
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Heures indisponibles" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : etats.length === 0 ? (
+        <div class="rh-card">
+          <Vide title={`Aucune heure pour le mois ${deMois(mois)}`} icon="i-clock">
+            {saisit
+              ? 'Saisissez les séances d’un vacataire, ou choisissez un autre mois.'
+              : 'Choisissez un autre mois.'}
+          </Vide>
+        </div>
+      ) : (
+        GROUPES.map(([titre, aide, garde]) => {
+          const siens = etats.filter(garde);
+          return (
+            siens.length > 0 && (
+              <section class="rh-card bloc" aria-label={titre}>
+                <div class="bloc-tete">
+                  <h2>{titre}</h2>
+                  {aide && <p>{aide}</p>}
+                </div>
+                <ul class="lignes">
+                  {siens.map((e) => {
+                    const note = noteDe(e);
+                    const etat = note ? ETAT_NOTE[note.statut] : ETAT_HEURES[e.status];
+                    return (
+                      <li data-etat={e.name}>
+                        <span class="qui">
+                          <b>
+                            <a href={adresse(e)}>{e.beneficiary_name}</a>
+                          </b>
+                          <small>
+                            {duree(e.total_minutes)}
+                            {e.completes && `, en plus de l’état ${e.completes}`}
+                            {note && ` · note ${note.name}`}
+                          </small>
+                          {note?.statut === 'A transmettre' && note.reason && (
+                            <small>Renvoyée par la finance : « {note.reason} »</small>
+                          )}
+                        </span>
+                        {e.total_amount > 0 && <span class="combien num">{francs(e.total_amount)}</span>}
+                        <span class="etat">
+                          <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>
+                            <span class="em-badge-dot" />
+                            {etat.label}
+                          </span>
+                          {saisit && note && aTransmettre(e) && (
+                            <button
+                              class="em-btn em-btn--primary em-btn--sm"
+                              data-ouvre="transmettre"
+                              data-valeurs={JSON.stringify({ note: note.name })}
+                              data-sujet={`${e.beneficiary_name}, ${nomDuMois(mois)}, ${francs(note.montant)}`}
+                              aria-label={`Transmettre à la comptabilité : ${e.beneficiary_name}`}
+                            >
+                              Transmettre
+                            </button>
+                          )}
+                          {saisit && ['A corriger', 'Certifie'].includes(e.status) && (
+                            <a class="em-btn em-btn--secondary em-btn--sm" href={adresse(e)}>
+                              {e.status === 'Certifie' ? 'Relire et émettre' : 'Lire et corriger'}
+                            </a>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )
+          );
+        })
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    saisit && (
+      <Tiroir
+        geste="transmettre"
+        titre="Transmettre la note"
+        bouton="Transmettre à la comptabilité"
+        route="/api/vacataires/geste"
+      >
+        <p class="tiroir-texte">
+          La comptabilité prépare la facture. Le vacataire, ou la RH pour lui, dépose ensuite la facture normalisée et
+          le reçu de l’AIB. Après cela, seule la finance peut renvoyer la note.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+</style>

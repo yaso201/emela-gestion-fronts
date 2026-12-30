@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { setBeneficiaireStatut } from '@emela/shared/rh-data';
+import { repondre as json, repondreRefus, setBeneficiaireStatut } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -23,14 +23,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!STATUTS.has(body?.statut_beneficiaire)) return json({ error: 'Statut invalide.' }, 400);
 
   try {
-    const res = await setBeneficiaireStatut(String(body.name), body.statut_beneficiaire as 'Actif' | 'Archive');
-    return json(res, 200);
+    await setBeneficiaireStatut(String(body.name), body.statut_beneficiaire as 'Actif' | 'Archive');
+    return json({ dit: body.statut_beneficiaire === 'Archive' ? 'Fiche archivée' : 'Fiche réactivée' });
   } catch (e) {
-    console.error('[api/beneficiaires/archive]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de la mise à jour du statut.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/beneficiaires/archive', 'Le statut n’a pas été enregistré.');
   }
 };
-
-const json = (d: unknown, s: number) =>
-  new Response(JSON.stringify(d), { status: s, headers: { 'Content-Type': 'application/json' } });

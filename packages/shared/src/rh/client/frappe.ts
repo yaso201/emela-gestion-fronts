@@ -371,7 +371,9 @@ export type FactureExterne = {
   date_facture?: string;
   reference_piece?: string;
   piece_jointe?: string;
-  statut: 'Soumise' | 'A transmettre' | 'Transmise' | 'Rejetee';
+  statut: 'Soumise' | 'A transmettre' | 'Transmise' | 'Payee' | 'Rejetee' | 'Annulee';
+  /** Les heures certifiées dont vient la note d'un vacataire ; vide pour un prestataire. */
+  service_fait?: string;
   validated_by?: string;
   integration_log?: string;
   transmis_le?: string;
@@ -406,6 +408,7 @@ export const getFacturesExternes = async (): Promise<FactureExterne[]> => {
       'validated_by',
       'integration_log',
       'transmis_le',
+      'service_fait',
       'creation',
     ],
     {},

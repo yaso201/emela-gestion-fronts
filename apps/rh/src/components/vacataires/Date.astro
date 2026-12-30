@@ -1,0 +1,34 @@
+---
+// Une date libre : un début ou une fin de contrat peuvent être à venir (`Champ` s'arrête à aujourd'hui).
+interface Props {
+  nom: string;
+  libelle: string;
+  valeur?: string;
+  aide?: string;
+  facultatif?: boolean;
+  si?: string;
+}
+const { nom, libelle, valeur, aide, facultatif = false, si } = Astro.props;
+const id = `d-${nom}-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field" data-si={si}>
+  <label class="em-field-label" for={id}>{libelle}{facultatif && ' (facultatif)'}</label>
+  <input
+    class="em-input"
+    type="date"
+    id={id}
+    name={nom}
+    value={valeur}
+    data-libelle={libelle}
+    data-obligatoire={facultatif ? undefined : ''}
+    aria-describedby={aide ? `${id}-aide` : undefined}
+  />
+  {
+    aide && (
+      <span class="em-field-help" id={`${id}-aide`}>
+        {aide}
+      </span>
+    )
+  }
+</div>

@@ -114,6 +114,60 @@ const NAV = [
     ],
   },
   {
+    group: 'Vacataires',
+    children: [
+      {
+        item: 'Engager, mettre fin',
+        icon: 'i-users',
+        page: 'vacataires',
+        href: '/vacataires',
+        roles: 'gest_rh dir admin',
+      },
+      {
+        item: 'Heures',
+        icon: 'i-clock',
+        page: 'vacataires-heures',
+        href: '/vacataires/heures',
+        roles: 'gest_rh paie finance dir admin',
+      },
+      {
+        item: 'Notes et pièces',
+        icon: 'i-doc',
+        page: 'vacataires-notes',
+        href: '/vacataires/notes',
+        roles: 'gest_rh paie finance dir admin',
+      },
+      {
+        item: 'Payer les vacataires',
+        icon: 'i-money',
+        page: 'vacataires-payer',
+        href: '/paiement/vacataires',
+        roles: 'paie finance dir',
+      },
+      {
+        item: 'Comptes à confirmer',
+        icon: 'i-shieldcheck',
+        page: 'vacataires-comptes',
+        href: '/vacataires/comptes',
+        roles: 'gest_rh paie dir',
+      },
+      {
+        item: 'Registre',
+        icon: 'i-list',
+        page: 'vacataires-registre',
+        href: '/vacataires/registre',
+        roles: 'paie finance dir',
+      },
+      {
+        item: 'Réglages',
+        icon: 'i-sliders',
+        page: 'vacataires-reglages',
+        href: '/vacataires/reglages',
+        roles: 'gest_rh dir admin',
+      },
+    ],
+  },
+  {
     group: 'Documents',
     children: [
       { item: 'Courriers', icon: 'i-stamp', page: 'courriers', href: '/courriers', roles: 'gest_rh paie dir admin' },

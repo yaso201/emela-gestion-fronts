@@ -1,0 +1,194 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import {
+  direRefusVacataire,
+  getComptesChanges,
+  getMesRoles,
+  getNomsComptes,
+  jourFr,
+  MODES,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { CompteChange } from '@emela/shared/rh-data';
+
+// Un compte changé après un paiement est la fraude la plus simple : une seconde personne appelle, puis confirme.
+let comptes: CompteChange[] = [];
+let noms: Record<string, string> = {};
+let confirme = false;
+let refus = '';
+try {
+  const [lus, roles] = await Promise.all([getComptesChanges(), getMesRoles()]);
+  comptes = [...lus].sort((a, b) => Number(b.blocks) - Number(a.blocks));
+  confirme = roles.some((r) => ['HR User', 'HR Manager', 'Payment Manager'].includes(r));
+  noms = await getNomsComptes(comptes.flatMap((c) => c.coordinates_changed_by.split('\n')));
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'confirmer_compte').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const CHAMPS: [keyof CompteChange, string][] = [
+  ['nom_complet', 'Nom'],
+  ['payment_mode', 'Payé par'],
+  ['bank_name', 'Banque'],
+  ['bank_ac_no', 'Numéro de compte'],
+  ['iban', 'IBAN'],
+  ['mobile_money_operator', 'Opérateur'],
+  ['mobile_money_number', 'Numéro de mobile money'],
+];
+const lisible = (cle: keyof CompteChange, c?: Partial<CompteChange> | null): string => {
+  const v = c?.[cle];
+  return !v ? '' : cle === 'payment_mode' ? MODES[v as keyof typeof MODES] : String(v);
+};
+const auteurs = (c: CompteChange) =>
+  c.coordinates_changed_by
+    .split('\n')
+    .filter(Boolean)
+    .map((u) => noms[u] ?? u)
+    .join(' et ');
+---
+
+<Layout title="Comptes à confirmer — emela RH" page="vacataires-comptes">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Comptes à confirmer</h1>
+        <p class="sub">Une seule personne a écrit ces coordonnées. Une autre appelle, puis confirme.</p>
+      </div>
+    </div>
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Comptes indisponibles" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : comptes.length === 0 ? (
+        <div class="rh-card">
+          <Vide title="Aucun compte à confirmer" icon="i-check">
+            Chaque compte a été vu par deux personnes.
+          </Vide>
+        </div>
+      ) : (
+        comptes.map((c) => (
+          <section class="rh-card bloc" data-personne={c.name} aria-label={c.nom_complet}>
+            <div class="bloc-tete">
+              <h2>{c.nom_complet}</h2>
+              <span class={`em-badge em-badge--${c.blocks ? 'error' : 'neutral'}`}>
+                {c.blocks ? 'Paiement bloqué' : 'Jamais payé encore'}
+              </span>
+            </div>
+            <div class="compare" data-deux={c.previous ? '' : undefined}>
+              {[...(c.previous ? [['Avant', c.previous] as const] : []), ['Écrit maintenant', c] as const].map(
+                ([titre, valeurs]) => (
+                  <div>
+                    {c.previous && <h3>{titre}</h3>}
+                    <dl class="chiffres">
+                      {CHAMPS.filter(([cle]) => lisible(cle, c) || lisible(cle, c.previous)).map(([cle, libelle]) => (
+                        <div class:list={[{ change: c.previous && lisible(cle, c) !== lisible(cle, c.previous) }]}>
+                          <dt>{libelle}</dt>
+                          <dd class="num">{lisible(cle, valeurs) || '—'}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ),
+              )}
+            </div>
+            <p class="bloc-note">
+              Écrit par {auteurs(c)}.{' '}
+              {c.blocks
+                ? `Déjà payé une première fois le ${jourFr(c.first_paid_on)} : cette personne ne l’est plus tant que personne ne confirme.`
+                : 'Confirmer permet à la personne qui l’a écrit de payer ; sans cela, une autre paie.'}
+            </p>
+            <div class="actions">
+              {c.changed_by_me ? (
+                <p class="bloc-note qui-peut">Vous avez écrit ces coordonnées : une autre personne les confirme.</p>
+              ) : confirme ? (
+                <button
+                  class="em-btn em-btn--primary"
+                  data-ouvre="confirmer_compte"
+                  data-valeurs={JSON.stringify({ personne: c.name, lu: c.seen })}
+                  data-sujet={c.nom_complet}
+                  aria-label={`Confirmer les coordonnées : ${c.nom_complet}`}
+                >
+                  Confirmer ces coordonnées
+                </button>
+              ) : (
+                <p class="bloc-note qui-peut">
+                  Confirmer revient à la RH, à la direction RH ou à la personne qui paie.
+                </p>
+              )}
+            </div>
+          </section>
+        ))
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    confirme && (
+      <Tiroir
+        geste="confirmer_compte"
+        titre="Confirmer des coordonnées"
+        bouton="J’ai appelé, je confirme"
+        route="/api/vacataires/geste"
+      >
+        <div class="em-alert em-alert--warning">
+          <div class="em-alert-body">
+            <div class="em-alert-title">Appelez cette personne.</div>
+            <div class="em-alert-text">
+              Au numéro que vous connaissez, pas à celui de la fiche : qui change un compte peut aussi changer un
+              numéro.
+            </div>
+          </div>
+        </div>
+        <label class="choix">
+          <input
+            type="checkbox"
+            name="certain"
+            data-obligatoire
+            data-libelle="la personne m’a donné ce compte elle-même"
+          />
+          <span>Elle m’a dit elle-même le nom et le compte écrits ici.</span>
+        </label>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .compare[data-deux] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4) var(--space-7);
+  }
+  .compare h3 {
+    font-size: var(--text-base);
+    margin: 0;
+  }
+  .chiffres dd {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .change dd {
+    color: var(--warning-700);
+  }
+  .qui-peut {
+    margin: 0;
+  }
+  @media (max-width: 760px) {
+    .compare[data-deux] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

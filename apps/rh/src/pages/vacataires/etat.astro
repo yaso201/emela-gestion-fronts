@@ -1,0 +1,247 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Avis from '../../components/vacataires/Avis.astro';
+import {
+  direRefusVacataire,
+  duree,
+  ETAT_HEURES,
+  francs,
+  getEtatHeures,
+  getMesRoles,
+  getNomsComptes,
+  jourFr,
+  nomDuMois,
+  nomFiliere,
+  RefusServeur,
+  seances,
+} from '@emela/shared/rh-data';
+import type { EtatComplet } from '@emela/shared/rh-data';
+
+// Un état d'heures, séance par séance. On signe ce qu'on a lu : la version lue repart avec chaque geste.
+let etat: EtatComplet | null = null;
+let noms: Record<string, string> = {};
+let saisit = false;
+let refus = '';
+try {
+  const [lu, roles] = await Promise.all([getEtatHeures(Astro.url.searchParams.get('nom') ?? ''), getMesRoles()]);
+  etat = lu;
+  saisit = roles.some((r) => ['HR User', 'System Manager'].includes(r));
+  noms = await getNomsComptes([...new Set(lu.lines.map((l) => l.certified_by).filter((u): u is string => Boolean(u)))]);
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'saisir').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const mois = etat && { annee: etat.period_year, mois: etat.period_month };
+const valeurs = etat ? JSON.stringify({ etat: etat.name, lu: etat.seen }) : '{}';
+const sujet = etat && mois ? `${etat.beneficiary_name}, ${nomDuMois(mois)}` : '';
+const signees = etat?.lines.filter((l) => l.certified).length ?? 0;
+const attendues = [...new Set(etat?.lines.filter((l) => !l.certified).map((l) => nomFiliere(l.department)))];
+const corrigeable = etat && ['A certifier', 'A corriger'].includes(etat.status) && signees === 0;
+const rouvrable =
+  etat && (['Certifie', 'Note emise'].includes(etat.status) || (etat.status === 'A certifier' && signees > 0));
+---
+
+<Layout title="Heures d’un vacataire — emela RH" page="vacataires-heures">
+  <main class="rh-page">
+    {
+      !etat || !mois ? (
+        <>
+          <div class="rh-pagehead">
+            <h1>Heures d’un vacataire</h1>
+          </div>
+          <div class="rh-card">
+            <Vide title="Heures indisponibles" icon="i-warning">
+              {refus}
+            </Vide>
+          </div>
+        </>
+      ) : (
+        <>
+          <div class="rh-pagehead">
+            <div>
+              <h1>{etat.beneficiary_name}</h1>
+              <p class="sub">
+                Heures, <span>{nomDuMois(mois)}</span>. {seances(etat.lines.length)}, {duree(etat.total_minutes)}.
+                {etat.completes && ` En plus de l’état ${etat.completes}.`}
+              </p>
+            </div>
+            <div class="rh-pagehead-actions">
+              <span class={`em-badge em-badge--${ETAT_HEURES[etat.status].variant}`} data-statut>
+                <span class="em-badge-dot" />
+                {ETAT_HEURES[etat.status].label}
+              </span>
+            </div>
+          </div>
+
+          {etat.status === 'A corriger' && etat.reason && (
+            <div class="em-alert em-alert--warning entete" data-motif>
+              <div class="em-alert-body">
+                <div class="em-alert-title">À corriger</div>
+                <div class="em-alert-text">{etat.reason}</div>
+              </div>
+            </div>
+          )}
+          <Avis avis={etat.notices} titre="À savoir. Rien n’est refusé, mais cela bloquera plus loin." />
+
+          {etat.total_amount > 0 && (
+            <section class="rh-card bloc" aria-label="Montant">
+              <div class="bloc-tete">
+                <h2>{etat.fee_note ? `Note ${etat.fee_note}` : 'Montant certifié'}</h2>
+                <span class="combien num" data-montant>
+                  {francs(etat.total_amount)}
+                </span>
+              </div>
+              {etat.fee_note && (
+                <p class="mois-liens">
+                  <a href={`/vacataires/notes#${etat.fee_note}`}>Voir la note et ses pièces</a>
+                </p>
+              )}
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="seances-titre">
+            <div class="bloc-tete">
+              <h2 id="seances-titre">Séances</h2>
+              {etat.status === 'A certifier' && (
+                <p>
+                  {signees > 0 && `${seances(signees)} déjà certifiée${signees > 1 ? 's' : ''}. `}
+                  Attend le responsable : {attendues.join(', ')}.
+                </p>
+              )}
+            </div>
+            <ul class="lignes">
+              {etat.lines.map((l) => (
+                <li>
+                  <span class="qui">
+                    <b>{l.subject}</b>
+                    <small>
+                      {jourFr(l.session_date)}, de {l.start_time} à {l.end_time} · {l.course_type}
+                    </small>
+                    <small>
+                      {nomFiliere(l.department)}
+                      {l.shared && ', commune à plusieurs filières'}
+                      {l.certified &&
+                        `. Certifiée par ${noms[l.certified_by!] ?? l.certified_by}, le ${jourFr(l.certified_on)}`}
+                    </small>
+                    {l.gap && (
+                      <small class="ecart">
+                        {l.gap}
+                        {l.gap_reason && ` Motif : ${l.gap_reason}`}
+                      </small>
+                    )}
+                  </span>
+                  <span>{duree(l.minutes)}</span>
+                  {l.certified && (
+                    <span class="etat">
+                      <small>
+                        {l.grade}, {francs(l.hourly_rate)} l’heure
+                      </small>
+                      <b class="num">{francs(l.amount)}</b>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {saisit ? (
+              <div class="actions" data-zone-refus>
+                {etat.status === 'Certifie' && (
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="emettre"
+                    data-valeurs={valeurs}
+                    data-sujet={`${sujet}, ${francs(etat.total_amount)}`}
+                  >
+                    Émettre la note
+                  </button>
+                )}
+                {corrigeable && (
+                  <a class="em-btn em-btn--secondary" href={`/vacataires/saisie?etat=${encodeURIComponent(etat.name)}`}>
+                    Corriger les heures
+                  </a>
+                )}
+                {rouvrable && (
+                  <button
+                    class="em-btn em-btn--secondary"
+                    data-ouvre="rouvrir"
+                    data-valeurs={valeurs}
+                    data-sujet={sujet}
+                  >
+                    Rouvrir pour corriger
+                  </button>
+                )}
+                {['A certifier', 'A corriger', 'Certifie'].includes(etat.status) && (
+                  <button
+                    class="em-btn em-btn--ghost"
+                    data-ouvre="annuler_heures"
+                    data-valeurs={valeurs}
+                    data-sujet={sujet}
+                  >
+                    Annuler ces heures
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p class="bloc-note">Corriger ces heures et émettre la note reviennent à un gestionnaire RH.</p>
+            )}
+            <p class="mois-liens">
+              <a href={`/vacataires/heures?mois=${mois.annee}-${mois.mois}`}>Toutes les heures du mois</a>
+            </p>
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    saisit && (
+      <>
+        <Tiroir geste="emettre" titre="Émettre la note" bouton="Émettre la note" route="/api/vacataires/geste">
+          <p class="tiroir-texte">
+            La note porte ce montant et la date d’aujourd’hui ; la retenue de l’AIB est celle de ce jour. Il reste
+            ensuite à la transmettre à la comptabilité.
+          </p>
+        </Tiroir>
+        <Tiroir geste="rouvrir" titre="Rouvrir ces heures" bouton="Rouvrir" route="/api/vacataires/geste" defait>
+          <Champ nom="motif" libelle="Pourquoi les corriger ?" sorte="long" />
+          <p class="tiroir-texte">
+            Les certifications tombent : le responsable signera de nouveau. Une note pas encore transmise s’annule.
+          </p>
+        </Tiroir>
+        <Tiroir
+          geste="annuler_heures"
+          titre="Annuler ces heures"
+          bouton="Annuler ces heures"
+          route="/api/vacataires/geste"
+          defait
+        >
+          <Champ nom="motif" libelle="Pourquoi les annuler ?" sorte="long" />
+          <p class="tiroir-texte">Aucune de ces séances ne sera payée. L’état reste au dossier, avec votre motif.</p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .ecart {
+    color: var(--warning-700);
+  }
+  .bloc-tete .combien {
+    font-size: var(--text-lg);
+    font-weight: 600;
+  }
+</style>

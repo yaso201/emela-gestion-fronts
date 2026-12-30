@@ -10,6 +10,7 @@ import AnnulerPaiement from '../components/paiement/AnnulerPaiement.astro';
 import Champ from '../components/paiement/Champ.astro';
 import MotifPaiement from '../components/paiement/MotifPaiement.astro';
 import Tiroir from '../components/paiement/Tiroir.astro';
+import TiroirsOrdre from '../components/paiement/TiroirsOrdre.astro';
 import {
   deMois,
   direManques,
@@ -575,58 +576,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           <Champ nom="date" libelle="Date de l’ordre" sorte="date" />
         </Tiroir>
 
-        <Tiroir
-          geste="payer_ordre"
-          titre="Noter qu’un ordre est payé"
-          sous="Quand la banque ou l’opérateur l’a exécuté."
-          bouton="Noter qu’il est payé"
-        >
-          <div class="em-alert em-alert--warning" data-si="malgre">
-            <div class="em-alert-body">
-              <div class="em-alert-title">Cet ordre avait été annulé.</div>
-              <div class="em-alert-text">Notez-le payé seulement si le relevé de la banque le montre.</div>
-            </div>
-          </div>
-          <div
-            data-etat-ordre
-            data-noms={json(Object.fromEntries(toutes.map((l) => [l.payroll_slip, l.employee_name])))}
-            role="status"
-          />
-          <Champ nom="date" libelle="Exécuté le" sorte="date" />
-          <Champ nom="reference" libelle="Référence donnée par l’opérateur" si="operateur" />
-          <Champ
-            nom="frais"
-            libelle="Frais retenus par l’opérateur, en francs"
-            si="operateur"
-            aide="À la charge de l’université, jamais retirés du net."
-            facultatif
-            chiffres
-          />
-        </Tiroir>
-
-        <Tiroir
-          geste="annuler_ordre"
-          titre="Annuler un ordre"
-          sous="Ces personnes redeviennent à payer."
-          bouton="Annuler l’ordre"
-          defait
-        >
-          <div class="em-alert em-alert--warning">
-            <div class="em-alert-body">
-              <div class="em-alert-title">Jamais un ordre que la banque a exécuté.</div>
-              <div class="em-alert-text">Ces personnes seraient payées deux fois.</div>
-            </div>
-          </div>
-          <label class="choix">
-            <input type="checkbox" name="certain" data-obligatoire data-libelle="l’ordre n’a payé personne" />
-            <span>Je l’ai vérifié : l’ordre n’est pas parti, ou il est revenu sans payer personne.</span>
-          </label>
-          <label class="choix">
-            <input type="checkbox" name="rendu" />
-            <span>Il paraît payé au relevé, et la banque a tout rendu.</span>
-          </label>
-          <MotifPaiement />
-        </Tiroir>
+        <TiroirsOrdre noms={Object.fromEntries(toutes.map((l) => [l.payroll_slip, l.employee_name]))} />
 
         <Tiroir
           geste="noter_rejet"
@@ -652,64 +602,6 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
 
 <script>
   import '../components/paiement/navigateur';
-
-  // Avant de noter un ordre payé : ce qui a changé depuis qu'il est parti, dit avec les noms de la page.
-  const tiroir = document.getElementById('t-payer_ordre');
-  tiroir?.addEventListener('ouvert', async () => {
-    const zone = tiroir.querySelector<HTMLElement>('[data-etat-ordre]')!;
-    const envoi = tiroir.querySelector<HTMLButtonElement>('[data-envoyer]')!;
-    const valeurs = tiroir.dataset.valeurs!;
-    const { ordre } = JSON.parse(valeurs);
-    const dire = (classe: string, titre: string, texte = '') => {
-      const alerte = document.createElement('div');
-      alerte.className = `em-alert em-alert--${classe}`;
-      const corps = document.createElement('div');
-      corps.className = 'em-alert-body';
-      for (const [c, t] of [
-        ['title', titre],
-        ['text', texte],
-      ]) {
-        const ligne = document.createElement('div');
-        ligne.className = `em-alert-${c}`;
-        ligne.textContent = t;
-        corps.append(ligne);
-      }
-      alerte.append(corps);
-      zone.append(alerte);
-    };
-    const nomDe: Record<string, string> = JSON.parse(zone.dataset.noms ?? '{}');
-    const noms = (bulletins: string[]) => bulletins.map((b) => nomDe[b] ?? b).join(', ');
-    zone.textContent = 'Lecture de l’ordre…';
-    envoi.disabled = true;
-    try {
-      const rep = await fetch('/api/paiement/document', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quoi: 'etat-ordre', ordre }),
-      });
-      if (!rep.ok || rep.redirected) throw new Error('illisible');
-      const { changes, bloques } = await rep.json();
-      if (tiroir.dataset.valeurs !== valeurs) return; // un autre ordre a été ouvert entre-temps
-      zone.replaceChildren();
-      if (bloques.length)
-        dire(
-          'error',
-          `Ne doivent plus ce que dit l’ordre : ${noms(bloques)}.`,
-          'Faites vérifier ces bulletins avant tout.',
-        );
-      if (changes.length)
-        dire(
-          'warning',
-          `La fiche a changé depuis l’ordre : ${noms(changes)}.`,
-          'L’argent part là où l’ordre le dit. S’il est parti, notez-le payé. Sinon, annulez-le et refaites-le.',
-        );
-      envoi.disabled = bloques.length > 0;
-    } catch {
-      if (tiroir.dataset.valeurs !== valeurs) return;
-      zone.replaceChildren();
-      dire('error', 'L’ordre n’a pas pu être relu.', 'Fermez ce panneau, puis recommencez.');
-    }
-  });
 </script>
 
 <style>

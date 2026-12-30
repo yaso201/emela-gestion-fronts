@@ -1,0 +1,426 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Avis from '../../components/vacataires/Avis.astro';
+import {
+  direRefusVacataire,
+  ETAT_NOTE,
+  ETAT_PIECE,
+  francs,
+  getFacturesValidees,
+  getMesRoles,
+  getNotes,
+  getPieces,
+  jourFr,
+  nomDuMois,
+  PIECES,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { Note, Piece, SortePiece } from '@emela/shared/rh-data';
+
+// Une note, ses deux pièces, et ce qu'elle attend. La RH dépose pour la personne ; la finance contrôle.
+let notes: Note[] = [];
+let pieces: Record<string, Piece[]> = {};
+let validees: Set<string> | null = null;
+let roles: string[] = [];
+let refus = '';
+const ouverte = (n: Note) => ['A transmettre', 'Transmise'].includes(n.statut);
+try {
+  [notes, roles] = await Promise.all([getNotes(), getMesRoles()]);
+  const attendues = notes.filter(ouverte);
+  const [lues, factures] = await Promise.all([
+    Promise.all(attendues.map(async (n) => [n.name, await getPieces(n.name)] as const)),
+    getFacturesValidees(attendues.map((n) => n.purchase_invoice).filter((f): f is string => Boolean(f))),
+  ]);
+  pieces = Object.fromEntries(lues);
+  validees = factures;
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'deposer').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const depose = roles.some((r) => ['HR User', 'System Manager'].includes(r));
+const controle = roles.some((r) => ['Accounts User', 'Accounts Manager'].includes(r));
+const chef = roles.includes('Accounts Manager');
+const mois = (n: Note) => nomDuMois({ annee: n.periode.slice(0, 4), mois: n.periode.slice(5, 7) });
+/** Retenue par l'université, l'AIB n'a pas de reçu à fournir : la facture normalisée suffit. */
+const demandees = (n: Note): SortePiece[] =>
+  n.withholding_amount > 0 ? ['Facture normalisee'] : ['Facture normalisee', 'Recu AIB'];
+const vivante = (n: Note, sorte: SortePiece) =>
+  pieces[n.name]?.find((p) => p.kind === sorte && ['Deposee', 'Acceptee'].includes(p.status));
+const refusee = (n: Note, sorte: SortePiece) => pieces[n.name]?.find((p) => p.kind === sorte && p.status === 'Refusee');
+const validee = (n: Note) => Boolean(n.purchase_invoice && validees?.has(n.purchase_invoice));
+/** La prochaine chose à faire, et par qui. Une seule phrase par note. */
+const attend = (n: Note): string => {
+  if (n.statut === 'A transmettre') return 'La RH doit la transmettre à la comptabilité.';
+  const manque = demandees(n).filter((s) => !vivante(n, s));
+  if (manque.length) return `Le vacataire doit déposer : ${manque.map((s) => PIECES[s].toLowerCase()).join(', ')}.`;
+  if (demandees(n).some((s) => vivante(n, s)?.status === 'Deposee')) return 'La finance doit contrôler ses pièces.';
+  if (validees && !validee(n)) return 'La finance doit valider la facture en comptabilité.';
+  return validees
+    ? 'Elle est prête : à la personne qui paie.'
+    : 'Ses pièces sont acceptées : à la finance, puis à la personne qui paie.';
+};
+const json = JSON.stringify;
+const sujet = (n: Note) => `${n.beneficiaire_nom}, ${mois(n)}, ${francs(n.montant)}`;
+const ouvertes = notes.filter(ouverte);
+const closes = notes.filter((n) => !ouverte(n));
+const ROUTE = '/api/vacataires/geste';
+---
+
+<Layout title="Notes des vacataires — emela RH" page="vacataires-notes">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Notes et pièces des vacataires</h1>
+        <p class="sub">Une note se paie quand ses pièces sont acceptées et sa facture validée.</p>
+      </div>
+    </div>
+    {
+      !refus && !depose && !controle && (
+        <p class="bloc-note entete">Déposer une pièce revient au vacataire ou à la RH ; la contrôler, à la finance.</p>
+      )
+    }
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Notes indisponibles" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {ouvertes.length === 0 && (
+            <div class="rh-card entete">
+              <Vide title="Aucune note en cours" icon="i-doc">
+                Une note naît quand la RH l’émet, depuis des heures certifiées.
+              </Vide>
+            </div>
+          )}
+          {ouvertes.map((n) => (
+            <section class="rh-card bloc" id={n.name} data-note={n.name} aria-label={`Note ${n.name}`}>
+              <div class="bloc-tete">
+                <div>
+                  <h2>{n.beneficiaire_nom}</h2>
+                  <p>
+                    {mois(n)} · note {n.name} du {jourFr(n.date_facture)}
+                  </p>
+                </div>
+                <span class="em-badge em-badge--info em-badge--sm">
+                  {validee(n) ? 'Facture validée' : ETAT_NOTE[n.statut].label}
+                </span>
+              </div>
+              <p class="montant">
+                <b class="num">{francs(n.montant)}</b>
+                {n.withholding_amount > 0 && (
+                  <span>
+                    {francs(n.withholding_amount)} retenus pour l’AIB, {francs(n.net_amount)} à payer
+                  </span>
+                )}
+              </p>
+              <p class="bloc-note" data-attend>
+                {attend(n)}
+              </p>
+              {n.statut === 'A transmettre' && n.reason && (
+                <p class="bloc-note">Renvoyée par la finance : « {n.reason} »</p>
+              )}
+
+              <ul class="lignes pieces">
+                {demandees(n).map((sorte) => {
+                  const p = vivante(n, sorte);
+                  const avant = p ? undefined : refusee(n, sorte);
+                  const nom = PIECES[sorte];
+                  return (
+                    <li data-piece={sorte}>
+                      <span class="qui">
+                        <b>{nom}</b>
+                        {p ? (
+                          <>
+                            <small>
+                              N° {p.number}
+                              {p.code && `, code ${p.code}`}, du {jourFr(p.document_date)}, {francs(p.amount)}
+                            </small>
+                            <a
+                              href={`/api/vacataires/piece?note=${encodeURIComponent(n.name)}&piece=${encodeURIComponent(p.name)}`}
+                              target="_blank"
+                              rel="noopener"
+                            >
+                              Ouvrir la pièce
+                              <span class="sr-only">
+                                {' '}
+                                : {nom}, {n.beneficiaire_nom} (nouvel onglet)
+                              </span>
+                            </a>
+                          </>
+                        ) : avant ? (
+                          <small>Refusée : « {avant.reason} »</small>
+                        ) : (
+                          <small>Pas encore déposée</small>
+                        )}
+                      </span>
+                      <span class="etat">
+                        {p && (
+                          <span class={`em-badge em-badge--${ETAT_PIECE[p.status].variant} em-badge--sm`}>
+                            <span class="em-badge-dot" />
+                            {ETAT_PIECE[p.status].label}
+                          </span>
+                        )}
+                        {depose && p?.status !== 'Acceptee' && (
+                          <button
+                            class={`em-btn em-btn--${p ? 'ghost' : 'secondary'} em-btn--sm`}
+                            data-ouvre="deposer"
+                            data-valeurs={json({ note: n.name, sorte })}
+                            data-textes={json({
+                              piece: nom,
+                              montant: francs(n.montant),
+                              exact: n.explains[0],
+                              retenue: n.explains[1],
+                            })}
+                            data-traits={sorte === 'Facture normalisee' ? 'facture' : ''}
+                            data-sujet={`${nom} : ${n.beneficiaire_nom}, ${mois(n)}`}
+                            aria-label={`${p ? 'Remplacer' : 'Déposer pour cette personne'} : ${nom}, ${n.beneficiaire_nom}`}
+                          >
+                            {p ? 'Remplacer' : 'Déposer pour cette personne'}
+                          </button>
+                        )}
+                      </span>
+                      {p && controle && (
+                        <div class="controle">
+                          <Avis avis={p.notices} />
+                          {p.status === 'Deposee' && (
+                            <button
+                              class="em-btn em-btn--primary em-btn--sm"
+                              data-ouvre="accepter"
+                              data-valeurs={json({ piece_nom: p.name })}
+                              data-sujet={`${nom} n° ${p.number}, ${francs(p.amount)} : ${n.beneficiaire_nom}`}
+                              data-textes={json({ avis: p.notices.map((a) => a.text).join(' ') })}
+                              aria-label={`Accepter : ${nom}, ${n.beneficiaire_nom}`}
+                            >
+                              Accepter
+                            </button>
+                          )}
+                          <button
+                            class="em-btn em-btn--ghost em-btn--sm"
+                            data-ouvre="refuser"
+                            data-valeurs={json({ piece_nom: p.name })}
+                            data-sujet={`${nom} n° ${p.number} : ${n.beneficiaire_nom}`}
+                            aria-label={`Refuser : ${nom}, ${n.beneficiaire_nom}`}
+                          >
+                            Refuser
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {controle && n.statut === 'Transmise' && (
+                <div class="actions">
+                  {!validee(n) && (
+                    <button
+                      class="em-btn em-btn--primary"
+                      data-ouvre="valider"
+                      data-valeurs={json({ note: n.name })}
+                      data-sujet={sujet(n)}
+                      aria-label={`Valider la facture : ${n.beneficiaire_nom}`}
+                    >
+                      Valider la facture
+                    </button>
+                  )}
+                  {(!validee(n) || chef) && (
+                    <button
+                      class="em-btn em-btn--secondary"
+                      data-ouvre="renvoyer"
+                      data-valeurs={json({ note: n.name })}
+                      data-sujet={sujet(n)}
+                      aria-label={`Renvoyer à la RH : ${n.beneficiaire_nom}`}
+                    >
+                      Renvoyer à la RH
+                    </button>
+                  )}
+                  {validee(n) && !chef && (
+                    <p class="bloc-note seul">Facture validée : la renvoyer revient au responsable de la finance.</p>
+                  )}
+                </div>
+              )}
+              {depose && n.statut === 'A transmettre' && (
+                <div class="actions">
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="transmettre"
+                    data-valeurs={json({ note: n.name })}
+                    data-sujet={sujet(n)}
+                    aria-label={`Transmettre à la comptabilité : ${n.beneficiaire_nom}`}
+                  >
+                    Transmettre à la comptabilité
+                  </button>
+                </div>
+              )}
+              <p class="mois-liens">
+                <a href={`/vacataires/etat?nom=${encodeURIComponent(n.service_fait!)}`}>Les heures de cette note</a>
+              </p>
+            </section>
+          ))}
+
+          {closes.length > 0 && (
+            <details class="rh-card bloc groupe">
+              <summary>Notes payées ou annulées ({closes.length})</summary>
+              <ul class="lignes">
+                {closes.map((n) => (
+                  <li data-note={n.name} id={n.name}>
+                    <span class="qui">
+                      <b>{n.beneficiaire_nom}</b>
+                      <small>
+                        {mois(n)} · note {n.name}
+                        {n.paid_on && `, payée le ${jourFr(n.paid_on)}`}
+                        {n.statut === 'Annulee' && n.reason && ` : « ${n.reason} »`}
+                      </small>
+                    </span>
+                    <span class="combien num">{francs(n.montant)}</span>
+                    <span class="etat">
+                      <span class={`em-badge em-badge--${ETAT_NOTE[n.statut].variant} em-badge--sm`}>
+                        <span class="em-badge-dot" />
+                        {ETAT_NOTE[n.statut].label}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    depose && (
+      <>
+        <Tiroir geste="deposer" titre="Déposer une pièce" bouton="Déposer la pièce" route={ROUTE}>
+          <div class="exact" data-si="facture">
+            <span>Montant exact à lire sur la facture</span>
+            <b class="num" data-dit="montant" />
+            <p data-dit="exact" />
+            <p data-dit="retenue" />
+          </div>
+          <Champ nom="numero" libelle="Numéro imprimé sur la pièce" />
+          <Champ
+            nom="code"
+            libelle="Code de la facture normalisée"
+            si="facture"
+            aide="Tel qu’il est imprimé sous le QR code."
+          />
+          <Champ nom="date" libelle="Date de la pièce" sorte="date" />
+          <Champ nom="montant" libelle="Montant écrit sur la pièce, en francs" chiffres />
+          <div class="em-field">
+            <label class="em-field-label" for="piece-fichier">
+              Le fichier
+            </label>
+            <input
+              class="em-input"
+              type="file"
+              id="piece-fichier"
+              data-piece-jointe
+              accept="application/pdf,image/jpeg,image/png"
+              aria-describedby="piece-fichier-aide"
+            />
+            <span class="em-field-help" id="piece-fichier-aide">
+              PDF ou photo, 5 Mo au plus. Une pièce ne sert qu’une fois.
+            </span>
+          </div>
+          <p class="tiroir-texte">La personne qui dépose une pièce ne la contrôle pas.</p>
+        </Tiroir>
+        <Tiroir geste="transmettre" titre="Transmettre la note" bouton="Transmettre à la comptabilité" route={ROUTE}>
+          <p class="tiroir-texte">Après cela, seule la finance peut renvoyer la note.</p>
+        </Tiroir>
+      </>
+    )
+  }
+  {
+    controle && (
+      <>
+        <Tiroir geste="accepter" titre="Accepter une pièce" bouton="Accepter la pièce" route={ROUTE}>
+          <p class="tiroir-texte avis-lu" data-dit="avis" />
+          <p class="tiroir-texte">
+            Vous avez ouvert la pièce : son numéro, sa date et son montant sont ceux écrits ici.
+          </p>
+        </Tiroir>
+        <Tiroir geste="refuser" titre="Refuser une pièce" bouton="Refuser la pièce" route={ROUTE} defait>
+          <Champ
+            nom="motif"
+            libelle="Ce qui ne va pas"
+            sorte="long"
+            aide="Le vacataire lit cette phrase, et dépose de nouveau."
+          />
+        </Tiroir>
+        <Tiroir geste="valider" titre="Valider la facture" bouton="Valider la facture" route={ROUTE}>
+          <p class="tiroir-texte">
+            La facture entre en comptabilité à ce montant. Elle entre aussi au registre du mois.
+          </p>
+        </Tiroir>
+        <Tiroir geste="renvoyer" titre="Renvoyer la note à la RH" bouton="Renvoyer à la RH" route={ROUTE} defait>
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="La RH lit cette phrase." />
+          <p class="tiroir-texte">La facture préparée disparaît ; validée, elle s’annule. Rien n’est payé.</p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .bloc-tete h2 + p {
+    margin-top: var(--space-1);
+  }
+  .montant {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2) var(--space-5);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .montant b {
+    font-size: var(--text-xl);
+  }
+  .montant + .bloc-note {
+    margin: var(--space-2) 0 var(--space-4);
+  }
+  .controle {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    flex: 1 1 100%;
+  }
+  .exact {
+    background: var(--ink-50);
+    border-radius: var(--radius-md);
+    padding: var(--space-4) var(--space-5);
+    font-size: var(--text-sm);
+  }
+  .exact b {
+    display: block;
+    font-size: var(--text-2xl);
+  }
+  .exact p {
+    margin: var(--space-2) 0 0;
+  }
+  .avis-lu:empty {
+    display: none;
+  }
+  .seul {
+    margin: 0;
+  }
+</style>

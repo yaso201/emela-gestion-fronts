@@ -279,7 +279,7 @@ test('[P16] 23 333 F reçus en trop : repris en deux mois, par trois personnes',
   await expect(ligne(paie, demande.name)).toContainText(/11\s667\sF repris, reste 11\s666\sF à reprendre/);
   const salarie = await ouvrir(browser, ESS, 'paye', `/bulletin?id=${(await bulletin(octobre)).name}`);
   await expect(salarie.getByRole('row', { name: /Trop-perçu de septembre 2027/ })).toContainText(
-    /Il restait 23\s333\sF à reprendre avant ce bulletin.*−11\s667/,
+    /Il reste 11\s666\sF à reprendre après ce bulletin.*−11\s667/,
   );
 
   const novembre = await amenerMois(NOVEMBRE, 'Preparation');

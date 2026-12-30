@@ -1,0 +1,36 @@
+---
+// Une liste à choix d'un tiroir. Sans valeur choisie d'avance, la première ligne invite à choisir.
+interface Props {
+  nom: string;
+  libelle: string;
+  choix: [string, string][];
+  aide?: string;
+  facultatif?: boolean;
+  si?: string;
+  vide?: string;
+}
+const { nom, libelle, choix, aide, facultatif = false, si, vide = 'Choisir…' } = Astro.props;
+const id = `l-${nom}-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field" data-si={si}>
+  <label class="em-field-label" for={id}>{libelle}{facultatif && ' (facultatif)'}</label>
+  <select
+    class="em-select"
+    id={id}
+    name={nom}
+    data-libelle={libelle}
+    data-obligatoire={facultatif ? undefined : ''}
+    aria-describedby={aide ? `${id}-aide` : undefined}
+  >
+    <option value="">{vide}</option>
+    {choix.map(([v, t]) => <option value={v}>{t}</option>)}
+  </select>
+  {
+    aide && (
+      <span class="em-field-help" id={`${id}-aide`}>
+        {aide}
+      </span>
+    )
+  }
+</div>

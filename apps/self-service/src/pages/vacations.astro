@@ -1,0 +1,552 @@
+---
+import Layout from '../layouts/SelfServiceLayout.astro';
+import Card from '../components/Card.astro';
+import Geste from '../components/Geste.astro';
+import PageHead from '../components/PageHead.astro';
+import StatusBadge from '../components/StatusBadge.astro';
+import {
+  duree,
+  ETAT_HEURES,
+  ETAT_NOTE,
+  ETAT_PIECE,
+  francs,
+  getACertifier,
+  getMesRoles,
+  getMesVacations,
+  getPieces,
+  jourFr,
+  nomDuMois,
+  nomFiliere,
+  PIECES,
+  seances,
+} from '@emela/shared/rh-data';
+import type { EtatACertifier, MaNote, Piece, SortePiece } from '@emela/shared/rh-data';
+
+// Deux personnes ouvrent cette page : le responsable de filière certifie, sans aucun montant ;
+// le vacataire suit ses heures, ses notes, et dépose ses pièces. La même personne peut être les deux.
+let responsable = false;
+let aCertifier: EtatACertifier[] = [];
+let miennes: Awaited<ReturnType<typeof getMesVacations>> = null;
+let pieces: Record<string, Piece[]> = {};
+let panne = false;
+const ouverte = (n: MaNote) => ['A transmettre', 'Transmise'].includes(n.statut);
+try {
+  responsable = (await getMesRoles()).includes('Responsable de filiere');
+  [aCertifier, miennes] = await Promise.all([responsable ? getACertifier() : [], getMesVacations()]);
+  pieces = Object.fromEntries(
+    await Promise.all(
+      (miennes?.notes ?? []).filter(ouverte).map(async (n) => [n.name, await getPieces(n.name)] as const),
+    ),
+  );
+} catch {
+  panne = true;
+}
+const moisDe = (annee: string, mois: string) => nomDuMois({ annee, mois });
+const moisNote = (n: MaNote) => moisDe(n.periode.slice(0, 4), n.periode.slice(5, 7));
+const demandees = (n: MaNote): SortePiece[] =>
+  n.withholding_amount > 0 ? ['Facture normalisee'] : ['Facture normalisee', 'Recu AIB'];
+const derniere = (n: MaNote, sorte: SortePiece) =>
+  pieces[n.name]?.find((p) => p.kind === sorte && ['Deposee', 'Acceptee', 'Refusee'].includes(p.status));
+const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(new Date());
+const json = JSON.stringify;
+const ROUTE = '/api/vacations/geste';
+---
+
+<Layout title="Heures de vacation — Espace personnel emela" page="vacations">
+  <main class="hr-page hr-page--narrow">
+    <PageHead title="Heures de vacation" sub="Les cours donnés par des vacataires : certifier, suivre, déposer." />
+
+    {panne && <p class="note">Le serveur n’a pas répondu. Rechargez la page dans un instant.</p>}
+    {
+      !panne && !responsable && !miennes && (
+        <Card>
+          <div class="corps">
+            <p class="note">
+              Cette page sert aux vacataires et aux responsables de filière. Votre compte n’est ni l’un ni l’autre. Si
+              c’est une erreur, voyez les RH.
+            </p>
+          </div>
+        </Card>
+      )
+    }
+
+    {
+      responsable && (
+        <section aria-labelledby="certifier-titre" data-a-certifier>
+          <h2 id="certifier-titre" class="titre">
+            Heures à certifier
+          </h2>
+          {aCertifier.length === 0 && (
+            <Card>
+              <div class="corps">
+                <p class="note">Aucune heure de votre filière n’attend votre signature.</p>
+              </div>
+            </Card>
+          )}
+          {aCertifier.map((e) => {
+            const sujet = `${e.beneficiary_name}, ${moisDe(e.period_year, e.period_month)}, ${duree(e.minutes)}`;
+            const valeurs = { etat: e.name, lu: e.seen };
+            return (
+              <Card>
+                <div class="corps" data-zone-refus data-etat={e.name}>
+                  <h3>{e.beneficiary_name}</h3>
+                  <p class="note">
+                    <span class="mois">{moisDe(e.period_year, e.period_month)}</span>, {seances(e.lines.length)},{' '}
+                    {duree(e.minutes)}. Grade : {e.grade ?? 'à compléter par la RH'}.
+                  </p>
+                  <ul class="seances">
+                    {e.lines.map((l) => (
+                      <li>
+                        <span class="quoi">
+                          <b>{l.subject}</b>
+                          <small>
+                            {jourFr(l.session_date)}, de {l.start_time} à {l.end_time} · {l.course_type}
+                            {l.shared && ' · commune à plusieurs filières'}
+                          </small>
+                          {l.gap && <small class="ecart">{l.gap}</small>}
+                        </span>
+                        <span>{l.certified ? 'Déjà certifiée' : duree(l.minutes)}</span>
+                        {l.gap && !l.certified && !e.blocked && (
+                          <label class="em-field motif">
+                            <span class="em-field-label">Pourquoi cet écart ?</span>
+                            <input class="em-input" data-motif={l.id} value={l.gap_reason ?? ''} autocomplete="off" />
+                          </label>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {e.notices.length > 0 && (
+                    <div class="em-alert em-alert--warning" data-avis>
+                      <div class="em-alert-body">
+                        <div class="em-alert-title">À vérifier avant de signer. Ce n’est pas un refus.</div>
+                        {e.notices.map((a) => (
+                          <div class="em-alert-text">{a.text}</div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {e.blocked ? (
+                    <p class="note" data-bloque>
+                      {e.blocked}
+                    </p>
+                  ) : (
+                    <div class="gestes">
+                      <button
+                        class="em-btn em-btn--primary"
+                        data-ouvre="certifier"
+                        data-certifier={json(valeurs)}
+                        data-valeurs={json(valeurs)}
+                        data-sujet={sujet}
+                        aria-label={`Certifier : ${sujet}`}
+                      >
+                        Certifier ces heures
+                      </button>
+                      <button
+                        class="em-btn em-btn--secondary"
+                        data-ouvre="rendre"
+                        data-valeurs={json(valeurs)}
+                        data-sujet={sujet}
+                        aria-label={`Renvoyer à la RH : ${sujet}`}
+                      >
+                        Renvoyer à la RH
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </section>
+      )
+    }
+
+    {
+      miennes && (
+        <section aria-labelledby="notes-titre" data-mes-notes>
+          <h2 id="notes-titre" class="titre">
+            Mes notes à payer
+          </h2>
+          {miennes.notes.filter(ouverte).length === 0 && (
+            <Card>
+              <div class="corps">
+                <p class="note">
+                  Aucune note en cours. Elle paraît ici quand vos heures sont certifiées et que la RH l’émet.
+                </p>
+              </div>
+            </Card>
+          )}
+          {miennes.notes.filter(ouverte).map((n) => (
+            <Card>
+              <div class="corps" data-note={n.name}>
+                <h3>
+                  <span class="mois">{moisNote(n)}</span>
+                </h3>
+                <div class="exact">
+                  <span>Montant exact de votre facture normalisée</span>
+                  <b class="num">{francs(n.montant)}</b>
+                  {n.explains.map((t) => (
+                    <p>{t}</p>
+                  ))}
+                  {n.withholding_amount > 0 && (
+                    <p>
+                      Vous recevrez {francs(n.net_amount)} : l’université verse {francs(n.withholding_amount)} pour
+                      vous.
+                    </p>
+                  )}
+                </div>
+                <ul class="seances">
+                  {demandees(n).map((sorte) => {
+                    const p = derniere(n, sorte);
+                    const etat = p && ETAT_PIECE[p.status];
+                    return (
+                      <li data-piece={sorte}>
+                        <span class="quoi">
+                          <b>{PIECES[sorte]}</b>
+                          {p ? (
+                            <>
+                              <small>
+                                N° {p.number}, du {jourFr(p.document_date)}, {francs(p.amount)}
+                              </small>
+                              {p.status === 'Refusee' && <small class="ecart">Refusée : « {p.reason} »</small>}
+                              {p.file && (
+                                <a
+                                  href={`/api/vacations/piece?note=${encodeURIComponent(n.name)}&piece=${encodeURIComponent(p.name)}`}
+                                  target="_blank"
+                                  rel="noopener"
+                                >
+                                  Ouvrir ma pièce<span class="sr-only"> : {PIECES[sorte]} (nouvel onglet)</span>
+                                </a>
+                              )}
+                            </>
+                          ) : (
+                            <small>À déposer</small>
+                          )}
+                        </span>
+                        {etat && <StatusBadge variant={etat.variant}>{etat.label}</StatusBadge>}
+                        {p?.status !== 'Acceptee' && (
+                          <button
+                            class={`em-btn em-btn--${p?.status === 'Deposee' ? 'secondary' : 'primary'} em-btn--sm`}
+                            data-ouvre="deposer"
+                            data-valeurs={json({ note: n.name, sorte })}
+                            data-traits={sorte === 'Facture normalisee' ? 'facture' : ''}
+                            data-textes={json({
+                              montant: francs(n.montant),
+                              exact: n.explains[0],
+                              retenue: n.explains[1],
+                            })}
+                            data-sujet={`${PIECES[sorte]}, ${moisNote(n)}`}
+                            aria-label={`${p ? (p.status === 'Refusee' ? 'Déposer de nouveau' : 'Remplacer') : 'Déposer'} : ${PIECES[sorte]}, ${moisNote(n)}`}
+                          >
+                            {p ? (p.status === 'Refusee' ? 'Déposer de nouveau' : 'Remplacer') : 'Déposer'}
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p class="note">
+                  La finance contrôle chaque pièce. Vous êtes payé quand elles sont acceptées et la facture validée.
+                </p>
+              </div>
+            </Card>
+          ))}
+
+          <h2 class="titre">Mes heures</h2>
+          {miennes.heures.length === 0 && (
+            <Card>
+              <div class="corps">
+                <p class="note">Aucune heure saisie à votre nom.</p>
+              </div>
+            </Card>
+          )}
+          {miennes.heures.map((e) => {
+            const note = miennes!.notes.find((n) => n.name === e.fee_note);
+            const etat = note ? ETAT_NOTE[note.statut] : ETAT_HEURES[e.status];
+            return (
+              <details class="hr-card mois-heures" data-etat={e.name}>
+                <summary>
+                  <span class="quoi">
+                    <b class="mois">{moisDe(e.period_year, e.period_month)}</b>
+                    <small>
+                      {duree(e.total_minutes)}
+                      {e.total_amount > 0 && `, ${francs(e.total_amount)}`}
+                      {note?.paid_on && `, payé le ${jourFr(note.paid_on)}`}
+                    </small>
+                  </span>
+                  <StatusBadge variant={etat.variant}>{etat.label}</StatusBadge>
+                </summary>
+                <ul class="seances">
+                  {e.lines.map((l) => (
+                    <li>
+                      <span class="quoi">
+                        <b>{l.subject}</b>
+                        <small>
+                          {jourFr(l.session_date)}, de {l.start_time} à {l.end_time} · {l.course_type} ·{' '}
+                          {nomFiliere(l.department)}
+                        </small>
+                      </span>
+                      <span>
+                        {duree(l.minutes)}
+                        {l.certified && (
+                          <small>
+                            {' '}
+                            à {francs(l.hourly_rate)}, <b class="num">{francs(l.amount)}</b>
+                          </small>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+          {miennes.heures.length > 0 && (
+            <p class="note">Une séance manque ou se trompe ? Dites-le aux RH : elles seules corrigent.</p>
+          )}
+        </section>
+      )
+    }
+  </main>
+
+  {
+    responsable && (
+      <>
+        <Geste geste="certifier" titre="Certifier ces heures" bouton="Je certifie" route={ROUTE}>
+          <p>
+            Vous confirmez que ces cours de votre filière ont eu lieu, à ces jours et à ces heures. Votre nom reste sur
+            chaque séance.
+          </p>
+        </Geste>
+        <Geste geste="rendre" titre="Renvoyer à la RH" bouton="Renvoyer à la RH" route={ROUTE} defait>
+          <div class="em-field">
+            <label class="em-field-label" for="rendre-motif">
+              Ce qui ne va pas
+            </label>
+            <textarea
+              class="em-textarea"
+              id="rendre-motif"
+              name="motif"
+              data-libelle="ce qui ne va pas"
+              data-obligatoire
+            />
+            <span class="em-field-help">La RH lit cette phrase. Nommez le jour et l’heure.</span>
+          </div>
+          <p>Les signatures déjà posées sur ces heures tombent : chacun relit après la correction.</p>
+        </Geste>
+      </>
+    )
+  }
+  {
+    miennes && (
+      <Geste geste="deposer" titre="Déposer une pièce" bouton="Déposer ma pièce" route={ROUTE}>
+        <div class="exact" data-si="facture">
+          <span>Montant exact de la facture</span>
+          <b class="num" data-dit="montant" />
+          <p data-dit="exact" />
+          <p data-dit="retenue" />
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="dep-numero">
+            Numéro imprimé sur la pièce
+          </label>
+          <input
+            class="em-input"
+            id="dep-numero"
+            name="numero"
+            autocomplete="off"
+            data-libelle="numéro"
+            data-obligatoire
+          />
+        </div>
+        <div class="em-field" data-si="facture">
+          <label class="em-field-label" for="dep-code">
+            Code de la facture normalisée
+          </label>
+          <input
+            class="em-input"
+            id="dep-code"
+            name="code"
+            autocomplete="off"
+            data-libelle="code de la facture"
+            data-obligatoire
+          />
+          <span class="em-field-help">Tel qu’il est imprimé sous le QR code.</span>
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="dep-date">
+            Date de la pièce
+          </label>
+          <input
+            class="em-input"
+            type="date"
+            id="dep-date"
+            name="date"
+            max={jour}
+            data-libelle="date de la pièce"
+            data-obligatoire
+          />
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="dep-montant">
+            Montant écrit sur la pièce, en francs
+          </label>
+          <input
+            class="em-input"
+            id="dep-montant"
+            name="montant"
+            inputmode="numeric"
+            autocomplete="off"
+            data-libelle="montant"
+            data-obligatoire
+          />
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="dep-fichier">
+            Le fichier
+          </label>
+          <input
+            class="em-input"
+            type="file"
+            id="dep-fichier"
+            data-piece-jointe
+            accept="application/pdf,image/jpeg,image/png"
+            aria-describedby="dep-fichier-aide"
+          />
+          <span class="em-field-help" id="dep-fichier-aide">
+            PDF ou photo, 5 Mo au plus. Une pièce ne sert qu’une fois.
+          </span>
+        </div>
+      </Geste>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../../../packages/shared/src/navigateur/gestes';
+
+  // Un écart avec le campus se signe avec son motif, écrit sur la ligne : on l'emporte au moment d'ouvrir la confirmation.
+  document.querySelectorAll<HTMLButtonElement>('[data-certifier]').forEach((bouton) =>
+    bouton.addEventListener('click', (e) => {
+      const motifs = [...bouton.closest('[data-etat]')!.querySelectorAll<HTMLInputElement>('[data-motif]')];
+      const vide = motifs.find((m) => !m.value.trim());
+      window.EmelaEnvoi.effacerRefus(bouton);
+      if (vide) {
+        e.stopPropagation();
+        window.EmelaEnvoi.afficherRefus(
+          bouton,
+          'Dites pourquoi les heures diffèrent de celles du campus, sur chaque ligne.',
+        );
+        vide.focus();
+        return;
+      }
+      bouton.dataset.valeurs = JSON.stringify({
+        ...JSON.parse(bouton.dataset.certifier!),
+        motifs: Object.fromEntries(motifs.map((m) => [m.dataset.motif, m.value.trim()])),
+      });
+    }),
+  );
+</script>
+
+<style is:global>
+  .exact {
+    background: var(--ink-50);
+    border-radius: var(--radius-md);
+    padding: var(--space-4) var(--space-5);
+    font-size: var(--text-sm);
+  }
+  .exact b {
+    display: block;
+    font-size: var(--text-2xl);
+  }
+  .exact p {
+    margin: var(--space-2) 0 0;
+  }
+</style>
+<style>
+  .titre {
+    font-size: var(--text-md);
+    margin: var(--space-7) 0 var(--space-4);
+  }
+  .corps {
+    padding: var(--space-6);
+    display: grid;
+    gap: var(--space-4);
+  }
+  .corps h3 {
+    font-size: var(--text-base);
+    margin: 0;
+  }
+  .note {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    margin: 0;
+    max-width: 68ch;
+  }
+  .mois::first-letter {
+    text-transform: uppercase;
+  }
+  .mois {
+    display: inline-block;
+  }
+  section :global(.hr-card) {
+    margin-bottom: var(--space-4);
+  }
+  .seances {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .seances li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+  .quoi {
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+  .quoi b,
+  .quoi small {
+    display: block;
+  }
+  .seances small,
+  .quoi small {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .quoi small.ecart {
+    color: var(--warning-700);
+  }
+  .motif {
+    flex: 1 1 100%;
+  }
+  .gestes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .mois-heures {
+    padding: var(--space-5) var(--space-6);
+  }
+  .mois-heures summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    min-height: var(--touch-min);
+    cursor: pointer;
+    font-size: var(--text-sm);
+  }
+  @media (max-width: 760px) {
+    .gestes .em-btn {
+      height: auto;
+      min-height: var(--touch-min);
+      white-space: normal;
+    }
+  }
+</style>

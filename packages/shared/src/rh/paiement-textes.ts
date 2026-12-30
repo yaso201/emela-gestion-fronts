@@ -78,8 +78,32 @@ const FAIT: Record<string, (r: ReponsePaiement, c: CorpsPaiement) => string> = {
           : 'Paiement annulé. Ouvrez le mois de ces personnes avant de payer : un ordre attend peut-être encore la banque',
   noter_rejet: () => 'Rejet noté : cette personne est de nouveau à payer',
 };
+/** Les mêmes gestes, pour des vacataires : la confirmation le dit toujours. */
+const FAIT_VACATAIRES: Record<string, (r: ReponsePaiement, c: CorpsPaiement) => string> = {
+  enregistrer_cheques: (r) =>
+    r.count === 1 ? 'Chèque de vacataire enregistré' : `${r.count} chèques de vacataires enregistrés`,
+  preparer_notes: (r) => `Ordre de vacataires ${r.transfer_order} préparé`,
+  payer_ordre: (r) => `Ordre de vacataires ${r.transfer_order} noté payé`,
+  annuler_ordre: (r) => `Ordre de vacataires ${r.transfer_order} annulé`,
+  remettre_note: (r) => `Espèces du vacataire notées : écriture ${r.journal_entry}`,
+  annuler_note: (_, c) =>
+    c.ordre
+      ? `Paiement de vacataires annulé. L’ordre ${c.ordre} attend de nouveau la banque : ne payez pas ces personnes autrement`
+      : 'Paiement de vacataires annulé : à payer de nouveau. Si l’argent est parti, notez-le sans le renvoyer',
+  rejeter_note: () => 'Rejet noté : ce vacataire est de nouveau à payer',
+};
+const DEJA_VACATAIRES: Record<string, string> = {
+  remettre_note: 'Ce vacataire était déjà payé en espèces. Ne remettez pas d’argent une seconde fois',
+  already_paid: 'Ces vacataires étaient déjà payés : rien de plus n’a été écrit',
+};
 /** Ce que le serveur a fait, y compris quand il n'a rien eu à faire. */
 export const direFaitPaiement = (geste: string, r: ReponsePaiement, c: CorpsPaiement): string =>
+  c.pour === 'vacataires' && r.status === 'already_paid'
+    ? (DEJA_VACATAIRES[geste] ?? DEJA_VACATAIRES.already_paid)
+    : c.pour === 'vacataires' && r.status !== 'already_prepared' && FAIT_VACATAIRES[geste]
+      ? FAIT_VACATAIRES[geste](r, c)
+      : direFaitPaie(geste, r, c);
+const direFaitPaie = (geste: string, r: ReponsePaiement, c: CorpsPaiement): string =>
   r.status === 'already_paid'
     ? 'C’était déjà payé : rien de plus n’a été écrit'
     : r.status === 'already_prepared'
@@ -87,7 +111,12 @@ export const direFaitPaiement = (geste: string, r: ReponsePaiement, c: CorpsPaie
       : FAIT[geste](r, c);
 
 /** Un refus du paiement → la phrase de l'écran. La raison du serveur nomme ce qui bloque : elle passe entière. */
-export function direRefusPaiement(e: RefusServeur): RefusDit {
+export function direRefusPaiement(e: RefusServeur, geste = ''): RefusDit {
+  const dit = refusPaiement(e);
+  // La personne a peut-être déjà les billets en main : c'est la première chose à lire.
+  return geste === 'remettre_note' ? { ...dit, error: `Ne remettez pas d’argent. ${dit.error}` } : dit;
+}
+function refusPaiement(e: RefusServeur): RefusDit {
   const { type, raison } = e;
   if (type === 'PermissionError')
     return {

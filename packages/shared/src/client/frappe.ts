@@ -384,16 +384,23 @@ export const frappeSource: DataSource = {
     } catch {
       /* journal absent */
     }
+    // Ce qui reste de chaque rappel après ce bulletin : le serveur le dit, on ne le soustrait pas. Illisible, on n'en dit rien.
+    const restes: Record<string, number> = (s.components ?? []).some((c: any) => c.kind === 'Rappel')
+      ? await method<{ line: string; remaining_after: number }[]>('benin_hr.api.rappels.slip_remainders', {
+          payroll_slip: id,
+        }).then(
+          (lues) => Object.fromEntries(lues.map((l) => [l.line, l.remaining_after])),
+          () => ({}),
+        )
+      : {};
     const earnings: PayslipLine[] = (s.components ?? [])
       .filter((c: any) => c.kind !== 'Retenue')
       .map((c: any) => ({
         label: c.label,
         amount: c.amount,
-        // Un trop-perçu : ce qu'il restait à reprendre avant ce bulletin, tel que le serveur l'a écrit.
-        detail:
-          c.kind === 'Rappel' && c.amount < 0 && c.full_amount
-            ? `Il restait ${Math.abs(c.full_amount).toLocaleString('fr-FR')} F à reprendre avant ce bulletin.`
-            : undefined,
+        detail: restes[c.name]
+          ? `Il reste ${Math.abs(restes[c.name]).toLocaleString('fr-FR')} F à ${restes[c.name] < 0 ? 'reprendre' : 'vous verser'} après ce bulletin.`
+          : undefined,
         // Comme sur le PDF : le montant entier, quand ce bulletin n'en compte qu'une part.
         base:
           c.kind !== 'Rappel' && c.full_amount && c.full_amount !== c.amount

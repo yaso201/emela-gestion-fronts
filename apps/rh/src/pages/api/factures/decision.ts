@@ -1,30 +1,16 @@
 import type { APIRoute } from 'astro';
-import { decideFacture } from '@emela/shared/rh-data';
+import { decideFacture, repondre, repondreRefus } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
-/** Validation (→ « A transmettre ») ou rejet d'une facture externe (DEC-38).
- *  Le back gate le rôle (HR_APPROVER_ROLES) + la séparation des tâches dans le
- *  contrôleur (jamais sa propre facture) ; ici on ne fait que relayer la session. */
+/** Approuver ou rejeter la facture d'un prestataire (DEC-38). Le serveur contrôle le rôle, et refuse sa propre facture. */
 export const POST: APIRoute = async ({ request }) => {
-  let body: any;
+  const body = await request.json().catch(() => null);
+  if (!body?.name || typeof body.approve !== 'boolean') return repondre({ error: 'Requête invalide.' }, 400);
   try {
-    body = await request.json();
-  } catch {
-    return json({ error: 'Corps de requête invalide.' }, 400);
-  }
-  if (!body?.name || typeof body.approve !== 'boolean') {
-    return json({ error: 'name et approve (booléen) sont requis.' }, 400);
-  }
-  try {
-    const res = await decideFacture(String(body.name), body.approve);
-    return json(res, 200);
+    await decideFacture(String(body.name), body.approve);
+    return repondre({ dit: body.approve ? 'Facture validée : il reste à la transmettre' : 'Facture rejetée' });
   } catch (e) {
-    console.error('[api/factures/decision]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de la validation.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/factures/decision', 'La décision n’a pas été enregistrée.');
   }
 };
-
-const json = (data: unknown, status: number) =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });

@@ -1,0 +1,188 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import ChoixMois from '../../components/paie/ChoixMois.astro';
+import {
+  deMois,
+  direRefusVacataire,
+  francs,
+  getRegistre,
+  jourFr,
+  moisCourant,
+  moisDemande,
+  nomDuMois,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { Registre } from '@emela/shared/rh-data';
+
+// Les factures d'un mois, à leur date. Le serveur compte ; la page montre, et dit d'abord ce qui a bougé depuis.
+const mois = moisDemande(Astro.url) ?? moisCourant();
+let registre: Registre | null = null;
+let refus = '';
+try {
+  registre = await getRegistre(mois);
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'registre').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const document_ = (sorte: string) => JSON.stringify({ quoi: 'registre', sorte, ...mois });
+const titre = registre?.withheld ? 'Déclaration de l’AIB retenu aux vacataires' : 'Registre des vacataires';
+const totaux = registre
+  ? [
+      ['Brut', registre.gross],
+      ['Retenu', registre.withheld],
+      ['Net', registre.net],
+      ['Déjà payé', registre.paid],
+    ]
+  : [];
+---
+
+<Layout title="Registre des vacataires — emela RH" page="vacataires-registre">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{titre}</h1>
+        <p class="sub">
+          <span class="mois-titre">{nomDuMois(mois)}</span>{
+            registre && `, édité le ${jourFr(registre.edited_on)}. Les factures y sont à leur date.`
+          }
+        </p>
+      </div>
+      {
+        registre && registre.count > 0 && (
+          <div class="rh-pagehead-actions">
+            {[
+              ['pdf', 'En PDF'],
+              ['xlsx', 'En tableur'],
+            ].map(([sorte, texte]) => (
+              <button
+                class="em-btn em-btn--secondary"
+                data-document={document_(sorte)}
+                data-route="/api/vacataires/document"
+              >
+                <Icon name="i-download" cls="ico-sm" />
+                {texte}
+              </button>
+            ))}
+          </div>
+        )
+      }
+    </div>
+    <div class="entete"><ChoixMois {...mois} action="/vacataires/registre" annees={[]} /></div>
+
+    {
+      !registre ? (
+        <div class="rh-card">
+          <Vide title="Registre indisponible" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {registre.warnings.length > 0 && (
+            <div class="em-alert em-alert--warning entete" data-avertissements>
+              <div class="em-alert-body">
+                <div class="em-alert-title">À lire avant de s’en servir</div>
+                {registre.warnings.map((w) => (
+                  <div class="em-alert-text">{w}</div>
+                ))}
+              </div>
+            </div>
+          )}
+          {registre.changes.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="changes-titre">
+              <div class="bloc-tete">
+                <h2 id="changes-titre">Depuis la fin du mois</h2>
+              </div>
+              <ul class="lignes">
+                {registre.changes.map((c) => (
+                  <li>
+                    <span class="qui">
+                      <b>{c.kind === 'paid' ? 'Payée' : 'Paiement annulé ou rejeté'}</b>
+                      <small>
+                        Note {c.note}, le {jourFr(c.date)}, écriture {c.journal_entry}
+                      </small>
+                    </span>
+                    <span class="combien num">{francs(c.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {registre.count === 0 ? (
+            <div class="rh-card">
+              <Vide title="Aucune facture ce mois-ci" icon="i-doc">
+                Une facture entre au registre {deMois(mois)} quand la finance l’a validée à une date de ce mois.
+              </Vide>
+            </div>
+          ) : (
+            <>
+              <section class="totaux" aria-label="Totaux du mois">
+                {totaux.map(([libelle, montant]) => (
+                  <div class="em-kpi">
+                    <span class="em-kpi-label">{libelle}</span>
+                    <span class="em-kpi-value num">{francs(montant as number)}</span>
+                  </div>
+                ))}
+              </section>
+              <section class="rh-card bloc" aria-labelledby="lignes-titre" data-registre>
+                <div class="bloc-tete">
+                  <h2 id="lignes-titre">
+                    {registre.count} note{registre.count > 1 && 's'}
+                  </h2>
+                </div>
+                <ul class="lignes">
+                  {registre.lines.map((l) => (
+                    <li data-note={l.note}>
+                      <span class="qui">
+                        <b>{l.name}</b>
+                        <small>
+                          IFU {l.tax_id ?? 'manquant'} · note {l.note} du {jourFr(l.date)}
+                        </small>
+                        <small>
+                          Facture normalisée {l.invoice_number ? `n° ${l.invoice_number}` : 'manquante'} · reçu de l’AIB{' '}
+                          {l.receipt_number
+                            ? `n° ${l.receipt_number} du ${jourFr(l.receipt_date)}, ${francs(l.receipt_amount ?? 0)}`
+                            : 'manquant'}
+                        </small>
+                        {l.missing.length > 0 && <small class="manque">À compléter : {l.missing.join(', ')}.</small>}
+                      </span>
+                      <span class="combien num">{francs(l.gross)}</span>
+                      <span class="etat">
+                        <small>
+                          {l.withheld > 0 && `${francs(l.withheld)} retenus, net ${francs(l.net)}. `}
+                          {l.paid_on ? `Payée le ${jourFr(l.paid_on)}` : 'Pas encore payée'}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+        </>
+      )
+    }
+  </main>
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .sub .mois-titre {
+    display: inline-block;
+  }
+  .manque {
+    color: var(--warning-700);
+  }
+</style>

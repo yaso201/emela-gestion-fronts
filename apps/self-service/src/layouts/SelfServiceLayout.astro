@@ -37,6 +37,7 @@ const NAV: NavNode[] = [
       { item: 'Faire une demande', icon: 'i-list', page: 'demandes', href: '/demandes' },
     ],
   },
+  { item: 'Heures de vacation', icon: 'i-clock', page: 'vacations', href: '/vacations' },
   { item: 'Mon profil', icon: 'i-user', page: 'profil', href: '/profil' },
 ];
 
@@ -101,6 +102,10 @@ for (const node of NAV) {
           ><span class="nm">{USER.name}</span><span class="rl">{USER.role}</span></span
         ></a
       >
+      <button class="nav-item sortir" type="button" data-sortir>
+        <Icon name="i-signout" />
+        <span class="lbl">Se déconnecter</span>
+      </button>
     </aside>
 
     <!-- Voile du menu mobile -->
@@ -113,6 +118,21 @@ for (const node of NAV) {
       // Geste d'envoi commun aux deux applications → window.EmelaEnvoi.
       import { installerEnvoi } from '../../../../packages/shared/src/navigateur/envoi';
       installerEnvoi();
+      document
+        .querySelector('[data-sortir]')
+        ?.addEventListener('click', () => (window as unknown as { hrLogout: () => void }).hrLogout());
     </script>
   </body>
 </html>
+
+<style>
+  .sortir {
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+</style>
