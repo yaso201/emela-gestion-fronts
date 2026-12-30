@@ -1,19 +1,25 @@
 ---
 import Layout from '../layouts/SelfServiceLayout.astro';
 import Icon from '../components/Icon.astro';
-import { getEmployee, getPayslipDetail } from '@emela/shared/data';
+import { getEmployee, getPayslipDetail, getPayslips } from '@emela/shared/data';
 
 const emp = await getEmployee();
 // `id` contrôlé par l'utilisateur : exiger un name plausible (sinon retour liste).
-// La confidentialité inter-salariés reste garantie par les permissions back.
 const slipId = (Astro.url.searchParams.get('id') ?? '').trim();
 if (!slipId || !/^[\w-]{3,140}$/.test(slipId)) return Astro.redirect('/bulletins');
+// Seuls les bulletins du salarié connecté s'ouvrent ici : un compte RH ou paie lit aussi
+// ceux des autres, et la page les montrerait sous son propre nom.
+const mien = (await getPayslips()).find((p) => p.id === slipId);
+if (!mien) return Astro.redirect('/bulletins');
 const slip = await getPayslipDetail(slipId);
+// Le bulletin ne porte pas sa période (elle est sur la campagne) : la liste la donne.
+const periode = mien.period;
+const emploi = [emp.position, emp.payProfile].filter(Boolean).join(' · ');
 const nf = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
 const cell = (v?: number | null) => (v == null ? '—' : nf(v));
 ---
 
-<Layout title={`Bulletin de paie — ${slip.period} — emela`} page="bulletins">
+<Layout title={`Bulletin de paie — ${periode || slip.reference} — emela`} page="bulletins">
   <style is:global>
     .num {
       font-family: var(--font-mono);
@@ -237,16 +243,13 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
   <main class="hr-page hr-page--narrow">
     <nav class="em-breadcrumb hr-crumb">
       <a href="/bulletins">Mes bulletins</a><span class="em-breadcrumb-sep">/</span><span class="em-breadcrumb-current"
-        >{slip.period}</span
+        >{periode || slip.reference}</span
       >
     </nav>
     <div class="hr-pagehead">
       <div>
-        <h1>Bulletin de paie — {slip.period}</h1><p>
-          Période du <b>{slip.periodLabel}</b> · payé le {slip.issuedOn} · réf. <span
-            class="num"
-            style="font-size:var(--text-xs)">{slip.reference}</span
-          >
+        <h1>Bulletin de paie{periode && ` — ${periode}`}</h1><p>
+          Réf. <span class="num" style="font-size:var(--text-xs)">{slip.reference}</span>
         </p>
       </div>
       <div class="hr-pagehead-actions">
@@ -263,19 +266,22 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
       <div class="slip-head">
         <div class="slip-emp">
           <div class="em-name">Université LaNEM</div>
-          <div class="em-sub">
-            Laboratoire National d'Enseignement et de Méthodes — Abomey-Calavi, Bénin<br />IFU 3 2018 1234 5678 ·
-            Affiliation CNSS employeur 0042 118 007
-          </div>
         </div>
         <div class="slip-id">
           <div class="k">Salarié</div><div class="v">{emp.name}</div>
-          <div style="margin-top:var(--space-4)" class="k">Matricule · CNSS</div><div class="v">
-            <code>{emp.matricule}</code> · <code>{emp.cnss}</code>
+          <div style="margin-top:var(--space-4)" class="k">Matricule</div><div class="v">
+            <code>{emp.matricule}</code>
           </div>
-          <div style="margin-top:var(--space-4)" class="k">Emploi · Profil</div><div class="v">
-            {emp.position} · {emp.payProfile}
-          </div>
+          {
+            emploi && (
+              <>
+                <div style="margin-top:var(--space-4)" class="k">
+                  Emploi
+                </div>
+                <div class="v">{emploi}</div>
+              </>
+            )
+          }
         </div>
       </div>
 

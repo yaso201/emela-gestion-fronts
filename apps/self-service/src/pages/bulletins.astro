@@ -6,14 +6,15 @@ import PageHead from '../components/PageHead.astro';
 import { getPayslips, fcfa } from '@emela/shared/data';
 
 const payslips = await getPayslips();
-const y2026 = payslips.filter((p) => p.year === 2026);
-const last = payslips[0];
 const nf = (n: number) => new Intl.NumberFormat('fr-FR').format(n);
-const cumulNet = y2026.reduce((s, p) => s + p.net, 0);
-const cumulITS = y2026.reduce((s, p) => s + p.incomeTax, 0);
-const lastMM = last.id.split('-').slice(1).reverse().join('/');
-const moisDe = y2026[y2026.length - 1].period.split(' ')[0].toLowerCase();
-const moisA = y2026[0].period.split(' ')[0].toLowerCase();
+// "05/2026" → "202605" : le plus récent se lit sur la période, pas sur l'ordre reçu.
+const cle = (p: { period: string }) => p.period.split('/').reverse().join('');
+payslips.sort((a, b) => cle(b).localeCompare(cle(a)));
+const last = payslips[0];
+const annee = last?.year ?? 0;
+const deLAnnee = payslips.filter((p) => p.year === annee);
+const cumulNet = deLAnnee.reduce((s, p) => s + p.net, 0);
+const cumulITS = deLAnnee.reduce((s, p) => s + p.incomeTax, 0);
 const PS: Record<string, { v: string; l: string }> = {
   available: { v: 'success', l: 'Disponible' },
   archived: { v: 'neutral', l: 'Archivé' },
@@ -33,17 +34,6 @@ const PS: Record<string, { v: string; l: string }> = {
         grid-template-columns: 1fr;
       }
     }
-    .bp-yearbar {
-      display: flex;
-      align-items: center;
-      gap: var(--space-4);
-      margin-bottom: var(--space-5);
-    }
-    .bp-yearbar .yr {
-      font-family: var(--font-display);
-      font-size: var(--text-lg);
-      font-weight: 700;
-    }
     .num {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
@@ -56,36 +46,60 @@ const PS: Record<string, { v: string; l: string }> = {
       sub="Vos bulletins mensuels. Les montants sont calculés et figés côté serveur."
     />
 
-    <section class="bp-kpis">
-      <div class="em-kpi">
-        <span class="em-kpi-label">Dernier net perçu</span>
-        <span class="em-kpi-value num">{nf(last.net)}<span class="em-kpi-value-unit">F · {lastMM}</span></span>
-        <span class="em-kpi-trend em-kpi-trend--up"><Icon name="i-trend" cls="ico-sm" />stable vs avril</span>
-      </div>
-      <div class="em-kpi">
-        <span class="em-kpi-label">Cumul net 2026</span>
-        <span class="em-kpi-value num">{nf(cumulNet)}<span class="em-kpi-value-unit">F</span></span>
-        <span class="em-kpi-meta">{y2026.length} bulletins · {moisDe} → {moisA}</span>
-      </div>
-      <div class="em-kpi">
-        <span class="em-kpi-label">Cumul ITS retenu 2026</span>
-        <span class="em-kpi-value num">{nf(cumulITS)}<span class="em-kpi-value-unit">F</span></span>
-        <span class="em-kpi-meta">Impôt sur traitements &amp; salaires</span>
-      </div>
-    </section>
+    {
+      !last && (
+        <div class="em-card">
+          <div class="em-empty">
+            <span class="em-empty-icon">
+              <Icon name="i-file" cls="ico-lg" />
+            </span>
+            <div class="em-empty-title">Aucun bulletin pour l’instant</div>
+            <div class="em-empty-desc">Votre bulletin apparaît ici dès que la paie du mois est générée.</div>
+          </div>
+        </div>
+      )
+    }
 
-    <div class="bp-yearbar">
-      <span class="yr">2026</span>
-      <span class="em-badge em-badge--neutral">Exercice en cours</span>
-    </div>
+    {
+      last && (
+        <section class="bp-kpis">
+          <div class="em-kpi">
+            <span class="em-kpi-label">Net du dernier bulletin</span>
+            <span class="em-kpi-value num">
+              {nf(last.net)}
+              <span class="em-kpi-value-unit">F</span>
+            </span>
+            <span class="em-kpi-meta">{last.period}</span>
+          </div>
+          <div class="em-kpi">
+            <span class="em-kpi-label">Cumul net {annee}</span>
+            <span class="em-kpi-value num">
+              {nf(cumulNet)}
+              <span class="em-kpi-value-unit">F</span>
+            </span>
+            <span class="em-kpi-meta">
+              {deLAnnee.length} bulletin{deLAnnee.length > 1 && 's'}
+            </span>
+          </div>
+          <div class="em-kpi">
+            <span class="em-kpi-label">Cumul ITS retenu {annee}</span>
+            <span class="em-kpi-value num">
+              {nf(cumulITS)}
+              <span class="em-kpi-value-unit">F</span>
+            </span>
+            <span class="em-kpi-meta">Impôt sur traitements &amp; salaires</span>
+          </div>
+        </section>
+      )
+    }
 
-    <div class="em-table-wrap">
+    <div class="em-table-wrap" hidden={!last}>
       <table class="em-table">
         <thead>
           <tr
-            ><th>Période</th><th>Émis le</th><th class="em-cell-num">Salaire brut</th><th class="em-cell-num"
-              >Retenues</th
-            ><th class="em-cell-num">Net à payer</th><th>Statut</th><th style="text-align:right">Actions</th></tr
+            ><th>Période</th><th class="em-cell-num">Salaire brut</th><th class="em-cell-num">Retenues</th><th
+              class="em-cell-num">Net à payer</th
+            ><th>Statut</th><th style="text-align:right">Actions</th></tr
           >
         </thead>
         <tbody>
@@ -95,8 +109,7 @@ const PS: Record<string, { v: string; l: string }> = {
                 <>
                   <td>
                     <b>{p.period}</b>
-                  </td>
-                  <td>{p.issuedOn}</td>
+                  </td>{' '}
                 </>
                 <>
                   <td class="em-cell-num num">{fcfa(p.gross)}</td>
@@ -123,9 +136,6 @@ const PS: Record<string, { v: string; l: string }> = {
         </tbody>
       </table>
     </div>
-    <p style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:var(--space-5)">
-      Le bulletin de décembre intègre la prime de fin d'année (13<sup>e</sup> mois conventionnel).
-    </p>
   </main>
 
   <script is:inline>
