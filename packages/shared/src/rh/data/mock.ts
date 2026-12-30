@@ -77,7 +77,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'CDI',
     initials: 'MA',
-    companyEmail: 'mahougnon.akplogan@lanem.bj',
+    companyEmail: 'mahougnon.akplogan@exemple.invalid',
   },
   {
     id: 'HR-EMP-0043',
@@ -87,7 +87,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'CDD',
     initials: 'GF',
-    companyEmail: 'gisele.fanou@lanem.bj',
+    companyEmail: 'gisele.fanou@exemple.invalid',
   },
   {
     id: 'HR-EMP-0051',
@@ -97,7 +97,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'CDI',
     initials: 'PT',
-    companyEmail: 'pascal.tchegnon@lanem.bj',
+    companyEmail: 'pascal.tchegnon@exemple.invalid',
   },
   {
     id: 'HR-EMP-0067',
@@ -107,7 +107,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'CDI',
     initials: 'NK',
-    companyEmail: 'nadege.kpodo@lanem.bj',
+    companyEmail: 'nadege.kpodo@exemple.invalid',
   },
   {
     id: 'HR-EMP-0072',
@@ -117,7 +117,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'Temps partiel',
     initials: 'IB',
-    companyEmail: 'ismael.biotchane@lanem.bj',
+    companyEmail: 'ismael.biotchane@exemple.invalid',
   },
   {
     id: 'HR-EMP-0088',
@@ -127,7 +127,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'CDI',
     initials: 'AG',
-    companyEmail: 'adrienne.gomez@lanem.bj',
+    companyEmail: 'adrienne.gomez@exemple.invalid',
   },
   {
     id: 'HR-EMP-0094',
@@ -137,7 +137,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Active',
     contractType: 'Apprentissage',
     initials: 'DS',
-    companyEmail: 'daniel.sossou@lanem.bj',
+    companyEmail: 'daniel.sossou@exemple.invalid',
   },
   {
     id: 'HR-EMP-0101',
@@ -147,7 +147,7 @@ export const directory: DirectoryEmployee[] = [
     status: 'Suspended',
     contractType: 'Etranger',
     initials: 'FA',
-    companyEmail: 'fatima.alhassan@lanem.bj',
+    companyEmail: 'fatima.alhassan@exemple.invalid',
   },
 ];
 
