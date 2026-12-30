@@ -128,6 +128,15 @@ test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis u
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
   const refait = (await lignes(campagne)).find((l) => l.payroll_slip === perdu.payroll_slip)!;
   expect(refait.cheque).toBe(plus(decales[9]));
+
+  // Annulé à tort : son numéro se rend, et le paiement refait depuis ne bouge pas.
+  await ecran.goto(`${RH}/paiement/carnet#n-${perdu.cheque}`);
+  await ecran.getByRole('button', { name: `Noté par erreur : chèque ${perdu.cheque}` }).click();
+  await tiroir(ecran).getByLabel('Pourquoi ?').fill('Annulé à la place d’un autre');
+  await tiroir(ecran).getByRole('button', { name: 'Confirmer' }).click();
+  await expect(ecran.getByText(`Numéro ${perdu.cheque} rendu`)).toBeVisible();
+  expect((await carnet()).find((n) => n.number === perdu.cheque)).toMatchObject({ status: 'Rendu' });
+  expect((await lignes(campagne)).find((l) => l.payroll_slip === perdu.payroll_slip)!.cheque).toBe(refait.cheque);
 });
 
 test('[P13] un carnet fini en route : les autres restent à payer, un trou demande une explication', async ({

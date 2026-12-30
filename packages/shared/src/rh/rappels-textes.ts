@@ -37,21 +37,26 @@ export const PROPOSITIONS: Record<string, { texte?: string; formulaire: boolean 
     formulaire: false,
   },
 };
-/** Une demande qui attend, dans l'autre sens que le calcul : c'est elle qui se trompe. On la rejette, on n'en ajoute pas. */
-export const demandeATort = (p: Proposition): boolean =>
+/** Un rappel demandé ou approuvé, dont rien n'est encore passé, dans l'autre sens que le calcul : c'est lui qui se
+ *  trompe. On le rejette, on n'en ajoute pas : l'argent partirait pour rien. */
+export const demandeATort = (p: Proposition, connus: Rappel[]): boolean =>
   p.code === 'PROPOSED' &&
   p.amount !== null &&
-  p.rappels.some((r) => r.status === 'Demande' && r.amount < 0 !== p.amount! < 0);
+  p.rappels.some(
+    (r) =>
+      r.amount < 0 !== p.amount! < 0 &&
+      (r.status === 'Demande' || (r.status === 'Approuve' && !connus.find((c) => c.name === r.name)?.passed_amount)),
+  );
 
 /** Ce que le serveur sait du mois, en une phrase. Un code inconnu donne sa raison, jamais rien. */
-export function direProposition(p: Proposition, annee: string, mois: string): string {
+export function direProposition(p: Proposition, annee: string, mois: string, connus: Rappel[]): string {
   const connu = Object.hasOwn(PROPOSITIONS, p.code) ? PROPOSITIONS[p.code] : undefined;
   if (p.code === 'PROPOSED' && p.amount !== null) {
     const m = nomDuMois({ annee, mois });
     const deja = p.already_requested ? ` Déjà demandé : ${direMontantRappel(p.already_requested)}.` : '';
     const constat = `${m.charAt(0).toUpperCase()}${m.slice(1)} devait ${francs(p.due ?? 0)} de brut et en a payé ${francs(p.paid ?? 0)}.${deja}`;
-    if (demandeATort(p))
-      return `${constat} Cette demande va contre le calcul : faites-la rejeter, puis revenez voir ce mois.`;
+    if (demandeATort(p, connus))
+      return `${constat} Ce rappel va contre le calcul, et n’est pas encore passé : faites-le rejeter, puis revenez voir ce mois.`;
     return `${constat} ${p.already_requested ? 'Il resterait' : 'Il reste'} ${direMontantRappel(p.amount)}.`;
   }
   return connu?.texte ?? `${p.reason} (${p.code}).`;

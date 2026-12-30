@@ -73,7 +73,8 @@ export const repereDuRappel = (r: Rappel): string =>
     r.overtime,
   ]);
 
-export const getRappels = (): Promise<Rappel[]> => method(`${RAPPELS}.list_rappels`);
+export const getRappels = (employee?: string): Promise<Rappel[]> =>
+  method(`${RAPPELS}.list_rappels`, employee ? { employee } : {});
 export const proposerRappel = (employee: string, annee: string, mois: string): Promise<Proposition> =>
   method(`${RAPPELS}.propose_rappel`, { employee, period_year: annee, period_month: mois });
 export const demanderRappel = (d: DemandeRappel): Promise<Rappel> =>

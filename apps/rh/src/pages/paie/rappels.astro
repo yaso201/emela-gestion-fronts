@@ -148,7 +148,14 @@ const ici = moisCourant();
                           motif: r.reason,
                           piece: r.document ? 'Lisez-la dans la liste avant d’approuver.' : 'Aucune.',
                         })}
-                        data-traits={[contraire(r) && 'contraire', r.needs_reason && 'motif'].filter(Boolean).join(' ')}
+                        data-traits={[
+                          contraire(r) && 'contraire',
+                          r.needs_reason && 'motif',
+                          !calcule(r) && 'inconnu',
+                          r.overtime?.length && 'heures',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
                         aria-label={`Approuver le rappel de ${nom(r)}`}
                       >
                         Approuver
@@ -220,12 +227,18 @@ const ici = moisCourant();
           <p class="tiroir-texte">
             Pièce jointe : <span data-dit="piece" />
           </p>
+          <p class="tiroir-texte" data-si="heures">
+            <b>Il paie aussi les heures supplémentaires en retard de ce mois.</b> Elles ne seront plus payées ailleurs.
+          </p>
+          <p class="tiroir-texte" data-si="inconnu">
+            Rien ne permet au système de vérifier ce montant : comparez-le à la pièce.
+          </p>
           <Champ
             nom="motif"
-            libelle="Pourquoi l’approuver quand même ?"
+            libelle="Pourquoi l’approuver ?"
             sorte="long"
             si="motif"
-            aide="Ce montant n’est pas celui du calcul. Votre motif reste au dossier du rappel."
+            aide="Votre motif reste au dossier du rappel."
           />
           <p class="tiroir-texte">
             Il passera au prochain bulletin généré, sauf si le mois d’origine est refait. Une fois sur un bulletin
@@ -268,6 +281,7 @@ const ici = moisCourant();
             <input type="hidden" name="employee" disabled />
             <input type="hidden" name="annee" disabled />
             <input type="hidden" name="mois" disabled />
+            <input type="hidden" name="heures_lues" disabled />
             <fieldset
               class="periode"
               role="radiogroup"
@@ -447,8 +461,10 @@ const ici = moisCourant();
         montrerPlafond();
         const heures = un<HTMLInputElement>('[name="heures"]');
         heures.checked = false;
-        heures.disabled = !rep.data.heures;
-        un('#rappel-heures').hidden = !rep.data.heures;
+        // Celles qu'on vient de lire : une déclaration validée entre-temps n'est pas dans ce montant.
+        un<HTMLInputElement>('[name="heures_lues"]').value = JSON.stringify(rep.data.heures);
+        heures.disabled = !rep.data.heures.length;
+        un('#rappel-heures').hidden = !rep.data.heures.length;
       }
       suite.focus();
     });

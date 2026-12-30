@@ -30,6 +30,16 @@ const somme = (v: unknown): number => {
   return /^\d{1,12}$/.test(chiffres) ? Number(chiffres) : NaN;
 };
 
+/** Une liste de fiches, telle que la page l'a reçue. */
+const lireNoms = (v: unknown): string[] | null => {
+  try {
+    const noms: unknown = JSON.parse(texte(v));
+    return Array.isArray(noms) && noms.length && noms.every((n) => typeof n === 'string') ? noms : null;
+  } catch {
+    return null;
+  }
+};
+
 /** Un geste sur un rappel de paie. Le serveur décide de tout ; ici, on traduit. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
@@ -56,13 +66,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   }
   if (geste === 'proposer') {
     try {
-      const p = await proposerRappel(employee, annee, mois);
+      const [p, connus] = await Promise.all([proposerRappel(employee, annee, mois), getRappels(employee)]);
       return repondre({
-        dit: direProposition(p, annee, mois),
+        dit: direProposition(p, annee, mois, connus),
         montant: p.amount ? Math.abs(p.amount) : null,
         sens: p.amount ? (p.amount < 0 ? 'trop' : 'manque') : null,
-        formulaire: !demandeATort(p) && (PROPOSITIONS[p.code]?.formulaire ?? true),
-        heures: (p.overtime?.length ?? 0) > 0,
+        formulaire: !demandeATort(p, connus) && (PROPOSITIONS[p.code]?.formulaire ?? true),
+        heures: p.overtime ?? [],
         // Quand le calcul tient compte des demandes, sa phrase les dit déjà.
         existants: (p.code === 'PROPOSED' ? [] : p.rappels).map((r) => direMontantRappel(r.amount)),
       });
@@ -82,11 +92,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return repondre({ error: 'La reprise au plus par mois s’écrit en francs entiers, sans point ni virgule.' }, 400);
     const piece = lu?.piece ? lirePiece(lu.piece) : null;
     if (piece && 'refus' in piece) return repondre({ error: piece.refus }, 400);
+    // Celles que la personne a lues : relues ici, une déclaration validée depuis se dirait payée sans l'être.
+    const heures = lu.heures === true ? lireNoms(lu.heures_lues) : [];
+    if (!heures) return repondre({ error: 'Requête invalide.' }, 400);
     let deposee: PieceDeposee | null = null;
     try {
       deposee = piece ? await deposerPiece(piece, `piece-rappel-${annee}-${mois}`) : null;
-      // Les heures se nomment d'après le serveur, jamais d'après la page.
-      const heures = lu.heures === true ? (await proposerRappel(employee, annee, mois)).overtime : undefined;
       const { amount } = await demanderRappel({
         employee,
         annee,

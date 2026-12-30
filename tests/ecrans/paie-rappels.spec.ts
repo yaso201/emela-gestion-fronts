@@ -137,6 +137,7 @@ async function approuver(
   rappel: string,
   contraire = false,
   motif = contraire,
+  heures = false,
 ): Promise<Page> {
   const ecran = await ouvrir(browser, RH, compte, '/paie/rappels');
   await ligne(ecran, rappel)
@@ -148,6 +149,8 @@ async function approuver(
   await expect(tiroir.getByText('La demande et le calcul ne disent pas la même chose')).toBeVisible({
     visible: contraire,
   });
+  await expect(tiroir.getByText('Il paie aussi les heures supplémentaires en retard')).toBeVisible({ visible: heures });
+  await expect(tiroir.getByText('Rien ne permet au système de vérifier')).toBeVisible({ visible: motif && !contraire });
   // Le serveur garde le motif : il se demande dès que le montant n'est pas celui du calcul, même inconnu.
   await expect(tiroir.getByRole('textbox')).toHaveCount(motif ? 1 : 0);
   if (motif) {
@@ -481,7 +484,14 @@ test('[P20] un contrat suspendu dix jours : la paie les retire, puis en paie la 
   expect((await appeler(rh, lien!)).status).toBe(200);
   // Jointe après l'écriture : une autre personne qui lit le contrat lit la décision.
   const gestion = await ouvrir(browser, RH, 'gestrh');
-  expect((await appeler(gestion, lien!)).status).toBe(200);
+  await ouvrirContrat(gestion);
+  const vue = gestion.getByRole('dialog', { name: /^Contrat/ }).getByRole('link', { name: /^Voir la décision/ });
+  await expect(vue).toHaveAttribute('href', lien!);
+  const ouverte = await gestion.evaluate(async (a) => {
+    const r = await fetch(a);
+    return [r.status, r.headers.get('content-type'), (await r.blob()).size];
+  }, lien!);
+  expect(ouverte).toEqual([200, 'application/pdf', PDF.length]);
 });
 
 test('[P23] une réponse perdue après l’écriture : la fiche dit « suspension sans sa pièce »', async ({ browser }) => {
@@ -601,7 +611,7 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
   await ligne(ecran, r.name)
     .getByRole('button', { name: /^Approuver/ })
     .click();
-  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
+  await ecran.getByLabel('Pourquoi l’approuver ?').fill('Essai');
   await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
   await attendreRefus(ecran, /porte maintenant sur 700\s000\sF à verser/);
   expect((await vivants())[0]).toMatchObject({ status: 'Demande', amount: 700000 });
@@ -612,7 +622,7 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
   await ligne(ecran, r.name)
     .getByRole('button', { name: /^Approuver/ })
     .click();
-  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
+  await ecran.getByLabel('Pourquoi l’approuver ?').fill('Essai');
   await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
   await attendreRefus(ecran, /a changé pendant que vous la lisiez/);
   expect((await vivants())[0].status).toBe('Demande');
@@ -620,7 +630,7 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
   await ligne(ecran, r.name)
     .getByRole('button', { name: /^Approuver/ })
     .click();
-  await ecran.getByLabel('Pourquoi l’approuver quand même ?').fill('Essai');
+  await ecran.getByLabel('Pourquoi l’approuver ?').fill('Essai');
   await ecran.getByRole('button', { name: 'Approuver ce rappel' }).click();
   await expect(ecran.locator('.rh-toast.ok')).toContainText(/Rappel approuvé : 700\s000\sF à verser/);
   await expect(ligne(ecran, r.name)).toContainText('Pas encore sur un bulletin');
@@ -630,18 +640,22 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
 test('[P23] des heures en retard : un rappel les paie, et plus rien d’autre ne les réclame', async ({ browser }) => {
   test.setTimeout(120_000);
   await amenerMois(SEPTEMBRE, 'Generee');
-  const salarie = await Base.ouvrir('paye');
-  const heures = await salarie.creer('Heures Supplementaires', {
-    employee: paye,
-    period_month: '09',
-    period_year: '2027',
-    h_41_48: 6,
-  });
-  await salarie.fermer();
-  const rh = await Base.ouvrir('rh');
-  await rh.appeler('benin_hr.api.self_requests.decide_heures_sup', { name: heures, approve: 1 });
-  await rh.fermer();
-  const etat = async () => (await base.document('Heures Supplementaires', heures)).status;
+  const declarer = async (h_41_48: number): Promise<string> => {
+    const salarie = await Base.ouvrir('paye');
+    const nom = await salarie.creer('Heures Supplementaires', {
+      employee: paye,
+      period_month: '09',
+      period_year: '2027',
+      h_41_48,
+    });
+    await salarie.fermer();
+    const rh = await Base.ouvrir('rh');
+    await rh.appeler('benin_hr.api.self_requests.decide_heures_sup', { name: nom, approve: 1 });
+    await rh.fermer();
+    return nom;
+  };
+  const heures = await declarer(6);
+  const etat = async (nom = heures) => (await base.document('Heures Supplementaires', nom)).status;
   expect(await etat()).toBe('Validee');
 
   // La génération suivante les nomme, et ne dit pas de les ressaisir.
@@ -656,18 +670,24 @@ test('[P23] des heures en retard : un rappel les paie, et plus rien d’autre ne
   await tiroir.getByLabel('Montant brut, en francs').fill('9999');
   await tiroir.getByRole('checkbox', { name: /paie aussi les heures en retard/ }).check();
   await tiroir.getByLabel('Motif', { exact: true }).fill('heures de septembre');
+  // Une autre déclaration validée après la lecture n'est pas dans ce montant : elle reste due.
+  const tardives = await declarer(3);
   await tiroir.getByRole('button', { name: 'Demander ce rappel' }).click();
   await expect(paie.locator('.rh-toast.ok')).toContainText('Rappel demandé');
   const [demande] = await vivants();
   expect(demande.overtime).toEqual([heures]);
   await expect(ligne(paie, demande.name)).toContainText('Il paie aussi les heures supplémentaires');
-  await approuver(browser, 'finance', demande.name, true);
+  await approuver(browser, 'finance', demande.name, true, true, true);
   expect(await etat()).toBe('Payee par rappel');
+  expect(await etat(tardives)).toBe('Validee');
   await libererMois(OCTOBRE);
   const octobre = await amenerMois(OCTOBRE, 'Generee');
   expect(lignes(await bulletin(octobre))).toEqual([9999]);
   await paie.goto(`${RH}/paie?mois=2027-10`);
-  await expect(paie.locator('[data-rapport]')).not.toContainText('Heures validées');
+  // Celles du rappel ne sont plus réclamées ; les tardives, elles, le sont encore.
+  await expect(
+    paie.locator('[data-rapport]').getByText('Heures validées, mais aucun bulletin ne les paie'),
+  ).toHaveCount(1);
 });
 
 test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande pas l’inverse', async ({ browser }) => {
@@ -685,10 +705,27 @@ test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande
   const ecran = await ouvrir(browser, RH, 'paie');
   const tiroir = await preparer(ecran, SEPTEMBRE);
   await expect(tiroir.locator('#rappel-dit')).toContainText(/Déjà demandé : 50\s000\sF à reprendre/);
-  await expect(tiroir.locator('#rappel-dit')).toContainText('faites-la rejeter');
+  await expect(tiroir.locator('#rappel-dit')).toContainText('faites-le rejeter');
   await expect(tiroir.locator('#rappel-formulaire')).toBeHidden();
   await expect(tiroir.getByRole('button', { name: 'Demander ce rappel' })).toBeHidden();
   await expect(tiroir.locator('#rappel-dit')).not.toContainText('Il manque');
+
+  // Approuvé, et pas encore passé : la même réponse. Une demande inverse ferait partir 50 000 F pour rien.
+  const [faux] = await vivants();
+  const direction = await approuver(browser, 'direction', faux.name, true);
+  await preparer(ecran, SEPTEMBRE);
+  await expect(tiroir.locator('#rappel-dit')).toContainText('n’est pas encore passé');
+  await expect(tiroir.locator('#rappel-formulaire')).toBeHidden();
+  await direction.reload();
+  await ligne(direction, faux.name)
+    .getByRole('button', { name: /^Rejeter/ })
+    .click();
+  const rejet = direction.getByRole('dialog', { name: 'Rejeter un rappel' });
+  await rejet.getByLabel('Pourquoi ?').fill('Demandé à tort');
+  await rejet.getByRole('button', { name: 'Rejeter ce rappel' }).click();
+  await expect(direction.locator('.rh-toast.ok')).toContainText('Rappel rejeté');
+  await preparer(ecran, SEPTEMBRE);
+  await expect(tiroir.locator('#rappel-dit')).not.toContainText('va contre le calcul');
 });
 
 test('[P21] suspendre sans date de reprise, puis reprendre ; une page ancienne n’écrase rien', async ({ browser }) => {
