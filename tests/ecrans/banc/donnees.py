@@ -167,12 +167,29 @@ if not frappe.db.exists("HR Letter", {"employee": employe}):
 compte("admin", "Admin", "System Manager")
 compte("gestion", "Gestion", "Gestion SM")
 
-# --- Deux comptes ouverts par `provision_user`, comme en service ---
+# --- Deux comptes ouverts par `provision_user`, comme en service : le dossier d'abord, à la même adresse ---
 from benin_hr.api.provisioning import provision_user  # noqa: E402  (se lit une fois le site ouvert)
 
-for cle, nom, role in (("gestrh", "Gestionnaire", "HR User"), ("gestpaie", "Gestion paie", "Payroll User")):
+for cle, nom, rang, role in (
+    ("gestrh", "Gestionnaire", 20, "HR User"),
+    ("gestpaie", "Gestion paie", 21, "Payroll User"),
+):
+    fiche = frappe.db.get_value("Employee", {"company_email": adresse(cle)}) or creer(
+        "Employee",
+        custom_person_id=f"PERS-{90000 + rang:05d}",
+        first_name="Rf-g",
+        last_name=nom,
+        gender="Female",
+        date_of_birth="1990-01-01",
+        date_of_joining="2024-01-15",
+        company=SOCIETE,
+        status="Active",
+        company_email=adresse(cle),
+        holiday_list=FERIES,
+        create_user_permission=0,
+    ).name
     frappe.set_user(adresse("gestion"))
-    provision_user(adresse(cle), f"Rf-g {nom}", ["Employee", role])
+    provision_user(adresse(cle), f"Rf-g {nom}", ["Employee", role], employee=fiche)
     frappe.set_user("Administrator")
     poser_mot_de_passe(cle)
 
