@@ -26,6 +26,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     mois: texte(lu?.mois),
     motif: texte(lu?.motif) || undefined,
     empreinte: texte(lu?.empreinte) || undefined,
+    lu: texte(lu?.lu) || undefined,
   };
   const complet = lu?.geste === 'open' ? corps.annee && corps.mois : corps.campagne;
   if (!estUnGeste(lu?.geste) || !complet) return repondre({ error: 'Requête invalide.' }, 400);

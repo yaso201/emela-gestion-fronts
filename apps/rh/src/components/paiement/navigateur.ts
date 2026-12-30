@@ -2,6 +2,8 @@
    `data-envoyer` envoie les champs nommés de son tiroir ; un bouton `data-document` télécharge.
    Après un geste, la page se recharge : ce qu'on lit vient toujours du serveur. */
 
+import { lireFichier } from '../paie/piece';
+
 type Champ = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 export type Corps = Record<string, unknown>;
 
@@ -17,7 +19,7 @@ function proposerRecharger(bouton: HTMLElement): void {
 
 /** Envoie un geste. Fait : la page s'ouvre de nouveau, à l'adresse demandée, et dit ce que le serveur a répondu. */
 export async function faire(bouton: HTMLButtonElement, corps: Corps, vers?: string): Promise<void> {
-  const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/paiement/geste', corps);
+  const rep = await window.EmelaEnvoi.envoyer(bouton, bouton.dataset.route ?? '/api/paiement/geste', corps);
   if (rep.ok) {
     if (vers) history.replaceState(null, '', vers.replace('{ecriture}', encodeURIComponent(rep.data.ecriture ?? '')));
     window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
@@ -57,7 +59,11 @@ function ouvrir(bouton: HTMLButtonElement): void {
   window.EmelaEnvoi.effacerRefus(envoi);
   for (const c of champs(tiroir)) {
     if (c instanceof HTMLInputElement && (c.type === 'checkbox' || c.type === 'radio')) c.checked = c.defaultChecked;
-    else if (c instanceof HTMLSelectElement) c.selectedIndex = 0;
+    else if (c instanceof HTMLSelectElement)
+      c.selectedIndex = Math.max(
+        0,
+        [...c.options].findIndex((o) => o.defaultSelected),
+      );
     else c.value = c.defaultValue;
     if ('readOnly' in c) c.readOnly = false;
   }
@@ -68,6 +74,9 @@ function ouvrir(bouton: HTMLButtonElement): void {
       if ('readOnly' in c) c.readOnly = true; // ouvert sur cette écriture-là : on n'en tape pas une autre par-dessus
     });
   montrerTraits(tiroir, (bouton.dataset.traits ?? '').split(' '));
+  // Ce que le tiroir dit de cette ligne-là, à la place prévue pour chaque chose.
+  const textes = JSON.parse(bouton.dataset.textes ?? '{}');
+  tiroir.querySelectorAll<HTMLElement>('[data-dit]').forEach((e) => (e.textContent = textes[e.dataset.dit!] ?? ''));
   const sujet = tiroir.querySelector<HTMLElement>('[data-sujet]')!;
   sujet.textContent = bouton.dataset.sujet ?? '';
   sujet.hidden = !sujet.textContent;
@@ -110,14 +119,26 @@ document.addEventListener('click', (e) => {
   else if (bouton.dataset.envoyer) {
     const zone = bouton.closest<HTMLElement>('.rh-drawer')!;
     const corps = recueillir(bouton, zone);
-    if (corps)
-      void faire(
-        bouton,
-        { geste: bouton.dataset.envoyer, ...JSON.parse(zone.dataset.valeurs ?? '{}'), ...corps },
-        bouton.closest<HTMLElement>('[data-vers]')?.dataset.vers,
-      );
+    if (corps) void envoyer(bouton, zone, corps);
   }
 });
+
+async function envoyer(bouton: HTMLButtonElement, zone: HTMLElement, corps: Corps): Promise<void> {
+  const champ = zone.querySelector<HTMLInputElement>('input[data-piece-jointe]');
+  if (champ?.files?.length) {
+    // Le fichier se lit avant l'envoi : le bouton se bloque dès maintenant, un second clic n'envoie rien.
+    bouton.disabled = true;
+    const piece = await lireFichier(bouton, champ);
+    bouton.disabled = false;
+    if (piece === null) return;
+    corps.piece = piece;
+  }
+  await faire(
+    bouton,
+    { geste: bouton.dataset.envoyer, ...JSON.parse(zone.dataset.valeurs ?? '{}'), ...corps },
+    bouton.closest<HTMLElement>('[data-vers]')?.dataset.vers,
+  );
+}
 
 declare global {
   interface Window {

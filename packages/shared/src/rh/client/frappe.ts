@@ -66,6 +66,15 @@ export async function resource<T = any[]>(
   return ((await res.json()).data ?? []) as T;
 }
 
+/** Une fiche entière, avec ses tables. */
+export async function fiche<T>(doctype: string, name: string): Promise<T> {
+  const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
+    headers: { Accept: 'application/json', ...authHeaders() },
+  });
+  await exigerOk(res, doctype);
+  return (await res.json()).data as T;
+}
+
 /** Noms des salariés par matricule. Un profil sans droit sur `Employee` n'en reçoit
  *  aucun : la page montre alors le matricule, elle ne tombe pas. */
 async function nomsDesSalaries(ids: string[]): Promise<Record<string, string>> {
@@ -760,6 +769,8 @@ export const frappeSource: RhDataSource = {
       method<any>('benin_hr.api.analytics.payroll_aggregates', { year }),
     ]);
     const t = agg?.total ?? {};
+    // Trop peu de personnes pour ce profil : le serveur tait la somme, et zéro serait faux.
+    const total = (n?: number | null) => (t.masked ? 'masqué' : fcfa(n ?? 0));
     return [
       {
         id: 'effectif',
@@ -770,16 +781,16 @@ export const frappeSource: RhDataSource = {
       {
         id: 'masse',
         label: `Masse salariale ${year}`,
-        value: fcfa(t.masse_brute ?? 0),
+        value: total(t.masse_brute),
         roles: ['paie', 'finance', 'dir', 'admin'],
       },
       {
         id: 'cout',
         label: `Coût employeur ${year}`,
-        value: fcfa(t.cout_employeur ?? 0),
+        value: total(t.cout_employeur),
         roles: ['finance', 'dir', 'admin'],
       },
-      { id: 'net', label: `Net versé ${year}`, value: fcfa(t.masse_nette ?? 0), roles: ['paie', 'finance', 'admin'] },
+      { id: 'net', label: `Net versé ${year}`, value: total(t.masse_nette), roles: ['paie', 'finance', 'admin'] },
     ] as RhKpi[];
   },
 

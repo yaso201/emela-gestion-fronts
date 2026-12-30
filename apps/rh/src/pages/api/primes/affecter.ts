@@ -1,14 +1,5 @@
 import type { APIRoute } from 'astro';
-import {
-  affecterPrime,
-  dateFr,
-  getJumelle,
-  RefusServeur,
-  repondre,
-  repondreRefus,
-  SANS_CONFIRMATION,
-  valeurPrime,
-} from '@emela/shared/rh-data';
+import { affecterPrime, RefusServeur, repondre, repondreRefus, SANS_CONFIRMATION } from '@emela/shared/rh-data';
 import type { NouvellePrime } from '@emela/shared/rh-data';
 
 export const prerender = false;
@@ -46,18 +37,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       : { amount_type: 'Fixe' as const, amount: valeur }),
   };
   try {
-    const jumelle = await getJumelle(prime);
-    if (jumelle)
-      return repondre(
-        {
-          error: `Cette prime existe déjà pour ce premier mois : ${valeurPrime(jumelle)}, à partir du ${dateFr(jumelle.effective_from)}. Retirez-la d’abord, ou choisissez un autre premier mois.`,
-        },
-        409,
-      );
-  } catch (e) {
-    return repondreRefus(e, 'api/primes/affecter', 'La prime n’a pas été affectée.');
-  }
-  try {
     const { name } = await affecterPrime(prime);
     return repondre({ prime: name }, 201);
   } catch (e) {
@@ -65,6 +44,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       console.error('[api/primes/affecter]', e instanceof Error ? e.message : 'erreur inconnue');
       return repondre({ error: SANS_CONFIRMATION }, 502);
     }
+    if (e.type === 'DuplicatePrimeError')
+      return repondre(
+        {
+          error:
+            'Cette prime existe déjà pour ce premier mois. Retirez-la d’abord, ou choisissez un autre premier mois.',
+        },
+        409,
+      );
     return repondreRefus(e, 'api/primes/affecter', 'La prime n’a pas été affectée.');
   }
 };

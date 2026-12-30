@@ -34,6 +34,9 @@ export type CompteRendu = {
   carried_acomptes: Signalement[];
   unpaid_overtime: Signalement[];
   pay_changes: Signalement[];
+  /** Depuis G14. */
+  arrears?: Signalement[];
+  duplicate_primes?: { prime_type: string; target: string; effective_from: string; primes: string[] }[];
   previous_month: { payroll_run: string; status: string; gaps: Ecart[] } | null;
 };
 
@@ -51,6 +54,8 @@ export type Campagne = {
   /** Tous les noms que le serveur sait dire (G14). Absent : il ne connaît ni `transmit` ni `cancel_transmitted`. */
   known_actions?: string[];
   returns: { at: string; by: string; from_status: PayrollRunStatus; reason: string }[];
+  /** Les montants lus avec la page. Un geste le renvoie tel quel ; il change dès qu'un franc bouge (G14). */
+  month_fingerprint?: string;
   accepted_gaps: { at: string; by: string; reason: string; gaps: Signalement[] }[];
   last_generation: CompteRendu | null;
 };
@@ -128,23 +133,30 @@ export async function getNomsComptes(comptes: (string | null | undefined)[]): Pr
 export const getEcarts = (campagne: string): Promise<{ gaps: Ecart[]; fingerprint: string }> =>
   method(`${CYCLE}.get_gaps`, { payroll_run: campagne });
 
-export type Corps = { campagne?: string; annee?: string; mois?: string; motif?: string; empreinte?: string };
+export type Corps = {
+  campagne?: string;
+  annee?: string;
+  mois?: string;
+  motif?: string;
+  empreinte?: string;
+  lu?: string;
+};
 
 /** Un geste de l'écran → la fonction du serveur. Les noms sont ceux de `allowed_actions`. */
 const GESTES: Record<string, [string, (c: Corps) => Record<string, unknown>]> = {
   open: [`${CYCLE}.open_cycle`, (c) => ({ period_month: c.mois, period_year: c.annee })],
   generate: [`${CYCLE}.generate_slips`, () => ({})],
-  validate_finance: [`${CYCLE}.validate_cycle`, () => ({ step: 'finance' })],
+  validate_finance: [`${CYCLE}.validate_cycle`, (c) => ({ step: 'finance', month_fingerprint: c.lu })],
   validate_direction: [
     `${CYCLE}.validate_cycle`,
-    (c) => ({ step: 'direction', reason: c.motif, fingerprint: c.empreinte }),
+    (c) => ({ step: 'direction', reason: c.motif, fingerprint: c.empreinte, month_fingerprint: c.lu }),
   ],
   accept_gaps: [`${CYCLE}.accept_gaps`, (c) => ({ reason: c.motif, fingerprint: c.empreinte })],
-  issue: [`${CYCLE}.issue_slips`, () => ({})],
+  issue: [`${CYCLE}.issue_slips`, (c) => ({ month_fingerprint: c.lu })],
   return: [`${CYCLE}.return_cycle`, (c) => ({ reason: c.motif })],
-  cancel: [`${CYCLE}.cancel_cycle`, (c) => ({ reason: c.motif })],
-  transmit: [`${JOURNAL}.transmit_run`, () => ({})],
-  cancel_transmitted: [`${JOURNAL}.cancel_transmitted_run`, (c) => ({ reason: c.motif })],
+  cancel: [`${CYCLE}.cancel_cycle`, (c) => ({ reason: c.motif, month_fingerprint: c.lu })],
+  transmit: [`${JOURNAL}.transmit_run`, (c) => ({ month_fingerprint: c.lu })],
+  cancel_transmitted: [`${JOURNAL}.cancel_transmitted_run`, (c) => ({ reason: c.motif, month_fingerprint: c.lu })],
 };
 export const estUnGeste = (geste: unknown): geste is string =>
   typeof geste === 'string' && Object.hasOwn(GESTES, geste);
@@ -269,32 +281,25 @@ export const finDeMois = (mois: string): string => {
   const [a, m] = mois.split('-').map(Number);
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 };
-/** La prime active de même type, pour la même cible, qui commence le même mois : le serveur en paierait une des deux
- *  sans dire laquelle. */
-export const getJumelle = async (p: NouvellePrime): Promise<Prime | undefined> =>
-  (
-    await lirePrimes([
-      ['prime_type', '=', p.prime_type],
-      p.target_group ? ['target_group', '=', p.target_group] : ['target_employee', '=', p.target_employee],
-      ['is_active', '=', 1],
-      ['effective_from', 'between', [p.effective_from, finDeMois(p.effective_from.slice(0, 7))]],
-    ])
-  )[0];
-
-/** Les mois dont les montants ne bougent plus, « 2027-06 ». */
-export const getMoisFiges = async (): Promise<string[]> =>
-  (
-    await resource<{ period_year: string; period_month: string }[]>(
-      'Payroll Run',
-      ['period_year', 'period_month'],
-      [['status', 'in', ['Validee finance', 'Validee direction', 'Generee', 'Transmise ERPNext']]],
-    )
-  ).map((r) => `${r.period_year}-${r.period_month}`);
-export const moisCouvert = (p: Prime, mois: string[]): string | undefined =>
-  mois.find((m) => p.effective_from.slice(0, 7) <= m && (!p.effective_to || p.effective_to.slice(0, 7) >= m));
-/** Retirer efface la prime de tous les mois, passés compris : jamais si un mois figé la couvre. */
-export const retirerPrime = (name: string): Promise<unknown> =>
-  resourceUpdate('Prime Assignment', name, { is_active: 0 });
+/** Retire une prime saisie par erreur : elle disparaît. Le serveur refuse si un mois validé l'a payée. */
+export const retirerPrime = (prime: string): Promise<unknown> =>
+  writeMethod('benin_hr.api.primes.withdraw_prime', { prime });
 /** Le début repart avec la fin : reçue seule, le serveur la compare à une date et rend une erreur 500. */
 export const terminerPrime = (name: string, effective_from: string, effective_to: string): Promise<unknown> =>
   resourceUpdate('Prime Assignment', name, { effective_from, effective_to });
+
+// ---------------------------------------------------------------------- acomptes
+
+export type SoldeAcompte = {
+  name: string;
+  employee: string;
+  employee_name: string | null;
+  amount: number;
+  status: string;
+  repayment_year: string;
+  repayment_month: string;
+  retained_amount: number;
+  remaining_amount: number;
+};
+/** Les acomptes pas encore soldés : ce qui en est retenu, ce qui reste. Rôles de la préparation seulement. */
+export const getSoldesAcomptes = (): Promise<SoldeAcompte[]> => method(`${CYCLE}.acompte_balances`);

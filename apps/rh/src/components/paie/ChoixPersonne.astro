@@ -1,0 +1,139 @@
+---
+// Choisir une personne en écrivant son nom. L'élément envoie « choisi » avec elle ; il ne garde rien d'autre.
+interface Props {
+  libelle: string;
+  id?: string;
+}
+const { libelle, id = 'personne' } = Astro.props;
+---
+
+<div class="em-field choix-personne" data-choix-personne>
+  <label class="em-field-label" for={id}>{libelle}</label>
+  <input
+    class="em-input"
+    id={id}
+    type="search"
+    autocomplete="off"
+    placeholder="Nom ou matricule"
+    aria-describedby={`${id}-etat`}
+  />
+  <p class="em-field-help" id={`${id}-etat`} role="status" data-etat>Écrivez au moins deux lettres.</p>
+  <ul data-trouvees hidden></ul>
+</div>
+
+<script>
+  type Personne = { employee: string; employee_name: string; active: boolean };
+
+  document.querySelectorAll<HTMLElement>('[data-choix-personne]').forEach((bloc) => {
+    const champ = bloc.querySelector('input')!;
+    const etat = bloc.querySelector<HTMLElement>('[data-etat]')!;
+    const liste = bloc.querySelector('ul')!;
+    const AIDE = etat.textContent!;
+    let attente = 0;
+    let tour = 0;
+
+    const vider = (dit: string) => {
+      liste.hidden = true;
+      liste.replaceChildren();
+      etat.textContent = dit;
+    };
+    const choisir = (p: Personne) => {
+      tour++;
+      champ.value = p.employee_name;
+      vider(`${p.employee_name}, ${p.employee}${p.active ? '' : ' : parti ou inactif'}`);
+      bloc.dispatchEvent(new CustomEvent('choisi', { detail: p, bubbles: true }));
+      champ.focus();
+    };
+
+    async function chercher() {
+      const ici = ++tour;
+      const texte = champ.value.trim();
+      if (texte.length < 2) return vider(AIDE);
+      etat.textContent = 'Recherche en cours…';
+      try {
+        const rep = await fetch('/api/paie/personnes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ texte }),
+        });
+        const lu = rep.redirected
+          ? { error: 'Votre session a expiré. Reconnectez-vous.' }
+          : await rep.json().catch(() => ({}));
+        if (ici !== tour) return; // une frappe plus récente a sa propre réponse
+        if (!lu.personnes) return vider(lu.error || 'La recherche n’a pas abouti. Réessayez.');
+        const n = lu.personnes.length;
+        vider(
+          n === 0
+            ? 'Personne ne porte ce nom.'
+            : n === 20
+              ? 'Les vingt premières personnes : précisez le nom si besoin.'
+              : `${n} personne${n > 1 ? 's' : ''}. Choisissez.`,
+        );
+        liste.append(
+          ...lu.personnes.map((p: Personne) => {
+            const li = document.createElement('li');
+            const bouton = document.createElement('button');
+            bouton.type = 'button';
+            bouton.append(p.employee_name || p.employee);
+            const note = document.createElement('small');
+            note.textContent = ` ${p.employee}${p.active ? '' : ', parti ou inactif'}`;
+            bouton.append(note);
+            bouton.addEventListener('click', () => choisir(p));
+            li.append(bouton);
+            return li;
+          }),
+        );
+        liste.hidden = n === 0;
+      } catch {
+        if (ici === tour) vider('Pas de réponse du serveur. Réessayez dans un instant.');
+      }
+    }
+    champ.addEventListener('input', () => {
+      tour++;
+      bloc.dispatchEvent(new CustomEvent('efface', { bubbles: true }));
+      clearTimeout(attente);
+      attente = window.setTimeout(chercher, 300);
+    });
+  });
+</script>
+
+<style is:global>
+  .choix-personne ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .choix-personne ul[hidden] {
+    display: none;
+  }
+  .choix-personne li + li {
+    border-top: 1px solid var(--border-subtle);
+  }
+  .choix-personne li button {
+    display: block;
+    width: 100%;
+    min-height: var(--touch-min);
+    padding: var(--space-3) var(--space-4);
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+  }
+  .choix-personne li button:hover,
+  .choix-personne li button:focus-visible {
+    background: var(--ink-50);
+  }
+  .choix-personne li button:focus-visible {
+    outline: 2px solid var(--ink-600);
+    outline-offset: -2px;
+  }
+  .choix-personne small {
+    color: var(--text-secondary);
+  }
+</style>
