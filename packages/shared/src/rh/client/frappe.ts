@@ -38,7 +38,7 @@ import { exigerOk } from '../../erreurs';
 const ROOT = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 const BASE = `${ROOT}/api`;
 
-async function method<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+export async function method<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   const qs = new URLSearchParams(params).toString();
   const res = await fetch(`${BASE}/method/${path}${qs ? `?${qs}` : ''}`, {
     headers: { Accept: 'application/json', ...authHeaders() },
@@ -47,10 +47,10 @@ async function method<T>(path: string, params: Record<string, string> = {}): Pro
   return (await res.json()).message as T;
 }
 
-async function resource<T = any[]>(
+export async function resource<T = any[]>(
   doctype: string,
   fields: string[],
-  filters: Record<string, unknown> = {},
+  filters: Record<string, unknown> | unknown[] = {},
   order_by = '',
 ): Promise<T> {
   const qs = new URLSearchParams({
@@ -88,7 +88,7 @@ async function nomsDesSalaries(ids: string[]): Promise<Record<string, string>> {
 const SELF = 'benin_hr.api.self_requests';
 
 /** Écriture POST (validation RH/MSS) avec forward du jeton CSRF de la session. */
-async function writeMethod<T>(path: string, body: Record<string, unknown>): Promise<T> {
+export async function writeMethod<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const csrf = (await method<{ csrf_token: string }>('benin_hr.api.cockpit.get_csrf_token'))?.csrf_token;
   const res = await fetch(`${BASE}/method/${path}`, {
     method: 'POST',
@@ -464,7 +464,7 @@ async function csrfToken(): Promise<string> {
 }
 
 /** Création REST d'un doc (POST /api/resource/<doctype>) — CSRF + session. */
-async function resourceCreate<T = any>(doctype: string, doc: Record<string, unknown>): Promise<T> {
+export async function resourceCreate<T = any>(doctype: string, doc: Record<string, unknown>): Promise<T> {
   const csrf = await csrfToken();
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}`, {
     method: 'POST',
@@ -481,7 +481,11 @@ async function resourceCreate<T = any>(doctype: string, doc: Record<string, unkn
 }
 
 /** Mise à jour REST d'un doc (PUT /api/resource/<doctype>/<name>) — CSRF + session. */
-async function resourceUpdate<T = any>(doctype: string, name: string, patch: Record<string, unknown>): Promise<T> {
+export async function resourceUpdate<T = any>(
+  doctype: string,
+  name: string,
+  patch: Record<string, unknown>,
+): Promise<T> {
   const csrf = await csrfToken();
   const res = await fetch(`${BASE}/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(name)}`, {
     method: 'PUT',

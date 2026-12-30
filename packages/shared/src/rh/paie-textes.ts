@@ -1,0 +1,272 @@
+/* ============================================================
+   @emela/shared — Ce que la paie dit aux personnes.
+   ------------------------------------------------------------
+   Chaque code du serveur a ici son texte et ce qu'il faut faire. Un code
+   inconnu s'affiche quand même, avec la raison du serveur : on ne le tait
+   jamais. `tests/statique/codes-serveur.mjs` compare ces tables aux codes
+   du serveur ; un code ajouté sans texte y rougit.
+   ============================================================ */
+import { RefusServeur } from '../erreurs';
+import type { PayrollRunStatus } from './types';
+
+export type Texte = { texte?: string; remede: string };
+type Table = Record<string, Texte>;
+
+const PUIS = ', puis générez de nouveau.';
+
+/** Laissés de côté : aucun bulletin ce mois. */
+export const LAISSES: Table = {
+  NO_CONTRACT: { texte: 'Aucun contrat.', remede: `Les RH créent son contrat${PUIS}` },
+  CONTRACT_NOT_ACTIVE: {
+    texte: 'Son contrat est en brouillon ou suspendu.',
+    remede: `Les RH l’activent, ou confirment la suspension${PUIS}`,
+  },
+  CONTRACT_DATES_MISSING: {
+    texte: 'Son contrat est résilié ou expiré, sans date de fin.',
+    remede: `Les RH saisissent la date réelle de fin${PUIS}`,
+  },
+  CONTRACT_END_CONTRADICTORY: {
+    texte: 'Son contrat est clos, mais sa date de fin dit le contraire.',
+    remede: `Les RH saisissent la date réelle de fin${PUIS}`,
+  },
+  CONTRACT_AFTER_DEPARTURE: {
+    texte: 'Un contrat commence après sa date de départ.',
+    remede: `Si cette personne est revenue, les RH mettent sa fiche à jour ; sinon, ils corrigent le contrat. Puis générez de nouveau.`,
+  },
+  DEPARTURE_DATE_PAST: {
+    texte: 'Sa fiche est active, mais sa date de départ est passée.',
+    remede: `Les RH corrigent la date, ou enregistrent le départ${PUIS}`,
+  },
+  CONTRACT_NOT_COVERING: {
+    texte: 'Aucun contrat ne couvre ce mois.',
+    remede: `Les RH prolongent ou renouvellent le contrat${PUIS}`,
+  },
+  NO_BASE_SALARY: { texte: 'Contrat sans salaire de base.', remede: `Les RH complètent le contrat${PUIS}` },
+  FULL_ABSENCE: {
+    texte: 'Absence sans solde tout le mois.',
+    remede: `Rien si c’est exact. Sinon, les RH corrigent l’absence${PUIS}`,
+  },
+  BELOW_SMIG: {
+    texte: 'Le brut du mois plein est sous le salaire minimum.',
+    remede: `Les RH corrigent le salaire de base ou une prime${PUIS}`,
+  },
+  OTHER_COMPANY: {
+    texte: 'Cette personne est rattachée à une autre société.',
+    remede: `Les RH corrigent la société de sa fiche${PUIS}`,
+  },
+  // Le serveur dit quel paramètre est en cause : sa raison reste la seule utile.
+  CALCULATION_ERROR: { remede: `Signalez-le à l’administrateur : un réglage de la paie est en cause${PUIS}` },
+};
+
+/** Payés, à vérifier. */
+export const ALERTES: Table = {
+  CONTRACT_NOT_ACTIVE: {
+    texte: 'Un contrat en brouillon ou suspendu couvre le reste du mois : ces jours ne sont pas payés.',
+    remede: 'Si ces jours ont été travaillés, les RH activent le contrat.',
+  },
+  CONTRACT_DATES_MISSING: {
+    texte: 'Un contrat résilié n’a pas de date réelle de fin : ses jours ne sont pas payés.',
+    remede: 'Les RH saisissent la date réelle de fin.',
+  },
+  CONTRACT_END_CONTRADICTORY: {
+    texte: 'Un contrat a été clos avant sa date de fin : les jours suivants ne sont pas payés.',
+    remede: 'Les RH confirment la date réelle de fin.',
+  },
+  CONTRACT_AFTER_DEPARTURE: {
+    texte: 'Un contrat commence après le départ : ses jours ne sont pas payés.',
+    remede: 'Si cette personne est revenue, les RH mettent sa fiche à jour ; sinon, ils corrigent le contrat.',
+  },
+  CONTRACT_GAP: {
+    texte: 'Des jours sans contrat entre deux contrats.',
+    remede: 'Les RH confirment l’interruption, ou corrigent une date.',
+  },
+  CONTRACT_ENDED: {
+    texte: 'Contrat fini en cours de mois, sans contrat suivant ni date de départ.',
+    remede: 'Demandez aux RH : un départ (la date), ou une suite (le nouveau contrat).',
+  },
+  SUSPENSION_WITHOUT_LEAVE: {
+    texte: 'Contrat suspendu, sans congé sans solde saisi : ces jours sont payés.',
+    remede: 'Si ces jours ne sont pas dus, les RH saisissent le congé sans solde.',
+  },
+  EMPLOYEE_NOT_ACTIVE: {
+    texte: 'Fiche inactive, sans date de départ : le bulletin est fait quand même.',
+    remede: 'Les RH mettent la fiche à jour.',
+  },
+};
+
+/** Acomptes approuvés, que cette paie ne retient pas. */
+export const ACOMPTES: Table = {
+  QUOTA: {
+    texte: 'Il dépasse ce qu’on peut encore retenir ce mois : il est reporté.',
+    remede: 'Rien : il sera repris le mois prochain.',
+  },
+  NOT_PAID: {
+    texte: 'Cette personne n’a pas de bulletin ce mois.',
+    remede: 'Voyez plus haut pourquoi elle est laissée de côté.',
+  },
+  NOT_YET_DUE: {
+    texte: 'Il est dû plus tard, mais aucune paie n’est prévue après ce mois.',
+    remede: 'Récupérez-le sur le solde de tout compte.',
+  },
+  DUE_UNREADABLE: {
+    texte: 'Son mois de remboursement est illisible.',
+    remede: 'Les RH le rejettent et le refont.',
+  },
+};
+/** Un acompte plus gros que ce qu'un mois permet de retenir ne passera jamais. */
+export const ACOMPTE_TROP_GROS: Texte = {
+  texte: 'Il dépasse à lui seul ce qu’on peut retenir sur un mois : il ne passera pas non plus le mois prochain.',
+  remede: 'Convenez d’un remboursement avec la personne.',
+};
+
+export const CHANGEMENTS: Table = {
+  BASE_CHANGED: {
+    texte: 'Son salaire de base n’est plus celui du mois précédent.',
+    remede: 'Vérifiez que c’est voulu.',
+  },
+  PRIME_CHANGED: { texte: 'Ses primes ne sont plus celles du mois précédent.', remede: 'Vérifiez que c’est voulu.' },
+};
+
+/** Un mois validé, relu avec les fiches d'aujourd'hui. */
+export const ECARTS: Table = {
+  AMOUNT_CHANGED: {
+    texte: 'Ce qui est dû n’est plus ce que dit le bulletin.',
+    remede: 'Si le changement vaut pour un autre mois, corrigez sa date ; sinon, renvoyez le mois.',
+  },
+  PAID_NOT_OWED: {
+    texte: 'Il y a un bulletin, mais rien ne serait dû aujourd’hui.',
+    remede: 'Vérifiez la date de départ et le contrat ; sinon, renvoyez le mois.',
+  },
+  OWED_NOT_PAID: {
+    texte: 'Il n’y a pas de bulletin, mais cette personne serait à payer aujourd’hui.',
+    remede: 'Renvoyez le mois pour générer son bulletin, ou corrigez la date de son contrat.',
+  },
+  NOT_CALCULABLE: {
+    texte: 'Son bulletin ne se calcule plus avec les fiches d’aujourd’hui.',
+    remede: 'Corrigez sa fiche, ou renvoyez le mois. Cet écart ne s’accepte pas.',
+  },
+};
+
+/** Un mois émis ne se renvoie plus : il s'annule en entier. */
+export const remedeEmis = (remede: string): string =>
+  remede.replace('renvoyez le mois', 'annulez tout le mois').replace('Renvoyez le mois', 'Annulez tout le mois');
+
+/** Contrôle du mois : le message est celui du serveur ; l'écran ajoute ce qu'il faut faire. */
+export const CONTROLE: Table = {
+  ENTRY_MISSING: {
+    remede: 'La comptabilité retrouve ce qui est arrivé à l’écriture. Ensuite : annuler la paie transmise.',
+  },
+  ENTRY_DUPLICATE: { remede: 'La comptabilité annule l’écriture en trop.' },
+  ENTRY_NOT_REVERSED: { remede: 'La comptabilité contre-passe cette écriture.' },
+  ENTRY_DATE: { remede: 'La comptabilité vérifie la date : la charge doit tomber dans le mois payé.' },
+  ENTRY_AMOUNT: { remede: 'La comptabilité compare ce compte aux bulletins. Ne payez pas avant.' },
+  ACCOUNTS_UNREADABLE: { remede: 'L’administrateur corrige les comptes dans les paramètres de paie.' },
+  DECLARATION_CNSS: { remede: 'Générez de nouveau la déclaration avant de la déposer.' },
+  DECLARATION_ITS: { remede: 'Générez de nouveau la déclaration avant de la déposer.' },
+  DECLARATION_VPS: { remede: 'Générez de nouveau l’état avant de le déposer.' },
+  DECLARATION_WARNING: { remede: 'L’administrateur vérifie les taux de ce mois. Ne déposez rien avant.' },
+  NOMINATIVE_MISSING: { remede: 'Ajoutez cette personne à l’état nominatif du trimestre, à la main.' },
+  PAYMENT_AMOUNT: { remede: 'La personne qui paie compare ce paiement aux bulletins, puis l’annule si besoin.' },
+  PAYMENT_DEAD: { remede: 'La personne qui paie annule ce paiement avec un motif, puis paie de nouveau.' },
+  PAYMENT_AMENDED: { remede: 'La comptabilité et la personne qui paie vérifient ensemble l’écriture de remplacement.' },
+  PAYMENT_ORPHAN: { remede: 'La comptabilité cherche ce que ce paiement a payé, puis l’annule s’il est en trop.' },
+  PAYMENT_ON_CANCELLED: { remede: 'La personne qui paie annule ce paiement avec un motif.' },
+  ACOMPTE_AMOUNT: { remede: 'Comparez les acomptes de cette personne à son bulletin.' },
+  ACOMPTE_NOT_PAID: { remede: 'Vérifiez que l’acompte a bien été versé ; sinon, la retenue est à rendre.' },
+  ACOMPTE_PAYMENT_AMOUNT: { remede: 'Retrouvez l’acompte changé ou supprimé, avec la personne qui paie.' },
+  ACOMPTE_PAID_REJECTED: { remede: 'Convenez d’un remboursement avec la personne.' },
+  NOT_FINAL: { remede: 'Terminez les validations, puis émettez les bulletins.' },
+  NOT_TRANSMITTED: { remede: 'La paie envoie le mois en comptabilité.' },
+  NOT_PAID: { remede: 'La personne qui paie termine les paiements.' },
+  NO_COORDINATES: { remede: 'Les RH complètent le mode de paiement, la banque et le compte dans chaque fiche.' },
+};
+
+const INCONNU = 'Voyez cette personne avec les RH avant de valider.';
+const phrase = (t: string) => (t && !/[.!?»]$/.test(t) ? `${t}.` : t);
+const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** Ce que dit l'écran pour un code : jamais rien. Un code inconnu donne la raison du serveur, puis le code. */
+export function dire(table: Table, code = '', raison = '', inconnu = INCONNU): { texte: string; remede: string } {
+  const connu = Object.hasOwn(table, code) ? table[code] : undefined;
+  const serveur = majuscule(raison.trim());
+  if (connu) return { texte: connu.texte ?? phrase(serveur), remede: connu.remede };
+  return { texte: `${serveur || 'Le serveur signale un cas nouveau'} (${code || 'sans code'}).`, remede: inconnu };
+}
+
+// ------------------------------------------------------------------------ gestes
+
+/** À qui revient un geste : la fin de « Ce geste revient à… ». */
+const REVIENT: Record<string, string> = {
+  open: 'à la paie',
+  generate: 'à la paie',
+  issue: 'à la paie',
+  cancel: 'à la paie',
+  transmit: 'à la paie',
+  validate_finance: 'à la finance',
+  validate_direction: 'à la direction',
+  accept_gaps: 'à la direction',
+  return: 'à la finance ou à la direction',
+  cancel_transmitted: 'à la personne qui paie',
+};
+
+export type RefusDit = {
+  error: string;
+  type: string;
+  /** La page n'est plus à jour : proposer de la recharger. */
+  recharger?: boolean;
+  /** Le mois n'est plus d'accord avec les fiches : lire et montrer la liste. */
+  ecarts?: boolean;
+};
+
+const DITS: Record<string, string> = {
+  CycleStateError: 'Ce mois a avancé entre-temps. Rechargez la page pour voir où il en est.',
+  CycleBusyError: 'Quelqu’un d’autre agit sur ce mois en ce moment. Rien n’a été fait. Réessayez dans un instant.',
+  GapsChangedError: 'La liste a changé pendant que vous la lisiez. Rien n’a été validé.',
+  ReturnReasonRequiredError: 'Dites pourquoi : le motif reste au dossier.',
+  CycleLockedError: 'Ce mois est validé : ses montants ne bougent plus. Il faut d’abord le renvoyer.',
+};
+/** Le serveur n'a pas confirmé une écriture : elle a pu passer. Dire « rien n'est fait » serait une supposition. */
+export const SANS_CONFIRMATION =
+  'Le serveur n’a pas confirmé : la demande a pu passer. Rechargez la page avant de recommencer.';
+export const MOIS_CHANGE =
+  'Ce mois a changé pendant que vous le lisiez. Rien n’a été fait. Rechargez la page, relisez-le, puis décidez.';
+const COMPTA = 'La comptabilité a refusé. Le mois n’a pas bougé.';
+
+/** Un refus du cycle de paie → la phrase de l'écran. Le motif d'une erreur inconnue n'est jamais inventé. */
+export function direRefusPaie(e: RefusServeur, geste: string): RefusDit {
+  const { type, raison } = e;
+  const dit = (error: string, plus: Partial<RefusDit> = {}): RefusDit => ({ error, type, ...plus });
+  if (type === 'PermissionError') {
+    // Le refus de rôle cite des noms techniques, ou rien. Les autres (sa propre paie) disent quoi faire.
+    const deRole = !raison || /^Votre (rôle|compte)/.test(raison);
+    return dit(deRole ? `Ce geste revient ${REVIENT[geste] ?? 'à une autre personne'}.` : raison);
+  }
+  if (type === 'SeparationOfDutiesError')
+    return dit(
+      geste === 'validate_direction' || geste === 'accept_gaps'
+        ? 'Vous avez déjà validé pour la finance : une autre personne valide pour la direction.'
+        : raison || 'Une autre personne doit faire ce geste.',
+    );
+  if (
+    type === 'CycleIncompleteError' &&
+    (geste === 'validate_direction' || geste === 'issue' || geste === 'accept_gaps')
+  )
+    return dit(raison || 'Ce mois n’est plus d’accord avec les fiches.', { ecarts: true });
+  if (type === 'TransmissionRefusedError' || type === 'ReversalRefusedError') return dit(`${COMPTA} ${raison}`.trim());
+  if (DITS[type])
+    return dit(DITS[type], { recharger: type === 'CycleStateError', ecarts: type === 'GapsChangedError' });
+  return dit(raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.`);
+}
+
+// ------------------------------------------------------------------- où en est le mois
+
+/** Où en est le mois, et qui doit agir. */
+export const SUITE: Record<PayrollRunStatus, string> = {
+  Preparation: 'La paie génère les bulletins et relit le compte rendu. Quand tout est juste, la finance valide.',
+  'Validee finance': 'Les montants ne bougent plus. La direction relit et valide.',
+  'Validee direction':
+    'Les deux validations sont faites. La paie émet les bulletins ; les salariés n’en voient rien avant.',
+  Generee: 'Les salariés voient leur bulletin. Il reste à envoyer le mois en comptabilité.',
+  'Transmise ERPNext': 'Le mois est en comptabilité. Il reste à payer.',
+  Annulee: 'Cette paie a été annulée. Ses acomptes et ses heures ont été rendus. Elle reste lisible.',
+};

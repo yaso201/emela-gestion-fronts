@@ -7,15 +7,17 @@
    en français n'est PAS montrée brute : la page dit sa phrase de repli.
    ============================================================ */
 
-/** Refus du serveur : le code HTTP, et la raison si elle est montrable. */
+/** Refus du serveur : le code HTTP, la raison si elle est montrable, et le nom du refus (`exc_type`). */
 export class RefusServeur extends Error {
   readonly status: number;
   readonly raison: string;
-  constructor(appel: string, status: number, raison: string) {
+  readonly type: string;
+  constructor(appel: string, status: number, raison: string, type = '') {
     super(`benin_hr ${appel} → ${status}`);
     this.name = 'RefusServeur';
     this.status = status;
     this.raison = raison;
+    this.type = type;
   }
 }
 
@@ -76,15 +78,18 @@ function nettoyer(message: string): string {
     .trim();
 }
 
+/** Refus de la paie qui nomment toutes les personnes en cause : leur message passe entier. */
+const REFUS_LONGS = new Set(['CycleIncompleteError', 'TransmissionRefusedError', 'ReversalRefusedError']);
+
 /** Message brut du serveur → phrase montrable, ou '' s'il n'y en a pas. */
-export function direEnFrancais(brut: string): string {
+export function direEnFrancais(brut: string, entier = false): string {
   const message = nettoyer(brut);
   if (!message || BRUIT.test(message)) return '';
   for (const [motif, phrase] of TRADUCTIONS) {
     const trouve = motif.exec(message);
     if (trouve) return phrase.replace('$1', trouve[1] ?? '');
   }
-  return FRANCAIS.test(message) && message.length <= 400 ? message : '';
+  return FRANCAIS.test(message) && (entier || message.length <= 400) ? message : '';
 }
 
 /** Raison d'un refus Frappe, lue dans le corps de la réponse. */
@@ -101,14 +106,15 @@ export function lireRaison(corps: any): string {
   if (typeof corps?.message === 'string') bruts.push(corps.message);
   if (typeof corps?.exception === 'string') bruts.push(corps.exception.replace(/^[\w.]+(Error|Exception):?\s*/, ''));
   // Le même refus peut être dit deux fois (message, puis exception).
-  return [...new Set(bruts.map(direEnFrancais).filter(Boolean))].slice(0, 2).join(' ');
+  const entier = REFUS_LONGS.has(corps?.exc_type);
+  return [...new Set(bruts.map((b) => direEnFrancais(b, entier)).filter(Boolean))].slice(0, 2).join(' ');
 }
 
 /** Lève un `RefusServeur` si la réponse n'est pas bonne ; la rend sinon. */
 export async function exigerOk(res: Response, appel: string): Promise<Response> {
   if (res.ok) return res;
   const corps = await res.json().catch(() => ({}));
-  throw new RefusServeur(appel, res.status, lireRaison(corps));
+  throw new RefusServeur(appel, res.status, lireRaison(corps), String(corps?.exc_type ?? ''));
 }
 
 const json = (data: unknown, status: number): Response =>

@@ -1,0 +1,26 @@
+---
+import ListesMois from './ListesMois.astro';
+import type { Mois } from '@emela/shared/rh-data';
+
+// Changer de mois, sur les pages de la paie.
+interface Props extends Mois {
+  action: string;
+  /** Années où une paie existe déjà. */
+  annees: string[];
+}
+const { action, ...mois } = Astro.props;
+---
+
+<form class="choix-mois" action={action} method="get" aria-label="Changer de mois">
+  <ListesMois {...mois} />
+  <button class="em-btn em-btn--secondary">Voir</button>
+</form>
+
+<style>
+  .choix-mois {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: center;
+  }
+</style>

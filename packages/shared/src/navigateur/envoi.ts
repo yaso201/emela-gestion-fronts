@@ -4,7 +4,8 @@
    Une page n'annonce un succès qu'après `rep.ok`. Ce module garantit :
      • le bouton ne part pas deux fois (bloqué du clic à la réponse) ;
      • un refus s'affiche avec sa raison et RESTE affiché, près du bouton ;
-     • une session expirée ou une page HTML ne passe jamais pour un succès.
+     • une session expirée ou une page HTML ne passe jamais pour un succès ;
+     • sans réponse lisible, on ne dit jamais que rien n'est fait.
 
    Posé sur `window.EmelaEnvoi` par la mise en page de chaque application :
      var rep = await EmelaEnvoi.envoyer(bouton, '/api/…', { … });
@@ -67,8 +68,13 @@ export async function envoyer(bouton: HTMLButtonElement, url: string, corps: unk
       body: JSON.stringify(corps),
     });
     const estJson = (res.headers.get('Content-Type') ?? '').includes('application/json');
-    if (res.status === 401 || res.redirected || !estJson) {
+    if (res.status === 401 || res.redirected) {
       afficherRefus(bouton, 'Votre session a expiré. Reconnectez-vous, puis recommencez : rien n’a été envoyé.');
+      return { ok: false, data: {} };
+    }
+    // Une page d'erreur à la place de la réponse : le serveur a pu tout faire avant la panne.
+    if (!estJson) {
+      afficherRefus(bouton, 'Le serveur n’a pas confirmé : la demande a pu passer. Rechargez la page pour le voir.');
       return { ok: false, data: {} };
     }
     const data = await res.json();
@@ -84,13 +90,48 @@ export async function envoyer(bouton: HTMLButtonElement, url: string, corps: unk
   }
 }
 
+const ANNONCE = 'emela-annonce';
+
+/** Recharge la page tout de suite, et dit le succès sur la page rechargée : ce qu'on lit est alors vrai.
+ *  Annoncer d'abord et recharger plus tard couperait ce que la personne fait entre les deux.
+ *  La page ne répond plus jusqu'à son remplacement : aucun second envoi. */
+export function annoncerEtRecharger(texte: string): void {
+  try {
+    sessionStorage.setItem(ANNONCE, texte);
+  } catch {
+    /* stockage refusé par le navigateur : la page rechargée montre le résultat, sans l'annonce */
+  }
+  document.body.inert = true;
+  location.reload();
+}
+
+/** Dit, une seule fois, le succès laissé par la page d'avant. */
+function relireAnnonce(): void {
+  let texte: string | null = null;
+  try {
+    texte = sessionStorage.getItem(ANNONCE);
+    sessionStorage.removeItem(ANNONCE);
+  } catch {
+    /* stockage refusé */
+  }
+  if (texte) (window.rhToast ?? window.hrToast)?.(texte, true);
+}
+
 declare global {
   interface Window {
-    EmelaEnvoi: { envoyer: typeof envoyer; afficherRefus: typeof afficherRefus; effacerRefus: typeof effacerRefus };
+    EmelaEnvoi: {
+      envoyer: typeof envoyer;
+      afficherRefus: typeof afficherRefus;
+      effacerRefus: typeof effacerRefus;
+      annoncerEtRecharger: typeof annoncerEtRecharger;
+    };
+    rhToast?: (texte: string, succes?: boolean) => void;
+    hrToast?: (texte: string, succes?: boolean) => void;
   }
 }
 
 /** À appeler une fois par la mise en page. */
 export function installerEnvoi(): void {
-  window.EmelaEnvoi = { envoyer, afficherRefus, effacerRefus };
+  window.EmelaEnvoi = { envoyer, afficherRefus, effacerRefus, annoncerEtRecharger };
+  relireAnnonce();
 }

@@ -1,0 +1,180 @@
+---
+import '../../components/paie/blocs.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import ChoixMois from '../../components/paie/ChoixMois.astro';
+import Personnes from '../../components/paie/Personnes.astro';
+import { CONTROLE, deMois, dire, fcfa, getControle, moisCourant, moisDemande, quand } from '@emela/shared/rh-data';
+import type { Controle, LigneControle } from '@emela/shared/rh-data';
+
+// Le contrôle du mois : le serveur rapproche, l'écran dit ce qu'il faut faire. Aucun total n'est refait ici.
+const mois = moisDemande(Astro.url) ?? moisCourant();
+const cle = `${mois.annee}-${mois.mois}`;
+let controle: Controle | null = null;
+let refus = '';
+try {
+  controle = await getControle(mois.annee, mois.mois);
+} catch (e) {
+  refus =
+    (e as { status?: number }).status === 403
+      ? 'Ce contrôle revient à la paie, à la finance et à la direction.'
+      : 'Le serveur n’a pas rendu le contrôle. Rechargez la page dans un instant.';
+}
+
+const MONTANTS: [keyof LigneControle, string][] = [
+  ['total', 'en tout'],
+  ['expected', 'attendus'],
+  ['found', 'trouvés'],
+  ['gap', 'd’écart'],
+];
+const montant = (n: number) => fcfa(n).replace(/\s/g, '\u00a0');
+const ligne = (l: LigneControle) => {
+  const chiffres = MONTANTS.filter(([k]) => typeof l[k] === 'number').map(
+    ([k, mot]) => `${montant(Number(l[k]))} ${mot}`,
+  );
+  const { texte, remede } = dire(CONTROLE, l.code, l.message, 'Voyez ce point avec la comptabilité.');
+  return {
+    nom: l.pieces?.length ? l.pieces.join(', ') : (l.run ?? 'Tout le mois'),
+    detail: l.count > 1 ? `${l.count} pièces ou personnes` : l.account ? `Compte ${l.account}` : undefined,
+    texte: [texte, chiffres.length ? `${chiffres.join(', ')}.` : ''].filter(Boolean).join(' '),
+    remede,
+  };
+};
+const totaux = controle && [
+  ['Brut des bulletins', controle.slips.gross],
+  ['Net des bulletins', controle.slips.net],
+  ['Coût pour l’université', controle.slips.employer_cost],
+  ['Déclaration CNSS', controle.declarations.cnss],
+  ['Déclaration de l’ITS', controle.declarations.its],
+  ['État du VPS', controle.declarations.vps],
+  ['Déjà payé', controle.payments.total_paid],
+  ['Reste à payer', controle.payments.total_due],
+];
+const annules = controle?.cancelled_payments ?? 0;
+const nbAnnules = Array.isArray(annules) ? annules.length : annules;
+---
+
+<Layout title="Contrôle du mois — emela RH" page="paie">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Contrôle de la paie {deMois(mois)}</h1>
+        <p class="sub">Bulletins, écriture, déclarations, paiements et acomptes, rapprochés par le serveur.</p>
+      </div>
+      <div class="rh-pagehead-actions">
+        <ChoixMois action="/paie/controle" {...mois} annees={[]} />
+      </div>
+    </div>
+
+    {
+      !controle ? (
+        <div class="rh-card">
+          <Vide title="Contrôle indisponible" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {!controle.payroll_runs.length && !controle.gaps.length && !controle.pending.length ? (
+            <div class="rh-card">
+              <Vide title="Rien à contrôler" icon="i-coins">
+                Aucun bulletin n'a été émis pour ce mois.
+              </Vide>
+            </div>
+          ) : (
+            <>
+              <section class="rh-card bloc" aria-labelledby="ecarts-titre">
+                <div class="bloc-tete">
+                  <h2 id="ecarts-titre">Écarts</h2>
+                  {controle.gaps.length > 0 && <span class="em-badge em-badge--error">{controle.gaps.length}</span>}
+                </div>
+                {controle.balanced ? (
+                  <p class="juste">Aucun écart : tout ce qui est fait est d'accord avec les bulletins.</p>
+                ) : (
+                  <Personnes lignes={controle.gaps.map(ligne)} />
+                )}
+              </section>
+
+              <section class="rh-card bloc" aria-labelledby="reste-titre">
+                <div class="bloc-tete">
+                  <h2 id="reste-titre">Encore à faire</h2>
+                  {controle.pending.length > 0 && (
+                    <span class="em-badge em-badge--warning">{controle.pending.length}</span>
+                  )}
+                </div>
+                {controle.pending.length === 0 ? (
+                  <p class="juste">
+                    {controle.complete ? 'Rien : ce mois est terminé.' : 'Rien d’autre que les écarts.'}
+                  </p>
+                ) : (
+                  <Personnes lignes={controle.pending.map(ligne)} />
+                )}
+              </section>
+
+              {totaux && controle.payroll_runs.length > 0 && (
+                <section class="rh-card bloc" aria-labelledby="totaux-titre">
+                  <div class="bloc-tete">
+                    <h2 id="totaux-titre">Totaux du mois</h2>
+                  </div>
+                  <dl class="chiffres">
+                    {totaux.map(([k, v]) => (
+                      <div>
+                        <dt>{k}</dt>
+                        <dd class="num">{montant(Number(v))}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+
+              {nbAnnules > 0 && (
+                <section class="rh-card bloc" aria-labelledby="annules-titre">
+                  <div class="bloc-tete">
+                    <h2 id="annules-titre">Paiements annulés</h2>
+                    <span class="em-badge em-badge--neutral">{nbAnnules}</span>
+                  </div>
+                  {Array.isArray(annules) ? (
+                    <Personnes
+                      lignes={annules.map((p) => ({
+                        nom: p.journal_entry,
+                        detail: `le ${quand(p.at)}`,
+                        texte: `${montant(p.total)}, « ${p.reason} »`,
+                      }))}
+                    />
+                  ) : (
+                    <p class="juste">Le détail revient à la personne qui paie.</p>
+                  )}
+                </section>
+              )}
+            </>
+          )}
+        </>
+      )
+    }
+    <p class="mois-liens"><a href={`/paie?mois=${cle}`}>Revenir à la paie {deMois(mois)}</a></p>
+  </main>
+</Layout>
+
+<style>
+  .juste {
+    margin: 0;
+  }
+  .chiffres {
+    margin: 0;
+  }
+  .chiffres div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-5);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .chiffres div:first-child {
+    border-top: 0;
+  }
+  .chiffres dd {
+    margin: 0;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+</style>

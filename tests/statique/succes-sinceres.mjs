@@ -9,6 +9,7 @@
  *       fonction, un appel au serveur dont la réponse a été vérifiée ;
  *   R3  une fonction d'affichage passée sous un autre nom, qui échapperait à R1 et R2.
  *
+ * `annoncerEtRecharger` (le succès dit après rechargement) est un message comme un autre.
  * Un message de progression (« Envoi… », sans coche) est admis si la même fonction envoie.
  * « Appel au serveur » : `fetch`, ou une fonction du dépôt qui appelle `fetch`.
  * « Réponse vérifiée » : `if (rep.ok) { succès }`, ou `if (!rep.ok) { …; return; }` avant le
@@ -21,7 +22,10 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-const EST_MESSAGE = /^(hr|rh)Toast$/;
+const EST_MESSAGE = /^((hr|rh)Toast|annoncerEtRecharger)$/;
+/** Le seul endroit qui dit un succès sans l'avoir prouvé : il relit celui que `annoncerEtRecharger` a laissé,
+ *  et tout appel à `annoncerEtRecharger` est contrôlé comme un message. */
+const RELAIS = { fichier: 'packages/shared/src/navigateur/envoi.ts', fonction: 'relireAnnonce' };
 const CITE_MESSAGE = /\b(hr|rh)Toast\b/;
 
 // ---------------------------------------------------------------- extraction
@@ -111,6 +115,13 @@ function nomFonction(f) {
   if (p && ts.isPropertyAssignment(p) && ts.isIdentifier(p.name)) return p.name.text;
   if (p && ts.isBinaryExpression(p) && ts.isPropertyAccessExpression(p.left)) return p.left.name.text;
   return '';
+}
+
+/** Nom de la fonction qui contient un nœud. */
+function fonctionAutour(noeud) {
+  let f = noeud.parent;
+  while (f && !estFonction(f)) f = f.parent;
+  return f ? nomFonction(f) : '';
 }
 
 const appelleServeur = (serveurs) => (n) =>
@@ -275,6 +286,8 @@ export function analyser(nom, texte, contexte) {
         noter(ici, 'R1', n.getText(arbre));
       if (!ts.isIdentifier(n) || !EST_MESSAGE.test(n.text)) return;
 
+      if (nom === RELAIS.fichier && fonctionAutour(n) === RELAIS.fonction) return;
+
       // remonte `window.rhToast`
       const cible = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n;
       const p = cible.parent;
@@ -285,7 +298,10 @@ export function analyser(nom, texte, contexte) {
         return;
       }
       const definition = ts.isBinaryExpression(p) && p.left === cible && estFonction(p.right);
-      if (!definition && !ts.isFunctionDeclaration(p) && !ts.isTypeOfExpression(p)) noter(ici, 'R3', p.getText(arbre));
+      const type = ts.isPropertySignature(p) || ts.isTypeQueryNode(p);
+      const pose = nom === RELAIS.fichier && ts.isShorthandPropertyAssignment(p);
+      if (!definition && !type && !pose && !ts.isFunctionDeclaration(p) && !ts.isTypeOfExpression(p))
+        noter(ici, 'R3', p.getText(arbre));
     });
   }
   return ecarts;

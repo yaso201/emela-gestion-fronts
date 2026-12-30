@@ -1,0 +1,258 @@
+---
+import Drawer from '../Drawer.astro';
+import Icon from '../Icon.astro';
+import { deMois } from '@emela/shared/rh-data';
+import type { Campagne, Mois, MoisVide } from '@emela/shared/rh-data';
+
+// Les gestes permis par le serveur, et leur confirmation. Un geste sans tiroir est sans conséquence.
+interface Props {
+  permis: string[];
+  campagne: Campagne | MoisVide;
+  mois: Mois;
+}
+const { permis, campagne, mois } = Astro.props;
+const n = campagne.exists ? campagne.slips_count : 0;
+const rapport = campagne.exists ? campagne.last_generation : null;
+const du = deMois(mois);
+const lesBulletins = n > 1 ? `les ${n} bulletins` : 'le bulletin';
+const emis = campagne.exists && campagne.status === 'Generee';
+
+type Tiroir = {
+  titre: string;
+  sous: string;
+  /** Ce qui ne se défait pas, dit en premier. */
+  alerte?: [string, string];
+  texte?: string;
+  rappel?: boolean;
+  motif?: { question: string; obligatoire: boolean };
+  bouton: string;
+  ton?: string;
+};
+type Geste = { libelle: string; ton: string; icone: string; tiroir?: Tiroir };
+
+const GESTES: Record<string, Geste> = {
+  open: { libelle: `Ouvrir la paie ${du}`, ton: 'primary', icone: 'i-plus' },
+  generate: {
+    libelle: rapport ? 'Générer de nouveau' : 'Générer les bulletins',
+    ton: rapport ? 'secondary' : 'primary',
+    icone: 'i-refresh',
+  },
+  validate_finance: {
+    libelle: 'Valider pour la finance',
+    ton: 'primary',
+    icone: 'i-check',
+    tiroir: {
+      titre: `Valider la paie ${du}`,
+      sous: 'Au nom de la finance',
+      texte: 'Les montants ne bougeront plus. La direction valide ensuite. Vous pourrez encore renvoyer le mois.',
+      rappel: true,
+      bouton: 'Valider pour la finance',
+    },
+  },
+  validate_direction: {
+    libelle: 'Valider pour la direction',
+    ton: 'primary',
+    icone: 'i-check',
+    tiroir: {
+      titre: `Valider la paie ${du}`,
+      sous: 'Au nom de la direction',
+      texte: 'Après vous, la paie pourra émettre les bulletins.',
+      rappel: true,
+      bouton: 'Valider pour la direction',
+    },
+  },
+  issue: {
+    libelle: 'Émettre les bulletins',
+    ton: 'primary',
+    icone: 'i-check',
+    tiroir: {
+      titre: `Émettre les bulletins ${du}`,
+      sous: n > 1 ? `${n} bulletins` : `${n} bulletin`,
+      alerte: [
+        'C’est définitif.',
+        'Dès maintenant, chaque salarié voit et télécharge son bulletin. Les montants ne changeront plus. Pour corriger ensuite, il faudra annuler tout le mois.',
+      ],
+      bouton: `Émettre ${lesBulletins}`,
+    },
+  },
+  transmit: {
+    libelle: 'Envoyer en comptabilité',
+    ton: 'primary',
+    icone: 'i-arrowright',
+    tiroir: {
+      titre: `Envoyer la paie ${du} en comptabilité`,
+      sous: 'Une seule écriture pour tout le mois',
+      texte:
+        'L’écriture est datée du dernier jour du mois payé. Ensuite, seule la personne qui paie pourra annuler ce mois.',
+      bouton: 'Envoyer en comptabilité',
+    },
+  },
+  accept_gaps: { libelle: 'Accepter un écart', ton: 'secondary', icone: 'i-eye' },
+  return: {
+    libelle: 'Renvoyer en préparation',
+    ton: 'secondary',
+    icone: 'i-refresh',
+    tiroir: {
+      titre: `Renvoyer la paie ${du}`,
+      sous: 'Les validations déjà faites tombent.',
+      texte: 'La paie corrige, génère de nouveau, et les deux validations se refont.',
+      motif: { question: 'Que faut-il corriger ?', obligatoire: true },
+      bouton: 'Renvoyer en préparation',
+    },
+  },
+  cancel: {
+    libelle: 'Annuler ce mois',
+    ton: 'destructive-ghost',
+    icone: 'i-x',
+    tiroir: {
+      titre: `Annuler la paie ${du}`,
+      sous: 'Tout le mois est annulé, pas un seul bulletin.',
+      alerte: [
+        n === 0
+          ? 'Le mois est refermé.'
+          : n > 1
+            ? `Les ${n} bulletins ne comptent plus.`
+            : 'Le bulletin ne compte plus.',
+        `${emis ? 'Les salariés ne verront plus ce bulletin. ' : ''}Les acomptes et les heures retenus sont rendus. Vous pourrez ouvrir ce mois de nouveau. Le mois annulé reste lisible.`,
+      ],
+      motif: { question: 'Pourquoi ?', obligatoire: false },
+      bouton: 'Annuler ce mois',
+      ton: 'destructive',
+    },
+  },
+  cancel_transmitted: {
+    libelle: 'Annuler la paie transmise',
+    ton: 'destructive-ghost',
+    icone: 'i-x',
+    tiroir: {
+      titre: `Annuler la paie ${du}`,
+      sous: 'Elle est déjà en comptabilité.',
+      alerte: [
+        'L’écriture est contre-passée et le mois est annulé.',
+        'Les salariés ne verront plus ce bulletin. Impossible si un paiement est déjà fait, ou si vous avez vous-même envoyé ce mois.',
+      ],
+      motif: { question: 'Pourquoi ?', obligatoire: true },
+      bouton: 'Annuler la paie transmise',
+      ton: 'destructive',
+    },
+  },
+};
+// L'ordre d'abord dans ce fichier : le geste attendu avant celui qui défait. Un nom inconnu du serveur n'est pas tu.
+const montres = Object.keys(GESTES).filter((g) => permis.includes(g));
+const inconnus = permis.filter((g) => !Object.hasOwn(GESTES, g));
+const laisses = rapport?.skipped.length ?? 0;
+const alertes = rapport?.warnings.length ?? 0;
+const pluriel = (x: number) => (x > 1 ? 's' : '');
+---
+
+{
+  permis.length > 0 && (
+    <section class="rh-card bloc" id="gestes" aria-labelledby="gestes-titre">
+      <div class="bloc-tete">
+        <h2 id="gestes-titre">Votre geste</h2>
+      </div>
+      <div class="gestes">
+        {montres.map((g) => (
+          <button
+            class:list={['em-btn', `em-btn--${GESTES[g].ton}`, { defait: g.startsWith('cancel') }]}
+            data-geste={g}
+            data-drawer-open={GESTES[g].tiroir && `t-${g}`}
+          >
+            <Icon name={GESTES[g].icone} cls="ico-sm" />
+            {GESTES[g].libelle}
+          </button>
+        ))}
+      </div>
+      <p class="bloc-note" data-attente="generate" role="status" hidden>
+        Génération en cours. Cela peut durer une minute : ne fermez pas la page.
+      </p>
+      {inconnus.length > 0 && (
+        <p class="bloc-note">Le serveur permet aussi un geste que cet écran ne connaît pas ({inconnus.join(', ')}).</p>
+      )}
+    </section>
+  )
+}
+
+{
+  montres.map((g) => {
+    const t = GESTES[g].tiroir;
+    return (
+      t && (
+        <Drawer id={`t-${g}`} title={t.titre} sub={t.sous}>
+          {t.alerte && (
+            <div class="em-alert em-alert--warning">
+              <div class="em-alert-body">
+                <div class="em-alert-title">{t.alerte[0]}</div>
+                <div class="em-alert-text">{t.alerte[1]}</div>
+              </div>
+            </div>
+          )}
+          {t.texte && <p class="tiroir-texte">{t.texte}</p>}
+          {t.rappel && laisses + alertes > 0 && (
+            <p class="tiroir-texte">
+              <b>
+                {laisses} laissé{pluriel(laisses)} de côté, {alertes} à vérifier
+              </b>{' '}
+              dans le compte rendu. Lisez-le avant de valider.
+            </p>
+          )}
+          {t.motif && (
+            <div class="em-field">
+              <label class="em-field-label" for={`motif-${g}`}>
+                {t.motif.question} ({t.motif.obligatoire ? 'obligatoire' : 'facultatif'})
+              </label>
+              <textarea class="em-textarea" id={`motif-${g}`} data-motif data-obligatoire={t.motif.obligatoire} />
+            </div>
+          )}
+          <Fragment slot="foot">
+            <button class="em-btn em-btn--secondary" data-drawer-close>
+              Revenir
+            </button>
+            <button class={`em-btn em-btn--${t.ton ?? 'primary'}`} data-confirmer={g}>
+              {t.bouton}
+            </button>
+          </Fragment>
+        </Drawer>
+      )
+    );
+  })
+}
+
+<style>
+  .gestes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    align-items: center;
+  }
+  .gestes .defait {
+    margin-left: auto;
+  }
+  .tiroir-texte {
+    margin: 0;
+  }
+  /* Le rouge du bouton plein ne donne que 3,8 de contraste au blanc : celui d'après suffit. */
+  .em-btn--destructive {
+    background: var(--error-700);
+  }
+  .em-btn--destructive:hover {
+    background: var(--error-900);
+  }
+  @media (max-width: 760px) {
+    .gestes {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .gestes .em-btn {
+      height: auto;
+      min-height: var(--touch-min);
+      padding-block: var(--space-3);
+      white-space: normal;
+      line-height: 1.3;
+      justify-content: center;
+    }
+    .gestes .defait {
+      margin-left: 0;
+    }
+  }
+</style>

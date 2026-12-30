@@ -58,6 +58,16 @@ const FAUX = {
   ],
   minuterie: [auClic(`setTimeout(function () { rhToast('Fait', true); }, 500);`), 'R2'],
   'progression sans envoi': [auClic(`rhToast('Export…');`), 'R2'],
+  'succès différé sans preuve': [auClic(`EmelaEnvoi.annoncerEtRecharger('Fait');`), 'R2'],
+  'succès différé, réponse non vérifiée': [
+    auClic(`var r = await fetch('/api/x'); EmelaEnvoi.annoncerEtRecharger('Fait');`),
+    'R2',
+  ],
+  'succès différé passé en argument': [script(`setTimeout(EmelaEnvoi.annoncerEtRecharger, 10, 'Fait');`), 'R3'],
+  'relais recopié dans une page': [
+    script(`function relireAnnonce() { var t = sessionStorage.getItem('x'); if (t) rhToast(t, true); }`),
+    'R2',
+  ],
   'autre nom': [script(`var dire = rhToast; dire('Fait', true);`), 'R3'],
   'fonction passée en argument': [script(`setTimeout(window.hrToast, 10, 'Fait', true);`), 'R3'],
 };
@@ -79,6 +89,9 @@ const HONNETES = {
      b.onclick = async function () { try { var d = await generer(); rhToast('Fait', true); } catch (e) { rhToast('Non', false); } };`,
   ),
   'promesse vérifiée': auClic(`fetch('/api/x').then(function (r) { if (r.ok) { rhToast('Fait', true); } });`),
+  'succès différé après preuve': auClic(
+    `var r = await fetch('/api/x'); if (!r.ok) return; EmelaEnvoi.annoncerEtRecharger('Fait');`,
+  ),
   'refus de saisie': auClic(`if (!v) { rhToast('Dates requises.', false); return; }`),
   'progression suivie de l’envoi': auClic(`rhToast('Déconnexion…'); fetch('/api/logout', { method: 'POST' });`),
   'définition du message': script(`window.rhToast = function (m, ok) { return m; };`),

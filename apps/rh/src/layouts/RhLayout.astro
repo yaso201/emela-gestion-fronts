@@ -86,14 +86,15 @@ const NAV = [
   {
     group: 'Paie',
     children: [
-      { item: 'Cycle de paie', icon: 'i-coins', page: 'paie', href: '/paie', roles: 'paie finance dir admin' },
+      { item: 'Paie du mois', icon: 'i-coins', page: 'paie', href: '/paie', roles: 'paie finance dir admin' },
       {
         item: 'Validations',
         icon: 'i-shieldcheck',
         page: 'validation',
         href: '/validation',
-        roles: 'manager finance dir admin',
+        roles: 'manager paie finance dir admin',
       },
+      { item: 'Primes', icon: 'i-star', page: 'primes', href: '/primes', roles: 'paie gest_rh admin' },
       {
         item: 'Déclarations',
         icon: 'i-megaphone',
@@ -198,6 +199,9 @@ for (const node of NAV) {
         <span class="av">{initials}</span>
         <span><span class="nm">{fullName}</span><span class="rl">{profileLabel}</span></span>
       </div>
+      <form class="nav-sortir" method="POST" action="/api/logout">
+        <button class="em-btn em-btn--secondary em-btn--sm">Se déconnecter</button>
+      </form>
     </aside>
 
     <div class="nav-scrim" data-nav-close></div>
@@ -212,3 +216,13 @@ for (const node of NAV) {
     </script>
   </body>
 </html>
+
+<style>
+  .nav-sortir {
+    flex-shrink: 0;
+    padding: 0 var(--space-5) var(--space-4);
+  }
+  .nav-sortir .em-btn {
+    width: 100%;
+  }
+</style>

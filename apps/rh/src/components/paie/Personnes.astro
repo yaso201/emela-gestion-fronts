@@ -1,0 +1,79 @@
+---
+// Une liste de personnes : qui, ce qui se passe, ce qu'il faut faire. Au-delà de dix, la suite se déplie.
+export type Ligne = { nom: string; detail?: string; texte: string; remede?: string };
+interface Props {
+  lignes: Ligne[];
+}
+const { lignes } = Astro.props;
+const LIMITE = 10;
+const minuscule = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
+const paquets = [lignes.slice(0, LIMITE), lignes.slice(LIMITE)];
+---
+
+{
+  paquets.map((paquet, rang) => {
+    const liste = paquet.length > 0 && (
+      <ul class="personnes">
+        {paquet.map((l) => (
+          <li>
+            <div>
+              <b>{l.nom}</b>
+              {l.detail && <small>{l.detail}</small>}
+            </div>
+            <div>
+              {l.texte}
+              {l.remede && <span class="remede">À faire : {minuscule(l.remede)}</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+    return rang === 0 || !liste ? (
+      liste
+    ) : (
+      <details class="personnes-suite">
+        <summary>
+          Tout afficher : {paquet.length} de plus, {lignes.length} en tout
+        </summary>
+        {liste}
+      </details>
+    );
+  })
+}
+
+<style is:global>
+  .personnes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-4);
+  }
+  .personnes li {
+    font-size: var(--text-sm);
+    display: grid;
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-5);
+    overflow-wrap: anywhere;
+  }
+  .personnes small,
+  .personnes .remede {
+    display: block;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+  .personnes-suite {
+    margin-top: var(--space-4);
+  }
+  .personnes-suite summary {
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    padding: var(--space-3) 0;
+  }
+  @media (max-width: 760px) {
+    .personnes li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -1,0 +1,622 @@
+---
+import './blocs.css';
+import Icon from '../Icon.astro';
+import CompteRendu from './CompteRendu.astro';
+import Gestes from './Gestes.astro';
+import Personnes from './Personnes.astro';
+import {
+  fcfa,
+  deMois,
+  gestesPermis,
+  getNomsComptes,
+  nomDuMois,
+  PAYROLL_STATUS,
+  quand,
+  repereDuMois,
+  SUITE,
+} from '@emela/shared/rh-data';
+import type { Campagne, MoisVide, PayrollRunStatus } from '@emela/shared/rh-data';
+
+// Un mois de paie, le même sur « Paie du mois » et sur « Validations » : où il en est, ce qu'il faut lire,
+// ce qu'on peut faire. Les chiffres et les gestes viennent du serveur ; rien n'est calculé ici.
+interface Props {
+  campagne: Campagne | MoisVide;
+  profils: string[];
+  /** Adresse de la page, pour y revenir sur ce mois après un geste. */
+  adresse: string;
+  /** Proposer la liste des bulletins (à la demande) : jamais sur « Validations ». */
+  bulletins?: boolean;
+  /** Ce mois n'est plus ouvert parce que sa paie a été annulée. */
+  annule?: boolean;
+}
+const { campagne, profils, adresse, bulletins = false, annule = false } = Astro.props;
+const mois = { annee: campagne.period_year, mois: campagne.period_month };
+const permis = await gestesPermis(campagne, profils);
+const c = campagne.exists ? campagne : null;
+const rapport = c?.last_generation ?? null;
+
+const noms = await getNomsComptes([
+  c?.validated_by_finance,
+  c?.validated_by_direction,
+  rapport?.by,
+  ...(c?.returns ?? []).map((r) => r.by),
+  ...(c?.accepted_gaps ?? []).map((a) => a.by),
+]);
+const qui = (compte: string | null | undefined) => (compte && noms[compte]) || 'une autre personne';
+
+const ORDRE: PayrollRunStatus[] = [
+  'Preparation',
+  'Validee finance',
+  'Validee direction',
+  'Generee',
+  'Transmise ERPNext',
+];
+// Le statut dit la dernière étape franchie ; l'étape en cours est la suivante.
+const faites = !c || c.status === 'Annulee' ? 0 : c.status === 'Preparation' ? 0 : ORDRE.indexOf(c.status) + 1;
+const etapes = [
+  { nom: 'Préparation', dit: rapport ? `générée le ${quand(rapport.at)}` : '' },
+  { nom: 'Finance', dit: c?.validated_by_finance ? `par ${qui(c.validated_by_finance)}` : '' },
+  { nom: 'Direction', dit: c?.validated_by_direction ? `par ${qui(c.validated_by_direction)}` : '' },
+  { nom: 'Bulletins émis', dit: '' },
+  { nom: 'Comptabilité', dit: '' },
+].map((e, i) => ({
+  ...e,
+  fait: i < faites,
+  ici: i === faites,
+  dit: e.dit || (i < faites ? 'fait' : i === faites ? 'en cours' : ''),
+}));
+
+const emis = c?.status === 'Generee' || c?.status === 'Transmise ERPNext';
+const fige = c && !['Preparation', 'Annulee'].includes(c.status);
+const deciderPar = ['validate_direction', 'accept_gaps'].find((g) => permis.includes(g));
+const laisses = rapport?.skipped.length ?? 0;
+const alertes = rapport?.warnings.length ?? 0;
+const totaux = c && [
+  ['Bulletins', String(c.slips_count)],
+  ['Brut', fcfa(c.totals.gross)],
+  ['Net à payer', fcfa(c.totals.net)],
+  ['Coût pour l’université', fcfa(c.totals.employer_cost)],
+];
+---
+
+<div
+  class="mois-paie"
+  data-mois-paie
+  data-campagne={c?.payroll_run}
+  data-annee={mois.annee}
+  data-mois={mois.mois}
+  data-adresse={adresse}
+  data-vu={c && repereDuMois(c)}
+  data-libelle={deMois(mois)}
+>
+  <section class="rh-card bloc" aria-labelledby="mois-titre">
+    <div class="bloc-tete">
+      <h2 id="mois-titre" class="mois-titre">{nomDuMois(mois)}</h2>
+      {
+        c ? (
+          <span class={`em-badge em-badge--${PAYROLL_STATUS[c.status].variant} em-badge--lg`}>
+            <span class="em-badge-dot" />
+            {PAYROLL_STATUS[c.status].label}
+          </span>
+        ) : (
+          <span class="em-badge em-badge--neutral em-badge--lg">Pas ouvert</span>
+        )
+      }
+    </div>
+    <p class="mois-suite">
+      {
+        c
+          ? SUITE[c.status]
+          : annule
+            ? 'La paie de ce mois a été annulée. La paie peut ouvrir ce mois de nouveau.'
+            : 'Personne n’a encore ouvert ce mois. C’est la paie qui l’ouvre.'
+      }
+    </p>
+    {
+      c && (
+        <p class="mois-liens">
+          {rapport && (
+            <a href="#compte-rendu">
+              {laisses + alertes === 0
+                ? 'Compte rendu : personne n’est laissé de côté'
+                : `${laisses} laissé${laisses > 1 ? 's' : ''} de côté, ${alertes} à vérifier`}
+            </a>
+          )}
+          {permis.length > 0 && <a href="#gestes">Aller à votre geste</a>}
+        </p>
+      )
+    }
+    {
+      c && c.status !== 'Annulee' && (
+        <ol class="etapes">
+          {etapes.map((e) => (
+            <li class:list={[{ fait: e.fait, ici: e.ici }]} aria-current={e.ici ? 'step' : undefined}>
+              <span>{e.nom}</span>
+              <small>{e.dit}</small>
+            </li>
+          ))}
+        </ol>
+      )
+    }
+  </section>
+
+  {
+    totaux && c.slips_count > 0 && (
+      <section class="totaux" aria-label="Totaux du mois">
+        {totaux.map(([k, v]) => (
+          <div class="em-kpi">
+            <span class="em-kpi-label">{k}</span>
+            <span class="em-kpi-value num">{v}</span>
+          </div>
+        ))}
+      </section>
+    )
+  }
+
+  {
+    fige && (
+      <section class="rh-card bloc" id="ecarts" data-ecarts data-zone-refus tabindex="-1" hidden>
+        <div class="bloc-tete">
+          <h2>Ce mois n’est plus d’accord avec les fiches</h2>
+          <span class="em-badge em-badge--error" data-nombre />
+        </div>
+        <div data-bandeau />
+        <ul class="personnes" data-liste />
+        <details class="personnes-suite" hidden>
+          <summary />
+          <ul class="personnes" />
+        </details>
+        {deciderPar && (
+          <div data-accord>
+            <div class="em-field">
+              <label class="em-field-label" for="motif-ecarts">
+                Pourquoi {deciderPar === 'accept_gaps' ? 'accepter' : 'valider malgré'} ces écarts ? (obligatoire)
+              </label>
+              <textarea class="em-textarea" id="motif-ecarts" aria-describedby="note-ecarts" />
+            </div>
+            <button
+              class="em-btn em-btn--primary"
+              data-accepter={deciderPar}
+              data-verbe={deciderPar === 'accept_gaps' ? 'Accepter' : 'Valider malgré'}
+            >
+              Valider malgré ces écarts
+            </button>
+            <p class="bloc-note" id="note-ecarts">
+              Votre motif reste au dossier. Personne n’accepte un écart sur son propre bulletin.
+            </p>
+          </div>
+        )}
+        <p class="bloc-note" data-sinon>
+          {deciderPar
+            ? 'Ou renvoyez le mois : la paie corrige et génère de nouveau.'
+            : emis
+              ? 'Les bulletins sont émis : ce mois ne se renvoie plus. Il s’annule en entier, ou les fiches se corrigent.'
+              : 'La direction peut accepter ces écarts, avec un motif. Sinon, la finance ou la direction renvoie le mois.'}
+        </p>
+      </section>
+    )
+  }
+
+  {rapport && <CompteRendu rapport={rapport} mois={mois} auteur={qui(rapport.by)} />}
+
+  <Gestes permis={permis} campagne={campagne} mois={mois} />
+
+  {
+    fige && (
+      <section class="rh-card bloc" data-zone-refus aria-labelledby="verifier-titre">
+        <div class="bloc-tete">
+          <h2 id="verifier-titre">Les fiches ont-elles changé depuis ?</h2>
+          <button class="em-btn em-btn--secondary em-btn--sm" data-verifier>
+            Vérifier maintenant
+          </button>
+        </div>
+        <p class="bloc-note" role="status" data-verdict>
+          Le serveur relit chaque bulletin : quelques secondes.
+        </p>
+      </section>
+    )
+  }
+
+  {
+    bulletins && c && c.slips_count > 0 && (
+      <section class="rh-card bloc" data-bulletins data-zone-refus aria-labelledby="bulletins-titre">
+        <div class="bloc-tete">
+          <h2 id="bulletins-titre">Les bulletins</h2>
+          <button class="em-btn em-btn--secondary em-btn--sm" data-montants>
+            <Icon name="i-eye" cls="ico-sm" />
+            Afficher les montants
+          </button>
+        </div>
+        <p class="bloc-note" role="status">
+          Les montants de chacun ne sont lus que si vous le demandez.
+        </p>
+        <div class="em-table-wrap" tabindex="0" role="region" aria-labelledby="bulletins-titre" hidden>
+          <table class="em-table">
+            <thead>
+              <tr>
+                <th>Salarié</th>
+                <th class="em-cell-num">Jours payés</th>
+                <th class="em-cell-num">Brut</th>
+                <th class="em-cell-num">Net</th>
+                <th>Bulletin</th>
+              </tr>
+            </thead>
+            <tbody />
+          </table>
+        </div>
+      </section>
+    )
+  }
+
+  {
+    c && c.returns.length > 0 && (
+      <section class="rh-card bloc">
+        <div class="bloc-tete">
+          <h2>Renvois</h2>
+        </div>
+        <Personnes
+          lignes={[...c.returns].reverse().map((r) => ({
+            nom: `Le ${quand(r.at)}`,
+            detail: `par ${qui(r.by)}`,
+            texte: `« ${r.reason} »`,
+          }))}
+        />
+      </section>
+    )
+  }
+  {
+    c && c.accepted_gaps.length > 0 && (
+      <section class="rh-card bloc">
+        <div class="bloc-tete">
+          <h2>Écarts acceptés par la direction</h2>
+        </div>
+        <Personnes
+          lignes={[...c.accepted_gaps].reverse().map((a) => ({
+            nom: `Le ${quand(a.at)}`,
+            detail: `par ${qui(a.by)}`,
+            texte: `« ${a.reason} », pour ${a.gaps.map((g) => g.employee_name).join(', ')}`,
+          }))}
+        />
+      </section>
+    )
+  }
+</div>
+
+<script>
+  const FAIT: Record<string, string> = {
+    open: 'Mois ouvert',
+    generate: 'Bulletins générés : lisez le compte rendu',
+    validate_finance: 'Validé pour la finance',
+    validate_direction: 'Validé pour la direction',
+    accept_gaps: 'Écarts acceptés',
+    issue: 'Bulletins émis',
+    return: 'Mois renvoyé en préparation',
+    cancel: 'Mois annulé',
+    transmit: 'Mois envoyé en comptabilité',
+    cancel_transmitted: 'Paie transmise annulée',
+  };
+  type Ecart = { nom: string; matricule: string; texte: string; remede: string; accepte: boolean; acceptable: boolean };
+  const LIMITE = 10;
+
+  const element = (balise: string, texte = '', classe = '') => {
+    const e = document.createElement(balise);
+    e.textContent = texte;
+    if (classe) e.className = classe;
+    return e;
+  };
+
+  /** Lit une adresse du front. Rend `null` après avoir dit le refus près du bouton. */
+  async function lire(bouton: HTMLButtonElement, adresse: string): Promise<any> {
+    const { afficherRefus, effacerRefus } = window.EmelaEnvoi;
+    effacerRefus(bouton);
+    bouton.disabled = true;
+    try {
+      const rep = await fetch(adresse);
+      const estJson = (rep.headers.get('Content-Type') ?? '').includes('application/json');
+      if (rep.status === 401 || rep.redirected) {
+        afficherRefus(bouton, 'Votre session a expiré. Reconnectez-vous, puis recommencez.');
+        return null;
+      }
+      if (!estJson) throw new Error('réponse illisible');
+      const lu = await rep.json();
+      if (rep.ok) return lu;
+      afficherRefus(bouton, lu?.error || 'La lecture a échoué.');
+    } catch {
+      afficherRefus(bouton, 'Pas de réponse du serveur. Réessayez dans un instant.');
+    } finally {
+      bouton.disabled = false;
+    }
+    return null;
+  }
+
+  function brancher(racine: HTMLElement) {
+    const { campagne, annee, mois, adresse, vu } = racine.dataset;
+    const un = <T extends HTMLElement>(s: string, dans: ParentNode = racine) => dans.querySelector<T>(s);
+    const panneau = un('[data-ecarts]');
+    let empreinte = '';
+
+    /** La page n'est plus à jour, ou le serveur n'a pas répondu : proposer de la recharger, sous le refus. */
+    function proposerRecharger(bouton: HTMLElement) {
+      const zone = bouton.closest('.rh-drawer, [data-zone-refus], .rh-card');
+      const recharger = element('button', 'Recharger la page', 'em-btn em-btn--secondary em-btn--sm');
+      recharger.addEventListener('click', () => location.reload());
+      zone?.querySelector('[data-refus] .em-alert-body')?.append(recharger);
+    }
+
+    function montrerEcarts(ecarts: Ecart[], bandeau: string) {
+      if (!panneau) return;
+      const suite = un<HTMLDetailsElement>('details', panneau)!;
+      const ligne = (e: Ecart) => {
+        const li = element('li');
+        const qui = element('div');
+        qui.append(element('b', e.nom), element('small', e.matricule));
+        const quoi = element('div', e.texte);
+        quoi.append(
+          element(
+            'span',
+            e.accepte
+              ? 'Déjà accepté par la direction.'
+              : `À faire : ${e.remede.charAt(0).toLowerCase()}${e.remede.slice(1)}`,
+            'remede',
+          ),
+        );
+        li.append(qui, quoi);
+        return li;
+      };
+      un('[data-liste]', panneau)!.replaceChildren(...ecarts.slice(0, LIMITE).map(ligne));
+      un('ul', suite)!.replaceChildren(...ecarts.slice(LIMITE).map(ligne));
+      un('summary', suite)!.textContent = `Tout afficher : ${ecarts.length - LIMITE} de plus, ${ecarts.length} en tout`;
+      suite.hidden = ecarts.length <= LIMITE;
+
+      const reste = ecarts.filter((e) => !e.accepte).length;
+      const s = ecarts.length > 1 ? 's' : '';
+      un('[data-nombre]', panneau)!.textContent = `${ecarts.length} écart${s}`;
+      const decision = un('[data-accord]', panneau);
+      if (decision) {
+        const impossible = ecarts.some((e) => !e.acceptable);
+        decision.hidden = reste === 0 || impossible;
+        const bouton = un('[data-accepter]', decision)!;
+        bouton.textContent = `${bouton.dataset.verbe} ${ecarts.length > 1 ? `ces ${ecarts.length} écarts` : 'cet écart'}`;
+        un('[data-sinon]', panneau)!.textContent = impossible
+          ? 'Un bulletin ne se calcule plus : cela ne s’accepte pas. Corrigez la fiche, ou renvoyez le mois.'
+          : 'Ou renvoyez le mois : la paie corrige et génère de nouveau.';
+      }
+      const zone = un('[data-bandeau]', panneau)!;
+      zone.replaceChildren();
+      if (bandeau) {
+        const alerte = element('div', '', 'em-alert em-alert--warning');
+        alerte.setAttribute('role', 'alert');
+        alerte.append(element('div', bandeau, 'em-alert-body'));
+        zone.append(alerte);
+      }
+      panneau.hidden = false;
+      panneau.focus();
+      panneau.scrollIntoView({ block: 'start' });
+    }
+
+    /** Relit la liste. L'empreinte gardée est toujours celle de la liste affichée. */
+    async function lireEcarts(bouton: HTMLButtonElement): Promise<Ecart[] | null> {
+      const lu = await lire(bouton, `/api/paie/ecarts?campagne=${encodeURIComponent(campagne ?? '')}`);
+      if (!lu) return null;
+      empreinte = lu.empreinte;
+      if (panneau && lu.ecarts.length === 0) panneau.hidden = true;
+      return lu.ecarts;
+    }
+
+    async function faire(bouton: HTMLButtonElement, geste: string, plus: Record<string, string> = {}) {
+      const attente = un(`[data-attente="${geste}"]`);
+      if (attente) attente.hidden = false;
+      const demande = { geste, campagne, annee, mois, vu, ...plus };
+      const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/paie/geste', demande);
+      if (rep.ok) {
+        history.replaceState(null, '', adresse);
+        window.EmelaEnvoi.annoncerEtRecharger(FAIT[geste] ?? 'C’est fait');
+        return;
+      }
+      if (attente) attente.hidden = true;
+      if (rep.data.ecarts) {
+        const refus = rep.data;
+        const ecarts = await lireEcarts(bouton);
+        if (!ecarts) return;
+        if (ecarts.length === 0) {
+          // Le bouton a pu disparaître avec la liste : le refus se dit alors près de la vérification.
+          const pres = panneau?.contains(bouton) ? un<HTMLButtonElement>('[data-verifier]')! : bouton;
+          window.EmelaEnvoi.afficherRefus(pres, refus.error);
+          proposerRecharger(pres);
+          return;
+        }
+        window.RhDrawer.close();
+        montrerEcarts(
+          ecarts,
+          refus.type === 'GapsChangedError'
+            ? 'La liste a changé pendant que vous la lisiez. Rien n’a été validé. Voici la nouvelle : relisez-la, puis décidez.'
+            : 'Rien n’a été fait : des fiches ont changé depuis la validation.',
+        );
+      } else if (!rep.data.error || rep.data.recharger) proposerRecharger(bouton);
+    }
+
+    const auClic = async (e: Event) => {
+      const bouton = (e.target as Element).closest<HTMLButtonElement>('button');
+      if (!bouton) return;
+      const { geste, confirmer, accepter } = bouton.dataset;
+      if (geste === 'accept_gaps') {
+        const ecarts = await lireEcarts(bouton);
+        if (ecarts?.length) montrerEcarts(ecarts, '');
+        else if (ecarts)
+          window.EmelaEnvoi.afficherRefus(
+            bouton,
+            'Aucun écart à accepter : les bulletins et les fiches sont d’accord.',
+          );
+      } else if (geste && !bouton.dataset.drawerOpen) await faire(bouton, geste);
+      else if (confirmer) {
+        const motif = un<HTMLTextAreaElement>('[data-motif]', bouton.closest('.rh-drawer')!);
+        const dit = motif?.value.trim() ?? '';
+        if (motif?.dataset.obligatoire === 'true' && !dit) {
+          window.EmelaEnvoi.afficherRefus(bouton, 'Dites pourquoi : le motif reste au dossier.');
+          motif.focus();
+          return;
+        }
+        await faire(bouton, confirmer, { motif: dit });
+      } else if (accepter) {
+        const motif = un<HTMLTextAreaElement>('#motif-ecarts')!;
+        const dit = motif.value.trim();
+        if (!dit) {
+          window.EmelaEnvoi.afficherRefus(bouton, 'Dites pourquoi : le motif reste au dossier.');
+          motif.focus();
+          return;
+        }
+        await faire(bouton, accepter, { motif: dit, empreinte });
+      } else if ('verifier' in bouton.dataset) {
+        const verdict = un('[data-verdict]')!;
+        verdict.textContent = 'Lecture en cours…';
+        const ecarts = await lireEcarts(bouton);
+        verdict.textContent = !ecarts
+          ? 'La vérification n’a pas abouti.'
+          : ecarts.length
+            ? 'Des fiches ont changé : voyez la liste.'
+            : 'Aucun écart : les bulletins et les fiches sont d’accord.';
+        if (ecarts?.length) montrerEcarts(ecarts, '');
+      } else if ('montants' in bouton.dataset) await montrerBulletins(bouton);
+    };
+    racine.addEventListener('click', auClic);
+    // Un tiroir ouvert rend le contenu inerte : il doit donc vivre hors de lui.
+    racine.querySelectorAll<HTMLElement>('.rh-drawer').forEach((tiroir) => {
+      document.body.append(tiroir);
+      tiroir.addEventListener('click', auClic);
+    });
+
+    async function montrerBulletins(bouton: HTMLButtonElement) {
+      const lu = await lire(bouton, `/api/paie/bulletins?campagne=${encodeURIComponent(campagne ?? '')}`);
+      if (!lu) return;
+      const zone = un('[data-bulletins]')!;
+      const note = un('.bloc-note', zone)!;
+      if (lu.bulletins.length === 0) {
+        note.textContent = 'Votre compte voit les totaux du mois, pas les bulletins de chacun.';
+        return;
+      }
+      const montant = (n?: number) => (n == null ? 'non visible' : window.fcfa(n));
+      un('tbody', zone)!.replaceChildren(
+        ...lu.bulletins.map((b: any) => {
+          const tr = element('tr');
+          const pdf = element('a', 'Voir le PDF', 'rh-card-link') as HTMLAnchorElement;
+          pdf.href = `/api/paie/bulletin-pdf?id=${encodeURIComponent(b.name)}`;
+          pdf.target = '_blank';
+          pdf.setAttribute('aria-label', `Voir le bulletin de ${b.employee_name} (PDF, nouvel onglet)`);
+          const lien = element('td');
+          lien.append(pdf);
+          tr.append(
+            element('td', b.employee_name || b.employee),
+            element('td', `${b.paid_days} sur ${b.month_days}`, 'em-cell-num num'),
+            element('td', montant(b.gross_salary), 'em-cell-num num'),
+            element('td', montant(b.net_salary), 'em-cell-num num'),
+            lien,
+          );
+          return tr;
+        }),
+      );
+      note.textContent = 'Ces montants sont personnels : fermez la page quand vous avez fini.';
+      un('.em-table-wrap', zone)!.hidden = false;
+      bouton.hidden = true;
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-mois-paie]').forEach(brancher);
+
+  declare global {
+    interface Window {
+      RhDrawer: { open: (id: string) => void; close: () => void };
+      fcfa: (n: number) => string;
+    }
+  }
+</script>
+
+<style is:global>
+  .etapes {
+    display: flex;
+    gap: var(--space-2);
+    list-style: none;
+    margin: var(--space-6) 0 0;
+    padding: 0;
+  }
+  .etapes li {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--sand-50);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .etapes small {
+    display: block;
+    font-size: var(--text-xs);
+    font-weight: 400;
+    color: var(--text-secondary);
+    margin-top: var(--space-1);
+  }
+  .etapes .fait {
+    background: var(--success-50);
+    border-color: var(--success-100);
+  }
+  .etapes .ici {
+    background: var(--ink-50);
+    border-color: var(--ink-200);
+  }
+  .totaux {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
+  }
+  .totaux .em-kpi-value {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+  [data-ecarts] {
+    scroll-margin-top: var(--space-9);
+  }
+  [data-ecarts]:focus {
+    outline: none;
+  }
+  [data-bandeau] .em-alert {
+    margin-bottom: var(--space-5);
+  }
+  [data-accord] {
+    border-top: 1px solid var(--border-subtle);
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+  }
+  [data-accord] .em-btn {
+    margin-top: var(--space-4);
+  }
+  @media (max-width: 760px) {
+    .etapes {
+      flex-direction: column;
+    }
+    .etapes li {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-4);
+      padding: var(--space-3) var(--space-4);
+    }
+    .etapes span {
+      flex-shrink: 0;
+    }
+    .etapes small {
+      margin: 0;
+      text-align: right;
+    }
+    .totaux {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
+    .totaux .em-kpi {
+      padding: var(--space-4);
+    }
+    .totaux .em-kpi-value {
+      font-size: var(--text-base);
+    }
+  }
+</style>

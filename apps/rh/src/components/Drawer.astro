@@ -33,3 +33,17 @@ const { id, title, sub, style, class: extra } = Astro.props;
   <div class="rh-drawer-body"><slot /></div>
   <div class="rh-drawer-foot"><slot name="foot" /></div>
 </aside>
+
+<style is:global>
+  /* Un tiroir fermé est hors de l'écran : ses boutons sortent aussi du parcours au clavier. */
+  .rh-drawer {
+    visibility: hidden;
+    transition:
+      transform var(--duration-normal) var(--ease-out),
+      visibility 0s linear var(--duration-normal);
+  }
+  .rh-drawer.is-open {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+</style>

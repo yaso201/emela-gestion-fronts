@@ -1,375 +1,127 @@
 ---
+import '../components/paie/blocs.css';
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
-import { getPayrollRuns, getPayrollSlips, PAYROLL_STATUS, periodLabel, fcfa, fcfaShort } from '@emela/shared/rh-data';
-import type { PayrollRun, PayrollRunStatus, PayrollSlipRow } from '@emela/shared/rh-data';
+import ChoixMois from '../components/paie/ChoixMois.astro';
+import MoisPaie from '../components/paie/MoisPaie.astro';
+import {
+  getCampagne,
+  getPayrollRuns,
+  moisCourant,
+  moisDemande,
+  nomDuMois,
+  PAYROLL_STATUS,
+  VOIENT_LES_MONTANTS,
+} from '@emela/shared/rh-data';
+import type { Campagne, MoisVide, PayrollRun } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 
+const profils = getProfiles();
 let runs: PayrollRun[] = [];
-let erreur = false;
+let campagne: Campagne | MoisVide | null = null;
 try {
   runs = await getPayrollRuns();
+  const nom = Astro.url.searchParams.get('campagne');
+  // Sans demande : la paie la plus récente qui n'est pas annulée, sinon le mois en cours.
+  const recente = runs.find((r) => r.status !== 'Annulee');
+  campagne = await getCampagne(
+    nom
+      ? { campagne: nom }
+      : (moisDemande(Astro.url) ??
+          (recente ? { annee: recente.periodYear, mois: recente.periodMonth } : moisCourant())),
+  );
 } catch {
-  erreur = true;
+  campagne = null;
 }
-// Cycle affiché : le plus récent qui n'est pas annulé.
-const current = runs.find((r) => r.status !== 'Annulee');
-const history = runs.filter((r) => r.id !== current?.id);
-
-// Les bulletins ne sont pas ouverts à tous les profils (finance : montants du cycle seuls).
-let slips: PayrollSlipRow[] | null = null;
-if (current) {
-  try {
-    slips = await getPayrollSlips(current.id);
-    // Des montants sans aucun bulletin : ils existent, mais ce compte ne les voit pas.
-    if (slips.length === 0 && current.totalGross > 0) slips = null;
-  } catch {
-    slips = null;
-  }
-}
-
-// Étapes : lues sur le statut réel de la campagne.
-const ORDRE: PayrollRunStatus[] = [
-  'Preparation',
-  'Validee finance',
-  'Validee direction',
-  'Generee',
-  'Transmise ERPNext',
+const mois = campagne ? { annee: campagne.period_year, mois: campagne.period_month } : moisCourant();
+const cle = `${mois.annee}-${mois.mois}`;
+const autres = runs.filter((r) => r.id !== (campagne?.exists ? campagne.payroll_run : null));
+const listes = [
+  { titre: 'Autres mois', repliee: false, mois: autres.filter((r) => r.status !== 'Annulee') },
+  { titre: 'Paies annulées', repliee: true, mois: autres.filter((r) => r.status === 'Annulee') },
 ];
-const LIBELLES = [
-  'Préparation',
-  'Validation finance',
-  'Validation direction',
-  'Bulletins générés',
-  'Transmis à la comptabilité',
-];
-const rang = current ? ORDRE.indexOf(current.status) : 0;
-const faites = rang <= 0 ? 0 : rang + 1;
-const etapes = LIBELLES.map((lbl, i) => ({ lbl, done: i < faites, cur: i === faites }));
-
-const dernierJour = (r: PayrollRun) => new Date(Number(r.periodYear), Number(r.periodMonth), 0).getDate();
-const initiales = (nom: string) =>
-  nom
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((m) => m[0].toUpperCase())
-    .join('');
 ---
 
-<Layout title="Cycle de paie — emela RH" page="paie">
-  <style is:global>
-    .run-card {
-      background: var(--surface-paper);
-      border: 1px solid var(--border-default);
-      border-radius: var(--radius-lg);
-      padding: var(--space-7);
-      margin-bottom: var(--space-7);
-    }
-    .run-top {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: var(--space-5);
-      flex-wrap: wrap;
-      margin-bottom: var(--space-7);
-    }
-    .run-top h2 {
-      font-family: var(--font-display);
-      font-size: var(--text-xl);
-      font-weight: 700;
-      margin: 0;
-    }
-    .run-top .meta {
-      font-size: var(--text-sm);
-      color: var(--text-secondary);
-      margin-top: var(--space-2);
-    }
-    /* Stepper workflow */
-    .flow {
-      display: flex;
-      gap: var(--space-2);
-      flex-wrap: wrap;
-      list-style: none;
-      margin: 0;
-      padding: 0;
-    }
-    .flow-step {
-      flex: 1;
-      min-width: 130px;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-3);
-      padding: var(--space-4) var(--space-5);
-      border-radius: var(--radius-md);
-      background: var(--sand-50);
-      border: 1px solid var(--border-subtle);
-    }
-    .flow-step.done {
-      background: var(--success-50);
-      border-color: var(--success-100);
-    }
-    .flow-step.cur {
-      background: var(--ink-50);
-      border-color: var(--ink-200);
-    }
-    .flow-step .n {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-      font-size: var(--text-2xs);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      font-weight: 700;
-      color: var(--text-tertiary);
-    }
-    .flow-step .ck {
-      width: 18px;
-      height: 18px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--sand-200);
-      color: var(--sand-500);
-      flex-shrink: 0;
-    }
-    /* L'icône est déjà un disque coché. */
-    .flow-step.done .ck {
-      background: none;
-      color: var(--success-700);
-    }
-    .flow-step.done .ck svg {
-      width: 100%;
-      height: 100%;
-    }
-    .flow-step.cur .ck {
-      background: var(--ink-800);
-      color: #fff;
-    }
-    .flow-step .lbl {
-      font-size: var(--text-sm);
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-    @media (max-width: 760px) {
-      .flow {
-        flex-direction: column;
-      }
-    }
-    .run-actions {
-      display: flex;
-      gap: var(--space-5);
-      margin-top: var(--space-6);
-      flex-wrap: wrap;
-    }
-    .emp-name {
-      display: flex;
-      align-items: center;
-      gap: var(--space-3);
-    }
-    .emp-av {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      background: var(--ink-100);
-      color: var(--ink-800);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-weight: 700;
-      font-size: 11px;
-      flex-shrink: 0;
-    }
-    @media (max-width: 900px) {
-      .hide-md {
-        display: none;
-      }
-    }
-  </style>
-
+<Layout title="Paie du mois — emela RH" page="paie">
   <main class="rh-page">
     <div class="rh-pagehead">
-      <div><h1>Cycle de paie</h1><p class="sub">Suivi de la paie mensuelle.</p></div>
-      <div class="rh-pagehead-actions" data-roles="paie admin">
-        <Bientot icon="i-plus">Nouveau cycle</Bientot>
+      <div>
+        <h1>Paie du mois</h1>
+        <p class="sub">Un mois se prépare, se valide deux fois, puis s'émet.</p>
+      </div>
+      <div class="rh-pagehead-actions">
+        <ChoixMois action="/paie" {...mois} annees={runs.map((r) => r.periodYear)} />
       </div>
     </div>
 
-    <div class="rh-rolebar readonly" data-roles="finance dir">
-      <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
-      <span>Consultation du cycle. La préparation et l'édition relèvent du responsable paie.</span>
-    </div>
-
     {
-      !current ? (
-        <div class="rh-card">
-          {erreur ? (
-            <Vide title="Campagnes indisponibles" icon="i-warning">
-              Le serveur n'a pas rendu les campagnes de paie. Rechargez la page dans un instant.
-            </Vide>
-          ) : (
-            <Vide title="Aucune campagne de paie" icon="i-coins">
-              Aucun cycle n'a encore été ouvert. Il s'affichera ici, avec ses étapes et ses montants.
-            </Vide>
-          )}
-        </div>
-      ) : (
+      campagne ? (
         <>
-          <div class="run-card">
-            <div class="run-top">
-              <div>
-                <h2>Cycle — {periodLabel(current.periodMonth, current.periodYear)}</h2>
-                <div class="meta">
-                  Du 1<sup>er</sup> au {dernierJour(current)}{' '}
-                  {periodLabel(current.periodMonth, current.periodYear).toLowerCase()} · réf.{' '}
-                  <span class="num" style="font-size:var(--text-xs)">
-                    {current.id}
-                  </span>
-                </div>
-              </div>
-              <span class={`em-badge em-badge--${PAYROLL_STATUS[current.status].variant} em-badge--lg`}>
-                <span class="em-badge-dot" />
-                {PAYROLL_STATUS[current.status].label}
-              </span>
-            </div>
-
-            <ol class="flow">
-              {etapes.map((e, i) => (
-                <li class:list={['flow-step', { done: e.done, cur: e.cur }]} aria-current={e.cur ? 'step' : undefined}>
-                  <div class="n">
-                    <span class="ck">
-                      {e.done ? (
-                        <svg class="ico-sm">
-                          <use href="#i-check" />
-                        </svg>
-                      ) : (
-                        i + 1
-                      )}
-                    </span>
-                    Étape {i + 1}
-                  </div>
-                  <div class="lbl">{e.lbl}</div>
-                </li>
-              ))}
-            </ol>
-
-            <div class="run-actions" data-roles="paie admin">
-              <Bientot icon="i-refresh">Recalculer</Bientot>
-              <Bientot icon="i-arrowright">Transmettre à la finance</Bientot>
-              <Bientot icon="i-download">Journal de paie</Bientot>
-            </div>
-          </div>
-
-          <section class="rh-grid-4" style="margin-bottom:var(--space-7)">
-            <div class="em-kpi">
-              <span class="em-kpi-label">Masse brute</span>
-              <span class="em-kpi-value num">{fcfaShort(current.totalGross)}</span>
-              <span class="em-kpi-meta">total du cycle</span>
-            </div>
-            <div class="em-kpi">
-              <span class="em-kpi-label">Total net</span>
-              <span class="em-kpi-value num">{fcfaShort(current.totalNet)}</span>
-              <span class="em-kpi-meta">salaires nets</span>
-            </div>
-            <div class="em-kpi">
-              <span class="em-kpi-label">Charges patronales</span>
-              <span class="em-kpi-value num">
-                {fcfaShort(Math.max(0, current.totalEmployerCost - current.totalGross))}
-              </span>
-              <span class="em-kpi-meta">part de l'employeur</span>
-            </div>
-            <div class="em-kpi">
-              <span class="em-kpi-label">Coût employeur</span>
-              <span class="em-kpi-value num">{fcfaShort(current.totalEmployerCost)}</span>
-              <span class="em-kpi-meta">brut et charges</span>
-            </div>
-          </section>
-
-          <p class="rh-section-label">Bulletins du cycle{slips ? ` — ${slips.length}` : ''}</p>
-          {!slips || slips.length === 0 ? (
-            <div class="rh-card">
-              <Vide title={slips ? 'Aucun bulletin' : 'Bulletins non visibles'} icon="i-doc">
-                {slips
-                  ? 'Ce cycle ne contient encore aucun bulletin.'
-                  : 'Votre profil voit les montants du cycle, pas les bulletins de chacun.'}
-              </Vide>
-            </div>
-          ) : (
-            <div class="em-table-wrap">
-              <table class="em-table">
-                <thead>
-                  <tr>
-                    <th>Salarié</th>
-                    <th class="em-cell-num">Brut</th>
-                    <th class="em-cell-num hide-md">Retenues</th>
-                    <th class="em-cell-num">Net</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {slips.map((s) => (
-                    <tr>
-                      <td>
-                        <div class="emp-name">
-                          <span class="emp-av">{initiales(s.employeeName)}</span>
-                          {s.employeeName}
-                        </div>
-                      </td>
-                      <td class="em-cell-num num">{fcfa(s.grossSalary)}</td>
-                      <td class="em-cell-num num hide-md">{fcfa(s.grossSalary - s.netSalary)}</td>
-                      <td class="em-cell-num num">
-                        <b>{fcfa(s.netSalary)}</b>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <MoisPaie
+            campagne={campagne}
+            profils={profils}
+            adresse={`/paie?mois=${cle}`}
+            annule={runs.some((r) => r.status === 'Annulee' && `${r.periodYear}-${r.periodMonth}` === cle)}
+            bulletins={VOIENT_LES_MONTANTS.some((p) => profils.includes(p))}
+          />
+          {campagne.exists && ['paie', 'finance', 'dir'].some((p) => profils.includes(p)) && (
+            <p class="mois-liens">
+              <a href={`/paie/controle?mois=${cle}`}>
+                Contrôler ce mois : bulletins, écriture, déclarations, paiements
+              </a>
+            </p>
           )}
         </>
+      ) : (
+        <div class="rh-card">
+          <Vide title="Paie indisponible" icon="i-warning">
+            Le serveur n'a pas rendu ce mois. Rechargez la page dans un instant.
+          </Vide>
+        </div>
       )
     }
 
     {
-      history.length > 0 && (
-        <>
-          <p class="rh-section-label" style="margin-top:var(--space-9)">
-            Autres cycles
-          </p>
-          <div class="rh-card">
-            {history.map((r) => {
-              const st = PAYROLL_STATUS[r.status];
-              const transmis = r.status === 'Transmise ERPNext';
-              return (
-                <div class="rh-row">
-                  <span
-                    class="rh-row-av"
-                    style={
-                      transmis
-                        ? 'background:var(--success-50);color:var(--success-700)'
-                        : 'background:var(--sand-100);color:var(--sand-700)'
-                    }
-                  >
-                    <svg class="ico-sm">
-                      <use href={transmis ? '#i-check' : '#i-clock'} />
-                    </svg>
-                  </span>
+      // Une paie annulée ne se conduit plus : elle se retrouve, repliée, sans cacher les autres.
+      listes
+        .filter((l) => l.mois.length > 0)
+        .map((l) => (
+          <details class="autres-mois" open={!l.repliee}>
+            <summary class="rh-section-label">
+              {l.titre} ({l.mois.length})
+            </summary>
+            <div class="rh-card">
+              {l.mois.map((r) => (
+                <a class="rh-row" href={`/paie?campagne=${encodeURIComponent(r.id)}`}>
                   <div class="rh-row-main">
-                    <div class="rh-row-tt">{periodLabel(r.periodMonth, r.periodYear)}</div>
-                    <div class="rh-row-meta">
-                      {r.id} · coût employeur {fcfaShort(r.totalEmployerCost)}
-                    </div>
+                    <div class="rh-row-tt mois-titre">{nomDuMois({ annee: r.periodYear, mois: r.periodMonth })}</div>
+                    <div class="rh-row-meta">{r.id}</div>
                   </div>
-                  <span class={`em-badge em-badge--${st.variant} em-badge--sm`}>
+                  <span class={`em-badge em-badge--${PAYROLL_STATUS[r.status].variant} em-badge--sm`}>
                     <span class="em-badge-dot" />
-                    {st.label}
+                    {PAYROLL_STATUS[r.status].label}
                   </span>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )
+                </a>
+              ))}
+            </div>
+          </details>
+        ))
     }
   </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
 </Layout>
+
+<style>
+  .autres-mois {
+    margin-top: var(--space-9);
+  }
+  .autres-mois summary {
+    cursor: pointer;
+  }
+  .autres-mois summary::before {
+    content: '▸';
+  }
+  .autres-mois[open] summary::before {
+    content: '▾';
+  }
+</style>

@@ -328,10 +328,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
                 });
                 if (rf.ok) {
                   HrDrawer.close();
-                  hrToast('Demande déposée (reçu joint)', true);
-                  setTimeout(function () {
-                    location.reload();
-                  }, 700);
+                  EmelaEnvoi.annoncerEtRecharger('Demande déposée (reçu joint)');
                 } else {
                   hrToast(df.error || 'Échec du dépôt', false);
                 }
@@ -378,10 +375,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
             var r = await post(url, body);
             if (r.ok) {
               HrDrawer.close();
-              hrToast('Demande déposée', true);
-              setTimeout(function () {
-                location.reload();
-              }, 700);
+              EmelaEnvoi.annoncerEtRecharger('Demande déposée');
             } else {
               hrToast(r.data.error || 'Échec du dépôt', false);
             }

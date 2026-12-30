@@ -114,13 +114,7 @@ const ouvert = balances.length > 0;
         reason: document.getElementById('dc-note').value.trim(),
       });
       if (!rep.ok) return;
-      HrDrawer.close();
-      hrToast('Demande de congé transmise', true);
-      // Le bouton reste bloqué jusqu'au rechargement : pas de second envoi entre-temps.
-      submit.disabled = true;
-      setTimeout(function () {
-        location.reload();
-      }, 1200);
+      EmelaEnvoi.annoncerEtRecharger('Demande de congé transmise');
     });
   })();
 </script>
