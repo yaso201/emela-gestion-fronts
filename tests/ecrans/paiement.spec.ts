@@ -387,6 +387,10 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
     await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).dblclick();
     // Le serveur ne rend plus un acompte versé : l'écran donne le numéro qui sert à l'annuler.
     await expect(ecran.getByRole('heading', { name: `Écriture ${await verse()}` })).toBeVisible();
+    // Versé, il quitte la liste à verser ; la paie y lit ce qui en est retenu, et ce qui reste.
+    const paie = await ouvrir(browser, RH, 'paie', '/paiement/acomptes');
+    await expect(paie.locator(`[data-solde="${acompte}"]`)).toContainText(/Retenu 0 F\s+Reste 15\s000 F/);
+    await paie.context().close();
     // Cette page n'annule que l'écriture qu'elle vient de noter : jamais celle d'un salaire, tapée par erreur.
     await expect(ecran.locator('[data-ouvre="annuler_paiement"]')).toHaveCount(1);
     await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
@@ -404,6 +408,67 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
   } finally {
     await rendreAcomptes(rh, employee);
     await rh.fermer();
+  }
+});
+
+test('[P13] un paiement déjà au relevé de la banque ne s’annule qu’en le confirmant', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const reference = `RLV${Date.now()}`;
+  const [rh, paye, compta] = await Promise.all((['rh', 'paye', 'compta'] as const).map((c) => Base.ouvrir(c)));
+  const [{ name: employee }] = await rh.liste('Employee', { user_id: 'rf-g-paye@exemple.test' });
+  await rendreAcomptes(rh, employee);
+  const acompte = await paye.creer('Acompte', {
+    employee,
+    amount: 16000,
+    request_date: '2026-12-30',
+    repayment_month: '12',
+    repayment_year: '2028',
+  });
+  await rh.appeler('benin_hr.api.self_requests.decide_acompte', { name: acompte, approve: 1 });
+  const verse = async () => (await rh.document('Acompte', acompte)).payment_journal_entry || null;
+  let releve = '';
+  try {
+    const ecran = await ouvrir(browser, RH, 'finance', '/paiement/acomptes');
+    await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
+    await ecran.getByRole('button', { name: 'Verser autrement' }).click();
+    await tiroir(ecran).getByLabel('Référence de l’opération').fill(reference);
+    await tiroir(ecran).getByRole('button', { name: 'Noter ce versement' }).click();
+    await expect.poll(verse).toMatch(/^ACC-JV/);
+    const [{ name: bank_account }] = await compta.liste('Bank Account', { is_company_account: 1 });
+    releve = await compta.creer('Bank Transaction', {
+      date: new Date().toISOString().slice(0, 10),
+      bank_account,
+      withdrawal: 16000,
+      currency: 'XOF',
+      reference_number: reference,
+      description: `Virement ${reference}`,
+      docstatus: 1,
+    });
+
+    await ecran.getByRole('button', { name: 'Annuler ce versement' }).click();
+    const confirme = tiroir(ecran).getByRole('checkbox');
+    await expect(confirme).toBeHidden();
+    await tiroir(ecran).getByLabel('Pourquoi ?').fill('Mal saisi');
+    const annuler = tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' });
+    await annuler.click();
+    await attendreRefus(ecran, /est au relevé de la banque/);
+    expect(await verse()).toMatch(/^ACC-JV/);
+    // Sans la case, rien ne part ; avec elle, l'annulation passe.
+    await annuler.click();
+    await attendreRefus(ecran, /À cocher d’abord/);
+    await confirme.check();
+    await annuler.click();
+    await expect.poll(verse).toBeNull();
+  } finally {
+    if (releve) {
+      // La comptabilité saisit une ligne de relevé ; l'annuler revient à l'administrateur.
+      const admin = await Base.ouvrir('admin');
+      await admin.modifier('Bank Transaction', releve, { docstatus: 2 });
+      await admin.supprimer('Bank Transaction', releve);
+      await admin.fermer();
+    }
+    await rendreAcomptes(rh, employee);
+    for (const b of [rh, paye, compta]) await b.fermer();
   }
 });
 

@@ -46,6 +46,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const corps: CorpsPaiement = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
   corps.rendu = lu?.rendu === true;
   corps.malgre = lu?.malgre === true;
+  corps.releve = lu?.releve === true;
   corps.acomptes = liste(lu?.acomptes).map(texte).filter(Boolean);
   corps.cheques = liste(lu?.cheques).map((c) => ({ piece: texte(c?.piece), number: texte(c?.number) }));
   corps.sautes = [];

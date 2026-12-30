@@ -85,6 +85,8 @@ const REFUS_LONGS = new Set([
   'ReversalRefusedError',
   'PaymentRefusedError',
   'PaymentChangedError',
+  'PaymentOnStatementError',
+  'ArrearsRefusedError',
   'ChequeRefusedError',
 ]);
 

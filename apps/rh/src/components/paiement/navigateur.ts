@@ -17,13 +17,25 @@ function proposerRecharger(bouton: HTMLElement): void {
   zone.querySelector('[data-refus] .em-alert-body')?.append(recharger);
 }
 
+/** Les confirmations qu'un refus appelle ; sans refus, aucune. */
+function montrerSelonRefus(tiroir: Element | null, type: string): void {
+  tiroir?.querySelectorAll<HTMLElement>('[data-si-refus]').forEach((bloc) => {
+    bloc.hidden = bloc.dataset.siRefus !== type;
+    bloc.querySelectorAll<HTMLInputElement>('[name]').forEach((c) => (c.disabled = bloc.hidden));
+  });
+}
+
 /** Envoie un geste. Fait : la page s'ouvre de nouveau, à l'adresse demandée, et dit ce que le serveur a répondu. */
 export async function faire(bouton: HTMLButtonElement, corps: Corps, vers?: string): Promise<void> {
   const rep = await window.EmelaEnvoi.envoyer(bouton, bouton.dataset.route ?? '/api/paiement/geste', corps);
   if (rep.ok) {
     if (vers) history.replaceState(null, '', vers.replace('{ecriture}', encodeURIComponent(rep.data.ecriture ?? '')));
     window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
-  } else if (!rep.data.error || rep.data.recharger) proposerRecharger(bouton);
+    return;
+  }
+  // Le serveur demande de confirmer autre chose : la case paraît, et le prochain envoi la porte.
+  if (rep.data.type) montrerSelonRefus(bouton.closest('.rh-drawer'), rep.data.type);
+  if (!rep.data.error || rep.data.recharger) proposerRecharger(bouton);
 }
 
 /** Télécharge un document : le serveur n'en garde rien, le navigateur en fait un fichier. */
@@ -75,6 +87,7 @@ function ouvrir(bouton: HTMLButtonElement): void {
       c.value = String(valeur);
       if ('readOnly' in c) c.readOnly = true; // ouvert sur cette écriture-là : on n'en tape pas une autre par-dessus
     });
+  montrerSelonRefus(tiroir, '');
   montrerTraits(tiroir, (bouton.dataset.traits ?? '').split(' '));
   // Ce que le tiroir dit de cette ligne-là, à la place prévue pour chaque chose.
   const textes = JSON.parse(bouton.dataset.textes ?? '{}');

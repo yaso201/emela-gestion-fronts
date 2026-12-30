@@ -166,6 +166,8 @@ export type CorpsPaiement = {
   cas?: string;
   rendu?: boolean;
   malgre?: boolean;
+  /** La référence est au relevé de la banque, et la personne confirme qu'elle le sait (G14). */
+  releve?: boolean;
   cheques?: { piece: string; number: string }[];
   sautes?: Motive[];
   carnets?: Motive[];
@@ -259,7 +261,7 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
   annuler_paiement: [
     `${PAIEMENT}.cancel_payment`,
     ['ecriture', 'motif'],
-    (c) => ({ journal_entry: c.ecriture, reason: c.motif }),
+    (c) => ({ journal_entry: c.ecriture, reason: c.motif, on_statement: c.releve ? 1 : 0 }),
   ],
   noter_rejet: [
     `${PAIEMENT}.release_slip_payment`,

@@ -7,8 +7,17 @@ import Vide from '../../components/Vide.astro';
 import AnnulerPaiement from '../../components/paiement/AnnulerPaiement.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
-import { deMois, direManques, estPayeur, francs, getAcomptesAVerser, MODES, quand } from '@emela/shared/rh-data';
-import type { AcompteAVerser } from '@emela/shared/rh-data';
+import {
+  deMois,
+  direManques,
+  estPayeur,
+  francs,
+  getAcomptesAVerser,
+  getSoldesAcomptes,
+  MODES,
+  quand,
+} from '@emela/shared/rh-data';
+import type { AcompteAVerser, SoldeAcompte } from '@emela/shared/rh-data';
 
 // Les acomptes approuvés, pas encore versés : on choisit, puis on verse par chèque ou autrement.
 let lu: { count: number; total: number; lines: AcompteAVerser[] } | null = null;
@@ -17,6 +26,15 @@ try {
   [lu, payeur] = await Promise.all([getAcomptesAVerser(), estPayeur()]);
 } catch {
   lu = null;
+}
+// Déjà versés, pas encore soldés. Qui ne prépare pas la paie ne lit pas cette liste : la page s'en passe.
+let soldes: SoldeAcompte[] = [];
+let soldesIllisibles = false;
+try {
+  const aVerser = new Set(lu?.lines.map((a) => a.name));
+  soldes = lu ? (await getSoldesAcomptes()).filter((a) => !aVerser.has(a.name)) : [];
+} catch (e) {
+  soldesIllisibles = (e as { status?: number }).status !== 403;
 }
 const { searchParams } = Astro.url;
 const remis = searchParams.getAll('remis').filter(Boolean);
@@ -129,6 +147,37 @@ const json = JSON.stringify;
           ) : (
             <p class="bloc-note">Verser revient à la personne qui paie.</p>
           )}
+        </section>
+      )
+    }
+    {
+      (soldes.length > 0 || soldesIllisibles) && (
+        <section class="rh-card bloc" aria-labelledby="soldes-titre">
+          <div class="bloc-tete">
+            <h2 id="soldes-titre">Versés, à retenir sur la paie</h2>
+          </div>
+          {soldesIllisibles && (
+            <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
+          )}
+          <ul class="lignes">
+            {soldes.map((a) => (
+              <li data-solde={a.name}>
+                <div class="qui">
+                  <b>{a.employee_name ?? a.employee}</b>
+                  <small>
+                    Acompte de {francs(a.amount)}, à retenir à partir de la paie{' '}
+                    {deMois({ annee: a.repayment_year, mois: a.repayment_month })}
+                  </small>
+                </div>
+                <span>
+                  Retenu <b class="num">{francs(a.retained_amount)}</b>
+                </span>
+                <span>
+                  Reste <b class="num">{francs(a.remaining_amount)}</b>
+                </span>
+              </li>
+            ))}
+          </ul>
         </section>
       )
     }
