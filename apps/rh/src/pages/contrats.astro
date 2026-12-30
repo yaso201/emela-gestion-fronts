@@ -1,9 +1,21 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
+import Drawer from '../components/Drawer.astro';
 import StatusBadge from '../components/StatusBadge.astro';
-import { getContracts, CONTRACT_STATUS, CONTRACT_TYPE, fcfa } from '@emela/shared/rh-data';
+import Vide from '../components/Vide.astro';
+import { getContracts, getDirectory, CONTRACT_STATUS, CONTRACT_TYPE, fcfa } from '@emela/shared/rh-data';
+import type { Contract, DirectoryEmployee } from '@emela/shared/rh-data';
 
 const contracts = await getContracts();
+let salaries: DirectoryEmployee[] = [];
+try {
+  salaries = (await getDirectory())
+    .filter((e) => e.status === 'Active')
+    .sort((x, y) => x.employeeName.localeCompare(y.employeeName, 'fr'));
+} catch {
+  /* profil en lecture seule, sans droit sur l'annuaire */
+}
+
 const CONTRACT_VARIANT: Record<string, string> = {
   CDI: 'info',
   CDD: 'accent',
@@ -12,10 +24,59 @@ const CONTRACT_VARIANT: Record<string, string> = {
   Etranger: 'neutral',
 };
 const fmtDate = (iso: string | null) => (iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR') : '—');
-const period = (c: (typeof contracts)[number]) =>
+const period = (c: Contract) =>
   c.endDate ? `${fmtDate(c.startDate)} → ${fmtDate(c.endDate)}` : `depuis ${fmtDate(c.startDate)}`;
-const active = contracts.filter((c) => c.status === 'Actif').length;
-const drafts = contracts.filter((c) => c.status === 'Brouillon').length;
+const initiales = (nom: string) =>
+  nom
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((m) => m[0].toUpperCase())
+    .join('');
+
+const isoDans = (jours: number) => new Date(Date.now() + jours * 86_400_000).toISOString().slice(0, 10);
+const auj = isoDans(0);
+const actifs = contracts.filter((c) => c.status === 'Actif');
+const echeances = actifs
+  .filter((c) => c.endDate && c.endDate >= auj && c.endDate <= isoDans(90))
+  .sort((x, y) => (x.endDate! < y.endDate! ? -1 : 1));
+const depasses = actifs.filter((c) => c.endDate && c.endDate < auj);
+const enEssai = actifs.filter((c) => c.probationEndDate && c.probationEndDate >= auj);
+const brouillons = contracts.filter((c) => c.status === 'Brouillon');
+
+// Retour d'une création : l'annonce n'est faite que si le contrat est bien en base.
+const cree = contracts.find((c) => c.id === Astro.url.searchParams.get('cree') && c.status === 'Brouillon');
+
+const detail = (c: Contract) =>
+  JSON.stringify({
+    id: c.id,
+    employee: c.employee,
+    nom: c.employeeName,
+    type: c.contractType,
+    typeLabel: CONTRACT_TYPE[c.contractType],
+    statut: CONTRACT_STATUS[c.status].label,
+    debut: fmtDate(c.startDate),
+    fin: c.endDate ? fmtDate(c.endDate) : 'Sans terme',
+    essai: fmtDate(c.probationEndDate),
+    finIso: c.endDate,
+    profil: c.payrollProfile ?? '',
+    salaire: c.baseSalary,
+    salaireLabel: fcfa(c.baseSalary),
+    // Le formulaire ne propose que les dossiers actifs : pas de renouvellement sans issue.
+    renouvelable:
+      c.contractType !== 'CDI' &&
+      (c.status === 'Actif' || c.status === 'Expire') &&
+      salaries.some((e) => e.id === c.employee),
+  });
+const CHAMPS = [
+  ['typeLabel', 'Type'],
+  ['statut', 'Statut'],
+  ['debut', 'Début'],
+  ['fin', 'Fin'],
+  ['essai', "Fin de période d'essai"],
+  ['profil', 'Profil de paie'],
+  ['salaireLabel', 'Salaire de base'],
+];
 ---
 
 <Layout title="Contrats — emela RH" page="contrats">
@@ -43,6 +104,23 @@ const drafts = contracts.filter((c) => c.status === 'Brouillon').length;
       font-size: var(--text-xs);
       color: var(--text-tertiary);
     }
+    .ctr-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-5);
+    }
+    .ctr-k {
+      font-size: var(--text-2xs);
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-tertiary);
+      font-weight: 600;
+    }
+    .ctr-v {
+      font-size: var(--text-sm);
+      font-weight: 500;
+      margin-top: 3px;
+    }
     @media (max-width: 900px) {
       .hide-md {
         display: none;
@@ -54,11 +132,32 @@ const drafts = contracts.filter((c) => c.status === 'Brouillon').length;
     <div class="rh-pagehead">
       <div><h1>Contrats</h1><p class="sub">Contrats de travail localisés — CDI, CDD, étranger, apprentissage.</p></div>
       <div class="rh-pagehead-actions">
-        <button class="em-btn em-btn--primary" data-roles="gest_rh admin" data-drawer-open="drawer-ctr"
+        <button class="em-btn em-btn--primary" data-roles="gest_rh admin" id="ctr-nouveau"
           ><svg class="ico-sm"><use href="#i-plus"></use></svg>Créer un contrat</button
         >
       </div>
     </div>
+
+    {
+      cree && (
+        <div class="em-alert em-alert--success" role="status" style="margin-bottom:var(--space-6)" id="ctr-cree">
+          <span class="em-alert-icon">
+            <svg class="ico-sm">
+              <use href="#i-check" />
+            </svg>
+          </span>
+          <div class="em-alert-body">
+            <div class="em-alert-title">
+              Contrat {cree.id} enregistré en brouillon pour {cree.employeeName}
+            </div>
+            <span class="em-alert-text">
+              Il ne s'applique pas encore. Un gestionnaire RH doit l'activer : dans le bureau Frappe, ouvrir la fiche du
+              contrat et passer son statut à « Actif ».
+            </span>
+          </div>
+        </div>
+      )
+    }
 
     <div class="rh-rolebar readonly" data-roles="paie dir">
       <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
@@ -67,231 +166,290 @@ const drafts = contracts.filter((c) => c.status === 'Brouillon').length;
 
     <section class="rh-grid-4" style="margin-bottom:var(--space-7)">
       <div class="em-kpi">
-        <span class="em-kpi-label">Contrats actifs</span><span class="em-kpi-value num">{active}</span><span
-          class="em-kpi-meta">CDI · CDD · étranger</span
+        <span class="em-kpi-label">Contrats actifs</span><span class="em-kpi-value num">{actifs.length}</span><span
+          class="em-kpi-meta">tous types</span
         >
       </div>
       <div class="em-kpi">
-        <span class="em-kpi-label">CDD à échéance (90 j)</span><span
-          class="em-kpi-value num"
-          style="color:var(--warning-700)">3</span
-        ><span class="em-kpi-meta">à renouveler ou clôturer</span>
-      </div>
-      <div class="em-kpi">
-        <span class="em-kpi-label">En période d'essai</span><span class="em-kpi-value num">11</span><span
-          class="em-kpi-meta">dont 2 fin ce mois</span
+        <span class="em-kpi-label">À échéance (90 j)</span><span class="em-kpi-value num">{echeances.length}</span><span
+          class="em-kpi-meta">à renouveler ou clôturer</span
         >
       </div>
       <div class="em-kpi">
-        <span class="em-kpi-label">Brouillons</span><span class="em-kpi-value num">{drafts}</span><span
-          class="em-kpi-meta">à finaliser</span
+        <span class="em-kpi-label">En période d'essai</span><span class="em-kpi-value num">{enEssai.length}</span><span
+          class="em-kpi-meta">contrats actifs</span
+        >
+      </div>
+      <div class="em-kpi">
+        <span class="em-kpi-label">Brouillons</span><span class="em-kpi-value num">{brouillons.length}</span><span
+          class="em-kpi-meta">à activer</span
         >
       </div>
     </section>
 
-    <div class="em-alert em-alert--warning" style="margin-bottom:var(--space-6)">
-      <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"></use></svg></span>
-      <div class="em-alert-body">
-        <div class="em-alert-title">3 contrats arrivent à échéance dans les 90 jours</div><span class="em-alert-text"
-          >G. Fanou (31 août), I. Bio Tchané (30 sept.) et un CDD du département Scolarité. Renouveler ou initier la
-          clôture.</span
-        >
-      </div>
-    </div>
+    {
+      echeances.length + depasses.length > 0 && (
+        <div class="em-alert em-alert--warning" style="margin-bottom:var(--space-6)">
+          <span class="em-alert-icon">
+            <svg class="ico-sm">
+              <use href="#i-warning" />
+            </svg>
+          </span>
+          <div class="em-alert-body">
+            {echeances.length > 0 && (
+              <>
+                <div class="em-alert-title">
+                  {echeances.length === 1
+                    ? '1 contrat arrive à échéance dans les 90 jours'
+                    : `${echeances.length} contrats arrivent à échéance dans les 90 jours`}
+                </div>
+                <span class="em-alert-text">
+                  {echeances
+                    .slice(0, 3)
+                    .map((c) => `${c.employeeName} (${fmtDate(c.endDate)})`)
+                    .join(', ')}
+                  {echeances.length > 3 ? ` et ${echeances.length - 3} de plus.` : '.'}
+                </span>
+              </>
+            )}
+            {depasses.length > 0 && (
+              <span class="em-alert-text">
+                {' '}
+                {depasses.length === 1
+                  ? '1 contrat actif a dépassé son terme.'
+                  : `${depasses.length} contrats actifs ont dépassé leur terme.`}
+              </span>
+            )}
+          </div>
+        </div>
+      )
+    }
 
-    <div class="em-table-wrap">
-      <table class="em-table">
-        <thead
-          ><tr
-            ><th>Salarié</th><th>Référence</th><th>Type</th><th class="hide-md">Période</th><th
-              class="em-cell-num hide-md">Salaire base</th
-            ><th>Statut</th><th style="text-align:right">Action</th></tr
-          ></thead
-        >
-        <tbody>
-          {
-            contracts.map((c) => {
-              const st = CONTRACT_STATUS[c.status];
-              return (
-                <tr>
+    {
+      contracts.length === 0 ? (
+        <div class="rh-card">
+          <Vide title="Aucun contrat enregistré" icon="i-doc">
+            Les contrats créés ici ou dans le bureau Frappe s'afficheront dans cette liste.
+          </Vide>
+        </div>
+      ) : (
+        <div class="em-table-wrap">
+          <table class="em-table">
+            <thead>
+              <tr>
+                <th>Salarié</th>
+                <th>Référence</th>
+                <th>Type</th>
+                <th class="hide-md">Période</th>
+                <th class="em-cell-num hide-md">Salaire base</th>
+                <th>Statut</th>
+                <th style="text-align:right">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contracts.map((c) => (
+                <tr data-contrat={detail(c)}>
                   <td>
                     <div class="emp-name">
-                      <span class="emp-av">
-                        {c.employeeName
-                          .split(' ')
-                          .map((w) => w[0])
-                          .join('')
-                          .slice(0, 2)}
-                      </span>
+                      <span class="emp-av">{initiales(c.employeeName)}</span>
                       {c.employeeName}
                     </div>
                   </td>
-                  <>
-                    <td class="mono-sm">{c.id}</td>
-                    <td>
-                      <span class:list={['em-badge', `em-badge--${CONTRACT_VARIANT[c.contractType]}`, 'em-badge--sm']}>
-                        {CONTRACT_TYPE[c.contractType]}
-                      </span>
-                    </td>
-                  </>
-                  <>
-                    <td class="hide-md">{period(c)}</td>
-                    <td class="em-cell-num num hide-md">{fcfa(c.baseSalary)}</td>
-                  </>
+                  <td class="mono-sm">{c.id}</td>
                   <td>
-                    <StatusBadge variant={st.variant}>{st.label}</StatusBadge>
+                    <span class:list={['em-badge', `em-badge--${CONTRACT_VARIANT[c.contractType]}`, 'em-badge--sm']}>
+                      {CONTRACT_TYPE[c.contractType]}
+                    </span>
+                  </td>
+                  <td class="hide-md">{period(c)}</td>
+                  <td class="em-cell-num num hide-md">{fcfa(c.baseSalary)}</td>
+                  <td>
+                    <StatusBadge variant={CONTRACT_STATUS[c.status].variant}>
+                      {CONTRACT_STATUS[c.status].label}
+                    </StatusBadge>
                   </td>
                   <td style="text-align:right">
-                    <button class="em-btn em-btn--secondary em-btn--sm" data-drawer-open="drawer-view">
+                    <button
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      data-voir
+                      aria-label={`Voir le contrat ${c.id}`}
+                    >
                       Voir
                     </button>
                   </td>
                 </tr>
-              );
-            })
-          }
-        </tbody>
-      </table>
-    </div>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    }
   </main>
 
-  <!-- Drawer création contrat -->
   <div class="rh-scrim" id="rh-scrim"></div>
-  <aside class="rh-drawer" id="drawer-ctr" role="dialog" aria-modal="true" aria-labelledby="dctr-title">
-    <div class="rh-drawer-head">
-      <div>
-        <h3 id="dctr-title">Créer un contrat</h3><p>La période d'essai et le profil de paie pilotent les calculs.</p>
-      </div>
-      <button class="em-btn em-btn--ghost em-btn--icon-only" data-drawer-close aria-label="Fermer"
-        ><svg class="ico"><use href="#i-x"></use></svg></button
-      >
-    </div>
-    <div class="rh-drawer-body">
-      <div class="em-field">
-        <label class="em-field-label">Salarié</label><select class="em-select"
-          ><option>Sékou Edah — PERS-00903</option><option>Rechercher un salarié…</option></select
-        >
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)">
-        <div class="em-field">
-          <label class="em-field-label">Type de contrat</label><select class="em-select" id="ctr-type"
-            ><option>CDI</option><option selected>CDD</option><option>Temps partiel</option><option
-              >Apprentissage</option
-            ><option>Étranger</option></select
-          >
-        </div>
-        <div class="em-field">
-          <label class="em-field-label">Durée d'essai (mois)</label><input class="em-input" type="number" value="3" />
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)">
-        <div class="em-field">
-          <label class="em-field-label">Date de début</label><input class="em-input" type="date" value="2026-07-01" />
-        </div>
-        <div class="em-field">
-          <label class="em-field-label"
-            >Date de fin <span style="font-weight:400;color:var(--text-tertiary)">(CDD)</span></label
-          ><input class="em-input" type="date" value="2027-06-30" />
-        </div>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5)">
-        <div class="em-field">
-          <label class="em-field-label">Profil de paie</label><select class="em-select"
-            ><option>Enseignant-chercheur</option><option>Administratif</option><option>Technique</option><option
-              >Vacataire</option
-            ></select
-          >
-        </div>
-        <div class="em-field">
-          <label class="em-field-label">Salaire de base (FCFA)</label><input class="em-input" value="265 000" />
-        </div>
-      </div>
-      <div class="em-alert em-alert--info">
-        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span><div
-          class="em-alert-body"
-        >
-          <span class="em-alert-text"
-            >CDD : la date de fin est obligatoire. La fin d'essai est calculée automatiquement (1<sup>er</sup> oct. 2026).</span
-          >
-        </div>
-      </div>
-    </div>
-    <div class="rh-drawer-foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Enregistrer en brouillon</button>
-      <button class="em-btn em-btn--primary" onclick="RhDrawer.close(); rhToast('Contrat créé', true);"
-        >Créer le contrat</button
-      >
-    </div>
-  </aside>
 
-  <!-- Drawer vue contrat -->
-  <aside class="rh-drawer" id="drawer-view" role="dialog" aria-modal="true" aria-labelledby="dv-title">
-    <div class="rh-drawer-head">
-      <div><h3 id="dv-title">Contrat — Gisèle Fanou</h3><p>CDD · <span class="mono-sm">CTRX-2024-01102</span></p></div>
-      <button class="em-btn em-btn--ghost em-btn--icon-only" data-drawer-close aria-label="Fermer"
-        ><svg class="ico"><use href="#i-x"></use></svg></button
-      >
+  <!-- Création et renouvellement : le même formulaire -->
+  <Drawer id="drawer-ctr" title="Créer un contrat" sub="Le contrat est enregistré en brouillon.">
+    <div class="em-field">
+      <label class="em-field-label" for="ctr-emp">Salarié</label>
+      <select class="em-select" id="ctr-emp">
+        <option value="">Choisir un salarié…</option>
+        {
+          salaries.map((e) => (
+            <option value={e.id}>
+              {e.employeeName} — {e.id}
+            </option>
+          ))
+        }
+      </select>
     </div>
-    <div class="rh-drawer-body">
-      <div class="em-alert em-alert--warning" style="margin:0">
-        <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-warning"></use></svg></span><div
-          class="em-alert-body"
+    <div class="ctr-2">
+      <div class="em-field">
+        <label class="em-field-label" for="ctr-type">Type de contrat</label>
+        <select class="em-select" id="ctr-type">
+          <option value="">Choisir…</option>
+          {Object.entries(CONTRACT_TYPE).map(([v, l]) => <option value={v}>{l}</option>)}
+        </select>
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="ctr-essai">Durée d'essai (mois)</label>
+        <input class="em-input" type="number" min="0" step="1" id="ctr-essai" aria-describedby="ctr-essai-aide" />
+        <span class="em-field-help" id="ctr-essai-aide">Vide : durée prévue pour le type.</span>
+      </div>
+    </div>
+    <div class="ctr-2">
+      <div class="em-field">
+        <label class="em-field-label" for="ctr-debut">Date de début</label>
+        <input class="em-input" type="date" id="ctr-debut" />
+      </div>
+      <div class="em-field" id="ctr-fin-bloc">
+        <label class="em-field-label" for="ctr-fin">Date de fin</label>
+        <input class="em-input" type="date" id="ctr-fin" />
+        <span class="em-field-help">Obligatoire pour un CDD, 24 mois au plus.</span>
+      </div>
+    </div>
+    <div class="ctr-2">
+      <div class="em-field">
+        <label class="em-field-label" for="ctr-profil">Profil de paie</label>
+        <input class="em-input" id="ctr-profil" placeholder="Facultatif" />
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="ctr-salaire">Salaire de base (FCFA)</label>
+        <input class="em-input" id="ctr-salaire" inputmode="numeric" />
+      </div>
+    </div>
+    <div class="em-alert em-alert--info">
+      <span class="em-alert-icon"><svg class="ico-sm"><use href="#i-info"></use></svg></span>
+      <div class="em-alert-body">
+        <span class="em-alert-text"
+          >Un brouillon ne produit aucune paie. Un gestionnaire RH l'active ensuite dans le bureau Frappe, sur la fiche
+          du contrat.</span
         >
-          <span class="em-alert-text"><b>Échéance le 31 août 2026</b> — dans 76 jours. À renouveler ou clôturer.</span>
-        </div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-5) var(--space-6)">
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Type
-          </div><div style="font-size:var(--text-sm);font-weight:500;margin-top:3px">CDD — durée déterminée</div>
-        </div>
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Statut
-          </div><div style="margin-top:3px">
-            <span class="em-badge em-badge--warning em-badge--sm"><span class="em-badge-dot"></span>Échéance</span>
+    </div>
+    <Fragment slot="foot">
+      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
+      <button class="em-btn em-btn--primary" id="ctr-envoyer">Enregistrer le brouillon</button>
+    </Fragment>
+  </Drawer>
+
+  <!-- Détail du contrat de la ligne -->
+  <Drawer id="drawer-view" title="Contrat">
+    <div class="mono-sm" data-champ="id"></div>
+    <div class="ctr-2" style="gap:var(--space-5) var(--space-6)">
+      {
+        CHAMPS.map(([cle, libelle]) => (
+          <div>
+            <div class="ctr-k">{libelle}</div>
+            <div class="ctr-v" data-champ={cle} />
           </div>
-        </div>
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Début
-          </div><div style="font-size:var(--text-sm);font-weight:500;margin-top:3px">1<sup>er</sup> septembre 2024</div>
-        </div>
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Fin
-          </div><div style="font-size:var(--text-sm);font-weight:500;margin-top:3px">31 août 2026</div>
-        </div>
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Profil de paie
-          </div><div style="font-size:var(--text-sm);font-weight:500;margin-top:3px">Administratif</div>
-        </div>
-        <div>
-          <div
-            style="font-size:var(--text-2xs);text-transform:uppercase;letter-spacing:.07em;color:var(--text-tertiary);font-weight:600"
-          >
-            Salaire de base
-          </div><div style="font-size:var(--text-sm);font-weight:500;margin-top:3px" class="num">295 000 F</div>
-        </div>
-      </div>
+        ))
+      }
     </div>
-    <div class="rh-drawer-foot" data-roles="gest_rh admin">
+    <Fragment slot="foot">
       <button class="em-btn em-btn--secondary" data-drawer-close>Fermer</button>
-      <button class="em-btn em-btn--primary" onclick="RhDrawer.close(); rhToast('Renouvellement initié', true);"
-        ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Renouveler</button
-      >
-    </div>
-  </aside>
+      <span data-roles="gest_rh admin">
+        <button class="em-btn em-btn--primary" id="ctr-renouveler"
+          ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Renouveler</button
+        >
+      </span>
+    </Fragment>
+  </Drawer>
+
+  <script is:inline>
+    (function () {
+      var $ = function (id) {
+        return document.getElementById(id);
+      };
+      var ouvert = null; // contrat affiché dans le détail
+      var parent = ''; // contrat renouvelé, ou '' pour une création
+
+      function basculerFin() {
+        var cdi = $('ctr-type').value === 'CDI';
+        $('ctr-fin-bloc').hidden = cdi;
+        if (cdi) $('ctr-fin').value = '';
+      }
+      function lendemain(iso) {
+        if (!iso) return '';
+        var d = new Date(iso + 'T12:00:00Z');
+        d.setUTCDate(d.getUTCDate() + 1);
+        return d.toISOString().slice(0, 10);
+      }
+      function remplir(c) {
+        parent = c ? c.id : '';
+        $('drawer-ctr-title').textContent = c ? 'Renouveler le contrat ' + c.id : 'Créer un contrat';
+        // Un renouvellement concerne le même salarié : il ne se change pas.
+        $('ctr-emp').value = c ? c.employee : '';
+        $('ctr-emp').disabled = !!c;
+        $('ctr-type').value = c ? c.type : '';
+        $('ctr-debut').value = c ? lendemain(c.finIso) : '';
+        $('ctr-fin').value = '';
+        $('ctr-essai').value = '';
+        $('ctr-profil').value = c ? c.profil : '';
+        $('ctr-salaire').value = c && c.salaire ? String(c.salaire) : '';
+        EmelaEnvoi.effacerRefus($('ctr-envoyer'));
+        basculerFin();
+      }
+
+      $('ctr-type').addEventListener('change', basculerFin);
+      $('ctr-nouveau').addEventListener('click', function () {
+        remplir(null);
+        RhDrawer.open('drawer-ctr');
+      });
+
+      document.addEventListener('click', function (e) {
+        var voir = e.target.closest('[data-voir]');
+        if (!voir) return;
+        ouvert = JSON.parse(voir.closest('[data-contrat]').getAttribute('data-contrat'));
+        $('drawer-view-title').textContent = 'Contrat — ' + ouvert.nom;
+        document.querySelectorAll('#drawer-view [data-champ]').forEach(function (n) {
+          n.textContent = ouvert[n.getAttribute('data-champ')] || '—';
+        });
+        $('ctr-renouveler').hidden = !ouvert.renouvelable;
+        RhDrawer.open('drawer-view');
+      });
+      $('ctr-renouveler').addEventListener('click', function () {
+        RhDrawer.close();
+        remplir(ouvert);
+        RhDrawer.open('drawer-ctr');
+      });
+
+      $('ctr-envoyer').addEventListener('click', async function () {
+        var rep = await EmelaEnvoi.envoyer($('ctr-envoyer'), '/api/contrats/creer', {
+          employee: $('ctr-emp').value,
+          contract_type: $('ctr-type').value,
+          start_date: $('ctr-debut').value,
+          end_date: $('ctr-fin').value,
+          probation_duration_months: $('ctr-essai').value,
+          payroll_profile: $('ctr-profil').value,
+          base_salary: $('ctr-salaire').value.replace(/\s/g, ''),
+          parent_contract: parent,
+        });
+        if (!rep.ok) return;
+        $('ctr-envoyer').disabled = true; // la page se recharge : pas de second envoi
+        // La page relue annonce le contrat, d'après ce que la base contient.
+        location.href = '/contrats?cree=' + encodeURIComponent(rep.data.name);
+      });
+    })();
+  </script>
 </Layout>
