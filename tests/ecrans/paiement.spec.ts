@@ -452,7 +452,9 @@ test('[P13] la paie lit sans payer ; qui a transmis ne paie pas ; la finance et 
     );
   const refus = await forcer(paie, '/api/paiement/geste', {
     geste: 'noter_rejet',
+    campagne,
     bulletin: bulletin.payroll_slip,
+    ecriture: 'ACC-JV-2026-00001',
     motif: 'Essai',
   });
   expect(refus.status).toBe(403);

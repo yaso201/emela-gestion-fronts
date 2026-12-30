@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import {
   direFaitPaiement,
   direRefusPaiement,
+  estPayeur,
   faireGestePaiement,
   gestePaiementComplet,
   getOrdres,
@@ -70,6 +71,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!gestePaiementComplet(lu?.geste, corps))
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
+    // Le droit d'abord : la relecture qui suit répondrait à sa place.
+    if (!(await estPayeur())) return repondre({ error: 'Ce geste revient à la personne qui paie.' }, 403);
     if (await paiementRemplace(lu.geste, corps))
       return repondre(
         {
