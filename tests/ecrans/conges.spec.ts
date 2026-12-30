@@ -37,27 +37,33 @@ async function demander(page: Page, du: string, au: string): Promise<void> {
   await page.getByRole('button', { name: 'Envoyer la demande' }).dblclick();
 }
 
-test('[P04] accueil → décision : la demande est en base, le responsable accepte, le salarié le voit', async ({
-  browser,
-}) => {
-  const salarie = await ouvrir(browser, ESS, 'salarie');
-  await demander(salarie, '2027-04-12', '2027-04-14');
-  await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
+const DEPARTS = [
+  { nom: 'accueil', page: '/', du: '2027-04-12', au: '2027-04-14' },
+  { nom: 'calendrier', page: '/calendrier', du: '2027-06-07', au: '2027-06-08' },
+];
+for (const depart of DEPARTS) {
+  test(`[P04] ${depart.nom} → décision : la demande est en base, le responsable accepte, le salarié le voit`, async ({
+    browser,
+  }) => {
+    const salarie = await ouvrir(browser, ESS, 'salarie', depart.page);
+    await demander(salarie, depart.du, depart.au);
+    await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
 
-  const [posee, ...doublons] = await demandes('2027-04-12');
-  expect(doublons).toHaveLength(0);
-  expect(posee).toMatchObject({ status: 'Open', docstatus: 0, to_date: '2027-04-14' });
+    const [posee, ...doublons] = await demandes(depart.du);
+    expect(doublons).toHaveLength(0);
+    expect(posee).toMatchObject({ status: 'Open', docstatus: 0, to_date: depart.au });
 
-  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
-  const ligne = responsable.locator(`[data-demande="${posee.name}"]`);
-  await expect(ligne).toBeVisible();
-  await ligne.getByRole('button', { name: /^Approuver/ }).click();
-  await expect(ligne).toContainText('Congé approuvé');
-  expect((await demandes('2027-04-12'))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+    const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+    const ligne = responsable.locator(`[data-demande="${posee.name}"]`);
+    await expect(ligne).toBeVisible();
+    await ligne.getByRole('button', { name: /^Approuver/ }).click();
+    await expect(ligne).toContainText('Congé approuvé');
+    expect((await demandes(depart.du))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
 
-  await salarie.goto(`${ESS}/conges`);
-  await expect(salarie.locator(`[data-conge="${posee.name}"]`)).toContainText(/Approuvé|Validé|Accordé/i);
-});
+    await salarie.goto(`${ESS}/conges`);
+    await expect(salarie.locator(`[data-conge="${posee.name}"]`)).toContainText(/Approuvé|Validé|Accordé/i);
+  });
+}
 
 test('[P04] calendrier → décision : la demande est en base, le responsable refuse, le salarié le voit', async ({
   browser,
