@@ -126,8 +126,48 @@ if not frappe.db.exists("Leave Application", {"employee": employe, "from_date": 
         status="Open",
     )
 
-# --- Deux comptes ouverts par `provision_user`, comme en service ---
+# --- Une ligne de chaque sorte, pour que pages.spec.ts mesure des listes remplies ---
+for doctype, champs in (
+    ("Acompte", {"amount": 50000, "request_date": "2026-11-16", "repayment_month": "12", "repayment_year": "2026"}),
+    ("Note De Frais", {"expense_date": "2026-11-06", "category": "Transport", "amount": 12500}),
+    ("Heures Supplementaires", {"period_month": "11", "period_year": "2026", "h_41_48": 4}),
+    ("Attestation", {"attestation_type": "Travail", "request_date": "2026-11-07"}),
+):
+    if not frappe.db.exists(doctype, {"employee": employe}):
+        creer(doctype, employee=employe, **champs)
+if not frappe.db.exists("Onboarding Request", {"candidate_name": "Rf-g Candidate"}):
+    creer("Onboarding Request", candidate_name="Rf-g Candidate", status="Demande")
+if not frappe.db.exists("Beneficiaire Externe", {"nom_complet": "Rf-g Prestataire"}):
+    creer(
+        "Beneficiaire Externe",
+        type_beneficiaire="Prestataire",
+        nom_complet="Rf-g Prestataire",
+        ifu="0000000000000",
+        statut_beneficiaire="Actif",
+    )
+prestataire = frappe.db.get_value("Beneficiaire Externe", {"nom_complet": "Rf-g Prestataire"})
+if not frappe.db.exists("Facture Externe", {"beneficiaire": prestataire}):
+    creer(
+        "Facture Externe",
+        beneficiaire=prestataire,
+        montant=150000,
+        periode="Novembre 2026",
+        date_facture="2026-11-30",
+        statut="Soumise",
+    )
+if not frappe.db.exists("HR Letter", {"employee": employe}):
+    from benin_hr.api.courriers_rh import create_letter_from_template, diffuser_lettre, signer_lettre, valider_lettre
+
+    modele = frappe.get_all("HR Letter Template", pluck="name", limit=1)[0]
+    lettre = create_letter_from_template(modele, employe)["name"]
+    for geste in (valider_lettre, signer_lettre, diffuser_lettre):
+        geste(lettre)
+
+# --- Les comptes sans fiche : l'administrateur, et celui qui ouvre les accès ---
+compte("admin", "Admin", "System Manager")
 compte("gestion", "Gestion", "Gestion SM")
+
+# --- Deux comptes ouverts par `provision_user`, comme en service ---
 from benin_hr.api.provisioning import provision_user  # noqa: E402  (se lit une fois le site ouvert)
 
 for cle, nom, role in (("gestrh", "Gestionnaire", "HR User"), ("gestpaie", "Gestion paie", "Payroll User")):
