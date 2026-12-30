@@ -37,15 +37,91 @@ export const authHeaders = (): Record<string, string> => {
 
 const ROOT = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 
-/** Login Frappe : POST /api/method/login (usr/pwd) → renvoie le `sid` ou null. */
-export async function frappeLogin(usr: string, pwd: string): Promise<string | null> {
-  const res = await fetch(`${ROOT}/api/method/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body: new URLSearchParams({ usr, pwd }),
-  });
-  if (!res.ok) return null;
-  return sidDeReponse(res);
+/** Par où arrive le code de la seconde étape ; `rien` : le serveur n'a pas pu l'envoyer. */
+export type VoieDuCode = 'appli' | 'courriel' | 'sms' | 'rien';
+export type RefusConnexion = 'auth' | 'code' | 'bloque' | 'perime' | 'serveur';
+export type Connexion = { sid: string } | { attente: string; par: VoieDuCode } | { refus: RefusConnexion };
+
+const VOIES: Record<string, VoieDuCode> = { 'OTP App': 'appli', Email: 'courriel', SMS: 'sms' };
+
+/** Ouvre une session Frappe. Un rôle à deux facteurs ne l'obtient qu'avec son code : le serveur rend d'abord une clé
+ *  d'attente, courte, à renvoyer avec lui. */
+export async function frappeLogin(
+  donnees: { usr: string; pwd: string } | { tmp_id: string; otp: string },
+): Promise<Connexion> {
+  const parCode = 'otp' in donnees;
+  try {
+    const res = await fetch(`${ROOT}/api/method/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams(donnees),
+    });
+    // Une clé périmée et un code faux rendent tous deux 401 : le serveur ne dit pas lequel.
+    if (res.status === 401) return { refus: parCode ? 'code' : 'auth' };
+    if (res.status === 403) return { refus: 'bloque' };
+    if (!res.ok) return { refus: 'serveur' };
+    const sid = sidDeReponse(res);
+    if (sid) return { sid };
+    const lu = await res.json();
+    if (lu.tmp_id) {
+      const envoye = lu.verification?.method === 'OTP App' || lu.verification?.token_delivery;
+      return { attente: String(lu.tmp_id), par: (envoye && VOIES[lu.verification.method]) || 'rien' };
+    }
+    return { refus: lu.redirect_to ? 'perime' : 'serveur' };
+  } catch {
+    return { refus: 'serveur' };
+  }
+}
+
+/** Le témoin de la seconde étape : illisible par la page, vidé au succès, à l'échec et au bout de cinq minutes. */
+export const ATTENTE = 'attente';
+export const DUREE_ATTENTE = 300;
+
+/** Ce que fait le formulaire de connexion, pour les deux applications. `attente: null` vide le témoin. */
+export async function seConnecter(
+  form: FormData,
+  attente: string | undefined,
+): Promise<{ vers: string; sid?: string; attente: string | null }> {
+  const lu = (nom: string) => String(form.get(nom) ?? '').trim();
+  let rendu: Connexion;
+  if (form.has('code')) {
+    if (!attente) return { vers: '/connexion?error=attente', attente: null };
+    rendu = await frappeLogin({ tmp_id: attente, otp: lu('code').replace(/\s/g, '') });
+  } else {
+    const pwd = String(form.get('pwd') ?? '');
+    if (!lu('usr') || !pwd) return { vers: '/connexion?error=missing', attente: null };
+    rendu = await frappeLogin({ usr: lu('usr'), pwd });
+  }
+  if ('sid' in rendu) return { vers: '/', sid: rendu.sid, attente: null };
+  if ('refus' in rendu) return { vers: `/connexion?error=${rendu.refus}`, attente: null };
+  if (rendu.par === 'rien') return { vers: '/connexion?error=envoi', attente: null };
+  return { vers: `/connexion?par=${rendu.par}`, attente: rendu.attente };
+}
+
+const REFUS_CONNEXION: Record<string, string> = {
+  auth: 'Identifiants incorrects.',
+  missing: 'Renseignez votre email et votre mot de passe.',
+  code: 'Ce code n’est pas le bon, ou il a trop attendu. Recommencez : votre mot de passe, puis le code affiché à ce moment-là.',
+  attente: 'Trop de temps a passé. Écrivez de nouveau votre mot de passe.',
+  bloque: 'Trop d’essais : ce compte est bloqué quelques minutes. Attendez, puis recommencez.',
+  perime: 'Votre mot de passe est trop ancien. Demandez à l’administrateur de le renouveler.',
+  envoi: 'Le code n’a pas pu vous être envoyé. Prévenez l’administrateur.',
+  serveur: 'Le serveur n’a pas répondu. Votre mot de passe n’est pas en cause : réessayez dans un instant.',
+};
+const OU_EST_LE_CODE: Record<string, string> = {
+  appli: 'Ouvrez l’application à codes de votre téléphone. Écrivez le code affiché pour ce compte.',
+  // La première fois, le serveur envoie de quoi installer l'application, pas un code : il ne dit pas lequel des deux.
+  courriel:
+    'Un courriel vient de partir vers votre adresse. S’il porte un code, écrivez-le ici. S’il porte un lien, c’est votre première fois : suivez-le pour régler l’application à codes de votre téléphone, puis écrivez ici le code qu’elle affiche. Gardez cette page ouverte.',
+  sms: 'Un SMS vient de partir vers votre téléphone. Écrivez le code qu’il porte.',
+};
+/** Ce que montre la page de connexion : le refus à dire, et où lire le code quand il est demandé. */
+export function lireConnexion(url: URL, attente: boolean): { refus: string | null; code: string | null } {
+  const erreur = url.searchParams.get('error');
+  const par = url.searchParams.get('par');
+  const code = par && Object.hasOwn(OU_EST_LE_CODE, par) ? OU_EST_LE_CODE[par] : null;
+  if (code && !attente) return { refus: REFUS_CONNEXION.attente, code: null };
+  return { refus: erreur && Object.hasOwn(REFUS_CONNEXION, erreur) ? REFUS_CONNEXION[erreur] : null, code };
 }
 
 /** `sid` ouvert par une réponse Frappe (login, changement de mot de passe), ou null. */

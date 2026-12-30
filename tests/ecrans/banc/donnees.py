@@ -334,6 +334,103 @@ for rang, (nom, coordonnees) in enumerate(A_PAYER):
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# --- Les vacataires (vacataires.spec.ts). Leurs dossiers, heures, notes et paiements d'avant s'en vont : un parcours
+#     engage de vraies personnes, et une heure payée ne se saisit pas deux fois. ---
+from benin_hr.hr_localization.doctype.vacation_course_type.vacation_course_type import deliver_course_types  # noqa: E402
+
+deliver_course_types()
+personnes = frappe.get_all("Beneficiaire Externe", {"nom_complet": ["like", "Rf-g Vac%"]}, pluck="name")
+notes = frappe.get_all("Facture Externe", {"beneficiaire": ["in", personnes]}, ["name", "purchase_invoice", "payment_journal_entry"])
+for doctype, champ in (("Journal Entry", "payment_journal_entry"), ("Purchase Invoice", "purchase_invoice")):
+    for nom in {n[champ] for n in notes if n[champ]}:
+        frappe.db.delete("GL Entry", {"voucher_no": nom})
+        frappe.db.delete("Payment Ledger Entry", {"voucher_no": nom})
+        for enfant in (doctype + " Account", doctype + " Item", "Purchase Taxes and Charges"):
+            if frappe.db.table_exists(enfant):
+                frappe.db.delete(enfant, {"parent": nom})
+        frappe.db.delete(doctype, {"name": nom})
+frappe.db.delete("Vacation Payment Document", {"fee_note": ["in", [n.name for n in notes]]})
+frappe.db.delete("Facture Externe", {"beneficiaire": ["in", personnes]})
+etats = frappe.get_all("Service Fait", {"beneficiary": ["in", personnes]}, pluck="name")
+frappe.db.delete("Service Fait Line", {"parent": ["in", etats]})
+frappe.db.delete("Service Fait", {"name": ["in", etats]})
+frappe.db.delete("Beneficiaire Externe", {"name": ["in", personnes]})
+frappe.db.delete("Employee", {"first_name": ["like", "Rf-g Vac%"]})
+frappe.db.delete("Payroll Transfer Order")
+
+# Cinq personnes tiennent cinq rôles, et personne n'en tient deux.
+compte("drh", "Direction RH", "HR Manager")
+compte("chefcompta", "Chef comptable", "Accounts User", "Accounts Manager")
+FILIERES = {}
+for cle, nom, rang in (("filiere", "Informatique", 40), ("filiere2", "Droit", 41)):
+    salarie(cle, f"Responsable {nom}", rang, "Responsable de filiere", responsable=direction)
+    champs = {"department_name": f"Rf-g {nom}", "company": SOCIETE}
+    FILIERES[cle] = frappe.db.get_value("Department", champs) or creer("Department", **champs).name
+    if not frappe.db.exists("Vacation Certifier", {"department": FILIERES[cle], "person": adresse(cle)}):
+        creer("Vacation Certifier", department=FILIERES[cle], person=adresse(cle), from_date="2026-01-01")
+# Des tarifs FICTIFS : la grille est une décision de l'université. Celui des parcours (« Rf-g… ») repart de rien.
+frappe.db.delete("Vacation Rate", {"grade": ["like", "Rf-g%"]})
+for nature, tarif in (("CM", 10000), ("TD", 7000), ("TP", 5000)):
+    creer("Vacation Rate", session_kind=nature, grade="Rf-g Docteur", hourly_rate=tarif, effective_from="2026-01-01")
+
+
+def vacataire(cle, nom, rang, filiere="filiere", **coordonnees):
+    """Un vacataire et sa fiche de paiement. Son compte ouvre son espace, et rien d'autre."""
+    compte(cle, nom, "Employee")
+    creer(
+        "Employee",
+        custom_person_id=f"PERS-{90000 + rang:05d}",
+        custom_affiliation_type="instructor_vacataire",
+        first_name=f"Rf-g {nom}",
+        last_name="",
+        gender="Female",
+        date_of_birth="1985-04-12",
+        date_of_joining="2026-01-05",
+        contract_end_date="2027-07-31",
+        company=SOCIETE,
+        status="Active",
+        user_id=adresse(cle),
+        company_email=adresse(cle),
+        create_user_permission=1,
+    )
+    creer(
+        "Beneficiaire Externe",
+        type_beneficiaire="Vacataire",
+        nom_complet=f"Rf-g {nom}",
+        contact_email=adresse(cle),
+        composante=FILIERES[filiere],
+        grade="Rf-g Docteur",
+        ifu=f"32000000{rang:05d}",
+        statut_beneficiaire="Actif",
+        **coordonnees,
+    )
+
+
+vacataire("vacataire", "Vac Cheque", 45, payment_mode="Cheque")
+vacataire("vacvirement", "Vac Virement", 46, payment_mode="Bank", bank_name="Banque d’essai A", bank_ac_no="ESSAI-V-0001")
+vacataire("vacmobile", "Vac Mobile", 47, payment_mode="Mobile Money", mobile_money_operator="MTN", mobile_money_number="0197000009")
+vacataire("vacespeces", "Vac Especes", 48, filiere="filiere2", payment_mode="Cash")
+# Une fiche d'avant, sans IFU : elle bloque ses heures, et la page le dit en tête.
+creer(
+    "Beneficiaire Externe", type_beneficiaire="Vacataire", nom_complet="Rf-g Vac Ancien", composante=FILIERES["filiere"],
+    contact_email="rf-g-vacancien@exemple.test", ifu="3200000090049", statut_beneficiaire="Actif",
+)  # fmt: skip
+frappe.db.set_value("Beneficiaire Externe", {"nom_complet": "Rf-g Vac Ancien"}, "ifu", None)
+
+# --- Se connecter en deux temps (connexion.spec.ts, qui l'allume et l'éteint). Un passage tué en route l'a laissé allumé. ---
+from frappe.twofactor import clear_default, set_default  # noqa: E402
+from frappe.utils.password import encrypt  # noqa: E402
+
+frappe.db.set_single_value("System Settings", "enable_two_factor_auth", 0)
+frappe.db.set_value("Role", "All", "two_factor_auth", 0)
+for cle in ("rh", "paye", "collegue"):
+    comptes.setdefault(f"{cle}:code", "".join(secrets.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(16)))
+    set_default(adresse(cle) + "_otpsecret", encrypt(comptes[f"{cle}:code"]))
+    if cle == "collegue":  # n'a pas encore réglé son application
+        clear_default(adresse(cle) + "_otplogin")
+    else:
+        set_default(adresse(cle) + "_otplogin", 1)
+
 # La banque et l'opérateur : livrés « à renseigner ».
 for cle, valeur in {
     "PAYROLL.BANK.NAME": "Banque d’essai",
@@ -355,4 +452,4 @@ descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(descripteur, "w") as fichier:
     json.dump(comptes, fichier)
 COMPTES.chmod(0o600)
-print(f"{SITE} : {len(comptes)} comptes fictifs prêts, mots de passe dans {COMPTES}")
+print(f"{SITE} : {sum(':' not in cle for cle in comptes)} comptes fictifs prêts, mots de passe dans {COMPTES}")

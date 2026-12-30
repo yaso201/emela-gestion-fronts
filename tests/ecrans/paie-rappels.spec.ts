@@ -815,3 +815,34 @@ test('[P22] la page des rappels et ses gestes : ouverts à qui les fait, fermés
   ).toBe(404);
   expect(await vivants()).toHaveLength(0);
 });
+
+test('un rejet qui en rend un autre faux le nomme, et y mène', async ({ browser }) => {
+  test.setTimeout(60_000);
+  await amenerMois(SEPTEMBRE, 'Generee');
+  const paie = await Base.ouvrir('paie');
+  const demander = (amount: number) =>
+    paie.appeler(`${API}.request_rappel`, {
+      employee: paye,
+      period_year: '2027',
+      period_month: '09',
+      amount,
+      reason: 'Essai',
+    });
+  // Le second corrige le premier : le premier rejeté, il ne corrige plus rien.
+  const [premier, second] = [await demander(12000), await demander(-12000)];
+  await paie.fermer();
+  const ecran = await ouvrir(browser, RH, 'direction', '/paie/rappels');
+  await ligne(ecran, premier.name)
+    .getByRole('button', { name: /^Rejeter/ })
+    .click();
+  const tiroir = ecran.locator('.rh-drawer.is-open');
+  await tiroir.locator('textarea').fill('Demandé à tort');
+  await tiroir.locator('[data-envoyer]').click();
+  await expect(ecran.locator('.rh-toast.ok')).toContainText('Rappel rejeté');
+  const suite = ecran.locator('[data-suite]');
+  await expect(suite).toContainText('D’autres rappels du même mois ne tiennent plus');
+  await expect(suite).toContainText(/12\s000\sF à reprendre : le calcul dit maintenant qu’il ne reste rien/);
+  await suite.getByRole('link').click();
+  await expect(ligne(ecran, second.name)).toBeInViewport();
+  await expect(ligne(ecran, second.name)).toContainText('À approuver');
+});

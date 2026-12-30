@@ -30,23 +30,25 @@ function montrerSelonRefus(tiroir: Element | null, type: string): void {
 
 /** Ce qui reste à faire après un geste réussi : dit en tête de la page rechargée, et il y reste, pas comme l'annonce. */
 const SUITE = 'emela:suite';
-function laisserSuite(texte: string): void {
+/** Une phrase, et au besoin les lignes de la page où aller. */
+type Suite = string | { texte: string; lignes: { texte: string; vers: string }[] };
+function laisserSuite(suite: Suite): void {
   try {
-    sessionStorage.setItem(SUITE, texte);
+    sessionStorage.setItem(SUITE, JSON.stringify(suite));
   } catch {
     /* stockage refusé par le navigateur : l'annonce, elle, le serait aussi */
   }
 }
 function lireSuite(): void {
-  let texte: string | null = null;
+  let suite: Suite | null = null;
   try {
-    texte = sessionStorage.getItem(SUITE);
+    suite = JSON.parse(sessionStorage.getItem(SUITE) ?? 'null');
     sessionStorage.removeItem(SUITE);
   } catch {
     /* stockage refusé */
   }
-  const tete = texte && document.querySelector('main .rh-pagehead, main .hr-pagehead');
-  if (!tete) return;
+  const tete = suite && document.querySelector('main .rh-pagehead, main .hr-pagehead');
+  if (!suite || !tete) return;
   const alerte = document.createElement('div');
   alerte.className = 'em-alert em-alert--warning';
   alerte.dataset.suite = '';
@@ -55,8 +57,17 @@ function lireSuite(): void {
   corps.className = 'em-alert-body';
   const dit = document.createElement('div');
   dit.className = 'em-alert-text';
-  dit.textContent = texte;
+  dit.textContent = typeof suite === 'string' ? suite : suite.texte;
   corps.append(dit);
+  if (typeof suite === 'object')
+    for (const ligne of suite.lignes) {
+      const lien = document.createElement('a');
+      lien.className = 'em-alert-text';
+      lien.style.display = 'block';
+      lien.href = ligne.vers;
+      lien.textContent = ligne.texte;
+      corps.append(lien);
+    }
   alerte.append(corps);
   tete.after(alerte);
 }

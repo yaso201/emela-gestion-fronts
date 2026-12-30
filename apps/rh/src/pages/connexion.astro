@@ -1,12 +1,8 @@
 ---
+import { ATTENTE, lireConnexion } from '@emela/shared/session';
+
 export const prerender = false;
-const error = Astro.url.searchParams.get('error');
-const msg =
-  error === 'auth'
-    ? 'Identifiants incorrects.'
-    : error === 'missing'
-      ? 'Renseignez votre email et votre mot de passe.'
-      : null;
+const { refus, code } = lireConnexion(Astro.url, Astro.cookies.has(ATTENTE));
 ---
 
 <!doctype html>
@@ -78,6 +74,19 @@ const msg =
         font-weight: 600;
         cursor: pointer;
       }
+      .aide {
+        margin: 8px 0 0;
+        color: #566;
+        font-size: 0.85rem;
+      }
+      .retour {
+        display: block;
+        margin-top: 16px;
+        padding: 12px 0;
+        text-align: center;
+        font-size: 0.9rem;
+        color: var(--accent);
+      }
       .err {
         margin-top: 14px;
         background: #fdecec;
@@ -94,19 +103,45 @@ const msg =
       <h1>Back-office RH & Paie</h1>
       <p class="sub">Connectez-vous avec votre compte gestionnaire.</p>
       {
-        msg && (
+        refus && (
           <div class="err" role="alert">
-            {msg}
+            {refus}
           </div>
         )
       }
-      <form method="POST" action="/api/login">
-        <label for="usr">Email professionnel</label>
-        <input id="usr" name="usr" type="email" autocomplete="username" required autofocus />
-        <label for="pwd">Mot de passe</label>
-        <input id="pwd" name="pwd" type="password" autocomplete="current-password" required />
-        <button type="submit">Se connecter</button>
-      </form>
+      {
+        code ? (
+          <form method="POST" action="/api/login">
+            <label for="code">Votre code à six chiffres</label>
+            <input
+              id="code"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9 ]{6,8}"
+              title="Six chiffres"
+              aria-describedby="code-aide"
+              required
+              autofocus
+            />
+            <p id="code-aide" class="aide">
+              {code}
+            </p>
+            <button type="submit">Entrer</button>
+            <a class="retour" href="/connexion">
+              Revenir au mot de passe
+            </a>
+          </form>
+        ) : (
+          <form method="POST" action="/api/login">
+            <label for="usr">Email professionnel</label>
+            <input id="usr" name="usr" type="email" autocomplete="username" required autofocus />
+            <label for="pwd">Mot de passe</label>
+            <input id="pwd" name="pwd" type="password" autocomplete="current-password" required />
+            <button type="submit">Se connecter</button>
+          </form>
+        )
+      }
     </main>
   </body>
 </html>
