@@ -2,7 +2,13 @@
 import Layout from '../layouts/SelfServiceLayout.astro';
 import Icon from '../components/Icon.astro';
 import { getEmployee, getPayslipDetail, getPayslips } from '@emela/shared/data';
-import { direMaRetenue, getMesRetenues, getPaiementBulletin } from '@emela/shared/rh-data';
+import {
+  direJours,
+  direMaRetenue,
+  getJoursDuBulletin,
+  getMesRetenues,
+  getPaiementBulletin,
+} from '@emela/shared/rh-data';
 
 const emp = await getEmployee();
 // `id` contrôlé par l'utilisateur : exiger un name plausible (sinon retour liste).
@@ -13,8 +19,9 @@ if (!slipId || !/^[\w-]{3,140}$/.test(slipId)) return Astro.redirect('/bulletins
 const mien = (await getPayslips()).find((p) => p.id === slipId);
 if (!mien) return Astro.redirect('/bulletins');
 // Le paiement et les retenues se lisent à part. Le serveur ne répond pas : on ne suppose rien, on le dit.
-const [slip, paiement, retenues] = await Promise.all([
+const [slip, jours, paiement, retenues] = await Promise.all([
   getPayslipDetail(slipId),
+  getJoursDuBulletin(slipId),
   getPaiementBulletin(slipId).catch(() => null),
   getMesRetenues().catch(() => null),
 ]);
@@ -181,6 +188,10 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
       color: var(--success-700);
     }
 
+    .absence {
+      margin: 0 0 var(--space-3);
+      font-size: var(--text-sm);
+    }
     .reglement {
       margin-top: var(--space-3);
       font-size: var(--text-sm);
@@ -341,6 +352,18 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
           </tbody>
         </table>
       </div>
+
+      {
+        jours.length > 0 && (
+          <div class="slip-sec" data-absences>
+            <h3>Mes jours d’absence</h3>
+            {jours.map((j) => (
+              <p class="absence">{direJours(j)}</p>
+            ))}
+            <p class="absence">Montants bruts, déjà comptés dans le salaire ci-dessus.</p>
+          </div>
+        )
+      }
 
       <!-- Cotisations & retenues -->
       <div class="slip-sec">

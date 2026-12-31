@@ -97,3 +97,35 @@
     white-space: normal;
   }
 }
+
+/* Un texte, puis sa liste. */
+.mois-suite + .lignes,
+.bloc-note + .lignes {
+  margin-top: var(--space-4);
+}
+/* Une ligne que l'on garde ou que l'on laisse : toute sa largeur se touche. */
+.garde {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: var(--touch-min);
+}
+.garde:has(input) {
+  cursor: pointer;
+}
+.garde input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+.lignes .garde .qui {
+  flex: 1;
+}
+@media (max-width: 760px) {
+  .garde:has(input) + .combien {
+    padding-left: calc(18px + var(--space-3));
+  }
+}

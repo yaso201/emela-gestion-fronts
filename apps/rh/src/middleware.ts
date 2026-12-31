@@ -23,6 +23,10 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/recrutement': ['manager', 'gest_rh', 'dir', 'admin'],
   // Les départs : la RH demande, la direction décide, la paie solde.
   '/separations': ['gest_rh', 'paie', 'dir', 'admin'],
+  // Maternité, maladie, accident : la RH demande, la direction décide, la paie suit ce que la CNSS doit.
+  '/absences': ['gest_rh', 'paie', 'dir', 'admin'],
+  // La gestionnaire RH ne lit aucun salaire : le serveur la refuse, et la page le dit.
+  '/augmentations': ['gest_rh', 'paie', 'dir', 'admin'],
   '/evaluations': ['gest_rh', 'dir', 'admin'],
   '/paie': ['paie', 'finance', 'dir', 'admin'],
   '/paie/controle': ['paie', 'finance', 'dir'],
@@ -116,6 +120,10 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/separations/avant': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/separations/geste': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/separations/piece': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/absences/geste': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/absences/piece': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/augmentations/geste': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/augmentations/piece': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
   '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
   '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
@@ -163,6 +171,8 @@ const API_FERMEES = [
   '/api/primes/',
   '/api/contrats/',
   '/api/separations/',
+  '/api/absences/',
+  '/api/augmentations/',
   '/api/vacataires/',
   '/api/factures/',
   '/api/scolarite/',
