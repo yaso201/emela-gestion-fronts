@@ -27,6 +27,7 @@ export type Compte =
   | 'compta'
   | 'compta2'
   | 'paye'
+  | 'retenu'
   | 'collegue'
   | 'drh'
   | 'chefcompta'
@@ -104,6 +105,13 @@ export class Base {
     expect(r.ok(), `modification ${doctype} : ${r.status()}`).toBeTruthy();
   }
 
+  /** Le code que rend le serveur à une écriture directe sur la fiche. */
+  async tenter(doctype: string, nom: string, data: Record<string, unknown>): Promise<number> {
+    return (
+      await this.api.put(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`, { data })
+    ).status();
+  }
+
   async creer(doctype: string, valeurs: Record<string, unknown>): Promise<string> {
     const r = await this.api.post(`/api/resource/${encodeURIComponent(doctype)}`, { data: valeurs });
     expect(r.ok(), `création ${doctype} : ${r.status()}`).toBeTruthy();
@@ -146,6 +154,24 @@ export async function sessionVivante(sid: string, jeton = false): Promise<boolea
   await api.dispose();
   return vivante;
 }
+
+/** Un vrai PDF d'une page : le serveur l'ouvre avant de le garder. */
+export const PDF = (() => {
+  let texte = '%PDF-1.4\n';
+  const objets = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>',
+  ];
+  const places = objets.map((o, i) => {
+    const place = texte.length;
+    texte += `${i + 1} 0 obj${o}endobj\n`;
+    return `${String(place).padStart(10, '0')} 00000 n \n`;
+  });
+  const table = texte.length;
+  texte += `xref\n0 4\n0000000000 65535 f \n${places.join('')}trailer<</Size 4/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
+  return Buffer.from(texte);
+})();
 
 // ------------------------------------------------------------------ la paie
 

@@ -46,7 +46,6 @@ export {
   getOnboardingRequests,
   createOnboardingRequest,
   decideOnboardingRequest,
-  createEmployeeFromRequest,
   getAccessAudit,
   getAccessReview,
   recordAccessReview,
@@ -103,12 +102,16 @@ import type { Prime } from '../client/paie';
 export * from '../client/paie';
 export * from '../client/paiement';
 export * from '../client/rappels';
+export * from '../client/retenues';
+export * from '../client/embauche';
 export * from '../client/pieces';
 export * from '../client/suspensions';
 export * from '../client/vacataires';
 export * from '../paie-textes';
 export * from '../paiement-textes';
 export * from '../rappels-textes';
+export * from '../retenues-textes';
+export * from '../embauche-textes';
 export * from '../vacataires-textes';
 export * from '../mois';
 export { RefusServeur } from '../../erreurs';

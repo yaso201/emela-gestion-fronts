@@ -27,6 +27,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paie/controle': ['paie', 'finance', 'dir'],
   // Le responsable RH demande un rappel ; le reste de la paie lui est fermé.
   '/paie/rappels': ['paie', 'gest_rh', 'dir', 'admin'],
+  // Mêmes personnes : le responsable RH saisit une retenue. Le serveur tranche sur le rôle exact.
+  '/paie/retenues': ['paie', 'gest_rh', 'dir', 'admin'],
   // La comptabilité n'y lit que des totaux ; les trois autres pages portent des noms et des comptes.
   '/paiement': ['paie', 'finance', 'dir'],
   '/paiement/cheques': VOIENT_LES_MONTANTS,
@@ -75,7 +77,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   // HR_APPROVER_ROLES (HR User / Payroll User / Director / System Manager).
   '/courriers': ['gest_rh', 'paie', 'dir', 'admin'],
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
-  '/onboarding': ['admin', 'gestion_sm'],
+  // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
+  '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   '/parametres': ['admin', 'gestion_sm'],
   '/audit-acces': ['admin', 'dir'],
 };
@@ -89,7 +92,7 @@ const API_PROFILES: Record<string, string[]> = {
   // (Directeur valide ≠ demandeur, RH crée ≠ validateur).
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],
   '/api/recrutement/validation': ['dir', 'admin'],
-  '/api/recrutement/creation': ['gest_rh', 'admin'],
+  '/api/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
   '/api/contrats/creer': ['gest_rh', 'admin'],
   '/api/contrats/suspendre': ['gest_rh', 'admin'],
@@ -115,6 +118,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
   '/api/paie/rappel': ['paie', 'gest_rh', 'dir', 'admin'],
+  '/api/paie/retenue': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/piece': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/personnes': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,

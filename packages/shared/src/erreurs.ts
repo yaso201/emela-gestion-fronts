@@ -1,7 +1,7 @@
 /* ============================================================
    @emela/shared — Les refus du serveur, dits en français clair.
    ------------------------------------------------------------
-   Frappe explique ses refus (`_server_messages`), mais parfois en anglais,
+   Frappe explique ses refus (`_server_messages`), mais en anglais ou mot à mot,
    avec du HTML et des adresses du bureau. Ici : on lit la raison, on la
    nettoie, on traduit les refus connus. Une raison qu'on ne sait pas dire
    en français n'est PAS montrée brute : la page dit sa phrase de repli.
@@ -21,41 +21,69 @@ export class RefusServeur extends Error {
   }
 }
 
-/** Refus connus de Frappe / HRMS (anglais) → français. `$1` reprend un groupe. */
+/** Refus connus de Frappe / HRMS → notre phrase. `$1` reprend un groupe. Un site en français reçoit leur traduction, mot
+ *  à mot et pleine de termes du bureau : chaque motif lit les deux langues (`tests/statique/refus-du-cadre.test.mjs`). */
 const TRADUCTIONS: [RegExp, string][] = [
   // Congés
-  [/has already applied for/i, 'Vous avez déjà une demande de congé sur tout ou partie de ces dates.'],
-  [/insufficient leave balance|not enough leave balance/i, 'Votre solde ne couvre pas cette demande.'],
-  [/application period cannot be outside leave allocation/i, 'Aucun droit à congé n’est ouvert pour ces dates.'],
   [
-    /cannot be across two (non-consecutive )?(leave )?allocation/i,
+    /has already applied for|a déjà postulé pour/i,
+    'Vous avez déjà une demande de congé sur tout ou partie de ces dates.',
+  ],
+  [
+    /insufficient leave balance|not enough leave balance|solde (de sortie|du congé est) insuffisant|pas assez de solde de congés/i,
+    'Votre solde ne couvre pas cette demande.',
+  ],
+  [
+    /application period cannot be outside leave allocation|hors de la période d.allocation de congé/i,
+    'Aucun droit à congé n’est ouvert pour ces dates.',
+  ],
+  [
+    /cannot be across two (non-consecutive )?(leave )?allocation|(être sur|dépasser) deux (périodes d.)?allocations/i,
     'La demande est à cheval sur deux périodes de droits : faites deux demandes.',
   ],
   [
-    /leave applications? are holidays|applying for leave are holidays/i,
+    /leave applications? are holidays|applying for leave are holidays|vous demandez un congé sont des jour/i,
     'Ces jours sont déjà chômés : aucun congé à poser.',
   ],
-  [/to date cannot be before from date/i, 'La date de fin est avant la date de début.'],
-  [/cannot be longer than (\d+)/i, 'Ce type de congé est limité à $1 jours d’affilée.'],
-  [/backdated leave application/i, 'Un congé déjà passé ne se demande pas ici : adressez-vous aux RH.'],
-  [/salary already processed for period/i, 'La paie de cette période est déjà faite : adressez-vous aux RH.'],
-  [/holiday list/i, 'Le calendrier des jours fériés n’est pas réglé pour votre dossier : adressez-vous aux RH.'],
+  [
+    /to date cannot be before from date|date de fin ne peut (pas )?être antérieure à la date de début/i,
+    'La date de fin est avant la date de début.',
+  ],
+  [
+    /(?:cannot be longer than|ne peu(?:t|vent)(?: pas)? être plus longs? que) (\d+)/i,
+    'Ce type de congé est limité à $1 jours d’affilée.',
+  ],
+  [
+    /backdated leave application|demandes? de congé (antidatée|rétrodatée)/i,
+    'Un congé déjà passé ne se demande pas ici : adressez-vous aux RH.',
+  ],
+  [
+    /salary already processed for period|salaire déjà traité pour la période/i,
+    'La paie de cette période est déjà faite : adressez-vous aux RH.',
+  ],
+  [
+    /holiday list|liste (de|des) (vacances|fêtes|jours fériés|jours non travaillés)/i,
+    'Le calendrier des jours fériés n’est pas réglé pour votre dossier : adressez-vous aux RH.',
+  ],
   [/self-approval for leaves/i, 'Vous ne pouvez pas valider votre propre congé.'],
   // Mot de passe
   [/incorrect password/i, 'Le mot de passe actuel est inexact.'],
   [/password size exceeded/i, 'Le nouveau mot de passe est trop long.'],
   [
-    /easy to guess|commonly used password|very common password|top-\d+ common|better add a few more|repeated words|recent years|associated with you|uncommon words|don't help very much|keyboard pattern/i,
+    /easy to guess|commonly used password|very common password|top-\d+ common|better add a few more|repeated words|recent years|associated with you|uncommon words|harder to guess|common phrases|do(es)?n't help very much|keyboard pattern|facile à deviner|faciles à deviner|difficiles à deviner|mot de passe (très )?commun|mot de passe couramment|évite[zr] les (dates et les )?années|quelques lettres ou un autre mot|mots et les caractères répétés|phrases courantes|n.aident pas beaucoup|ne contribue pas beaucoup|(modèles|motif) de clavier/i,
     'Le nouveau mot de passe est trop facile à deviner : allongez-le, évitez les mots courants, les suites et les dates.',
   ],
   // Droits
   [
-    /do not have (enough )?permission|not permitted|not allowed to access|does not have (doctype )?access|insufficient permission/i,
+    /do not have (enough )?permission|not permitted|not allowed to access|does not have (doctype )?access|insufficient permission|accès au type de document via|n.a pas accès à ce document|^autorisation insuffisante pour|^(non autorisé|pas permis)|pas autorisé à accéder à cet(te page| enregistrement)|suffisamment d.autorisations/i,
     'Votre compte n’a pas le droit de faire cela.',
   ],
   // Saisie
-  [/could not find/i, 'Une des valeurs saisies n’existe pas.'],
-  [/mandatory|value missing/i, 'Il manque une information obligatoire.'],
+  [/could not find|^impossible de trouver/i, 'Une des valeurs saisies n’existe pas.'],
+  [
+    /mandatory|value missing|valeur (absente|manquante) pour|^champs? obligatoires?( requis)? |^(renseignements )?obligatoires?( manquants)? :/i,
+    'Il manque une information obligatoire.',
+  ],
 ];
 
 /** Messages d'accompagnement de Frappe, sans rapport avec le refus. */
