@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { francs, RefusServeur, repondre } from '@emela/shared/rh-data';
 import {
   ARGENT_INCERTAIN,
+  aVerifier,
   cursus,
   direFaitScolarite,
   direNouveauPrix,
@@ -23,6 +24,7 @@ export const prerender = false;
 const TEXTES = [
   'frais', 'montant', 'mode', 'reference', 'versement', 'motif', 'jour', 'arrete', 'piece', 'demande', 'niveau', 'paiement',
   'annee', 'debut', 'fin', 'tarif', 'lu', 'programme', 'droits', 'scolarite', 'acompte', 'matricule', 'caissier', 'cause',
+  'remise', 'issue', 'nom', 'prenoms', 'naissance', 'telephone', 'papier',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -68,6 +70,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const rep = await faireGesteScolarite(geste, corps);
     const autre = await faitParUnAutre(geste, corps);
     if (autre) return repondre({ error: autre, recharger: true }, 400);
+    const relire = aVerifier(geste, rep);
+    if (relire) return repondre(relire, 400);
     const rien = sansEffet(geste, rep, corps);
     if (rien) return repondre({ error: rien, type: 'SansEffet' }, 400);
     return repondre({ ...direFaitScolarite(geste, rep, corps), ecriture: rep.payment_name });

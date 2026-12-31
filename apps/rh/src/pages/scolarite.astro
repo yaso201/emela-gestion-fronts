@@ -6,7 +6,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Vide from '../components/Vide.astro';
 import Panne from '../components/scolarite/Panne.astro';
 import { direPanne } from '../components/scolarite/lire';
-import { chercherEtudiants, cursus } from '@emela/shared/scolarite';
+import { chercherEtudiants, cursus, jour } from '@emela/shared/scolarite';
 import type { Etudiant, Page } from '@emela/shared/scolarite';
 
 // Un nom, un téléphone ne vont pas dans l'adresse : les serveurs la notent, et le poste la garde.
@@ -22,6 +22,7 @@ if (cherche) {
   }
 }
 const sansNom = trouves?.rows.some((e) => !e.student_name);
+const memeNom = trouves?.rows.some((e) => e.date_of_birth);
 ---
 
 <Layout title="Guichet" page="scolarite">
@@ -70,6 +71,7 @@ const sansNom = trouves?.rows.some((e) => !e.student_name);
                         <small>
                           {e.student_id} · {cursus(e)}
                           {e.phone && ` · ${e.phone}`}
+                          {e.date_of_birth && ` · naissance le ${jour(e.date_of_birth)}`}
                         </small>
                       </span>
                       <a
@@ -84,8 +86,13 @@ const sansNom = trouves?.rows.some((e) => !e.student_name);
                 </ul>
                 {sansNom && (
                   <p class="bloc-note">
-                    « Nom inconnu » : la gestion n’a pas encore reçu le nom. Vérifiez sa carte, et cherchez par
-                    matricule.
+                    « Nom inconnu » : la gestion n’a pas encore reçu le nom. Cherchez par matricule, ouvrez son compte,
+                    puis écrivez son nom d’après sa carte.
+                  </p>
+                )}
+                {memeNom && (
+                  <p class="bloc-note" data-meme-nom>
+                    Plusieurs personnes portent le même nom : comparez la date de naissance avec sa carte.
                   </p>
                 )}
                 {trouves.pages > 1 && (

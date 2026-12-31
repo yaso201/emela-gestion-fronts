@@ -127,8 +127,16 @@ export const getDossierVacataire = async (dossier: string): Promise<DossierVacat
 export const fixerFin = (dossier: string, fin: string, lu: string): Promise<unknown> =>
   resourceUpdate('Employee', dossier, { contract_end_date: fin, modified: lu });
 /** Le même dossier, un nouveau contrat : jamais un second dossier. */
-export const reengagerVacataire = (dossier: string, debut: string, fin: string): Promise<{ status: string }> =>
-  writeMethod(`${ENGAGER}.reengage_vacataire`, { employee: dossier, start_date: debut, contract_end_date: fin });
+export const reengagerVacataire = async (dossier: string, debut: string, fin: string): Promise<{ status: string }> => {
+  const rendu = await writeMethod<{ status: string; account_stays_closed?: boolean }>(`${ENGAGER}.reengage_vacataire`, {
+    employee: dossier,
+    start_date: debut,
+    contract_end_date: fin,
+  });
+  return { status: rendu.account_stays_closed ? `${COMPTE_FERME}${rendu.status}` : rendu.status };
+};
+/** Devant le statut du campus : un administrateur avait fermé son compte, et le nouveau contrat ne le rouvre pas. */
+export const COMPTE_FERME = 'compte_ferme:';
 const COORDONNEES = ['bank_name', 'bank_ac_no', 'iban', 'mobile_money_operator', 'mobile_money_number'];
 /** Une fiche se corrige telle qu'on l'a lue : `lu` part avec elle, et seuls les champs changés partent. Sans quoi une page
  *  ouverte ce matin remettrait l'ancien compte bancaire, sans rien dire. */

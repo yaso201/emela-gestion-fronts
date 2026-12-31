@@ -4,7 +4,7 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
-const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
+const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
@@ -53,6 +53,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/retards': SCOLARITE,
   '/scolarite/grille': SCOLARITE,
   '/scolarite/mauvais-prix': SCOLARITE,
+  '/scolarite/banque': SCOLARITE,
+  '/scolarite/inscrits': SCOLARITE,
+  '/scolarite/reprise': SCOLARITE,
   // Réduire, arrêter, rendre : la finance demande, la direction approuve, et chacun lit tout.
   '/scolarite/ajuster': SCOLARITE,
   '/scolarite/arrets': SCOLARITE,
@@ -82,6 +85,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   '/parametres': ['admin', 'gestion_sm'],
   '/audit-acces': ['admin', 'dir'],
+  // La direction y marque « à retirer » ; elle ne retire rien.
+  '/comptes': ['admin', 'gestion_sm', 'dir'],
 };
 
 // Défense en profondeur pour les routes API d'ÉCRITURE sensibles : le back gate
@@ -100,6 +105,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
+  '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
+  '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
   '/api/factures/transmission': ['gest_rh', 'dir', 'admin'],
@@ -112,7 +119,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/geste': ['gest_rh', 'paie', 'finance', 'admin'],
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
-  '/api/scolarite/geste': ['finance'],
+  // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
+  '/api/scolarite/geste': ['finance', 'dir'],
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
@@ -144,6 +152,8 @@ const API_FERMEES = [
   '/api/factures/',
   '/api/scolarite/',
   '/api/beneficiaires/',
+  '/api/comptes/',
+  '/api/audit-acces/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {

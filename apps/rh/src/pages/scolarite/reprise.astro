@@ -1,0 +1,466 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireAnnonce, lireRepris, nommer } from '@emela/shared/scolarite';
+import type { Annonce, ListeRepris, Repris } from '@emela/shared/scolarite';
+
+const tous = Astro.url.searchParams.get('voir') === 'tous';
+let liste: ListeRepris | null = null;
+let annonce: Annonce | null = null;
+let refus = '';
+try {
+  [liste, annonce] = await Promise.all([lireRepris(tous, pageDemandee(Astro.url)), lireAnnonce()]);
+} catch (e) {
+  refus = direPanne(e, 'reprise');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+/** Vingt étudiants relus d'abord ; le reste de l'ancien registre n'entre qu'après. */
+const PREMIERS = 20;
+const relus = liste ? liste.total - liste.left : 0;
+const s = (n: number) => (n > 1 ? 's' : '');
+const fin = liste?.end;
+const finie = fin?.state === 'ended' || fin?.state === 'reopening';
+const demandee = fin?.state === 'ending' || fin?.state === 'reopening';
+const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student_id}`;
+---
+
+<Layout title="Reprise" page="scolarite-reprise">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Les étudiants de l’ancien suivi</h1>
+        <p class="sub">
+          Chaque compte se relit contre l’ancien registre, par une autre personne que celle qui l’a importé.
+        </p>
+      </div>
+    </div>
+    <div class="em-alert em-alert--warning entete" data-protection>
+      <div class="em-alert-body">
+        <span class="em-alert-text">
+          <b>Le classeur rempli porte de vrais noms et de vrais montants.</b> Il reste sur un seul ordinateur de l’université,
+          dans un dossier chiffré. Jamais par courriel, messagerie ou clé USB, jamais dans une conversation avec une IA. Après
+          l’import et sa relecture, effacez-le, et videz la corbeille.
+        </span>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      liste && liste.total === 0 && (
+        <div class="rh-card">
+          <Vide title="Personne n’a encore été repris" icon="i-users">
+            Le classeur « Étudiants » se télécharge et s’importe au bureau, sur la fiche « Reprise ». Commencez par
+            vingt étudiants : ils apparaîtront ici, à relire.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      liste && annonce && liste.total > 0 && (
+        <>
+          <section class="rh-card bloc" aria-label="Où en est-on">
+            <dl class="sommes">
+              <div>
+                <dt>Repris</dt>
+                <dd class="num" data-somme="repris">
+                  {liste.total}
+                </dd>
+              </div>
+              <div>
+                <dt>Relus</dt>
+                <dd class="num" data-somme="relus">
+                  {relus}
+                </dd>
+              </div>
+              <div>
+                <dt>À relire</dt>
+                <dd class="num" data-somme="a-relire">
+                  {liste.left}
+                </dd>
+              </div>
+            </dl>
+            <p class="bloc-note">
+              {finie
+                ? 'La reprise est terminée : plus rien ne s’importe, et plus personne n’en sort.'
+                : relus < PREMIERS
+                  ? `Le reste du registre s’importe quand ${PREMIERS} comptes sont relus : il en manque ${PREMIERS - relus}. Une erreur vue sur vingt étudiants ne se répète pas sur tous.`
+                  : 'Les vingt premiers sont relus : le reste du registre peut s’importer.'}
+            </p>
+          </section>
+
+          <section class="rh-card bloc" aria-label="Les comptes">
+            <div class="bloc-tete">
+              <h2>{tous ? 'Tous les comptes repris' : 'Ceux qui vous attendent'}</h2>
+              <a
+                class="em-btn em-btn--ghost em-btn--sm"
+                href={tous ? '/scolarite/reprise' : '/scolarite/reprise?voir=tous'}
+              >
+                {tous ? 'Voir seulement ceux qui attendent' : 'Voir aussi les comptes relus'}
+              </a>
+            </div>
+            {liste.rows.length === 0 && (
+              <Vide title="Tous les comptes sont relus" icon="i-check">
+                Plus rien à comparer avec l’ancien registre.
+              </Vide>
+            )}
+            <ul class="lignes">
+              {liste.rows.map((r) => (
+                <li data-repris={r.student_id}>
+                  <span class="qui">
+                    <b>{nommer(r.student_name, r.student_id)}</b>
+                    <small>
+                      {r.student_id} · dû {francs(r.due)}
+                    </small>
+                  </span>
+                  <span class="combien num">
+                    {francs(r.outstanding)}
+                    <small>reste</small>
+                  </span>
+                  <span class="etat">
+                    {r.is_checked && (
+                      <StatusBadge variant="success" sm>
+                        Relu
+                      </StatusBadge>
+                    )}
+                    <a
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      href={`/scolarite/etudiant?matricule=${encodeURIComponent(r.student_id)}`}
+                      aria-label={`Lire le compte : ${nommer(r.student_name, r.student_id)}`}
+                    >
+                      Lire le compte
+                    </a>
+                    {r.can_check && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="relire_repris"
+                        data-valeurs={json({ matricule: r.student_id, lu: String(r.outstanding) })}
+                        data-textes={json({ du: francs(r.due), reste: francs(r.outstanding) })}
+                        data-sujet={`${nommer(r.student_name, r.student_id)}, ${r.student_id}`}
+                        aria-label={`Conforme à l’ancien registre : ${nommer(r.student_name, r.student_id)}`}
+                      >
+                        Conforme
+                      </button>
+                    )}
+                    {r.can_announce && annonce!.students > 0 && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="annoncer_un"
+                        data-valeurs={json({ matricule: r.student_id })}
+                        data-textes={json({ reste: francs(r.outstanding) })}
+                        data-sujet={qui(r)}
+                        aria-label={`Annoncer au campus : ${nommer(r.student_name, r.student_id)}`}
+                      >
+                        Annoncer
+                      </button>
+                    )}
+                    {r.can_ask_removal && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="retirer_repris"
+                        data-valeurs={json({ matricule: r.student_id })}
+                        data-sujet={qui(r)}
+                        aria-label={`C’est faux : retirer de la reprise, ${nommer(r.student_name, r.student_id)}`}
+                      >
+                        C’est faux
+                      </button>
+                    )}
+                  </span>
+                  {r.removal && (
+                    <div class="retrait" data-retrait>
+                      <p>
+                        {r.removal.is_mine ? 'Vous demandez' : `${r.removal.asked_by_name} demande`} son retrait : «{' '}
+                        {r.removal.reason} »
+                      </p>
+                      {r.removal.can_confirm && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="confirmer_retrait"
+                          data-valeurs={json({ matricule: r.student_id })}
+                          data-textes={json({ motif: r.removal.reason })}
+                          data-sujet={qui(r)}
+                          aria-label={`Confirmer le retrait : ${nommer(r.student_name, r.student_id)}`}
+                        >
+                          Confirmer le retrait
+                        </button>
+                      )}
+                      {r.removal.can_drop && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="garder_repris"
+                          data-valeurs={json({ matricule: r.student_id })}
+                          data-sujet={qui(r)}
+                          aria-label={`Le garder dans la reprise : ${nommer(r.student_name, r.student_id)}`}
+                        >
+                          Le garder
+                        </button>
+                      )}
+                      {r.removal.is_mine && <small>Un autre responsable de la finance le confirme.</small>}
+                    </div>
+                  )}
+                  {r.is_importer && !r.is_checked && !r.removal && liste!.can_check && !lit && (
+                    <small class="autre">C’est vous qui l’avez importé : une autre personne le relit.</small>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p class="bloc-note">
+              {finie
+                ? 'Un compte est faux ? Il se corrige maintenant sur sa page, par une remise, une pénalité ou l’annulation d’un versement. Ou deux responsables rouvrent la reprise.'
+                : 'Un compte est faux ? « C’est faux » le retire de la reprise, à deux. Corrigez ensuite sa ligne dans le classeur, et réimportez-la. Rien ne passe par la caisse.'}
+            </p>
+            <Pages {...liste} de="étudiants" />
+          </section>
+
+          {annonce.students > 0 && (
+            <section class="rh-card bloc" aria-label="Annoncer au campus" data-annonce>
+              <h2>Annoncer au campus</h2>
+              <p>
+                Le campus ne sait encore rien de {annonce.students} étudiant{s(annonce.students)} repris. Une fois
+                annoncés, il lit ce que chacun doit.
+              </p>
+              <p data-retards>
+                <b>{`Il en verrait ${annonce.late} en retard,`}</b>
+                {`dont ${annonce.late_thirty_days} depuis trente jours ou plus. Il leur reste ${francs(annonce.outstanding)} à payer, tous ensemble.`}
+              </p>
+              <p class="bloc-note">
+                {annonce.days_are_sent
+                  ? 'Le campus reçoit le nombre de jours de retard : il peut fermer ses services à ceux qui dépassent trente jours, dès l’annonce.'
+                  : 'Le nombre de jours de retard ne part pas : aujourd’hui, le campus ne ferme rien de lui-même.'}
+              </p>
+              {annonce.can_announce ? (
+                <div class="actions">
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="annoncer"
+                    data-valeurs={json({ lu: String(annonce.students) })}
+                    data-textes={json({
+                      combien: `${annonce.students} étudiant${s(annonce.students)}`,
+                      retard: `${annonce.late} en retard, dont ${annonce.late_thirty_days} depuis trente jours ou plus.`,
+                      reste: liste.left
+                        ? `${liste.left} compte${s(liste.left)} n’${liste.left > 1 ? 'ont' : 'a'} encore été relu${s(liste.left)} par personne : le campus lirait peut-être un montant faux.`
+                        : '',
+                    })}
+                  >
+                    Annoncer au campus
+                  </button>
+                </div>
+              ) : (
+                !lit && <p class="bloc-note">Ce geste revient au responsable de la finance.</p>
+              )}
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-label="Fin de la reprise" data-fin={fin!.state}>
+            <h2>{finie ? 'La reprise est terminée' : 'Fin de la reprise'}</h2>
+            <p>
+              {finie
+                ? `Terminée le ${jour(fin!.confirmed_on!.slice(0, 10))} par ${fin!.confirmed_by_name}.`
+                : 'Quand tout l’ancien registre est ici, et relu, fermez la reprise : plus personne n’importera ni ne retirera un compte par erreur.'}
+            </p>
+            {demandee && (
+              <p data-demandee>
+                {`${fin!.is_mine ? 'Vous demandez' : `${fin!.asked_by_name} demande`} de la ${finie ? 'rouvrir' : 'terminer'}.`}
+                {fin!.is_mine && ' Un autre responsable de la finance le confirme.'}
+              </p>
+            )}
+            {fin!.can_change && (
+              <div class="actions">
+                {demandee ? (
+                  <>
+                    {!fin!.is_mine && (
+                      <button
+                        class="em-btn em-btn--primary"
+                        data-ouvre="finir_reprise"
+                        data-valeurs={json({ issue: 'confirm' })}
+                        data-traits={finie ? 'rouvrir' : `finir ${liste.left ? 'reste' : ''}`}
+                      >
+                        Confirmer
+                      </button>
+                    )}
+                    <button
+                      class="em-btn em-btn--ghost"
+                      data-ouvre="finir_reprise"
+                      data-valeurs={json({ issue: 'drop' })}
+                      data-traits="renoncer"
+                    >
+                      Y renoncer
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    class="em-btn em-btn--secondary"
+                    data-ouvre="finir_reprise"
+                    data-valeurs={json({ issue: 'ask' })}
+                    data-traits={finie ? 'rouvrir' : `finir ${liste.left ? 'reste' : ''}`}
+                  >
+                    {finie ? 'Rouvrir la reprise' : 'Terminer la reprise'}
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    liste?.rows.some((r) => r.can_check) && (
+      <Tiroir
+        geste="relire_repris"
+        titre="Conforme à l’ancien registre"
+        bouton="Je l’ai relu, il est conforme"
+        route={ROUTE}
+      >
+        <dl class="chiffres">
+          <div>
+            <dt>Dû</dt>
+            <dd class="num" data-dit="du" />
+          </div>
+          <div>
+            <dt>Reste</dt>
+            <dd class="num" data-dit="reste" />
+          </div>
+        </dl>
+        <p class="tiroir-texte">
+          Vous avez l’ancien registre sous les yeux. Son nom, chaque versement avec sa date et son numéro de reçu, et ce
+          reste : tout est pareil. Votre nom reste sur cette relecture.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    annonce?.can_announce && (
+      <Tiroir geste="annoncer" titre="Annoncer au campus" bouton="Annoncer" route={ROUTE}>
+        <p class="tiroir-texte">
+          <b data-dit="combien" /> : <span data-dit="retard" />
+        </p>
+        <p class="tiroir-texte" data-dit="reste" />
+        <p class="tiroir-texte">Ce qui est parti ne se reprend pas. Un paiement reçu ensuite corrige le solde.</p>
+      </Tiroir>
+    )
+  }
+  {
+    liste?.rows.some((r) => r.can_announce) && (
+      <Tiroir geste="annoncer_un" titre="Annoncer au campus" bouton="L’annoncer" route={ROUTE}>
+        <p class="tiroir-texte">
+          Le campus lira qu’il lui reste <b data-dit="reste" /> à payer. Utile s’il vient de payer, et que le campus le
+          retient encore. Les autres attendent toujours.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    liste?.rows.some((r) => r.can_ask_removal) && (
+      <Tiroir geste="retirer_repris" titre="Retirer de la reprise" bouton="Demander le retrait" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Un montant, une filière, un matricule ou un versement ne va pas. Tout ce que la reprise a écrit pour cet
+          étudiant s’efface, sans caisse ni écriture, puis sa ligne corrigée se réimporte. Un autre responsable de la
+          finance le confirme.
+        </p>
+        <Champ nom="motif" libelle="Qu’est-ce qui est faux ?" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+  {
+    liste?.rows.some((r) => r.removal?.can_confirm) && (
+      <Tiroir geste="confirmer_retrait" titre="Confirmer le retrait" bouton="Le retirer" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          « <span data-dit="motif" /> »
+        </p>
+        <p class="tiroir-texte">
+          Vous l’avez vu dans l’ancien registre. Ses frais et ses versements repris s’effacent, et une copie en reste
+          aux documents supprimés. S’il est inscrit au campus, sa facture d’ici ne bouge pas.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    liste?.rows.some((r) => r.removal?.can_drop) && (
+      <Tiroir geste="garder_repris" titre="Le garder dans la reprise" bouton="Le garder" route={ROUTE}>
+        <p class="tiroir-texte">La demande s’efface. Son compte reste à relire contre l’ancien registre.</p>
+      </Tiroir>
+    )
+  }
+  {
+    liste && liste.total > 0 && fin?.can_change && (
+      <Tiroir geste="finir_reprise" titre="La fin de la reprise" bouton="Confirmer" route={ROUTE}>
+        <p class="tiroir-texte" data-si="reste">
+          <b>{`${liste.left} compte${s(liste.left)} n’${liste.left > 1 ? 'ont' : 'a'} encore été relu${s(liste.left)} par personne.`}</b>{' '}
+          Faux, ils ne pourront plus sortir de la reprise.
+        </p>
+        <p class="tiroir-texte" data-si="finir">
+          Plus rien ne s’importera, et plus personne ne sortira de la reprise. Un autre responsable de la finance est
+          nécessaire pour la terminer, et pour la rouvrir.
+        </p>
+        <p class="tiroir-texte" data-si="rouvrir">
+          L’import et le retrait redeviennent possibles. Deux responsables de la finance sont nécessaires.
+        </p>
+        <p class="tiroir-texte" data-si="renoncer">
+          La demande s’efface : la reprise reste comme elle est.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .bloc h2 {
+    font-size: var(--text-md);
+    margin: 0;
+  }
+  .autre {
+    flex: 1 1 100%;
+  }
+  .lignes .etat {
+    flex-basis: 440px;
+    gap: var(--space-2);
+  }
+  .retrait {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+  }
+  .retrait p {
+    flex: 1 1 100%;
+    margin: 0;
+  }
+  .combien {
+    text-align: right;
+  }
+  .combien small {
+    display: block;
+    font-family: var(--font-sans, inherit);
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+  @media (max-width: 760px) {
+    .lignes .etat {
+      flex-basis: 100%;
+    }
+    .combien,
+    .combien small {
+      display: inline;
+      text-align: left;
+    }
+  }
+</style>

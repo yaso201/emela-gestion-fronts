@@ -142,7 +142,7 @@ const REFUS_CONNEXION: Record<string, string> = {
   code: 'Ce code n’est pas le bon, ou il a trop attendu. Recommencez : votre mot de passe, puis le code affiché à ce moment-là.',
   attente: 'Trop de temps a passé. Écrivez de nouveau votre mot de passe.',
   bloque: 'Trop d’essais, sur ce compte ou un autre. Attendez une minute, puis recommencez.',
-  perime: 'Votre mot de passe est trop ancien. Demandez à l’administrateur de le renouveler.',
+  perime: 'Votre mot de passe est trop ancien. Choisissez-en un autre par « Mot de passe oublié ? ».',
   envoi:
     'Votre mot de passe est bon, mais le courriel n’a pas pu partir. Réessayer n’y changera rien : prévenez l’administrateur.',
   serveur: 'Le serveur n’a pas répondu. Votre mot de passe n’est pas en cause : réessayez dans un instant.',

@@ -1,7 +1,7 @@
 """Données et comptes fictifs des parcours d'écran, pour un bench Frappe de développement.
 
 Depuis le dossier `sites` du bench :
-    ../env/bin/python <dépôt>/tests/ecrans/banc/donnees.py gestion-dev /chemin/hors-depot/comptes.json
+    ../env/bin/python <dépôt>/tests/ecrans/banc/donnees.py gestion-dev /chemin/hors-depot/comptes.json [--courriel]
 
 Le fichier des comptes est celui que lit EMELA_COMPTES. Les mots de passe sont tirés ici, écrits en 600, jamais
 affichés. Relancé, le script garde les comptes et ôte ce que les parcours précédents ont laissé.
@@ -14,9 +14,11 @@ import sys
 from pathlib import Path
 
 import frappe
+from frappe.installer import update_site_config
 from frappe.utils.password import update_password
 
-if len(sys.argv) != 3:
+COURRIEL = "--courriel" in sys.argv
+if len(sys.argv) != 3 + COURRIEL:
     sys.exit(__doc__)
 SITE, COMPTES = sys.argv[1], Path(sys.argv[2]).resolve()
 if not SITE.endswith(("-dev", "-test")):
@@ -163,9 +165,39 @@ if not frappe.db.exists("HR Letter", {"employee": employe}):
     for geste in (valider_lettre, signer_lettre, diffuser_lettre):
         geste(lettre)
 
-# --- Les comptes sans fiche : l'administrateur, et celui qui ouvre les accès ---
-compte("admin", "Admin", "System Manager")
+# --- L'administrateur, et celui qui ouvre les accès ---
+salarie("admin", "Admin", 38, "System Manager")   # rouvrir revient à une autre personne : il y faut deux dossiers
 compte("gestion", "Gestion", "Gestion SM")
+
+# --- comptes.spec.ts : un second administrateur, et trois comptes qu'on retire, ferme et rouvre ---
+salarie("admin2", "Second admin", 39, "System Manager")
+compte("oublieux", "Oublieux", "Payment User")
+compte("partant", "Partant", "HR User", "Payroll User")
+compte("endormi", "Endormi", "HR User")
+for cle in ("oublieux", "partant", "endormi"):
+    frappe.db.set_value("User", adresse(cle), {"enabled": 1, "reset_password_key": ""})
+    frappe.db.delete("Access Review", {"account": adresse(cle)})
+    frappe.clear_cache(user=adresse(cle))
+frappe.db.sql(
+    "update tabUser set creation = '2026-01-05', last_login = null, last_active = null where name = %s", adresse("endormi")
+)
+frappe.cache.delete_keys("mot-de-passe:")
+# Le lien du courriel mène ici. Le courriel, lui, n'est réglé que pendant le parcours, vers une boîte de la machine.
+update_site_config("password_page_url", "http://127.0.0.1:4321/mot-de-passe")
+# Un site « -dev » est muet. Le parcours du mot de passe a besoin d'un vrai départ : `--courriel` lève le silence, si aucun
+# compte ne mène hors de la machine. Sans l'option, le silence revient.
+dehors = frappe.get_all("Email Account", {"enable_outgoing": 1, "smtp_server": ["!=", "127.0.0.1"]}, pluck="name")
+assert not dehors, f"ces comptes de courriel sortent de la machine : {dehors}"
+update_site_config("mute_emails", 0 if COURRIEL else 1)
+for nom in frappe.get_all("Email Account", {"enable_outgoing": 1, "name": ["!=", "Parcours"]}, pluck="name", limit=1):
+    frappe.db.set_value("Email Account", nom, "default_outgoing", 0 if COURRIEL else 1)  # celui du banc ne mène à rien
+if not frappe.db.exists("Email Account", "Parcours"):
+    creer(
+        "Email Account", email_account_name="Parcours", email_id="parcours@exemple.test", enable_outgoing=0,
+        smtp_server="127.0.0.1", smtp_port="8025", no_smtp_authentication=1,
+    )
+# par la base : la fiche vérifierait la boîte, qui n'est ouverte que pendant le parcours
+frappe.db.set_value("Email Account", "Parcours", {"enable_outgoing": COURRIEL, "default_outgoing": COURRIEL})
 
 # --- La paie : ceux qui valident, et quatre salariés payés à part, que les autres parcours ne touchent pas ---
 salarie("finance", "Finance", 30, "Payment Manager", responsable=direction)
@@ -475,7 +507,8 @@ versements = frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais]
 avoirs = frappe.get_all("Fee Credit Note", {"student_fee": ["in", frais]}, pluck="name")
 admis = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "APP-RFG-%"]}, pluck="name")
 paiements = frappe.get_all("Applicant Fee Payment", {"applicant_fee": ["in", admis]}, pluck="name")
-for source in (*versements, *avoirs, *paiements):
+remises = frappe.get_all("Remise Banque", {"deposited_by": ["like", "rf-g-%"]}, pluck="name")
+for source in (*versements, *avoirs, *paiements, *remises):
     for ecriture in frappe.get_all("Journal Entry", {"cheque_no": ["like", f"UF-%{source}%"]}, pluck="name"):
         for table, champ in (("GL Entry", "voucher_no"), ("Payment Ledger Entry", "voucher_no"), ("Journal Entry Account", "parent")):
             frappe.db.delete(table, {champ: ecriture})
@@ -490,8 +523,10 @@ for table, champ, noms in (
 for motif in ("%ETU-RFG-%", "%APP-RFG-%", "%PERS-930%"):
     frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("Cash Closing", {"cashier": ["like", "rf-g-%"]})
+frappe.db.delete("Remise Banque", {"name": ["in", remises or ["—"]]})
 frappe.db.delete("Fee Tariff", {"program": ["in", list(PROGRAMMES)]})
-frappe.db.delete("UF Person", {"person_id": ["like", "PERS-930%"]})
+for motif in ("PERS-930%", "ATTENTE-ETU-RFG-%"):
+    frappe.db.delete("UF Person", {"person_id": ["like", motif]})
 for code, nom in PROGRAMMES.items():
     if not frappe.db.exists("UF Program Ref", code):
         creer("UF Program Ref", program_code=code, program_name=nom)
@@ -569,6 +604,31 @@ frappe.db.set_value("Student Fee Payment", hier, {
     "received_on": "2026-12-29 10:00:00", "confirmed_on": "2026-12-29 10:00:00",
     "accounting_status": "En échec", "accounting_error": "Le compte de caisse était fermé."
 })  # fmt: skip
+
+# Closes, jamais portées à la banque : deux soirs d'espèces, et les chèques d'un soir.
+for jour_clos, moyen, somme in (("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
+    clos = creer(
+        "Cash Closing", cashier=adresse("compta2"), closing_date=jour_clos, payment_mode=moyen, is_counted=1, counted_amount=somme,
+        difference_reason="Essai")  # fmt: skip
+    frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {
+        "expected_amount": somme, "difference": 0, "difference_reason": None, "status": "Clos"})  # fmt: skip
+# Deux du même nom : la date de naissance les distingue. Un troisième, dont personne n'a encore dit le nom.
+for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
+    inscrire(rang, "Nadia")
+    frappe.db.set_value("UF Person", {"person_id": f"PERS-930{rang}"}, {"last_name": "Rf-g Homonyme", "date_of_birth": naissance})
+inscrire(16)
+# Trois étudiants de l'ancien suivi, importés par l'administrateur : à jour, en retard, et avec une remise.
+from university_finance.api import takeover, takeover_exit  # noqa: E402
+
+frappe.db.delete("DefaultValue", {"defkey": takeover_exit.STATE})
+for rang, prenom, remise, verse, echeances in (
+    (17, "Odette", 0, 420000, None), (18, "Prosper", 0, 100000, [("2026-10-31", 300000), ("2027-03-31", 300000)]), (19, "Rachel", 60000, 540000, None),
+):  # fmt: skip
+    etudiant = f"ETU-RFG-{rang}"
+    personne = takeover.take_over_person(etudiant, prenom, "Rf-g Repris", f"200{rang - 15}-02-14")
+    repris = takeover.take_over_fee(
+        etudiant, personne, "Scolarite", ANNEE, "RFG", None, 600000, remission=remise, reason="Mérite", instalments=echeances)  # fmt: skip
+    takeover.take_over_payment(repris, "2026-10-15", verse, "Cheque", f"RFG-ANCIEN-{rang}")
 
 # --- Se connecter en deux temps (connexion.spec.ts, qui l'allume et l'éteint). Un passage tué en route l'a laissé allumé. ---
 from frappe.twofactor import clear_default, set_default  # noqa: E402

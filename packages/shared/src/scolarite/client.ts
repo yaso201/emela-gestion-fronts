@@ -21,6 +21,8 @@ export type Etudiant = {
   /** Vide : la personne n'est pas encore identifiée. */
   student_name: string | null;
   phone: string | null;
+  /** Seulement s'il en est un autre du même nom. */
+  date_of_birth: string | null;
   program: string;
   academic_level: string | null;
   academic_year: string;
@@ -68,6 +70,10 @@ export type Versement = {
   from_admission: boolean;
   /** Repris de l'admission, qui l'a retiré depuis : il s'annule ici, et rien ne se rend. */
   was_admission: boolean;
+  /** Au compte du mauvais étudiant : ce compte-ci peut l'en détacher. */
+  can_detach: boolean;
+  /** Repris de l'ancien suivi : ni écriture, ni caisse. */
+  is_taken_over: 0 | 1;
 };
 export type Avoir = {
   name: string;
@@ -86,6 +92,7 @@ export type Ajustement = {
   status: string;
   reason: string | null;
   applied_on: string | null;
+  is_taken_over: 0 | 1;
 };
 export type Frais = {
   name: string;
@@ -100,10 +107,28 @@ export type Frais = {
   unpaid_extra: number;
   financial_status: StatutFrais;
   can_pay: boolean;
+  is_taken_over: 0 | 1;
   instalments: Echeance[];
   payments: Versement[];
   credit_notes: Avoir[];
   adjustments: Ajustement[];
+};
+export type Identite = {
+  is_named: boolean;
+  /** Dit par le campus ou l'admission : il ne se corrige pas d'ici. */
+  is_confirmed: boolean;
+  first_name: string | null;
+  last_name: string | null;
+  date_of_birth: string | null;
+  source: string | null;
+  document: string | null;
+  written_by: string | null;
+  written_on: string | null;
+  /** Ce que le campus dit d'autre que nous. */
+  gap: string | null;
+  can_name: boolean;
+  documents: string[];
+  same_name: { student_id: string | null; date_of_birth: string | null; program: string | null }[];
 };
 export type Compte = {
   student_id: string;
@@ -114,6 +139,7 @@ export type Compte = {
   payment_modes: string[];
   /** Les caisses de ce compte closes aujourd'hui : plus rien n'y entre. */
   closed_modes: string[];
+  identity: Identite;
   fees: Frais[];
 };
 export const lireCompte = (student_id: string): Promise<Compte> => method(`${LIRE}.read_account`, { student_id });
@@ -183,9 +209,147 @@ export type CaisseOuverte = {
 export const lireCaissesOuvertes = (page = 1): Promise<Page<CaisseOuverte>> =>
   method(`${LIRE}.read_open_cash`, propre({ page }));
 
+// ------------------------------------------------------------------ la banque
+
+export type CaisseClose = {
+  name: string;
+  cashier_name: string;
+  day: string;
+  payment_mode: string;
+  /** Rien, pour qui doit encore lire le relevé. */
+  amount: number | null;
+};
+export type Remise = {
+  name: string;
+  reference: string;
+  payment_mode: string;
+  /** Rien, pour qui peut encore le lire au relevé. */
+  amount: number | null;
+  credited_amount: number;
+  gap: number;
+  /** Lu d'abord, s'il n'était pas la somme des caisses. */
+  first_reading: number | null;
+  first_read_by_name: string | null;
+  deposited_on: string;
+  deposited_by_name: string;
+  closings: CaisseClose[];
+  can_confirm: boolean;
+  can_withdraw: boolean;
+  can_settle: boolean;
+  /** Au-dessus du seuil : seule la direction le dit perdu. `is_for_me` : ce compte est à elle. */
+  needs_direction: boolean;
+  is_for_me: boolean;
+};
+export type RemiseRetiree = {
+  reference: string;
+  payment_mode: string;
+  amount: number;
+  deposited_on: string;
+  deposited_by_name: string;
+  withdrawn_on: string;
+  withdrawn_by_name: string;
+  reason: string;
+};
+export type Banque = {
+  to_deposit: CaisseClose[];
+  to_confirm: Remise[];
+  gaps: Remise[];
+  withdrawn: RemiseRetiree[];
+  can_deposit: boolean;
+};
+export const lireBanque = (): Promise<Banque> => method(`${API}.bank_deposit.read_bank_deposits`);
+
+// ------------------------------------------------------------------ les étudiants repris, les inscrits
+
+export type Repris = {
+  student_id: string;
+  student_name: string | null;
+  due: number;
+  outstanding: number;
+  is_checked: boolean;
+  can_check: boolean;
+  is_importer: boolean;
+  /** Le campus ne sait encore rien de lui. */
+  is_held: boolean;
+  can_announce: boolean;
+  can_ask_removal: boolean;
+  /** Son retrait de la reprise est demandé : une autre personne le confirme. */
+  removal: { asked_by_name: string; reason: string; is_mine: boolean; can_confirm: boolean; can_drop: boolean } | null;
+};
+export type FinReprise = {
+  state: 'open' | 'ending' | 'ended' | 'reopening';
+  asked_by_name: string | null;
+  asked_on: string | null;
+  confirmed_by_name: string | null;
+  confirmed_on: string | null;
+  is_mine: boolean;
+  can_change: boolean;
+};
+type Reprise = { left: number; open: number; total: number; can_check: boolean; end: FinReprise };
+export type ListeRepris = Page<Repris> & Reprise;
+const PAR_PAGE = 20;
+/** Les étudiants repris de l'ancien suivi ; seulement ceux qui attendent quelqu'un, sauf `tous`. */
+export async function lireRepris(tous: boolean, page = 1): Promise<ListeRepris> {
+  const lu: Reprise & { rows: Repris[] } = await method(`${API}.takeover.list_taken_over`, {
+    only_unchecked: tous ? '0' : '1',
+    start: String((page - 1) * PAR_PAGE),
+    page_length: String(PAR_PAGE),
+  });
+  const count = tous ? lu.total : lu.open;
+  const pages = Math.max(Math.ceil(count / PAR_PAGE), 1);
+  // Le dernier compte de la dernière page vient d'être relu : elle n'existe plus, et les autres attendent toujours.
+  if (page > pages) return lireRepris(tous, pages);
+  return { ...lu, count, page, pages };
+}
+export type Annonce = {
+  students: number;
+  late: number;
+  late_thirty_days: number;
+  outstanding: number;
+  days_are_sent: boolean;
+  can_announce: boolean;
+};
+export const lireAnnonce = (): Promise<Annonce> => method(`${API}.takeover.read_campus_announcement`);
+
+export type Inscrits = {
+  academic_year: string;
+  listed: number;
+  billed: number;
+  faults: { line: number; cause: string }[];
+  missing: {
+    student_id: string;
+    program: string;
+    /** L'inscription est arrivée, et a été refusée : elle se rejoue. */
+    log: string | null;
+    cause: string | null;
+    is_known_program: boolean;
+    /** Facturé, mais pas de tout : les frais qui manquent. */
+    lacks: string[] | null;
+    level: string | null;
+    /** Son frais de l'année a été annulé ici. */
+    is_cancelled: boolean;
+  }[];
+  /** Écrits autrement sur la liste : Excel retire les zéros de tête. */
+  written_otherwise: { student_id: string; written: string }[];
+  other_program: { student_id: string; program: string; billed_program: string; fee_name: string }[];
+  unlisted: { student_id: string; student_name: string | null; program: string; fee_name: string }[];
+  can_bill: boolean;
+};
+/** La liste du campus, comparée aux frais de l'année. Le serveur n'en garde rien. */
+export const comparerInscrits = (lines: string, academic_year: string): Promise<Inscrits> =>
+  writeMethod(`${API}.takeover.compare_enrolled`, { lines, academic_year });
+
 // ------------------------------------------------------------------ à traiter, les retards
 
-export type SorteTache = 'invalide' | 'ecriture' | 'non_impute' | 'inscription' | 'acompte' | 'banque' | 'prix';
+export type SorteTache =
+  | 'invalide'
+  | 'ecriture'
+  | 'non_impute'
+  | 'inscription'
+  | 'acompte'
+  | 'remise'
+  | 'banque'
+  | 'prix';
 export type Tache = {
   kind: SorteTache;
   name: string;
@@ -202,6 +366,8 @@ export type Tache = {
   reference?: string;
   written_by?: string;
   days?: number;
+  /** Une remise : à porter, à voir à la banque, ou un écart à expliquer. */
+  step?: 'porter' | 'voir' | 'ecart' | 'relu';
   needs_manager?: boolean;
   /** L'écriture a été défaite en comptabilité : elle ne se repasse pas. */
   is_undone?: boolean;
@@ -329,6 +495,15 @@ export type CorpsScolarite = {
   sans_droits?: boolean;
   scolarite?: string;
   acompte?: string;
+  /** Une remise à la banque, et ce qu'est devenu son écart. */
+  remise?: string;
+  issue?: string;
+  nom?: string;
+  prenoms?: string;
+  naissance?: string;
+  telephone?: string;
+  /** La pièce d'identité lue au guichet : son genre, jamais son numéro. */
+  papier?: string;
 };
 /** Ce qui s'est passé, écrit en tête du motif. */
 export const CAUSES: Record<string, string> = {
@@ -336,9 +511,13 @@ export const CAUSES: Record<string, string> = {
   rendu: 'L’étudiant reprend son argent',
   impaye: 'Revenu impayé',
   retire: 'Retiré par l’admission',
+  repris: 'Faux dans l’ancien suivi',
 };
 type Reponse = Record<string, any>;
 type Geste = { exige: (keyof CorpsScolarite)[]; faire: (c: CorpsScolarite) => Promise<Reponse> };
+
+const retrait = (c: CorpsScolarite, step: string) =>
+  writeMethod(`${API}.takeover_exit.remove_from_takeover`, { student_id: c.matricule, step, reason: c.motif });
 
 const GESTES: Record<string, Geste> = {
   encaisser: {
@@ -362,6 +541,91 @@ const GESTES: Record<string, Geste> = {
         payment_name: c.versement,
         reason: `${CAUSES[c.cause!]} : ${c.motif}`,
         unpaid: c.cause === 'impaye' ? 1 : 0,
+      }),
+  },
+  detacher: {
+    exige: ['versement', 'matricule', 'motif'],
+    faire: (c) =>
+      writeMethod(`${GUICHET}.cancel_payment`, {
+        payment_name: c.versement,
+        reason: `Rattaché au mauvais étudiant : ${c.motif}`,
+      }),
+  },
+  nommer: {
+    exige: ['matricule', 'nom', 'prenoms', 'naissance', 'papier'],
+    faire: (c) =>
+      writeMethod(`${API}.student_identity.name_student`, {
+        student_id: c.matricule,
+        last_name: c.nom,
+        first_name: c.prenoms,
+        date_of_birth: c.naissance,
+        document: c.papier,
+        phone: c.telephone,
+        same_person_checked: c.vu ? 1 : 0,
+      }),
+  },
+  porter: {
+    exige: ['liste', 'reference', 'jour'],
+    faire: (c) =>
+      writeMethod(`${API}.bank_deposit.hand_to_bank`, {
+        closings: c.liste,
+        reference: c.reference,
+        deposited_on: c.jour,
+      }),
+  },
+  voir_remise: {
+    exige: ['remise', 'montant'],
+    faire: (c) =>
+      writeMethod(`${API}.bank_deposit.confirm_bank_deposit`, {
+        deposit: c.remise,
+        amount: Number(c.montant),
+        accept_gap: c.vu ? 1 : 0,
+      }),
+  },
+  expliquer_ecart: {
+    exige: ['remise', 'issue', 'motif'],
+    faire: (c) =>
+      writeMethod(`${API}.bank_deposit.settle_deposit_gap`, { deposit: c.remise, outcome: c.issue, reason: c.motif }),
+  },
+  retirer_remise: {
+    exige: ['remise', 'motif'],
+    faire: (c) => writeMethod(`${API}.bank_deposit.withdraw_bank_deposit`, { deposit: c.remise, reason: c.motif }),
+  },
+  vu_au_releve: {
+    exige: ['versement', 'piece'],
+    faire: (c) => writeMethod(`${GUICHET}.see_on_statement`, { payment_name: c.versement, proof_reference: c.piece }),
+  },
+  relire_repris: {
+    exige: ['matricule', 'lu'],
+    faire: (c) =>
+      writeMethod(`${API}.takeover.check_taken_over`, { student_id: c.matricule, outstanding_seen: Number(c.lu) }),
+  },
+  annoncer: {
+    exige: ['lu'],
+    faire: (c) => writeMethod(`${API}.takeover.announce_to_campus`, { students_seen: Number(c.lu) }),
+  },
+  annoncer_un: {
+    exige: ['matricule'],
+    faire: (c) => writeMethod(`${API}.takeover.announce_to_campus`, { student_id: c.matricule }),
+  },
+  retirer_repris: {
+    exige: ['matricule', 'motif'],
+    faire: (c) => retrait(c, 'ask'),
+  },
+  confirmer_retrait: { exige: ['matricule'], faire: (c) => retrait(c, 'confirm') },
+  garder_repris: { exige: ['matricule'], faire: (c) => retrait(c, 'drop') },
+  finir_reprise: {
+    exige: ['issue'],
+    faire: (c) => writeMethod(`${API}.takeover_exit.end_takeover`, { step: c.issue }),
+  },
+  facturer_inscrit: {
+    exige: ['matricule', 'programme', 'annee'],
+    faire: (c) =>
+      writeMethod(`${API}.takeover.bill_enrolled`, {
+        student_id: c.matricule,
+        program: c.programme,
+        academic_year: c.annee,
+        academic_level: c.niveau,
       }),
   },
   compter: {
@@ -460,7 +724,7 @@ const versementDe = async (c: CorpsScolarite): Promise<Versement | undefined> =>
 /** Ce que la page montrait n'est plus vrai : la phrase à dire, ou rien. Un versement renvoyé, lui, passe : le serveur rend le premier. */
 export async function pageDepassee(geste: string, c: CorpsScolarite): Promise<string> {
   // Annuler ce qui l'est déjà ne fait rien, et ferait rendre l'argent une seconde fois.
-  if (geste === 'annuler_versement' || geste === 'confirmer') {
+  if (geste === 'annuler_versement' || geste === 'detacher' || geste === 'confirmer') {
     const v = await versementDe(c);
     if (!v) return COMPTE_CHANGE;
     if (v.payment_status === 'Cancelled') return dejaAnnule(v);
@@ -496,7 +760,7 @@ export async function pageDepassee(geste: string, c: CorpsScolarite): Promise<st
 }
 /** Deux collègues au même instant : le serveur n'en a écouté qu'un. L'autre ne doit pas lire que son geste est passé. */
 export async function faitParUnAutre(geste: string, c: CorpsScolarite): Promise<string> {
-  if (geste !== 'annuler_versement') return '';
+  if (geste !== 'annuler_versement' && geste !== 'detacher') return '';
   const v = await versementDe(c);
   return v && !v.cancelled_by_me ? dejaAnnule(v) : '';
 }

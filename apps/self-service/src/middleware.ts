@@ -3,7 +3,7 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeEmployeeContext } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
-const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
+const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 export const onRequest = defineMiddleware(async (context, next) => {
