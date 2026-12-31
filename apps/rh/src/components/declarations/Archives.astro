@@ -69,7 +69,7 @@ const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${e
                         data-ouvre="archiver_mois"
                         data-valeurs={json({ mois: l.month })}
                         data-sujet={mois(l.month)}
-                        aria-label={`Préparer l’archive : ${mois(l.month)}`}
+                        aria-label={`${derniere ? 'Refaire' : 'Préparer'} l’archive : ${mois(l.month)}`}
                       >
                         {derniere ? 'Refaire' : 'Préparer'}
                       </button>
