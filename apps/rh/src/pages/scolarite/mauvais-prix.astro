@@ -56,6 +56,7 @@ const refaisable = Boolean(liste?.can_rebill && liste.rows.some((f) => !f.blocke
                     type="checkbox"
                     data-choisi={f.fee_name}
                     data-acompte={f.deposit || undefined}
+                    data-prix={String(f.grid_price)}
                     aria-label={`Choisir : ${nommer(f.student_name, f.student_id)}, ${nomFrais(f.fee_category)}`}
                   />
                 )}
@@ -63,7 +64,7 @@ const refaisable = Boolean(liste?.can_rebill && liste.rows.some((f) => !f.blocke
                   <b>{nommer(f.student_name, f.student_id)}</b>
                   <small>
                     {f.student_id} · {[f.program, f.academic_level].filter(Boolean).join(', ')} ·{' '}
-                    {nomFrais(f.fee_category)}
+                    {nomFrais(f.fee_category)} · {f.fee_name}
                   </small>
                   {f.blocked && (
                     <small>
@@ -96,7 +97,7 @@ const refaisable = Boolean(liste?.can_rebill && liste.rows.some((f) => !f.blocke
                 Choisir toute la page
               </button>
               {/* Ouvert par le premier bouton, une fois les frais choisis. */}
-              <button hidden data-ouvre="refacturer" />
+              <button hidden data-ouvre="refacturer" data-annee={annee} />
             </div>
           )}
           <Pages {...liste} de="frais" />

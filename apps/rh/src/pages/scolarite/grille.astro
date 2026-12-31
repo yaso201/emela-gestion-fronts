@@ -243,6 +243,10 @@ const corrige = Boolean(grille?.can_edit);
           <p class="tiroir-texte">
             Les frais déjà facturés gardent leur ancien prix. « Frais à un autre prix » les montre, et les refait.
           </p>
+          <label class="choix" data-si-refus="PrixAVerifier" hidden>
+            <input type="checkbox" name="vu" />
+            <span>C’est bien le nouveau prix.</span>
+          </label>
         </Tiroir>
         <Tiroir geste="activer_tarif" titre="Activer un prix" bouton="Activer ce prix" route={ROUTE}>
           <dl class="chiffres">

@@ -159,12 +159,17 @@ function ouvrir(bouton: HTMLButtonElement): void {
   const sujet = tiroir.querySelector<HTMLElement>('[data-sujet]')!;
   sujet.textContent = bouton.dataset.sujet ?? '';
   sujet.hidden = !sujet.textContent;
+  // La coquille met le curseur sur la croix de fermeture, 60 ms après : le premier champ à remplir le reprend. Sauf si la
+  // personne écrit déjà plus loin : sa frappe finirait dans le mauvais champ.
+  let voulu: Champ | undefined;
+  const suivre = (e: FocusEvent) => (voulu = champs(tiroir).find((c) => c === e.target) ?? voulu);
+  tiroir.addEventListener('focusin', suivre);
   (window.RhDrawer ?? window.HrDrawer).open(tiroir.id);
   tiroir.dispatchEvent(new CustomEvent('ouvert'));
-  // La coquille met le curseur sur la croix de fermeture, 60 ms après : le premier champ à remplir le reprend.
   setTimeout(() => {
-    const premier = champs(tiroir).find((c) => c.checkVisibility() && !c.disabled && !('readOnly' in c && c.readOnly));
-    premier?.focus();
+    tiroir.removeEventListener('focusin', suivre);
+    const libres = champs(tiroir).filter((c) => c.checkVisibility() && !c.disabled && !('readOnly' in c && c.readOnly));
+    if (!libres.some((c) => c === document.activeElement)) (voulu ?? libres[0])?.focus();
   }, 80);
 }
 

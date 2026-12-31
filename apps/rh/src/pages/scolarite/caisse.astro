@@ -22,10 +22,9 @@ let caisse: Caisse | null = null;
 let ouvertes: Page<CaisseOuverte> | null = null;
 let refus = '';
 try {
-  [caisse, ouvertes] = await Promise.all([
-    lireCaisse(demande, searchParams.get('caissier') ?? undefined),
-    lireCaissesOuvertes(pageDemandee(Astro.url)),
-  ]);
+  // L'une après l'autre : les deux lisent les mêmes reçus sous verrou, et la base en renverrait une.
+  caisse = await lireCaisse(demande, searchParams.get('caissier') ?? undefined);
+  ouvertes = await lireCaissesOuvertes(pageDemandee(Astro.url));
 } catch (e) {
   refus = direPanne(e, 'caisse');
 }
@@ -36,6 +35,10 @@ const vers = (j: string, caissier?: string) =>
 const aQui = caisse?.is_mine ? 'Ma caisse' : `Caisse de ${caisse?.cashier_name}`;
 /** À compter à l'aveugle : l'attendu se montre une fois la caisse comptée. */
 const aveugle = (m: ModeCaisse) => Boolean(caisse?.is_mine && m.can_count && !m.closing?.is_counted);
+const e30 = caisse?.recent_gaps;
+const ecarts = e30?.count
+  ? `Ses écarts sur ${e30.days} jours : ${e30.count}. Il manquait ${francs(e30.missing)}, et ${francs(e30.extra)} étaient en trop.`
+  : '';
 /** Un versement d'un autre jour annulé, un remboursement : le total du jour peut passer sous zéro. */
 const sortDuJour = (m: ModeCaisse) => m.lines.some((l) => l.amount < 0);
 const etat = (m: ModeCaisse) =>
@@ -84,6 +87,11 @@ const etat = (m: ModeCaisse) =>
             )}
           </form>
 
+          {ecarts && (
+            <p class="bloc-note entete" data-ecarts>
+              {ecarts}
+            </p>
+          )}
           {caisse.modes.length === 0 && (
             <div class="rh-card entete">
               <Vide title="Rien n’est passé dans cette caisse" icon="i-wallet">
@@ -183,6 +191,7 @@ const etat = (m: ModeCaisse) =>
                         ecart: francs(m.closing!.difference),
                         motif: m.closing!.difference_reason ? `Motif : « ${m.closing!.difference_reason} »` : '',
                       })}
+                      data-traits={/^Mobile Money/.test(m.payment_mode) ? 'operateur' : 'argent'}
                       data-sujet={`${nomMode(m.payment_mode)}, ${caisse!.cashier_name}, ${jour(caisse!.day)}`}
                       aria-label={`Clore : ${nomMode(m.payment_mode)}`}
                     >
@@ -328,8 +337,13 @@ const etat = (m: ModeCaisse) =>
           </div>
         </dl>
         <p class="tiroir-texte" data-dit="motif" />
-        <p class="tiroir-texte">
+        {ecarts && <p class="tiroir-texte">{ecarts}</p>}
+        <p class="tiroir-texte" data-si="argent">
           Vous avez vu l’argent, et il fait ce compte. Après vous, plus rien n’entre dans cette caisse.
+        </p>
+        <p class="tiroir-texte" data-si="operateur">
+          Vous avez vu chaque transaction sur le téléphone ou le relevé de l’opérateur, et elles font ce compte. Après
+          vous, plus rien n’entre dans cette caisse.
         </p>
       </Tiroir>
     )

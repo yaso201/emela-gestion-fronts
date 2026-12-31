@@ -512,18 +512,28 @@ admission(10, 50000, person_id="")
 admission(11, 45000)
 inscrire(11)  # l’admission a déjà donné son nom
 inscrire(12, "Kevin")
-inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
 frappe.set_user(adresse("compta2"))
 hier = record_payment(
     frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-12", "fee_category": "Scolarite"}), 120000, "Especes", "RFG-HIER-1"
 )["payment_name"]
+frappe.set_user("Administrator")
+inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
 frappe.set_user(adresse("chefcompta"))
 for sorte, somme in (("Droits d'inscription", 50000), ("Scolarite", 80000)):
     paye = record_payment(
         frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-13", "fee_category": sorte}), somme, "Especes", f"RFG-AVANT-{somme}"
     )["payment_name"]
     frappe.db.set_value("Student Fee Payment", paye, {"received_on": "2026-12-29 11:00:00", "confirmed_on": "2026-12-29 11:00:00"})
+avant = record_payment(
+    frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-13", "fee_category": "Scolarite"}), 25000, "Virement", "RFG-VIR-JAMAIS-VU"
+)["payment_name"]  # fmt: skip
+frappe.db.set_value("Student Fee Payment", avant, {"received_on": "2026-12-29 12:00:00", "confirmed_on": "2026-12-29 12:00:00"})
 frappe.set_user("Administrator")
+for jour_clos, ecart in (("2026-12-27", -5000), ("2026-12-28", -5000)):  # « erreur de monnaie », deux soirs
+    clos = creer(
+        "Cash Closing", cashier=adresse("compta"), closing_date=jour_clos, payment_mode="Especes", is_counted=1, counted_amount=0,
+        difference_reason="Erreur de monnaie")  # fmt: skip
+    frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {"difference": ecart, "status": "Clos"})
 # Reçu avant-hier, jamais compté, et son écriture a échoué : une caisse restée ouverte, et une ligne à repasser.
 frappe.db.set_value("Student Fee Payment", hier, {
     "received_on": "2026-12-29 10:00:00", "confirmed_on": "2026-12-29 10:00:00",

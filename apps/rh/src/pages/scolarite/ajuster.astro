@@ -118,7 +118,7 @@ const boursables = frais.filter(
       compte &&
         moi &&
         frais.map((f) => (
-          <section class="rh-card bloc" data-frais={f.name} aria-label={nom(f)}>
+          <section class="rh-card bloc" id={f.name} data-frais={f.name} aria-label={nom(f)}>
             <div class="bloc-tete">
               <div>
                 <h2>{nom(f)}</h2>

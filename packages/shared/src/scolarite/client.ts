@@ -4,7 +4,8 @@
    Contrats : corpus, gestion/G06/CONTRAT-API-SCOLARITE.md, et gestion/G16/PLAN.md §5 pour les lectures.
    Aucun montant n'est refait ici : ce qui s'affiche est ce que le serveur rend.
    ============================================================ */
-import { method, resourceCreate, resourceUpdate, writeMethod } from '../rh/client/frappe';
+import { fiche, method, resourceCreate, resourceUpdate, writeMethod } from '../rh/client/frappe';
+import { CAISSE_CHANGEE, CAISSIER_CHANGE, COMPTE_CHANGE, dejaAnnule, DEJA_CONFIRME, PRIX_CHANGE } from './textes';
 
 const API = 'university_finance.api';
 const LIRE = `${API}.scolarite_lecture`;
@@ -24,8 +25,9 @@ export type Etudiant = {
   academic_level: string | null;
   academic_year: string;
 };
+/** Un nom, un téléphone : dans le corps, jamais dans une adresse que les serveurs notent. */
 export const chercherEtudiants = (query: string, page = 1): Promise<Page<Etudiant>> =>
-  method(`${LIRE}.search_students`, propre({ query, page }));
+  writeMethod(`${LIRE}.search_students`, { query, page });
 
 // ------------------------------------------------------------------ le compte
 
@@ -51,6 +53,7 @@ export type Versement = {
   accounting_error: string | null;
   confirmed_by: string | null;
   cancelled_by: string | null;
+  cancelled_by_me: boolean;
   cancelled_on: string | null;
   cancellation_reason: string | null;
   is_unpaid: 0 | 1;
@@ -63,6 +66,8 @@ export type Versement = {
   can_be_unpaid: boolean;
   /** Repris de l'admission, et toujours confirmé là-bas : il s'annule chez elle. */
   from_admission: boolean;
+  /** Repris de l'admission, qui l'a retiré depuis : il s'annule ici, et rien ne se rend. */
+  was_admission: boolean;
 };
 export type Avoir = {
   name: string;
@@ -161,6 +166,8 @@ export type Caisse = {
   is_mine: boolean;
   is_today: boolean;
   modes: ModeCaisse[];
+  /** Ses écarts d'un mois, pour qui clôt et pour la direction ; rien sur sa propre caisse. */
+  recent_gaps: { days: number; count: number; missing: number; extra: number } | null;
   other_cashiers: { cashier: string; cashier_name: string; to_count: number; to_close: number; closed: number }[];
 };
 export const lireCaisse = (day?: string, cashier?: string): Promise<Caisse> =>
@@ -178,7 +185,7 @@ export const lireCaissesOuvertes = (page = 1): Promise<Page<CaisseOuverte>> =>
 
 // ------------------------------------------------------------------ à traiter, les retards
 
-export type SorteTache = 'invalide' | 'ecriture' | 'non_impute' | 'inscription' | 'acompte' | 'prix';
+export type SorteTache = 'invalide' | 'ecriture' | 'non_impute' | 'inscription' | 'acompte' | 'banque' | 'prix';
 export type Tache = {
   kind: SorteTache;
   name: string;
@@ -192,6 +199,9 @@ export type Tache = {
   program?: string | null;
   academic_year?: string | null;
   payment_mode?: string;
+  reference?: string;
+  written_by?: string;
+  days?: number;
   needs_manager?: boolean;
   /** L'écriture a été défaite en comptabilité : elle ne se repasse pas. */
   is_undone?: boolean;
@@ -278,6 +288,11 @@ export const lireMauvaisPrix = (
 ): Promise<Page<FraisMalPrice> & { academic_year: string; can_rebill: boolean }> =>
   method(`${LIRE}.list_mispriced_fees`, propre({ academic_year, page }));
 
+/** Ceux-là seulement, relus juste avant de les refaire. */
+export const relireMauvaisPrix = (academic_year: string, noms: string[]): Promise<Page<FraisMalPrice>> =>
+  method(`${LIRE}.list_mispriced_fees`, { academic_year, fee_names: JSON.stringify(noms) });
+export const lireTarif = (nom: string): Promise<Tarif> => fiche('Fee Tariff', nom);
+
 // ------------------------------------------------------------------ les gestes
 
 export type CorpsScolarite = {
@@ -293,7 +308,10 @@ export type CorpsScolarite = {
   motif?: string;
   /** Pourquoi on annule un versement : d'elle dépend si de l'argent se rend. */
   cause?: string;
-  /** La personne a lu à qui le paiement va être rattaché. */
+  /** Le prix que la page montrait, frais par frais, et à qui est chacun. */
+  prix?: Record<string, string>;
+  qui?: Record<string, { nom: string; matricule: string }>;
+  /** La personne a lu à qui le paiement va être rattaché, ou ce que devient le prix. */
   vu?: boolean;
   jour?: string;
   arrete?: string;
@@ -317,6 +335,7 @@ export const CAUSES: Record<string, string> = {
   erreur: 'Saisi par erreur ou deux fois',
   rendu: 'L’étudiant reprend son argent',
   impaye: 'Revenu impayé',
+  retire: 'Retiré par l’admission',
 };
 type Reponse = Record<string, any>;
 type Geste = { exige: (keyof CorpsScolarite)[]; faire: (c: CorpsScolarite) => Promise<Reponse> };
@@ -333,11 +352,11 @@ const GESTES: Record<string, Geste> = {
       }),
   },
   confirmer: {
-    exige: ['versement'],
+    exige: ['versement', 'matricule'],
     faire: (c) => writeMethod(`${GUICHET}.confirm_payment`, { payment_name: c.versement }),
   },
   annuler_versement: {
-    exige: ['versement', 'cause', 'motif'],
+    exige: ['versement', 'matricule', 'cause', 'motif'],
     faire: (c) =>
       writeMethod(`${GUICHET}.cancel_payment`, {
         payment_name: c.versement,
@@ -409,7 +428,7 @@ const GESTES: Record<string, Geste> = {
     faire: (c) => resourceUpdate('Fee Tariff', c.tarif!, { modified: c.lu, is_active: 0 }),
   },
   refacturer: {
-    exige: ['liste', 'motif'],
+    exige: ['liste', 'annee', 'motif'],
     faire: (c) =>
       writeMethod(`${API}.student_fees.rebill_fees`, {
         fee_names: c.liste,
@@ -435,30 +454,51 @@ export const gesteScolariteComplet = (geste: unknown, corps: CorpsScolarite): ge
 export const faireGesteScolarite = (geste: string, corps: CorpsScolarite): Promise<Reponse> =>
   GESTES[geste].faire(corps);
 
-/** Ce que la page montrait n'est plus vrai. Un envoi rejoué, lui, passe : le serveur rend le premier résultat. */
-export async function pageDepassee(
-  geste: string,
-  c: CorpsScolarite,
-): Promise<false | 'compte' | 'caisse' | 'caissier'> {
+const versementDe = async (c: CorpsScolarite): Promise<Versement | undefined> =>
+  (await lireCompte(c.matricule!)).fees.flatMap((f) => f.payments).find((v) => v.name === c.versement);
+
+/** Ce que la page montrait n'est plus vrai : la phrase à dire, ou rien. Un versement renvoyé, lui, passe : le serveur rend le premier. */
+export async function pageDepassee(geste: string, c: CorpsScolarite): Promise<string> {
+  // Annuler ce qui l'est déjà ne fait rien, et ferait rendre l'argent une seconde fois.
+  if (geste === 'annuler_versement' || geste === 'confirmer') {
+    const v = await versementDe(c);
+    if (!v) return COMPTE_CHANGE;
+    if (v.payment_status === 'Cancelled') return dejaAnnule(v);
+    return geste === 'confirmer' && v.payment_status !== 'Pending' ? DEJA_CONFIRME : '';
+  }
+  if (geste === 'refacturer') {
+    const { rows } = await relireMauvaisPrix(c.annee!, c.liste!);
+    c.qui = Object.fromEntries(
+      rows.map((f) => [f.fee_name, { nom: f.student_name ?? f.student_id, matricule: f.student_id }]),
+    );
+    const change = c.liste!.some((nom) => String(rows.find((f) => f.fee_name === nom)?.grid_price) !== c.prix?.[nom]);
+    return change ? PRIX_CHANGE : '';
+  }
   if (geste === 'encaisser' && c.matricule) {
     const { fees, cashier } = await lireCompte(c.matricule);
     // Un autre s'est connecté dans un autre onglet : l'argent entrerait dans sa caisse à lui.
-    if (c.caissier && cashier !== c.caissier) return 'caissier';
+    if (c.caissier && cashier !== c.caissier) return CAISSIER_CHANGE;
     const frais = fees.find((f) => f.name === c.frais);
     if (!frais || frais.payments.some((p) => p.reference === c.reference && p.payment_status !== 'Cancelled'))
-      return !frais && 'compte';
-    return String(frais.outstanding_amount) !== c.lu && 'compte';
+      return frais ? '' : COMPTE_CHANGE;
+    return String(frais.outstanding_amount) === c.lu ? '' : COMPTE_CHANGE;
   }
   if (geste === 'compter' && c.caissier && c.jour) {
     const { cashier } = await lireCaisse(c.jour);
-    return cashier !== c.caissier && 'caissier';
+    return cashier === c.caissier ? '' : CAISSIER_CHANGE;
   }
   if (geste === 'clore' && c.caissier && c.jour) {
     const { modes } = await lireCaisse(c.jour, c.caissier);
     const mode = modes.find((m) => m.closing?.name === c.arrete);
-    return (!mode || repereCaisse(mode) !== c.lu) && 'caisse';
+    return mode && repereCaisse(mode) === c.lu ? '' : CAISSE_CHANGEE;
   }
-  return false;
+  return '';
+}
+/** Deux collègues au même instant : le serveur n'en a écouté qu'un. L'autre ne doit pas lire que son geste est passé. */
+export async function faitParUnAutre(geste: string, c: CorpsScolarite): Promise<string> {
+  if (geste !== 'annuler_versement') return '';
+  const v = await versementDe(c);
+  return v && !v.cancelled_by_me ? dejaAnnule(v) : '';
 }
 /** Ce que la personne a lu avant de clore : le total des reçus, et ce qui a été compté. */
 export const repereCaisse = (m: ModeCaisse): string => `${m.expected}|${m.closing?.counted_amount ?? ''}`;

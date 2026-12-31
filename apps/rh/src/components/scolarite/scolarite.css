@@ -97,3 +97,17 @@
 .recit p a {
   text-decoration: underline;
 }
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.actions:not(:has(a, button)) {
+  display: none;
+}

@@ -2,15 +2,15 @@ import type { APIRoute } from 'astro';
 import { francs, RefusServeur, repondre } from '@emela/shared/rh-data';
 import {
   ARGENT_INCERTAIN,
-  CAISSE_CHANGEE,
-  CAISSIER_CHANGE,
-  COMPTE_CHANGE,
   cursus,
   direFaitScolarite,
+  direNouveauPrix,
   direRefusScolarite,
   faireGesteScolarite,
+  faitParUnAutre,
   gesteScolariteComplet,
   lireCompte,
+  lireTarif,
   nommer,
   pageDepassee,
   sansEffet,
@@ -26,8 +26,6 @@ const TEXTES = [
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
-const DEPASSEE = { compte: COMPTE_CHANGE, caisse: CAISSE_CHANGEE, caissier: CAISSIER_CHANGE };
-
 /** Un geste de la scolarité. Le serveur décide de tout ; ici, on traduit. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
@@ -36,6 +34,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   corps.vu = lu?.vu === true;
   corps.sans_droits = lu?.sans_droits === true;
   corps.liste = Array.isArray(lu?.liste) ? lu.liste.map(texte).filter(Boolean) : undefined;
+  corps.prix = Object.fromEntries(Object.entries(lu?.prix ?? {}).map(([frais, somme]) => [frais, texte(somme)]));
   // « 100 000 » : on ôte les espaces, on refuse le reste. Une virgule deviendrait cent fois la somme.
   // Seule une caisse se compte en moins : un jour où il en sort plus qu'il n'en entre.
   const forme = lu?.geste === 'compter' ? /^-?\d{1,9}$/ : /^\d{1,9}$/;
@@ -56,13 +55,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (!gesteScolariteComplet(geste, corps))
       return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
     const depassee = await pageDepassee(geste, corps);
-    if (depassee) return repondre({ error: DEPASSEE[depassee], recharger: true }, 400);
+    if (depassee) return repondre({ error: depassee, recharger: true }, 400);
+    // Un zéro oublié vaudrait aussitôt : on relit l'ancien et le nouveau avant.
+    if (geste === 'corriger_tarif' && !corps.vu) {
+      const nouveau = direNouveauPrix(await lireTarif(corps.tarif!), corps);
+      if (nouveau) return repondre({ error: nouveau, type: 'PrixAVerifier' }, 400);
+    }
   } catch (e) {
     return refuser(e, geste, 'Le serveur ne répond pas. Rien n’est parti.');
   }
   try {
     const rep = await faireGesteScolarite(geste, corps);
-    const rien = sansEffet(geste, rep);
+    const autre = await faitParUnAutre(geste, corps);
+    if (autre) return repondre({ error: autre, recharger: true }, 400);
+    const rien = sansEffet(geste, rep, corps);
     if (rien) return repondre({ error: rien, type: 'SansEffet' }, 400);
     return repondre({ ...direFaitScolarite(geste, rep, corps), ecriture: rep.payment_name });
   } catch (e) {

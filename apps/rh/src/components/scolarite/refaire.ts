@@ -10,7 +10,11 @@ refaire?.addEventListener('click', () => {
   const choisies = cases.filter((c) => c.checked);
   if (!choisies.length) return window.EmelaEnvoi.afficherRefus(refaire, 'Cochez d’abord les frais à refaire.');
   window.EmelaEnvoi.effacerRefus(refaire);
-  ouvre!.dataset.valeurs = JSON.stringify({ liste: choisies.map((c) => c.dataset.choisi) });
+  ouvre!.dataset.valeurs = JSON.stringify({
+    annee: ouvre!.dataset.annee,
+    liste: choisies.map((c) => c.dataset.choisi),
+    prix: Object.fromEntries(choisies.map((c) => [c.dataset.choisi, c.dataset.prix])),
+  });
   ouvre!.dataset.traits = choisies.some((c) => c.dataset.acompte) ? 'acompte' : '';
   ouvre!.dataset.sujet = `${choisies.length} frais à refaire`;
   ouvre!.click();

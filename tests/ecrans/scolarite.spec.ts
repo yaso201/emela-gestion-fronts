@@ -11,7 +11,6 @@ const LIRE = 'university_finance.api.scolarite_lecture';
 /** Chaque page, et ce qu'on doit y lire : une page cassée n'a pas de bouton non plus. */
 const LUES: Record<string, RegExp> = {
   '/scolarite': /Matricule, nom ou téléphone/,
-  '/scolarite?q=Rf-g': /Afi Rf-g Essai/,
   '/scolarite/etudiant?matricule=ETU-RFG-01': /Scolarité 2026-2027/,
   '/scolarite/caisse': /Restées ouvertes/,
   '/scolarite/a-traiter': /Candidat Rf-g/,
@@ -99,13 +98,21 @@ const texteRecu = async (page: Page, versement: string): Promise<string> => {
   return r.texte;
 };
 
-test('une journée de caisse, du premier versement à la clôture', async ({ browser }) => {
+test('[S05 S06] une journée de caisse, du premier versement à la clôture', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await ouvrir(browser, RH, 'compta', '/scolarite');
 
   // Trouver l'étudiant, puis encaisser : l'écran redit qui, combien, comment.
   await page.getByLabel('Matricule, nom ou téléphone').fill('afi rf-g');
   await page.getByRole('button', { name: 'Chercher' }).click();
+  await expect(page.getByRole('link', { name: /Ouvrir le compte : Afi/ })).toBeVisible();
+  expect(page.url()).toBe(`${RH}/scolarite`); // ni nom ni téléphone dans l'adresse
+  await page.getByLabel('Matricule, nom ou téléphone').fill('rf-g');
+  await page.getByRole('button', { name: 'Chercher' }).click();
+  await page.getByRole('button', { name: 'Page suivante' }).click();
+  await expect(page.getByText(/Page 2 sur/)).toBeVisible();
+  await page.getByLabel('Matricule, nom ou téléphone').fill('afi rf-g');
+  await page.keyboard.press('Enter');
   await page.getByRole('link', { name: /Ouvrir le compte : Afi/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Afi Rf-g Essai');
   await saisir(page, { montant: '200 000', mode: 'Espèces' });
@@ -173,6 +180,7 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
     .getByRole('button', { name: /^Annuler/ })
     .click();
   const tiroir = collegue.getByRole('dialog', { name: 'Annuler un versement' });
+  const autreChef = await ouvrir(browser, RH, 'chefcompta', compteDe('02')); // la même page, avant l'annulation
   await expect(tiroir.getByText('Il est revenu impayé')).toBeHidden(); // des espèces ne reviennent pas impayées
   await tiroir.getByLabel('Précisez').fill('Le bouton a été cliqué deux fois');
   await tiroir.getByRole('button', { name: 'Annuler le versement' }).click();
@@ -187,6 +195,20 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
   expect([annule.payment_status, annule.is_unpaid]).toEqual(['Cancelled', 0]);
   expect(annule.cancellation_reason).toBe('Saisi par erreur ou deux fois : Le bouton a été cliqué deux fois');
   expect(await texteRecu(page, double)).toContain('ANNULÉ');
+
+  // La page d'avant ne fait pas rendre l'argent une seconde fois : elle dit qui a annulé, et pourquoi.
+  await autreChef
+    .locator(`[data-versement="${double}"]`)
+    .getByRole('button', { name: /^Annuler/ })
+    .click();
+  const sien = autreChef.getByRole('dialog', { name: 'Annuler un versement' });
+  await sien.getByLabel(/L’étudiant reprend son argent/).check();
+  await sien.getByLabel('Précisez').fill('Il le réclame');
+  await sien.getByRole('button', { name: 'Annuler le versement' }).click();
+  await attendreRefus(
+    autreChef,
+    /Déjà annulé par Rf-g Comptable Deux : « Saisi par erreur.*Ne rendez rien sans lui parler/,
+  );
 
   // Un chèque revient impayé.
   await collegue.goto(RH + compteDe('01'));
@@ -249,6 +271,9 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
   const clore = collegue.getByRole('dialog', { name: 'Clore la caisse d’un collègue' });
   await expect(clore).toContainText(/920.000.F/);
   await expect(clore).toContainText('Une pièce de 500 F rendue en trop');
+  // 5 000 F deux soirs, 500 ce soir : chaque motif passe seul, leur somme se lit avant de clore.
+  await expect(clore).toContainText(/Ses écarts sur 30 jours : 3. Il manquait 10.500.F/);
+  await expect(clore).toContainText('Vous avez vu l’argent');
   await clore.getByRole('button', { name: 'Clore la caisse' }).click();
   await expect(collegue.locator('[data-mode="Especes"]')).toContainText('Close par Rf-g Comptable Deux');
   expect((await mode(page, 'Especes')).closing.status).toBe('Clos');
@@ -256,6 +281,8 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
     .locator('[data-mode="Mobile Money MTN"]')
     .getByRole('button', { name: /^Clore/ })
     .click();
+  await expect(clore).toContainText('Vous avez vu chaque transaction sur le téléphone ou le relevé');
+  await expect(clore.getByText('Vous avez vu l’argent')).toBeHidden();
   await clore.getByRole('button', { name: 'Clore la caisse' }).click();
   await expect(collegue.locator('[data-mode="Mobile Money MTN"]')).toContainText('Close par');
   expect((await mode(page, 'Mobile Money MTN')).closing).toMatchObject({ status: 'Clos', difference: 0 });
@@ -267,7 +294,9 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
   );
   expect((await scolarite('04')).payments).toEqual([]);
   await page.goto(RH + compteDe('04'));
-  await expect(page.locator('[data-closes]')).toContainText('Votre caisse du jour est close : espèces.');
+  await expect(page.locator('[data-closes]')).toContainText(
+    /Votre caisse du jour est close : espèces.*mobile money mtn/i,
+  );
   await bloc(page)
     .getByRole('button', { name: /^Encaisser/ })
     .click();
@@ -352,6 +381,18 @@ test('un double clic, une réponse perdue, deux caissiers : un seul versement', 
   await page.unroute('**/api/scolarite/geste');
   await page.goto(RH + compteDe('04'));
   await expect(bloc(page).locator('[data-attente]')).toContainText(/40.000.F n’est pas enregistré/);
+  // Un autre se connecte sur ce poste : il lit le doute, sans pouvoir le reprendre à son compte.
+  const [moi, lui] = [await page.context().cookies(), await ouvrir(browser, RH, 'compta', '/')];
+  await page.context().addCookies(await lui.context().cookies());
+  await page.goto(RH + compteDe('04'));
+  await expect(bloc(page).locator('[data-attente-autre]')).toContainText(
+    /40.000.F\s+ici[\s\S]*c’est elle qui a\s+l’argent/,
+  );
+  await expect(bloc(page).locator('[data-attente]')).toBeHidden();
+  await page.context().clearCookies();
+  await page.context().addCookies(moi);
+  await page.goto(RH + compteDe('04'));
+  await expect(bloc(page).locator('[data-attente-autre]')).toBeHidden();
   await bloc(page)
     .getByRole('button', { name: /^Encaisser/ })
     .click();
@@ -393,6 +434,13 @@ test('un double clic, une réponse perdue, deux caissiers : un seul versement', 
   expect((await scolarite('05')).payments).toHaveLength(2);
 });
 
+/** Le prix de la grille, tel que la page l'aurait lu pour ce frais. */
+const prixDe = async (rang: string): Promise<Record<string, string>> => {
+  const { name } = await scolarite(rang);
+  const fee_names = JSON.stringify([name]);
+  const { rows } = await base.lire(`${LIRE}.list_mispriced_fees`, { academic_year: '2026-2027', fee_names });
+  return { [name]: String(rows[0]?.grid_price) };
+};
 const forcer = async (page: Page, corps: Record<string, unknown>) => {
   const r = await demander(page, '/api/scolarite/geste', corps);
   return { status: r.status, dit: JSON.parse(r.texte).error as string };
@@ -402,7 +450,13 @@ test('un caissier ne clôt pas sa caisse, n’annule pas le sien, ne change pas 
   const page = await ouvrir(browser, RH, 'compta2', compteDe('04'));
   const sien = (await scolarite('04')).payments[0];
   await expect(page.getByRole('button', { name: /^Annuler le versement/ })).toHaveCount(0);
-  const annuler = { geste: 'annuler_versement', versement: sien.name, cause: 'erreur', motif: 'essai' };
+  const annuler = {
+    geste: 'annuler_versement',
+    versement: sien.name,
+    matricule: 'ETU-RFG-04',
+    cause: 'erreur',
+    motif: 'essai',
+  };
   expect(await forcer(page, annuler)).toMatchObject({ status: 403 });
 
   await page.goto(`${RH}/scolarite/caisse`);
@@ -431,12 +485,26 @@ test('un caissier ne clôt pas sa caisse, n’annule pas le sien, ne change pas 
   const { rows } = await base.lire(`${LIRE}.list_tariffs`);
   const t = rows[0];
   for (const corps of [
-    { geste: 'corriger_tarif', tarif: t.name, lu: t.modified, debut: t.effective_from, scolarite: '1', droits: '1' },
+    {
+      geste: 'corriger_tarif',
+      tarif: t.name,
+      lu: t.modified,
+      debut: t.effective_from,
+      scolarite: '1',
+      droits: '1',
+      vu: true,
+    },
     { geste: 'retirer_tarif', tarif: t.name, lu: t.modified },
     { geste: 'activer_tarif', tarif: t.name, lu: t.modified },
     { geste: 'ajouter_tarif', programme: 'RFG', annee: '2027-2028', debut: '2027-09-01', scolarite: '1', droits: '1' },
     { geste: 'preremplir', annee: '2027-2028', debut: '2027-09-01' },
-    { geste: 'refacturer', liste: [(await scolarite('07')).name], motif: 'essai' },
+    {
+      geste: 'refacturer',
+      annee: '2026-2027',
+      liste: [(await scolarite('07')).name],
+      prix: await prixDe('07'),
+      motif: 'essai',
+    },
   ])
     expect(await forcer(page, corps), corps.geste).toMatchObject({
       status: 403,
@@ -459,6 +527,12 @@ test('la direction lit tout et n’écrit rien ; les autres n’entrent pas, et 
       0,
     );
   }
+  await direction.goto(`${RH}/scolarite`);
+  await direction.getByLabel('Matricule, nom ou téléphone').fill('ETU-RFG-01');
+  await direction.keyboard.press('Enter');
+  await expect(direction.locator('[data-etudiant="ETU-RFG-01"]')).toContainText('Afi Rf-g Essai');
+  await direction.goto(`${RH}/scolarite/caisse?caissier=rf-g-compta@exemple.test`);
+  await expect(direction.locator('[data-ecarts]')).toContainText(/Il manquait/);
   await direction.goto(RH + compteDe('01'));
   await expect(bloc(direction).locator('[data-somme="reste"]')).toHaveText(/400.000.F/);
   const { name } = await scolarite('01');
@@ -493,6 +567,11 @@ test('la direction lit tout et n’écrit rien ; les autres n’entrent pas, et 
       expect(r.url.includes('/acces-refuse') || r.status === 403, `${compte} ${chemin}`).toBeTruthy();
       expect(r.texte, `${compte} ${chemin}`).not.toMatch(/Rf-g Essai|ETU-RFG/);
     }
+    const cherche = await page.evaluate(async () => {
+      const r = await fetch('/scolarite', { method: 'POST', body: new URLSearchParams({ q: 'Rf-g' }) });
+      return r.text();
+    });
+    expect(cherche, `${compte} cherche`).not.toMatch(/Rf-g Essai|ETU-RFG/);
     expect((await forcer(page, { geste: 'rejouer_ecritures' })).status, compte).toBe(403);
     await page.context().close();
   }
@@ -547,6 +626,12 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await page.getByRole('button', { name: 'Noter la pièce' }).click();
   await expect(ligne('acompte')).toHaveCount(0);
 
+  // Un virement écrit au guichet, que la banque n'a jamais montré : qui, quand, quel numéro. Aucun bouton ne l'efface.
+  await expect(ligne('banque')).toContainText(
+    /Rf-g Chef comptable l’a écrit au guichet il y a \d+ jours?, n° RFG-VIR-JAMAIS-VU/,
+  );
+  await expect(ligne('banque').getByRole('button')).toHaveCount(0);
+
   // L'inscription refusée le reste tant que la grille est vide : rien ne se dit fait.
   await expect(ligne('inscription')).not.toContainText('C7 (');
   await ligne('inscription').getByRole('button').click();
@@ -557,7 +642,7 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await attendreRefus(page, /aucun tarif en vigueur/);
 });
 
-test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau prix', async ({ browser }) => {
+test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au nouveau prix', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await ouvrir(browser, RH, 'rolechef', '/scolarite/grille');
   await page.getByRole('button', { name: 'Ajouter un prix : Rf-g Licence sans prix' }).click();
@@ -607,12 +692,27 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
     await expect(tiroir.getByLabel('Droits d’inscription, en francs')).toHaveValue('50000');
     await tiroir.getByLabel('Scolarité de l’année, en francs').fill(somme);
     await tiroir.getByRole('button', { name: 'Corriger le prix' }).click();
+    // Il sert déjà : un zéro oublié vaudrait aussitôt. L'ancien et le nouveau se relisent.
+    await attendreRefus(p, /Scolarité : 6[05]0.000.F devient [\d\s]+F\. Tout de suite/);
+    await tiroir.getByLabel('C’est bien le nouveau prix.').check();
+    await tiroir.getByRole('button', { name: 'Corriger le prix' }).click();
   };
   await corriger(page, '650000');
   await expect(page.locator('[data-suite]')).toContainText('Les frais déjà facturés n’ont pas bougé');
   await corriger(autre, '1');
   await attendreRefus(autre, /Rien n’a été enregistré : rechargez/);
   expect((await scolarite('07')).grand_total).toBe(600000);
+
+  // Une remise accordée ne suit pas un frais refait : la suite la nomme, avec l'étudiant et le chemin.
+  const API = 'university_finance.api';
+  await base.appeler(`${API}.fee_adjustments.request_adjustment`, {
+    fee_name: (await scolarite('07')).name,
+    kind: 'Remise',
+    amount: 10000,
+    reason: 'Essai',
+    document: 'RFG-LETTRE-1',
+    request_key: `rfg-${Date.now()}`,
+  });
 
   // Les frais à l'ancien prix : celui qui a reçu de l'argent est bloqué, les autres se refont.
   await page.getByRole('link', { name: 'Frais à un autre prix' }).click();
@@ -630,6 +730,20 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
   await refaire.getByLabel('Pourquoi ?').fill('Prix corrigé');
   await refaire.getByRole('button', { name: 'Refaire ces frais' }).click();
   await expect(page.locator(`[data-frais-prix="${name}"]`)).toHaveCount(0);
+  await expect(page.locator('[data-suite] a')).toHaveText(
+    /ETU-RFG-07, SFEE-.*accorder de nouveau.*« Remise » de 10.000.F/,
+  );
+  await expect(page.locator('[data-suite] a')).toHaveAttribute('href', /matricule=ETU-RFG-07/);
+  // Un prix que la page n'a pas montré ne part pas.
+  const { name: autreFrais } = await scolarite('04');
+  const vieux = {
+    geste: 'refacturer',
+    annee: '2026-2027',
+    liste: [autreFrais],
+    prix: { [autreFrais]: '1' },
+    motif: 'essai',
+  };
+  expect(await forcer(page, vieux)).toMatchObject({ status: 400, dit: expect.stringContaining('Rien n’est refait') });
   expect((await scolarite('07')).grand_total).toBe(650000);
   await page.goto(RH + compteDe('07'));
   await egalites(page, '07');
@@ -649,7 +763,7 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
   await page.getByRole('button', { name: 'Refaire les frais choisis' }).click();
   await refaire.getByLabel('Pourquoi ?').fill('Prix corrigé');
   await refaire.getByRole('button', { name: 'Refaire ces frais' }).click();
-  await expect(page.locator('[data-suite]')).toContainText('encaissez-le maintenant sur le nouveau frais');
+  await expect(page.locator('[data-suite]')).toContainText('l’encaisse maintenant sur le nouveau frais');
   const caissier = await ouvrir(browser, RH, 'compta2', compteDe('12'));
   await encaisser(caissier, { montant: '120000', mode: 'Espèces' });
   await egalites(caissier, '12');
@@ -660,10 +774,10 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
     caissier.context().waitForEvent('page'),
     caissier.locator('details [data-versement]').getByRole('link', { name: /^Reçu/ }).click(),
   ]);
-  await expect(ancien.getByText('ANNULÉ')).toBeVisible();
+  await expect(ancien.getByText('ANNULÉ').first()).toBeVisible();
 });
 
-test('les retards : qui, combien, depuis quand, par programme et par échéance', async ({ browser }) => {
+test('[S08] les retards : qui, combien, depuis quand, par programme et par échéance', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/retards');
   const lu = await base.lire(`${LIRE}.list_overdue`);
   expect(nombre(await page.locator('[data-total] b').textContent())).toBe(lu.late_total);
@@ -688,6 +802,20 @@ test('le guichet au clavier, et le téléphone', async ({ browser }) => {
     expect(deborde, chemin).toBeLessThanOrEqual(0);
   }
   await page.goto(RH + compteDe('06'));
+  // Qui écrit déjà plus loin n'est pas ramené au premier champ : son montant finirait dans la mauvaise case.
+  const ouTape = await bloc(page)
+    .getByRole('button', { name: /^Encaisser/ })
+    .evaluate(async (bouton: HTMLElement) => {
+      bouton.click();
+      const suivant = [...document.querySelectorAll<HTMLInputElement>('.rh-drawer.is-open input[type="radio"]')].find(
+        (c) => !c.disabled,
+      )!;
+      suivant.focus();
+      await new Promise((fini) => setTimeout(fini, 200));
+      return document.activeElement === suivant;
+    });
+  expect(ouTape).toBe(true);
+  await page.reload();
   await bloc(page)
     .getByRole('button', { name: /^Encaisser/ })
     .focus();

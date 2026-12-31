@@ -4,18 +4,29 @@
 import '../paiement/navigateur';
 
 type Attente = { reference: string; montant: string; mode: string; piece: string };
-const cle = (frais: string): string => `emela:versement:${frais}`;
-const lire = (frais: string): Attente | null => {
+/** Un doute est à celui qui a l'argent : sur un poste partagé, le suivant le lit, sans pouvoir le reprendre. */
+type Ou = { frais: string; caissier: string };
+const debut = (frais: string): string => `emela:versement:${frais}:`;
+const lire = ({ frais, caissier }: Ou): Attente | null => {
   try {
-    return JSON.parse(sessionStorage.getItem(cle(frais)) ?? 'null');
+    return JSON.parse(sessionStorage.getItem(debut(frais) + caissier) ?? 'null');
   } catch {
     return null;
   }
 };
-const garder = (frais: string, attente: Attente | null): void => {
+const caissiersEnDoute = (frais: string): string[] => {
   try {
-    if (attente) sessionStorage.setItem(cle(frais), JSON.stringify(attente));
-    else sessionStorage.removeItem(cle(frais));
+    return Object.keys(sessionStorage).flatMap((c) =>
+      c.startsWith(debut(frais)) ? [c.slice(debut(frais).length)] : [],
+    );
+  } catch {
+    return [];
+  }
+};
+const garder = ({ frais, caissier }: Ou, attente: Attente | null): void => {
+  try {
+    if (attente) sessionStorage.setItem(debut(frais) + caissier, JSON.stringify(attente));
+    else sessionStorage.removeItem(debut(frais) + caissier);
   } catch {
     /* stockage refusé : la page rechargée montre quand même les versements */
   }
@@ -58,9 +69,9 @@ if (tiroir) {
       : 'Tel qu’il est écrit. Il ne sert qu’une fois sur ce compte ; sur celui d’un autre étudiant, la page ne le voit pas.';
   };
   modes.forEach((m) => m.addEventListener('change', montrerPiece));
-  const fraisOuvert = (): string => JSON.parse(tiroir.dataset.valeurs ?? '{}').frais ?? '';
+  const ouvert = (): Ou => JSON.parse(tiroir.dataset.valeurs ?? '{}');
   const memeAujourdhui = (montant: number, mode: string): Connu | undefined =>
-    connusDe(document.querySelector<HTMLElement>(`[data-frais="${fraisOuvert()}"]`)).find(
+    connusDe(document.querySelector<HTMLElement>(`[data-frais="${ouvert().frais}"]`)).find(
       (v) => v.montant === montant && v.mode === mode && v.jour === aujourdhui() && v.recu,
     );
 
@@ -70,15 +81,14 @@ if (tiroir) {
     if (bouton) textes = JSON.parse(bouton.dataset.textes ?? '{}');
   }, true); // prettier-ignore
   tiroir.addEventListener('ouvert', () => {
-    const { frais } = JSON.parse(tiroir.dataset.valeurs ?? '{}');
-    const attente = lire(frais);
+    const attente = lire(ouvert());
     nee = attente?.reference ?? nouvelle();
     montant.value = attente?.montant ?? '';
     piece.value = attente?.piece ?? '';
     modes.forEach((m) => (m.checked = m.value === attente?.mode));
     montrerPiece();
     temps('saisir');
-    if (incertain && incertain === frais) un('[data-relire]').click();
+    if (incertain && incertain === ouvert().frais) un('[data-relire]').click();
   });
 
   un('[data-relire]').addEventListener('click', (e) => {
@@ -113,7 +123,7 @@ if (tiroir) {
       ? `Un versement du même montant, par le même moyen, est déjà enregistré aujourd’hui sur ce compte : reçu ${deja.recu}. Si c’est celui-là, n’encaissez pas une seconde fois.`
       : '';
     temps('relire');
-    un('[data-corriger]').hidden = incertain === fraisOuvert();
+    un('[data-corriger]').hidden = incertain === ouvert().frais;
   });
   un('[data-corriger]').addEventListener('click', () => temps('saisir'));
   // Entrée dans un champ : la relecture, jamais l'envoi.
@@ -127,29 +137,39 @@ if (tiroir) {
   // Avant l'envoi : la référence se garde. Après : elle s'oublie dès que le serveur a dit non pour de bon.
   document.addEventListener('click', (e) => {
     if ((e.target as Element).closest('[data-envoyer]') !== envoi) return;
-    const { frais } = JSON.parse(tiroir.dataset.valeurs ?? '{}');
-    garder(frais, { reference: reference.value, montant: montant.value, mode: choisi()?.value ?? '', piece: piece.value });
+    garder(ouvert(), { reference: reference.value, montant: montant.value, mode: choisi()?.value ?? '', piece: piece.value });
   }, true); // prettier-ignore
   envoi.addEventListener('repondu', (e) => {
     const { ok, data } = (e as CustomEvent).detail;
-    const { frais } = JSON.parse(tiroir.dataset.valeurs ?? '{}');
+    const { frais } = ouvert();
     if (ok) return;
     // Un doute ne se lève qu'en relisant la page : un refus reçu ensuite ne dit rien du premier envoi.
     if (!data.error || data.incertain) {
       incertain = frais;
       un('[data-corriger]').hidden = true;
-    } else if (incertain !== frais) garder(frais, null);
+    } else if (incertain !== frais) garder(ouvert(), null);
   });
 }
 
 // La page vient d'être relue au serveur : ce qui attendait une réponse en a une.
 document.querySelectorAll<HTMLElement>('[data-frais]').forEach((bloc) => {
   const frais = bloc.dataset.frais!;
-  const attente = lire(frais);
+  const moi = { frais, caissier: bloc.dataset.caissier! };
+  for (const caissier of caissiersEnDoute(frais).filter((c) => c !== moi.caissier)) {
+    const sien = lire({ frais, caissier });
+    if (!sien) continue;
+    if (connusDe(bloc).some((v) => v.reference === sien.reference)) garder({ frais, caissier }, null);
+    else {
+      const avis = bloc.querySelector<HTMLElement>('[data-attente-autre]')!;
+      avis.querySelector('[data-attente-somme]')!.textContent = window.fcfa(Number(sien.montant.replace(/\s/g, '')));
+      avis.hidden = false;
+    }
+  }
+  const attente = lire(moi);
   if (!attente) return;
   const trouve = connusDe(bloc).find((v) => v.reference === attente.reference);
   if (trouve) {
-    garder(frais, null);
+    garder(moi, null);
     const url = new URL(location.href);
     if (url.searchParams.get('recu') !== trouve.name) {
       url.searchParams.set('recu', trouve.name);
@@ -161,7 +181,7 @@ document.querySelectorAll<HTMLElement>('[data-frais]').forEach((bloc) => {
   alerte.querySelector('[data-attente-somme]')!.textContent = window.fcfa(Number(attente.montant.replace(/\s/g, '')));
   alerte.hidden = false;
   alerte.querySelector('[data-oublier]')!.addEventListener('click', () => {
-    garder(frais, null);
+    garder(moi, null);
     alerte.hidden = true;
   });
 });

@@ -287,6 +287,43 @@ test('[F] un avoir paie l’année suivante : ni caisse, ni reçu ; puis se déf
   await p.context().close();
 });
 
+// ------------------------------------------------------------------ depuis le compte de l'étudiant
+
+test('le compte de l’étudiant mène à chaque geste, frais par frais, soldé ou non', async ({ browser }) => {
+  const p = await page(browser, DEMANDEUR, '/scolarite/etudiant?matricule=RF-G17-F');
+  const solde = await fraisDe('F');
+  expect(solde.outstanding_amount).toBe(0);
+  const suivant = await fraisDe('F', '2027-2028');
+  const gestes = (f: any) => p.locator(`[data-gestes-frais="${f.name}"]`);
+  for (const f of [solde, suivant]) {
+    await gestes(f).getByRole('link', { name: 'Réduire ou augmenter' }).click();
+    await expect(p.locator('[data-frais]').first()).toHaveAttribute('data-frais', f.name);
+    await p.goBack();
+    await gestes(f).getByRole('link', { name: 'Il s’en va' }).click();
+    await expect(p.locator(`[data-frais="${f.name}"]`).getByRole('button', { name: /^Il s’en va/ })).toBeVisible();
+    await p.goBack();
+  }
+  // Il est toujours inscrit : son avoir s'utilise, il ne se rembourse pas.
+  const [avoir] = solde.credit_notes.filter((a: any) => a.available > 0);
+  const place = p.locator(`[data-gestes-avoir="${avoir.name}"]`);
+  await expect(place.getByRole('link', { name: /^Rembourser/ })).toHaveCount(0);
+  await place.getByRole('link', { name: /^Utiliser l’avoir/ }).click();
+  await expect(p.locator(`[data-avoir="${avoir.name}"]`)).toBeVisible();
+  // Un étudiant parti : il revient, et son argent en trop se rend.
+  await p.goto(`${RH}/scolarite/etudiant?matricule=RF-G17-D1`);
+  await p.getByRole('link', { name: /^Rembourser l’avoir/ }).click();
+  await expect(p.locator('[data-bloc="a-rendre"]').getByRole('button', { name: /^Demander/ })).toBeVisible();
+  await p.goBack();
+  await p.getByRole('link', { name: /^Il revient/ }).click();
+  await expect(p.getByRole('button', { name: /^Il revient/ })).toBeVisible();
+  await p.context().close();
+  // La direction lit : elle n'a aucun de ces gestes.
+  const direction = await page(browser, 'direction', '/scolarite/etudiant?matricule=RF-G17-F');
+  await expect(direction.locator('[data-gestes-frais]').first()).toBeAttached();
+  await expect(direction.locator('[data-gestes-frais] a, [data-gestes-avoir] a')).toHaveCount(0);
+  await direction.context().close();
+});
+
 // ------------------------------------------------------------------ il revient
 
 test('[H] il revient : la page nomme l’argent déjà rendu, sa date, et les demandes qui tombent', async ({

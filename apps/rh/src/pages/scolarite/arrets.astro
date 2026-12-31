@@ -104,6 +104,7 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
             libres.map((f) => (
               <section
                 class="rh-card bloc"
+                id={f.name}
                 data-frais={f.name}
                 aria-label={`${nomFrais(f.fee_category)} ${f.academic_year}`}
               >
@@ -150,7 +151,7 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
               </div>
               <ul class="lignes">
                 {confirmes.slice(0, matricule ? undefined : LIGNES).map((d) => (
-                  <li class="demande" data-ajustement={d.name}>
+                  <li class="demande" id={d.student_fee} data-ajustement={d.name}>
                     <span class="qui">
                       <b>{nommer(d.student_name, d.student_id)}</b>
                       <small>
