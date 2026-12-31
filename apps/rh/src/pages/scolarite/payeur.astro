@@ -174,9 +174,16 @@ const coordonnees = [p?.contact_name, p?.phone, p?.email, p?.tax_id && `IFU ${p.
                         <a
                           class="em-btn em-btn--secondary em-btn--sm"
                           href={`/scolarite/avoirs?matricule=${encodeURIComponent(payeur)}`}
-                          aria-label={`Utiliser l’avoir ${c.credit_note}`}
+                          aria-label={`Pour un autre étudiant, l’avoir ${c.credit_note}`}
                         >
-                          Utiliser l’avoir
+                          Pour un autre étudiant
+                        </a>
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={`/scolarite/rembourser?matricule=${encodeURIComponent(payeur)}`}
+                          aria-label={`Rendre au payeur l’avoir ${c.credit_note}`}
+                        >
+                          Rendre au payeur
                         </a>
                       </span>
                     )}

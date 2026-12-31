@@ -543,6 +543,8 @@ export type CorpsScolarite = {
   hausse?: string;
   hausse_droits?: string;
   dates?: string;
+  /** Le statut que la page montrait : une demande tranchée depuis se relit. */
+  statut?: string;
 };
 /** Ce qui s'est passé, écrit en tête du motif. */
 export const CAUSES: Record<string, string> = {

@@ -299,9 +299,9 @@ export const GESTES_ANNEE: Record<string, Geste> = {
       }),
   },
   confirmer_changement: {
-    exige: ['demande'],
-    // Le prix qu'elle a lu : s'il a bougé depuis, le serveur le dit, et rien ne change.
-    faire: (c) => writeMethod(`${CHANGER}.confirm_change`, { name: c.demande, amount: c.lu }),
+    exige: ['demande', 'statut'],
+    // Le prix et le statut qu'elle a lus : s'ils ont bougé depuis, le serveur le dit, et rien ne change.
+    faire: (c) => writeMethod(`${CHANGER}.confirm_change`, { name: c.demande, amount: c.lu, seen: c.statut }),
   },
   defaire_changement: {
     exige: ['demande', 'motif'],
@@ -329,16 +329,21 @@ export const GESTES_ANNEE: Record<string, Geste> = {
       }),
   },
   confirmer_prise: {
-    exige: ['demande'],
-    faire: (c) => writeMethod(`${TIERS}.confirm_cover`, { name: c.demande }),
+    exige: ['demande', 'statut'],
+    faire: (c) => writeMethod(`${TIERS}.confirm_cover`, { name: c.demande, seen: c.statut }),
   },
   defaire_prise: {
     exige: ['demande', 'motif'],
     faire: (c) => writeMethod(`${TIERS}.undo_cover`, { name: c.demande, reason: c.motif }),
   },
   refuser_demande: {
-    exige: ['demande', 'motif'],
-    faire: (c) => writeMethod(`${API}.fee_adjustments.refuse_adjustment`, { name: c.demande, reason: c.motif }),
+    exige: ['demande', 'statut', 'motif'],
+    faire: (c) =>
+      writeMethod(`${API}.fee_adjustments.refuse_adjustment`, {
+        name: c.demande,
+        reason: c.motif,
+        seen: c.statut,
+      }),
   },
   rendre_part: {
     exige: ['frais', 'montant', 'motif', 'piece', 'cle'],

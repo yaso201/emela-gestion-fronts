@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { Base, ouvrir, RH } from './outils';
+import { attendreRefus, Base, ouvrir, RH } from './outils';
 import type { Compte } from './outils';
 
 test.describe.configure({ mode: 'serial' });
@@ -74,6 +74,8 @@ test('[S15] changer de filière : deux colonnes, deux personnes, l’argent suit
 
   const autre = await ouvrir(browser, RH, 'ajuste2', '/scolarite/a-approuver');
   expect(nombre(await ligne(autre).locator('[data-reste-apres]').textContent())).toBe(450000);
+  const ancienne = await autre.context().newPage(); // la même page, oubliée dans un onglet
+  await ancienne.goto(`${RH}/scolarite/a-approuver`);
   await ligne(autre)
     .getByRole('button', { name: /^Confirmer/ })
     .click();
@@ -89,6 +91,13 @@ test('[S15] changer de filière : deux colonnes, deux personnes, l’argent suit
   await blocDe(page, neuf.name).getByRole('button', { name: 'Défaire ce changement' }).click();
   await faire(page, 'defaire_changement', { motif: 'Il reste en informatique' });
   await expect(page.locator('[data-en-attente]').first()).toContainText('Retour en arrière');
+  // Dans l'onglet oublié, « Confirmer » voulait dire « changer » : il ne défait rien.
+  await ligne(ancienne)
+    .getByRole('button', { name: /^Confirmer/ })
+    .click();
+  await ancienne.locator('[data-envoyer="confirmer_changement"]').click();
+  await attendreRefus(ancienne, /a changé depuis que vous l.avez lue/);
+  expect((await scolarite(1)).name).toBe(neuf.name);
   await autre.goto(`${RH}/scolarite/a-approuver`);
   await ligne(autre)
     .getByRole('button', { name: /^Confirmer/ })
@@ -142,6 +151,7 @@ test('[S16] un tiers paie : sa part, un seul virement pour deux étudiants, sa f
   expect(sommes(await scolarite(2))).toEqual([100000, 0, 100000]);
   await page.getByRole('link', { name: 'Ouvrir le payeur' }).click();
   expect(await somme(page, 'reste')).toBe(1000000);
+  const payeur = new URL(page.url()).searchParams.get('payeur');
   expect(await papier(page, /^Télécharger la facture 2026-2027/)).toMatchObject({ debut: '%PDF-' });
 
   // Le virement : une ligne au relevé, deux étudiants.
@@ -179,6 +189,27 @@ test('[S16] un tiers paie : sa part, un seul virement pour deux étudiants, sa f
   await expect(autre.locator('[data-virement]')).toContainText('Revenu impayé');
   expect(await somme(autre, 'reste')).toBe(1000000);
 
+  // Il paie 50 000 F de trop : l'argent est à lui. Il se rend, ou il paie pour un autre étudiant, que le bouton nomme.
+  await page.reload();
+  await page.getByRole('link', { name: 'Enregistrer son paiement' }).click();
+  await page.getByLabel('Montant reçu, en francs').fill('550 000');
+  await page.getByLabel('Numéro du virement').fill('AVIS-FICTIF-2');
+  await parts.first().fill('550 000');
+  await parts.nth(1).fill('0');
+  await page.getByRole('button', { name: 'Relire, puis enregistrer' }).click();
+  await expect(page.locator('[data-dit="trop"]')).toContainText('jamais à l’étudiant');
+  await page.locator('[data-envoyer="enregistrer_virement"]').click();
+  await page.waitForURL(/\/scolarite\/payeur\?/);
+  await page.getByRole('link', { name: /^Rendre au payeur/ }).click();
+  await expect(page.locator('[data-bloc="a-rendre"]')).toContainText(NOM);
+  await page.goBack();
+  await page.getByRole('link', { name: /^Pour un autre étudiant/ }).click();
+  await expect(page.locator('.rh-pagehead')).toContainText(NOM);
+  await page.getByRole('button', { name: /^Payer Scolarité 2026-2027, pour .*[a-z]/ }).click();
+  await faire(page, 'utiliser', { montant: '50 000', motif: 'À la demande du payeur' });
+  await page.goto(RH + compteDe(2));
+  await expect(page.getByRole('button', { name: 'Le payeur se retire' })).toHaveCount(0); // il a payé
+
   // L'université décide que l'étudiant paiera une part ; puis le payeur la reprend.
   await page.goto(RH + compteDe(3));
   await page.getByRole('button', { name: 'L’étudiant paiera à sa place' }).click();
@@ -190,7 +221,11 @@ test('[S16] un tiers paie : sa part, un seul virement pour deux étudiants, sa f
   await expect(page.locator('[data-couvert]')).not.toContainText('à sa place : ');
   expect(sommes(await scolarite(3))).toEqual([100000, 0, 100000]);
 
-  // Il se retire : à deux.
+  // Il se retire : à deux, une fois son argent parti ailleurs.
+  await page.goto(`${RH}/scolarite/avoirs?matricule=${payeur}`);
+  await page.getByRole('button', { name: /^Défaire/ }).click();
+  await faire(page, 'defaire', { motif: 'Mauvais étudiant' });
+  await page.goto(RH + compteDe(3));
   await page.getByRole('button', { name: 'Le payeur se retire' }).click();
   await faire(page, 'defaire_prise', { motif: 'Convention rompue' });
   await autre.goto(`${RH}/scolarite/a-approuver`);

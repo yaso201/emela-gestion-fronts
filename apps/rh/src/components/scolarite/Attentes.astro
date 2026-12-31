@@ -1,6 +1,7 @@
 ---
 import '../ajustements/ajustements.css';
 import Colonnes from './Colonnes.astro';
+import { direPanne } from './lire';
 import { francs } from '@emela/shared/rh-data';
 import { direChangement, jour, nommer, voirChangement } from '@emela/shared/scolarite';
 import type { Changement, DeuxColonnes, PriseEnCharge } from '@emela/shared/scolarite';
@@ -16,7 +17,12 @@ const vues = new Map<string, DeuxColonnes>();
 // L'une après l'autre : deux lectures sous verrou à la fois se renvoient.
 for (const c of changements)
   if (c.status === 'À approuver')
-    vues.set(c.name, await voirChangement(c.student_fee, c.new_program, c.new_level, c.stop_date));
+    try {
+      vues.set(c.name, await voirChangement(c.student_fee, c.new_program, c.new_level, c.stop_date));
+    } catch (e) {
+      // Une ligne qui ne se lit pas n'emporte pas les autres : elle le dit, et ne se confirme pas.
+      vues.set(c.name, { refusal: direPanne(e, 'a-approuver') } as DeuxColonnes);
+    }
 const retour = (d: Changement | PriseEnCharge) => d.status === 'Retrait à approuver';
 const auteur = (d: Changement | PriseEnCharge) =>
   retour(d) ? d.undo_requested_by_name : `${d.requested_by_name}, le ${jour(d.requested_on)}`;
@@ -58,7 +64,7 @@ const quoiPrise = (p: PriseEnCharge) =>
                   <button
                     class="em-btn em-btn--primary em-btn--sm"
                     data-ouvre="confirmer_changement"
-                    data-valeurs={json({ demande: c.name, lu: vue ? String(vue.amount) : undefined })}
+                    data-valeurs={json({ demande: c.name, statut: c.status, lu: vue ? String(vue.amount) : undefined })}
                     data-traits={retour(c) ? 'retour' : 'aller'}
                     data-sujet={`${qui(c)} : ${titre}`}
                     aria-label={`Confirmer : ${qui(c)}, ${titre}`}
@@ -70,7 +76,7 @@ const quoiPrise = (p: PriseEnCharge) =>
                   <button
                     class="em-btn em-btn--ghost em-btn--sm"
                     data-ouvre="refuser_demande"
-                    data-valeurs={json({ demande: c.name })}
+                    data-valeurs={json({ demande: c.name, statut: c.status })}
                     data-sujet={`${qui(c)} : ${titre}`}
                     aria-label={`${c.is_mine ? 'Retirer ma demande' : 'Refuser'} : ${qui(c)}, ${titre}`}
                   >
@@ -123,7 +129,7 @@ const quoiPrise = (p: PriseEnCharge) =>
                 <button
                   class="em-btn em-btn--primary em-btn--sm"
                   data-ouvre="confirmer_prise"
-                  data-valeurs={json({ demande: p.name })}
+                  data-valeurs={json({ demande: p.name, statut: p.status })}
                   data-textes={json({ payeur: p.payer_name, somme: francs(p.amount) })}
                   data-traits={retour(p) ? 'retour' : 'aller'}
                   data-sujet={`${qui(p)} : ${quoiPrise(p)}`}
@@ -136,7 +142,7 @@ const quoiPrise = (p: PriseEnCharge) =>
                 <button
                   class="em-btn em-btn--ghost em-btn--sm"
                   data-ouvre="refuser_demande"
-                  data-valeurs={json({ demande: p.name })}
+                  data-valeurs={json({ demande: p.name, statut: p.status })}
                   data-sujet={`${qui(p)} : ${quoiPrise(p)}`}
                   aria-label={`${p.is_mine ? 'Retirer ma demande' : 'Refuser'} : ${qui(p)}, ${quoiPrise(p)}`}
                 >
