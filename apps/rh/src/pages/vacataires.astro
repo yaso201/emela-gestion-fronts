@@ -91,7 +91,7 @@ const remplis = (d: DossierVacataire | null, f: FichePaiement | null) =>
 const finDe = (d: DossierVacataire) => ({
   'data-ouvre': 'fixer_fin',
   'data-valeurs': json({ dossier: d.name, lu: d.modified }),
-  'data-remplis': json({ fin: d.contract_end_date ?? jour }),
+  'data-remplis': json({ fin: d.contract_end_date }),
   'data-sujet': `${d.employee_name}, ${periodeContrat(d).toLowerCase()}`,
 });
 const ROUTE = '/api/vacataires/personne';
@@ -319,7 +319,7 @@ const ROUTE = '/api/vacataires/personne';
               ['Male', 'Homme'],
             ]}
           />
-          <Champ nom="naissance" libelle="Date de naissance" sorte="date" />
+          <Champ nom="naissance" libelle="Date de naissance" sorte="date" aEcrire />
           <Champ nom="telephone" libelle="Téléphone" facultatif />
           <Champ
             nom="debut"
@@ -496,5 +496,11 @@ const ROUTE = '/api/vacataires/personne';
   }
   .lignes > li[hidden] {
     display: none;
+  }
+  /* L'état et ses trois gestes tiennent sur un rang. */
+  @media (min-width: 1100px) {
+    [data-tous] .etat {
+      flex-basis: auto;
+    }
   }
 </style>

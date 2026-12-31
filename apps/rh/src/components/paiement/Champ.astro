@@ -11,8 +11,10 @@ interface Props {
   /** Ne se montre que si le tiroir est ouvert avec ce trait (`data-traits`). */
   si?: string;
   chiffres?: boolean;
+  /** Une date que la personne doit écrire : une naissance, la date d'une pièce. */
+  aEcrire?: boolean;
 }
-const { nom, libelle, sorte = 'texte', aide, facultatif = false, si, chiffres } = Astro.props;
+const { nom, libelle, sorte = 'texte', aide, facultatif = false, si, chiffres, aEcrire } = Astro.props;
 const id = `c-${nom}-${Math.random().toString(36).slice(2, 8)}`;
 const commun = {
   id,
@@ -30,7 +32,7 @@ const jour = jourCourant();
     sorte === 'long' ? (
       <textarea class="em-textarea" {...commun} />
     ) : sorte === 'date' ? (
-      <input class="em-input" type="date" value={jour} max={jour} {...commun} />
+      <input class="em-input" type="date" value={aEcrire ? undefined : jour} max={jour} {...commun} />
     ) : (
       <input class="em-input" type="text" inputmode={chiffres ? 'numeric' : undefined} autocomplete="off" {...commun} />
     )

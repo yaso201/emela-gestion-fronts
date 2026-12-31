@@ -140,7 +140,7 @@ const ROUTE = '/api/vacations/geste';
                         data-certifier={json(valeurs)}
                         data-valeurs={json(valeurs)}
                         data-sujet={sujet}
-                        aria-label={`Certifier : ${sujet}`}
+                        aria-label={`Certifier ces heures : ${sujet}`}
                       >
                         Certifier ces heures
                       </button>
@@ -272,9 +272,13 @@ const ROUTE = '/api/vacations/geste';
                   <span class="quoi">
                     <b class="mois">{moisDe(e.period_year, e.period_month)}</b>
                     <small>
-                      {duree(e.total_minutes)}
-                      {e.total_amount > 0 && `, ${francs(e.total_amount)}`}
-                      {note?.paid_on && `, payé le ${jourFr(note.paid_on)}`}
+                      {[
+                        duree(e.total_minutes),
+                        e.total_amount > 0 && francs(e.total_amount),
+                        note?.paid_on && `payé le ${jourFr(note.paid_on)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </small>
                   </span>
                   <StatusBadge variant={etat.variant}>{etat.label}</StatusBadge>

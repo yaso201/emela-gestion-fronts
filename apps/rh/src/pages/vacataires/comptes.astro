@@ -114,7 +114,7 @@ const auteurs = (c: CompteChange) =>
                   data-ouvre="confirmer_compte"
                   data-valeurs={JSON.stringify({ personne: c.name, lu: c.seen })}
                   data-sujet={c.nom_complet}
-                  aria-label={`Confirmer les coordonnées : ${c.nom_complet}`}
+                  aria-label={`Confirmer ces coordonnées : ${c.nom_complet}`}
                 >
                   Confirmer ces coordonnées
                 </button>
@@ -175,9 +175,16 @@ const auteurs = (c: CompteChange) =>
     font-size: var(--text-base);
     margin: 0;
   }
+  /* Ces numéros se lisent au téléphone : ils passent à la ligne entiers, jamais coupés au milieu. */
+  .chiffres div {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
   .chiffres dd {
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    max-width: 100%;
+    margin-left: auto;
     text-align: right;
   }
   .change dd {

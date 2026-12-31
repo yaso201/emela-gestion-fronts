@@ -203,12 +203,14 @@ const deposer =
   async (t: Locator) => {
     await t.getByLabel('Numéro imprimé sur la pièce').fill(`N${n}`);
     if (facture) await t.getByLabel('Code de la facture normalisée').fill(`C${n}`);
+    await expect(t.getByLabel('Date de la pièce')).toHaveValue('');
     await t.getByLabel('Date de la pièce').fill('2026-12-15');
     await t.getByLabel('Montant écrit sur la pièce, en francs').fill(montant);
     await t.getByLabel('Le fichier').setInputFiles({ name: 'piece.pdf', mimeType: 'application/pdf', buffer: contenu });
   };
 
 const remplirEngagement = (p: Record<string, string>) => async (t: Locator) => {
+  await expect(t.getByLabel('Date de naissance')).toHaveValue(''); // jamais celle du jour, que personne ne relirait
   for (const [libelle, valeur] of Object.entries({
     Prénom: 'Rf-g Vac',
     'Grade ou diplôme (facultatif)': 'Rf-g Docteur',
@@ -331,9 +333,11 @@ test('[V03] sans date de fin : nommé, puis fixé ; une fin avant le début est 
 
   const ligne = rh.locator('[data-a-regler] li').filter({ hasText: n });
   await expect(ligne).toContainText('Pas de date de fin');
-  await geste(rh, ligne.getByRole('button', { name: 'Fixer la fin' }), (t) =>
-    t.getByLabel('Dernier jour du contrat').fill('2026-09-01'),
-  );
+  // Aucune date d'avance : deux clics distraits couperaient son accès la nuit même.
+  await geste(rh, ligne.getByRole('button', { name: 'Fixer la fin' }));
+  await attendreRefus(rh, /À remplir : Dernier jour du contrat/);
+  await tiroir(rh).getByLabel('Dernier jour du contrat').fill('2026-09-01');
+  await tiroir(rh).locator('[data-envoyer]').click();
   await attendreRefus(rh, /La fin doit venir après le début, le 01\/10\/2026/);
   expect((await dossiers(email))[0].contract_end_date).toBeNull();
   await tiroir(rh).getByLabel('Dernier jour du contrat').fill('2027-06-30');
@@ -439,7 +443,10 @@ test('[V04 V05 V06 V07 V08 V09 V10] un mois entier : quatre vacataires, un par m
   for (const compte of ['filiere', 'filiere2'] as const) {
     const chef = await ouvrir(browser, ESS, compte, '/vacations');
     for (const qui of tous.filter((q) => RESPONSABLE[q] === compte)) {
-      await geste(chef, chef.getByRole('button', { name: new RegExp(`^Certifier : ${NOMS[qui]}, octobre 2026`) }));
+      await geste(
+        chef,
+        chef.getByRole('button', { name: new RegExp(`^Certifier ces heures : ${NOMS[qui]}, octobre 2026`) }),
+      );
       await reussi(chef, /Heures certifiées/);
     }
     await chef.context().close();
@@ -620,7 +627,10 @@ test('[V05] un responsable ne voit que sa filière, et aucun montant dans ce que
   const force = await appeler(chef, '/api/vacations/geste', { geste: 'certifier', etat: autre.name, lu: vu.seen });
   expect(force.status, force.corps).toBeGreaterThanOrEqual(400);
   expect(await etatDe(m, 'vacespeces')).toMatchObject({ status: 'A certifier' });
-  await geste(chef, chef.getByRole('button', { name: new RegExp(`^Certifier : ${NOMS.vacataire}, septembre`) }));
+  await geste(
+    chef,
+    chef.getByRole('button', { name: new RegExp(`^Certifier ces heures : ${NOMS.vacataire}, septembre`) }),
+  );
   await reussi(chef, /Heures certifiées/);
   const tout = await recu();
   expect(tout.length).toBeGreaterThan(5000);
@@ -777,7 +787,7 @@ test('[V09] un compte changé après un paiement attend une autre personne', asy
   const payeur = await ouvrir(browser, RH, 'finance', '/paiement/vacataires');
   await expect(payeur.locator(`[data-bloques] [data-note="${suivante.note}"]`)).toBeVisible();
   await payeur.goto(`${RH}/vacataires/comptes`);
-  const aConfirmer = payeur.getByRole('button', { name: `Confirmer les coordonnées : ${NOMS.vacespeces}` });
+  const aConfirmer = payeur.getByRole('button', { name: `Confirmer ces coordonnées : ${NOMS.vacespeces}` });
   await geste(payeur, aConfirmer, (t) => expect(t).toContainText('Au numéro que vous connaissez'));
   await attendreRefus(payeur, /À cocher d’abord/);
   await tiroir(payeur).getByRole('checkbox').check();
@@ -1062,7 +1072,10 @@ test('serveur coupé, réponse perdue, session finie : jamais un faux succès', 
   const statut = async () => (await etatDe(m, 'vacataire')).status;
   const route = '**/api/vacations/geste';
   await chef.route(route, (r) => r.abort());
-  await geste(chef, chef.getByRole('button', { name: new RegExp(`^Certifier : ${NOMS.vacataire}, janvier`) }));
+  await geste(
+    chef,
+    chef.getByRole('button', { name: new RegExp(`^Certifier ces heures : ${NOMS.vacataire}, janvier`) }),
+  );
   await expect(tiroir(chef).getByRole('alert')).toBeVisible();
   await expect(chef.locator('.hr-toast.ok')).toHaveCount(0);
   expect(await statut()).toBe('A certifier');

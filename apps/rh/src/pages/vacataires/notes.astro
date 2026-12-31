@@ -59,7 +59,8 @@ const validee = (n: Note) => Boolean(n.purchase_invoice && validees?.has(n.purch
 const attend = (n: Note): string => {
   if (n.statut === 'A transmettre') return 'La RH doit la transmettre à la comptabilité.';
   const manque = demandees(n).filter((s) => !vivante(n, s));
-  if (manque.length) return `Le vacataire doit déposer : ${manque.map((s) => PIECES[s].toLowerCase()).join(', ')}.`;
+  if (manque.length)
+    return `Le vacataire doit déposer : ${manque.map((s) => PIECES[s].replace(/^./, (c) => c.toLowerCase())).join(', ')}.`;
   if (demandees(n).some((s) => vivante(n, s)?.status === 'Deposee')) return 'La finance doit contrôler ses pièces.';
   if (validees && !validee(n)) return 'La finance doit valider la facture en comptabilité.';
   return validees
@@ -142,8 +143,7 @@ const ROUTE = '/api/vacataires/geste';
                         {p ? (
                           <>
                             <small>
-                              N° {p.number}
-                              {p.code && `, code ${p.code}`}, du {jourFr(p.document_date)}, {francs(p.amount)}
+                              {`N° ${p.number}${p.code ? `, code ${p.code}` : ''}, du ${jourFr(p.document_date)}, ${francs(p.amount)}`}
                             </small>
                             <a
                               href={`/api/vacataires/piece?note=${encodeURIComponent(n.name)}&piece=${encodeURIComponent(p.name)}`}
@@ -316,7 +316,7 @@ const ROUTE = '/api/vacataires/geste';
             si="facture"
             aide="Tel qu’il est imprimé sous le QR code."
           />
-          <Champ nom="date" libelle="Date de la pièce" sorte="date" />
+          <Champ nom="date" libelle="Date de la pièce" sorte="date" aEcrire />
           <Champ nom="montant" libelle="Montant écrit sur la pièce, en francs" chiffres />
           <div class="em-field">
             <label class="em-field-label" for="piece-fichier">
