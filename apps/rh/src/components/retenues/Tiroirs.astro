@@ -1,0 +1,389 @@
+---
+import ChoixPersonne from '../paie/ChoixPersonne.astro';
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Mois from './Mois.astro';
+import Piece from './Piece.astro';
+import { MODES, SORTES_RETENUE } from '@emela/shared/rh-data';
+
+// Les gestes d'une retenue : saisir, approuver, changer, verser. Chacun part avec ce que la personne a lu.
+interface Props {
+  saisie: boolean;
+  payeur: boolean;
+  operateurs: string[];
+}
+const { saisie, payeur, operateurs } = Astro.props;
+const route = '/api/paie/retenue';
+---
+
+{
+  saisie && (
+    <>
+      <Tiroir
+        geste="saisir"
+        titre="Saisir une retenue"
+        sous="Rien n’est retenu avant l’accord d’une autre personne."
+        bouton="Saisir cette retenue"
+        route={route}
+      >
+        <ChoixPersonne libelle="Sur quel salaire ?" id="retenue-personne" />
+        <input type="hidden" name="employee" />
+        <div class="em-field">
+          <label class="em-field-label" for="retenue-sorte">
+            Sorte de retenue
+          </label>
+          <select
+            class="em-select"
+            id="retenue-sorte"
+            name="sorte"
+            data-libelle="sorte de retenue"
+            data-obligatoire
+            data-regle
+          >
+            <option value="">Choisir…</option>
+            {Object.entries(SORTES_RETENUE).map(([valeur, libelle]) => (
+              <option value={valeur}>{libelle}</option>
+            ))}
+          </select>
+        </div>
+        <div class="suite" data-si="tiers">
+          <Champ
+            nom="beneficiaire"
+            libelle="À qui l’argent est versé"
+            aide="Le nom à écrire sur le chèque ou le virement."
+          />
+          <div class="em-field">
+            <label class="em-field-label" for="retenue-mode">
+              Comment le bénéficiaire est payé
+            </label>
+            <select
+              class="em-select"
+              id="retenue-mode"
+              name="mode"
+              data-libelle="comment le bénéficiaire est payé"
+              data-obligatoire
+              data-regle
+            >
+              <option value="">Choisir…</option>
+              {Object.entries(MODES).map(([valeur, libelle]) => (
+                <option value={valeur}>{libelle.replace(/s$/, '')}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+        <div class="suite" data-si="banque">
+          <Champ nom="banque" libelle="Banque du bénéficiaire" />
+          <Champ nom="compte" libelle="Numéro de compte" aide="Il ne changera plus une fois approuvé." />
+        </div>
+        <div class="suite" data-si="mobile">
+          <div class="em-field">
+            <label class="em-field-label" for="retenue-operateur">
+              Opérateur
+            </label>
+            <select class="em-select" id="retenue-operateur" name="operateur">
+              {operateurs.map((o) => (
+                <option>{o}</option>
+              ))}
+            </select>
+          </div>
+          <Champ
+            nom="numero_mobile"
+            libelle="Numéro de mobile money"
+            chiffres
+            aide="Dix chiffres, en commençant par 01."
+          />
+        </div>
+        <Champ nom="montant" libelle="Montant par mois, en francs" chiffres />
+        <div data-si="pret">
+          <Champ
+            nom="total"
+            libelle="Somme prêtée, en francs"
+            chiffres
+            aide="La retenue s’arrête seule quand elle est rendue."
+          />
+        </div>
+        <div data-si="tiers">
+          <Champ
+            nom="total"
+            libelle="Total à retenir, en francs"
+            chiffres
+            facultatif
+            aide="La retenue s’arrête seule quand il est atteint. Vide : elle continue."
+          />
+        </div>
+        <Mois nom="debut" libelle="Première paie qui la retient" aide="Une paie déjà validée ne change pas." />
+        <Mois nom="fin" libelle="Dernière paie" facultatif />
+        <div data-si="pret">
+          <label class="choix">
+            <input type="checkbox" name="deja" data-regle />
+            <span>
+              <b>Ce prêt a déjà été versé, avant ce logiciel</b>
+              Sinon, laissez vide : une troisième personne le versera, et la retenue commencera après.
+            </span>
+          </label>
+        </div>
+        <div data-si="verse">
+          <Champ nom="verse_le" libelle="Versé le" sorte="date" aEcrire aide="Personne ne le versera de nouveau." />
+        </div>
+        <Champ
+          nom="motif"
+          libelle="Motif"
+          sorte="long"
+          aide="Il reste au dossier. Le bulletin dit seulement « Retenue », sans le motif."
+        />
+        <div data-si="acte">
+          <Piece libelle="Jugement ou acte" />
+        </div>
+        <div data-si="libre">
+          <Piece libelle="Pièce qui la justifie (facultatif)" />
+        </div>
+      </Tiroir>
+
+      <Tiroir
+        geste="changer"
+        titre="Changer ou arrêter une retenue"
+        sous="Une autre personne approuvera ce changement."
+        bouton="Demander ce changement"
+        route={route}
+      >
+        <fieldset class="choix-groupe" role="radiogroup" data-obligatoire data-libelle="ce qui change">
+          <legend class="em-field-label">Que faut-il changer ?</legend>
+          <label class="choix">
+            <input type="radio" name="changement" value="Montant" />
+            <span>
+              <b data-si="suspendue">La reprendre</b>
+              <b data-si-non="suspendue">Le montant par mois</b>
+            </span>
+          </label>
+          <label class="choix" data-si-non="suspendue">
+            <input type="radio" name="changement" value="Suspendre" />
+            <span>
+              <b>La suspendre</b>
+              Plus rien ne se retient, jusqu’à ce qu’on la reprenne.
+            </span>
+          </label>
+          <label class="choix">
+            <input type="radio" name="changement" value="Arreter" />
+            <span>
+              <b>L’arrêter pour de bon</b>
+              Elle ne se reprend plus : il faudrait en saisir une autre.
+            </span>
+          </label>
+        </fieldset>
+        <div id="changer-montant" hidden>
+          <Champ nom="montant" libelle="Montant par mois, en francs" chiffres />
+        </div>
+        <Mois nom="depuis" libelle="À partir de la paie de" />
+        <p class="tiroir-texte" data-dit="premier" />
+        <p class="tiroir-texte" data-si="reste">
+          Ce qui reste dû ne s’efface pas. À l’arrêt, plus aucune paie ne le prend : la personne le rend autrement.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <Piece libelle="Pièce qui le justifie (facultatif)" />
+      </Tiroir>
+    </>
+  )
+}
+
+<Tiroir geste="approuver" titre="Approuver une retenue" bouton="Approuver cette retenue" route={route}>
+  <dl class="fiche">
+    <div><dt>Retenir</dt><dd data-dit="quoi"></dd></div>
+    <div><dt>Pour</dt><dd data-dit="pour"></dd></div>
+    <div><dt>Première paie</dt><dd data-dit="debut"></dd></div>
+    <div><dt>Motif</dt><dd data-dit="motif"></dd></div>
+    <div><dt>Pièce</dt><dd data-dit="piece"></dd></div>
+  </dl>
+  <p class="tiroir-texte" data-si="tiers">
+    Le bénéficiaire et son compte ne changeront plus. Vérifiez-les sur la pièce, pas sur un message reçu.
+  </p>
+  <p class="tiroir-texte" data-si="averser">
+    <b>L’argent n’est pas encore donné.</b> Une troisième personne le versera, et la retenue commencera après. Déjà donné
+    ? N’approuvez pas : faites rejeter, puis ressaisir avec sa date.
+  </p>
+  <p class="tiroir-texte" data-si="verse">
+    <b>Ce prêt aurait été versé le <span data-dit="verse"></span>, avant ce logiciel.</b> Personne ne le versera de nouveau.
+    Vérifiez que cette somme est bien sortie.
+  </p>
+  <p class="tiroir-texte">Une fois approuvée, elle ne change que mois par mois, à deux personnes.</p>
+</Tiroir>
+
+<Tiroir geste="rejeter" titre="Rejeter une retenue" bouton="Rejeter cette retenue" route={route} defait>
+  <p class="tiroir-texte" data-si="approuve">
+    <b>L’argent a-t-il déjà été donné ?</b> Alors ne rejetez pas : la personne qui paie note le versement. Sinon, plus personne
+    ne le retiendrait.
+  </p>
+  <p class="tiroir-texte">Rien ne sera retenu.</p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+</Tiroir>
+
+<Tiroir geste="approuver_etape" titre="Approuver un changement" bouton="Approuver ce changement" route={route}>
+  <dl class="fiche">
+    <div><dt>Aujourd’hui</dt><dd data-dit="avant"></dd></div>
+    <div><dt>Changement</dt><dd data-dit="quoi"></dd></div>
+    <div><dt>Motif</dt><dd data-dit="motif"></dd></div>
+    <div><dt>Pièce</dt><dd data-dit="piece"></dd></div>
+  </dl>
+  <p class="tiroir-texte">Les paies déjà validées ne bougent pas. Une paie en préparation est à générer de nouveau.</p>
+</Tiroir>
+<Tiroir geste="rejeter_etape" titre="Rejeter un changement" bouton="Rejeter ce changement" route={route} defait>
+  <p class="tiroir-texte">La retenue continue comme avant.</p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+</Tiroir>
+
+{
+  payeur && (
+    <>
+      <Tiroir geste="verser" titre="Noter un versement" bouton="Noter ce versement" route={route}>
+        <p class="tiroir-texte">
+          <span data-dit="objet" />. <span data-dit="ou" />
+        </p>
+        <p class="tiroir-texte" data-si="Cash">
+          <b>Notez d’abord, donnez ensuite.</b> Si l’écran refuse, l’argent reste en caisse.
+        </p>
+        <p class="tiroir-texte" data-si="reference">
+          Cet écran note un paiement, il ne l’envoie pas. Déjà envoyé ? Notez-le avec la date et la référence du reçu.
+        </p>
+        <div data-si="Cheque">
+          <Champ nom="cheque" libelle="Numéro du chèque" chiffres aide="Celui qui est imprimé sur le chèque rempli." />
+        </div>
+        <div data-si="reference">
+          <Champ nom="reference" libelle="Référence" aide="Celle du virement, ou de l’opérateur." />
+        </div>
+        <div data-si="Mobile">
+          <Champ nom="frais" libelle="Frais de l’opérateur, en francs" chiffres facultatif />
+        </div>
+        <Champ nom="date" libelle="Date du versement" sorte="date" />
+        <div class="suite" data-si-refus="ChequeRefusedError" hidden>
+          <p class="tiroir-texte">
+            <b>Des numéros ont été sautés ?</b> Dites ce qu’ils sont devenus.
+          </p>
+          <Champ nom="saute_du" libelle="Premier numéro sauté" chiffres facultatif />
+          <Champ nom="saute_au" libelle="Dernier numéro sauté" chiffres facultatif />
+          <Champ nom="saute_motif" libelle="Ce qui leur est arrivé" facultatif />
+          <Champ
+            nom="carnet_motif"
+            libelle="Ou ce chèque ouvre un autre carnet : pourquoi ?"
+            facultatif
+            aide="Laissez vide si c’est le même carnet."
+          />
+        </div>
+      </Tiroir>
+      <Tiroir geste="annuler_versement" titre="Annuler un versement" bouton="Annuler ce versement" route={route} defait>
+        <div class="em-alert em-alert--warning">
+          <div class="em-alert-body">
+            <div class="em-alert-title">Annuler ne fait pas revenir l’argent.</div>
+            <div class="em-alert-text">
+              Pour un versement rejeté par la banque, ou mal saisi. S’il est parti, notez-le de nouveau ensuite, sans le
+              renvoyer. Un chèque perdu se fait d’abord bloquer à la banque.
+            </div>
+          </div>
+        </div>
+        <p class="tiroir-texte" data-si="pret">
+          Le prêt cessera de se retenir. Si une paie validée l’a déjà retenu, l’écran refusera.
+        </p>
+        <Champ nom="date" libelle="Date du rejet ou de l’annulation" sorte="date" />
+        <Champ
+          nom="motif"
+          libelle="Pourquoi ?"
+          sorte="long"
+          aide="Ce motif reste dans l’écriture, que la comptabilité lit. N’écrivez pas de nom."
+        />
+      </Tiroir>
+    </>
+  )
+}
+
+<script>
+  import { montrerTraits } from '../paiement/navigateur';
+
+  const saisir = document.getElementById('t-saisir');
+  if (saisir) {
+    const un = <T extends HTMLElement>(s: string) => saisir.querySelector<T>(s)!;
+    const [sorte, mode] = [un<HTMLSelectElement>('[name="sorte"]'), un<HTMLSelectElement>('[name="mode"]')];
+    const deja = un<HTMLInputElement>('[name="deja"]');
+    const personne = un<HTMLInputElement>('#retenue-personne');
+    const choisie = un<HTMLInputElement>('[name="employee"]');
+    /** Ce que demande cette sorte-là ; le reste se cache, et ne part pas. */
+    const regler = () => {
+      const pret = sorte.value === 'Pret';
+      const tiers = Boolean(sorte.value) && !pret;
+      montrerTraits(saisir, [
+        pret ? 'pret' : '',
+        pret && deja.checked ? 'verse' : '',
+        tiers ? 'tiers' : '',
+        tiers && mode.value === 'Bank' ? 'banque' : '',
+        tiers && mode.value === 'Mobile Money' ? 'mobile' : '',
+        ['Pension', 'Saisie'].includes(sorte.value) ? 'acte' : sorte.value ? 'libre' : '',
+      ]);
+      // Deux champs « pièce » : celui qu'on ne voit pas ne garde pas de fichier.
+      saisir.querySelectorAll<HTMLInputElement>('[data-piece-jointe]').forEach((c) => {
+        c.disabled = Boolean(c.closest<HTMLElement>('[data-si]')?.hidden);
+        if (c.disabled) c.value = '';
+      });
+    };
+    saisir.querySelectorAll('[data-regle]').forEach((c) => c.addEventListener('change', regler));
+    saisir.addEventListener('ouvert', () => {
+      personne.value = '';
+      personne.dispatchEvent(new Event('input', { bubbles: true }));
+      regler();
+    });
+    saisir.addEventListener('choisi', (e) => (choisie.value = (e as CustomEvent).detail.employee));
+    saisir.addEventListener('efface', () => (choisie.value = ''));
+  }
+
+  const changer = document.getElementById('t-changer');
+  if (changer) {
+    const montant = changer.querySelector<HTMLElement>('#changer-montant')!;
+    const champ = montant.querySelector<HTMLInputElement>('input')!;
+    const regler = () => {
+      montant.hidden = !changer.querySelector('[name="changement"][value="Montant"]:checked');
+      champ.disabled = montant.hidden;
+    };
+    changer.addEventListener('change', regler);
+    changer.addEventListener('ouvert', () => {
+      const suspendue = !changer.querySelector<HTMLElement>('[data-si="suspendue"]')!.hidden;
+      changer.querySelectorAll<HTMLElement>('[data-si-non]').forEach((bloc) => {
+        bloc.hidden = suspendue;
+        bloc.querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.disabled = suspendue));
+      });
+      regler();
+    });
+  }
+</script>
+
+<style is:global>
+  .suite {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .suite[hidden] {
+    display: none;
+  }
+  .choix-groupe {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .fiche {
+    margin: 0;
+  }
+  .fiche div {
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .fiche div:first-child {
+    border-top: 0;
+  }
+  .fiche dt {
+    color: var(--text-secondary);
+  }
+  .fiche dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+</style>

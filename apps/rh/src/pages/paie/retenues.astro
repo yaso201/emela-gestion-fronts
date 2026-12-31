@@ -1,0 +1,285 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import Ligne from '../../components/retenues/Ligne.astro';
+import Tiroirs from '../../components/retenues/Tiroirs.astro';
+import {
+  DEJA_VERSE,
+  direObjet,
+  francs,
+  getAVerser,
+  getNomsComptes,
+  getRetenues,
+  jourFr,
+  MODES,
+  prochainCheque,
+} from '@emela/shared/rh-data';
+import type { AVerser, EtapeRetenue, LigneAVerser, Retenue } from '@emela/shared/rh-data';
+
+// Ce qu'on retient chaque mois pour un tiers, ou pour rendre un prêt. Une personne saisit, une autre approuve, une troisième paie.
+// Les boutons de chaque ligne sont ceux du serveur ; les montants aussi.
+let lu: Awaited<ReturnType<typeof getRetenues>> | null = null;
+let refus = '';
+try {
+  lu = await getRetenues();
+} catch (e) {
+  refus =
+    (e as { status?: number }).status === 403
+      ? 'Votre compte n’a pas le droit de lire les retenues. Demandez-le à l’administrateur.'
+      : 'Le serveur n’a pas rendu les retenues. Rechargez la page dans un instant.';
+}
+// Le responsable RH saisit, et ne lit pas ce qui se paie : la page s'en passe. Une panne, elle, se dit.
+let aVerser: AVerser | null = null;
+let versementsIllisibles = false;
+if (lu)
+  try {
+    aVerser = await getAVerser();
+  } catch (e) {
+    versementsIllisibles = (e as { status?: number }).status !== 403;
+  }
+const retenues = lu?.retenues ?? [];
+const etapes = retenues.flatMap((r) =>
+  r.steps.filter((e) => e.status === 'Demande').map((e): [Retenue, EtapeRetenue] => [r, e]),
+);
+const noms = await getNomsComptes(
+  retenues.flatMap((r) => [r.requested_by, r.approved_by, ...r.steps.map((e) => e.requested_by)]),
+);
+const nom = (r: { employee: string; employee_name: string | null }) => r.employee_name ?? r.employee;
+const VIVANTES = ['A verser', 'En cours', 'Suspendue'];
+const demandes = retenues.filter((r) => r.state === 'Demande');
+const vivantes = retenues.filter((r) => VIVANTES.includes(r.state));
+const finies = retenues.filter((r) => ['Arretee', 'Soldee', 'Rejete'].includes(r.state));
+// Un prêt versé s'annule tant qu'aucune paie validée ne l'a retenu : le serveur le vérifie.
+const pretsVerses = retenues.filter((r) => r.kind === 'Pret' && r.payment_journal_entry && VIVANTES.includes(r.state));
+
+const payeur = Boolean(aVerser?.can_pay);
+const parCheque = [
+  ...new Set((aVerser?.to_pay ?? []).filter((l) => l.payment_mode === 'Cheque').map((l) => l.piece_type)),
+];
+const numeros = payeur
+  ? Object.fromEntries(await Promise.all(parCheque.map(async (t) => [t, await prochainCheque(t)])))
+  : {};
+const json = JSON.stringify;
+const ou = (l: LigneAVerser) =>
+  [l.payment_mode && MODES[l.payment_mode].replace(/s$/, ''), l.bank_name, l.account].filter(Boolean).join(', ');
+---
+
+<Layout title="Retenues — emela RH" page="retenues">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Retenues</h1>
+        <p class="sub">Pension, saisie, prêt : ce que la paie retient chaque mois, et ce qu’elle doit reverser.</p>
+      </div>
+      {
+        lu?.can_request && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--primary" data-ouvre="saisir">
+              <Icon name="i-plus" cls="ico-sm" />
+              Saisir une retenue
+            </button>
+          </div>
+        )
+      }
+    </div>
+
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Retenues non visibles" icon="i-lock">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {demandes.length + etapes.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="a-approuver">
+              <div class="bloc-tete">
+                <h2 id="a-approuver">À approuver</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{demandes.length + etapes.length}</span>
+              </div>
+              <ul class="lignes">
+                {demandes.map((r) => (
+                  <Ligne r={r} noms={noms} />
+                ))}
+                {etapes.map(([r, e]) => (
+                  <Ligne r={r} noms={noms} etape={e} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {versementsIllisibles && (
+            <div class="em-alert em-alert--warning avis" role="status">
+              <div class="em-alert-body">
+                <div class="em-alert-text">
+                  Ce qui est à verser ne s’affiche pas : le serveur n’a pas répondu. Rechargez la page avant de payer.
+                </div>
+              </div>
+            </div>
+          )}
+          {aVerser && (
+            <section class="rh-card bloc" aria-labelledby="a-verser">
+              <div class="bloc-tete">
+                <h2 id="a-verser">À verser</h2>
+                <p>{aVerser.total_due > 0 && `${francs(aVerser.total_due)} dus aux bénéficiaires`}</p>
+              </div>
+              {aVerser.to_pay.length === 0 ? (
+                <Vide title="Rien à verser" icon="i-check">
+                  Une retenue paraît ici quand la paie du mois est envoyée en comptabilité.
+                </Vide>
+              ) : (
+                <ul class="lignes">
+                  {aVerser.to_pay.map((l) => (
+                    <li data-versement={l.piece}>
+                      <div class="qui">
+                        <b>{l.payee_name ?? nom(l)}</b>
+                        <small>{ou(l)}</small>
+                        <small>
+                          {direObjet(l)}
+                          {l.piece_type === 'Retenue Mensuelle' && `, ${nom(l)}`}. Attend depuis le {jourFr(l.since)}.
+                        </small>
+                        {l.blocked && payeur && (
+                          <small>
+                            {l.blocked} {!l.missing && DEJA_VERSE}
+                          </small>
+                        )}
+                      </div>
+                      <span class="combien num">{francs(l.amount)}</span>
+                      <div class="etat">
+                        {payeur && !l.blocked && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="verser"
+                            data-valeurs={json({
+                              type: l.piece_type,
+                              fiche: l.piece,
+                              vu: l.seen,
+                              mode: l.payment_mode,
+                            })}
+                            data-remplis={json({ cheque: numeros[l.piece_type] ?? '' })}
+                            data-sujet={`${l.payee_name ?? nom(l)}, ${francs(l.amount)}`}
+                            data-textes={json({ ou: ou(l), objet: direObjet(l) })}
+                            data-traits={[
+                              l.payment_mode,
+                              l.payment_mode !== 'Cash' && l.payment_mode !== 'Cheque' && 'reference',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')
+                              .replace('Mobile Money', 'Mobile')}
+                            aria-label={`Noter le versement à ${l.payee_name ?? nom(l)}, ${francs(l.amount)}`}
+                          >
+                            Noter le versement
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {!payeur && aVerser.to_pay.length > 0 && (
+                <p class="bloc-note">Noter un versement revient à la personne qui paie.</p>
+              )}
+              {aVerser.paid.length + pretsVerses.length > 0 && (
+                <details class="groupe">
+                  <summary>Déjà versé</summary>
+                  <ul class="lignes">
+                    {[
+                      ...aVerser.paid.map((l) => ({
+                        type: l.piece_type,
+                        piece: l.piece,
+                        qui: l.payee_name ?? nom(l),
+                        quoi: `${direObjet(l)}, ${nom(l)}`,
+                        combien: l.amount,
+                        ecriture: l.journal_entry,
+                      })),
+                      ...pretsVerses.map((r) => ({
+                        type: 'Retenue Salariale',
+                        piece: r.name,
+                        qui: nom(r),
+                        quoi: 'Prêt versé au salarié',
+                        combien: r.total_amount,
+                        ecriture: r.payment_journal_entry!,
+                      })),
+                    ].map((v) => (
+                      <li>
+                        <div class="qui">
+                          <b>{v.qui}</b>
+                          <small>{v.quoi}</small>
+                          <small>Écriture {v.ecriture}</small>
+                        </div>
+                        <span class="combien num">{francs(v.combien)}</span>
+                        <div class="etat">
+                          {payeur && (
+                            <button
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              data-ouvre="annuler_versement"
+                              data-valeurs={json({ type: v.type, fiche: v.piece, ecriture: v.ecriture })}
+                              data-sujet={`${v.qui}, ${francs(v.combien)}`}
+                              data-traits={v.type === 'Retenue Salariale' ? 'pret' : ''}
+                              aria-label={`Annuler le versement à ${v.qui}, ${francs(v.combien)}`}
+                            >
+                              Annuler ce versement
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="en-cours">
+            <div class="bloc-tete">
+              <h2 id="en-cours">En cours</h2>
+              <span class="em-badge em-badge--neutral em-badge--sm">{vivantes.length}</span>
+            </div>
+            {vivantes.length === 0 ? (
+              <Vide title="Aucune retenue en cours" icon="i-check">
+                {lu?.can_request
+                  ? 'Une pension, une saisie, un prêt ? Saisissez la retenue.'
+                  : 'Personne n’a de retenue en cours.'}
+              </Vide>
+            ) : (
+              <ul class="lignes">
+                {vivantes.map((r) => (
+                  <Ligne r={r} noms={noms} />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {finies.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="finies">
+              <div class="bloc-tete">
+                <h2 id="finies">Finies</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{finies.length}</span>
+              </div>
+              <details class="groupe">
+                <summary>{finies.length > 1 ? `Voir les ${finies.length} retenues` : 'Voir cette retenue'}</summary>
+                <ul class="lignes">
+                  {finies.map((r) => (
+                    <Ligne r={r} noms={noms} />
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {lu && <Tiroirs saisie={lu.can_request} payeur={payeur} operateurs={lu.operators} />}
+</Layout>
+
+<style>
+  .avis {
+    margin-bottom: var(--space-6);
+  }
+</style>

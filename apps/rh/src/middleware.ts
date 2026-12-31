@@ -25,6 +25,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paie/controle': ['paie', 'finance', 'dir'],
   // Le responsable RH demande un rappel ; le reste de la paie lui est fermé.
   '/paie/rappels': ['paie', 'gest_rh', 'dir', 'admin'],
+  // Mêmes personnes : le responsable RH saisit une retenue. Le serveur tranche sur le rôle exact.
+  '/paie/retenues': ['paie', 'gest_rh', 'dir', 'admin'],
   // La comptabilité n'y lit que des totaux ; les trois autres pages portent des noms et des comptes.
   '/paiement': ['paie', 'finance', 'dir'],
   '/paiement/cheques': VOIENT_LES_MONTANTS,
@@ -95,6 +97,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
   '/api/paie/rappel': ['paie', 'gest_rh', 'dir', 'admin'],
+  '/api/paie/retenue': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/piece': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/personnes': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,

@@ -1,0 +1,22 @@
+---
+// La pièce jointe d'un geste : le navigateur la lit et l'envoie avec lui (navigateur.ts).
+interface Props {
+  libelle: string;
+  aide?: string;
+}
+const { libelle, aide = 'PDF ou photo, 5 Mo au plus. La personne qui approuve la lit.' } = Astro.props;
+const id = `piece-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field">
+  <label class="em-field-label" for={id}>{libelle}</label>
+  <input
+    class="em-input"
+    type="file"
+    id={id}
+    data-piece-jointe
+    accept="application/pdf,image/jpeg,image/png"
+    aria-describedby={`${id}-aide`}
+  />
+  <span class="em-field-help" id={`${id}-aide`}>{aide}</span>
+</div>

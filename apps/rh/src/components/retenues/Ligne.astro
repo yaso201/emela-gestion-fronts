@@ -1,0 +1,153 @@
+---
+import {
+  direBeneficiaire,
+  direDeMois,
+  direEtape,
+  direMois,
+  direReport,
+  direSuiviRetenue,
+  direTermes,
+  ETAT_RETENUE,
+  francs,
+  jourFr,
+  SORTES_RETENUE,
+} from '@emela/shared/rh-data';
+import type { EtapeRetenue, Retenue } from '@emela/shared/rh-data';
+
+// Une retenue, ou un changement qui attend l'accord d'une autre personne : dans ce cas, c'est lui qu'on approuve.
+interface Props {
+  r: Retenue;
+  noms: Record<string, string>;
+  etape?: EtapeRetenue;
+}
+const { r, noms, etape } = Astro.props;
+const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
+const nom = r.employee_name ?? r.employee;
+const objet = etape ?? r;
+const suffixe = etape ? '_etape' : '';
+const json = JSON.stringify;
+const quoi = etape ? direEtape(etape) : direTermes(r);
+const sujet = `${nom}, ${SORTES_RETENUE[r.kind].toLowerCase()}`;
+const etapes = etape ? [] : r.steps.filter((e) => e.status === 'Approuve');
+const pretApprouve = r.state === 'A verser';
+const vu = json({ nom: objet.name, vu: objet.modified });
+const [annee, mois] = r.first_open_month.split('-');
+const LIEN = '/api/paie/retenue?piece=';
+---
+
+<li data-retenue={objet.name}>
+  <div class="qui">
+    <b>{nom}</b>
+    <small>{SORTES_RETENUE[r.kind]}, pour {direBeneficiaire(r)}</small>
+    <small>{etape ? `Aujourd’hui : ${direTermes(r)}.` : direSuiviRetenue(r)}</small>
+    {!etape && r.carried > 0 && <small class="report">{direReport(r)}</small>}
+    {
+      etapes.map((e) => (
+        <small>
+          {direEtape(e)}, approuvé par {qui(e.approved_by)}.
+        </small>
+      ))
+    }
+    <small>
+      {`« ${objet.reason} » Saisi par ${qui(objet.requested_by)}`}{
+        !etape && r.approved_by && `, approuvé par ${qui(r.approved_by)}`
+      }.
+    </small>
+    {
+      objet.document && (
+        <a
+          href={LIEN + encodeURIComponent(objet.name)}
+          target="_blank"
+          aria-label={`Voir la pièce de ${nom} (nouvel onglet)`}
+        >
+          Voir la pièce
+        </a>
+      )
+    }
+    {
+      !etape && r.months.length > 0 && (
+        <details>
+          <summary>Ce qui a été retenu, mois par mois</summary>
+          <dl class="chiffres">
+            {r.months.map((m) => (
+              <div>
+                <dt>{direMois(m.month)}</dt>
+                <dd>{francs(m.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )
+    }
+  </div>
+  <span class="combien num">{quoi}</span>
+  <div class="etat">
+    <span class={`em-badge em-badge--${ETAT_RETENUE[etape ? 'Demande' : r.state].variant} em-badge--sm`}>
+      {ETAT_RETENUE[etape ? 'Demande' : r.state].label}
+    </span>
+    {
+      objet.allowed_actions.includes('approve') && (
+        <button
+          class="em-btn em-btn--primary em-btn--sm"
+          data-ouvre={`approuver${suffixe}`}
+          data-valeurs={vu}
+          data-sujet={sujet}
+          data-textes={json({
+            quoi,
+            pour: direBeneficiaire(r),
+            debut: direMois(etape ? etape.from_month : r.first_month),
+            motif: objet.reason,
+            piece: objet.document ? 'Lisez-la dans la liste avant d’approuver.' : 'Aucune.',
+            avant: direTermes(r),
+            verse: r.takeover_paid_on ? jourFr(r.takeover_paid_on) : '',
+          })}
+          data-traits={r.kind !== 'Pret' ? 'tiers' : r.takeover_paid_on ? 'verse' : 'averser'}
+          aria-label={`Approuver : ${sujet}, ${quoi}`}
+        >
+          Approuver
+        </button>
+      )
+    }
+    {
+      objet.allowed_actions.includes('reject') && (
+        <button
+          class="em-btn em-btn--secondary em-btn--sm"
+          data-ouvre={`rejeter${suffixe}`}
+          data-valeurs={vu}
+          data-sujet={`${sujet}, ${quoi}`}
+          data-traits={!etape && pretApprouve ? 'approuve' : ''}
+          aria-label={`Rejeter : ${sujet}, ${quoi}`}
+        >
+          Rejeter
+        </button>
+      )
+    }
+    {
+      !etape && r.allowed_actions.includes('change') && (
+        <button
+          class="em-btn em-btn--secondary em-btn--sm"
+          data-ouvre="changer"
+          data-valeurs={json({ retenue: r.name })}
+          data-remplis={json({ depuis_m: mois, depuis_a: annee })}
+          data-sujet={`${sujet}, ${quoi}`}
+          data-textes={json({ premier: `La paie ${direDeMois(r.first_open_month)} est la première qui peut changer.` })}
+          data-traits={[r.state === 'Suspendue' && 'suspendue', r.remaining && 'reste'].filter(Boolean).join(' ')}
+          aria-label={`Changer ou arrêter : ${sujet}`}
+        >
+          Changer ou arrêter
+        </button>
+      )
+    }
+  </div>
+</li>
+
+<style>
+  .report {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .combien {
+    max-width: 26ch;
+    white-space: normal;
+  }
+</style>
