@@ -1098,7 +1098,7 @@ test('[S14] un compte repris est faux : il sort de la reprise à deux, sans la c
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/reprise');
   const chef = await ouvrir(browser, RH, 'rolechef', '/scolarite/reprise');
   const rachel = page.locator('[data-repris="ETU-RFG-19"]');
-  await rachel.getByRole('button', { name: /^Retirer de la reprise/ }).click();
+  await rachel.getByRole('button', { name: /^C’est faux/ }).click();
   const demande = page.getByRole('dialog', { name: 'Retirer de la reprise' });
   await demande.getByRole('button', { name: 'Demander le retrait' }).click();
   await attendreRefus(page, /Qu’est-ce qui est faux/);
@@ -1136,7 +1136,7 @@ test('[S14] un compte repris est faux : il sort de la reprise à deux, sans la c
   const accord = autre.getByRole('dialog', { name: 'La fin de la reprise' });
   await accord.getByRole('button', { name: 'Confirmer' }).click();
   await expect(autre.locator('[data-fin]')).toHaveAttribute('data-fin', 'ended');
-  await expect(autre.getByRole('button', { name: /^Retirer de la reprise/ })).toHaveCount(0);
+  await expect(autre.getByRole('button', { name: /^C’est faux/ })).toHaveCount(0);
   // Rouverte de même, pour qui passe ensuite.
   for (const qui of [autre, chef]) {
     await qui.reload();
