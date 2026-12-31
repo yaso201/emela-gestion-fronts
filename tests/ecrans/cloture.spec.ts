@@ -90,6 +90,7 @@ test('le prix d’un jour de congé se change à deux : demandé, accordé par l
 
     const direction = await ouvrir(browser, RH, 'direction', '/parametres');
     await expect(direction.getByRole('button', { name: 'Enregistrer' })).toBeHidden(); // les taux ne sont pas à elle
+    await expect(direction.locator('main')).not.toContainText('Accès réservé');
     await expect(prix(direction)).toContainText('Avis fictif de l’expert');
     await prix(direction)
       .getByRole('button', { name: /^Accorder/ })

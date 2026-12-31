@@ -124,30 +124,9 @@ const jour = (iso: string) =>
     .fin-exercice {
       margin-top: var(--space-7);
     }
-    .access-gate {
-      padding: var(--space-12) var(--space-7);
-    }
   </style>
 
   <main class="rh-page">
-    <!-- Gate non-admin -->
-    <div data-roles="manager gest_rh paie finance">
-      <div
-        class="rh-card access-gate"
-        style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--space-4)"
-      >
-        <span class="rh-row-av" style="width:56px;height:56px;background:var(--sand-100);color:var(--text-tertiary)"
-          ><svg class="ico-lg"><use href="#i-lock"></use></svg></span
-        >
-        <div style="font-size:var(--text-md);font-weight:600">Accès réservé à l'administration technique</div>
-        <p style="font-size:var(--text-sm);color:var(--text-secondary);max-width:420px;margin:0">
-          Les paramètres de paie, référentiels et opérations de migration ne sont accessibles qu'au rôle <b
-            >Admin technique</b
-          >.
-        </p>
-      </div>
-    </div>
-
     <!-- Contenu admin -->
     <div data-roles="admin">
       <div class="rh-pagehead">
