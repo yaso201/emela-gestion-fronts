@@ -302,10 +302,13 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
               slip.earnings.map((e) => (
                 <tr>
                   <>
-                    <td>{e.label}</td>
+                    <td>
+                      {e.label}
+                      {e.detail && <small class="muted"> — {e.detail}</small>}
+                    </td>
+                    <td class:list={['num', !e.base && 'muted']}>{e.base ?? '—'}</td>
                     <td class="num muted">—</td>
-                    <td class="num muted">—</td>
-                    <td class="num gain">{nf(e.amount ?? 0)}</td>
+                    <td class:list={['num', (e.amount ?? 0) >= 0 && 'gain']}>{nf(e.amount ?? 0).replace('-', '−')}</td>
                   </>
                 </tr>
               ))

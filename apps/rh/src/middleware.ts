@@ -23,13 +23,15 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/evaluations': ['gest_rh', 'dir', 'admin'],
   '/paie': ['paie', 'finance', 'dir', 'admin'],
   '/paie/controle': ['paie', 'finance', 'dir'],
-  // La finance et la direction n'y lisent que des totaux ; les trois autres pages portent des noms et des comptes.
+  // Le responsable RH demande un rappel ; le reste de la paie lui est fermé.
+  '/paie/rappels': ['paie', 'gest_rh', 'dir', 'admin'],
+  // La comptabilité n'y lit que des totaux ; les trois autres pages portent des noms et des comptes.
   '/paiement': ['paie', 'finance', 'dir'],
   '/paiement/cheques': VOIENT_LES_MONTANTS,
   '/paiement/carnet': VOIENT_LES_MONTANTS,
   '/paiement/acomptes': VOIENT_LES_MONTANTS,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
-  '/primes': ['paie', 'gest_rh', 'admin'],
+  '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   '/declarations': ['paie', 'gest_rh', 'dir', 'admin'],
@@ -63,6 +65,9 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/recrutement/creation': ['gest_rh', 'admin'],
   // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
   '/api/contrats/creer': ['gest_rh', 'admin'],
+  '/api/contrats/suspendre': ['gest_rh', 'admin'],
+  '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
@@ -70,9 +75,12 @@ const API_PROFILES: Record<string, string[]> = {
   // Bénéficiaires externes : écriture REST gardée finement par les DocPerm back.
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
-  // Les montants de chacun : à la paie seulement, jamais à la finance ni à la direction.
+  // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
+  '/api/paie/rappel': ['paie', 'gest_rh', 'dir', 'admin'],
+  '/api/paie/piece': ['paie', 'gest_rh', 'dir', 'admin'],
+  '/api/paie/personnes': ['paie', 'gest_rh', 'dir', 'admin'],
   '/api/paie/bulletins': VOIENT_LES_MONTANTS,
   '/api/paie/bulletin-pdf': VOIENT_LES_MONTANTS,
   '/api/paiement/geste': VOIENT_LES_MONTANTS,
@@ -86,7 +94,7 @@ const API_PROFILES: Record<string, string[]> = {
 };
 
 /** Là, une route oubliée dans la table est refusée, au lieu de compter sur le serveur seul. */
-const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/'];
+const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/', '/api/contrats/'];
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const reponse = await garder(context, next);

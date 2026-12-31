@@ -26,4 +26,11 @@ import Tiroir from './Tiroir.astro';
   </p>
   <Champ nom="ecriture" libelle="Numéro de l’écriture" aide="Il commence par ACC-JV. Il est au contrôle du mois." />
   <MotifPaiement />
+  <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
+    <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+    <span>
+      <b>Ce paiement est mal saisi, ou la banque l’a rendu.</b>
+      J’ai vu qu’il est au relevé. L’écart restera au contrôle du mois jusqu’à ce que la comptabilité l’explique.
+    </span>
+  </label>
 </Tiroir>

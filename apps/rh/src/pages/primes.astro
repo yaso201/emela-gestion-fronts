@@ -4,43 +4,43 @@ import Layout from '../layouts/RhLayout.astro';
 import Drawer from '../components/Drawer.astro';
 import Icon from '../components/Icon.astro';
 import Vide from '../components/Vide.astro';
+import ChoixPersonne from '../components/paie/ChoixPersonne.astro';
 import ListesMois from '../components/paie/ListesMois.astro';
 import {
   dateFr,
-  getDirectory,
   getGroupesPrime,
-  getMoisFiges,
   getPrimes,
   getTypesPrime,
   moisCourant,
-  moisCouvert,
   nomDuMois,
   premierMois,
   remplacantes,
+  tientLesPrimes,
+  trouverPersonne,
   valeurPrime as valeur,
 } from '@emela/shared/rh-data';
-import type { CiblePrime, DirectoryEmployee, Prime } from '@emela/shared/rh-data';
+import type { CiblePrime, PersonneTrouvee, Prime } from '@emela/shared/rh-data';
 
 // Les primes d'un salarié ou d'un groupe. On en affecte une à partir d'un mois, on y met fin après un mois.
-// On retire une erreur tant qu'aucun mois validé ne la couvre : après, ce mois-là la perdrait.
+// On retire une erreur tant qu'aucun mois validé ne l'a payée : le serveur le vérifie.
 const [salarie, groupe] = (Astro.url.searchParams.get('pour') ?? '').startsWith('groupe:')
   ? ['', Astro.url.searchParams.get('pour')!.slice(7)]
   : [Astro.url.searchParams.get('pour') ?? '', ''];
 const cible: CiblePrime | null = groupe ? { groupe } : salarie ? { salarie } : null;
 
-let personnes: DirectoryEmployee[] = [];
+let personne: PersonneTrouvee | undefined;
 let groupes: string[] = [];
 let types: { code: string; prime_name: string; is_active: 0 | 1 }[] = [];
 let primes: Prime[] = [];
-let figes: string[] = [];
+let ecrit = false;
 let refus = '';
 try {
-  [personnes, groupes, types, primes, figes] = await Promise.all([
-    getDirectory(),
+  [personne, groupes, types, primes, ecrit] = await Promise.all([
+    salarie ? trouverPersonne(salarie) : undefined,
     getGroupesPrime(),
     getTypesPrime(),
     cible ? getPrimes(cible) : [],
-    cible ? getMoisFiges() : [],
+    tientLesPrimes(),
   ]);
 } catch (e) {
   refus =
@@ -48,10 +48,7 @@ try {
       ? 'Votre compte n’a pas le droit de lire les primes. Demandez-le à l’administrateur.'
       : 'Le serveur n’a pas rendu les primes. Rechargez la page dans un instant.';
 }
-personnes = personnes
-  .filter((p) => p.status !== 'Left' || p.id === salarie)
-  .sort((a, b) => a.employeeName.localeCompare(b.employeeName, 'fr'));
-const nom = groupe ? `Groupe ${groupe}` : (personnes.find((p) => p.id === salarie)?.employeeName ?? salarie);
+const nom = groupe ? `Groupe ${groupe}` : (personne?.employee_name ?? salarie);
 const nomPrime = (code: string) => types.find((t) => t.code === code)?.prime_name ?? code;
 
 const ici = moisCourant();
@@ -75,11 +72,11 @@ const periode = (p: Prime) =>
 /** Seule la prime posée sur ce qu'on regarde s'arrête d'ici : celle d'un groupe touche d'autres personnes. */
 const dIci = (p: Prime) => p.is_active && (groupe ? p.target_group === groupe : p.target_employee === salarie);
 const boutons = (p: Prime): [string, string][] =>
-  !dIci(p)
+  !ecrit || !dIci(p)
     ? []
     : [
-        ...(moisCouvert(p, figes) ? [] : [['retirer', 'Retirer'] as [string, string]]),
         ...(p.effective_to ? [] : [['finir', 'Mettre fin'] as [string, string]]),
+        ['retirer', 'Retirer'] as [string, string],
       ];
 /** Une prime du même type, plus ancienne ou plus large, reprend quand celle-ci s'arrête : on la nomme. */
 const relais = (p: Prime) => {
@@ -110,29 +107,21 @@ const relais = (p: Prime) => {
         </div>
       ) : (
         <>
+          <div class="rh-card bloc" id="choisir">
+            <ChoixPersonne libelle="Chercher un salarié" />
+          </div>
           <form class="rh-card bloc choix" method="get" action="/primes">
             <div class="em-field">
               <label class="em-field-label" for="pour">
-                Salarié ou groupe
+                Ou un groupe
               </label>
               <select class="em-select" id="pour" name="pour" required>
                 <option value="">Choisir…</option>
-                {groupes.length > 0 && (
-                  <optgroup label="Groupes">
-                    {groupes.map((g) => (
-                      <option value={`groupe:${g}`} selected={g === groupe}>
-                        {g}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="Salariés">
-                  {personnes.map((p) => (
-                    <option value={p.id} selected={p.id === salarie}>
-                      {p.employeeName} ({p.id})
-                    </option>
-                  ))}
-                </optgroup>
+                {groupes.map((g) => (
+                  <option value={`groupe:${g}`} selected={g === groupe}>
+                    {g}
+                  </option>
+                ))}
               </select>
             </div>
             <button class="em-btn em-btn--secondary">Voir ses primes</button>
@@ -141,11 +130,16 @@ const relais = (p: Prime) => {
           {cible && (
             <section class="rh-card bloc" aria-labelledby="nom">
               <div class="bloc-tete">
-                <h2 id="nom">{nom}</h2>
-                <button class="em-btn em-btn--primary" data-drawer-open="t-affecter">
-                  <Icon name="i-plus" cls="ico-sm" />
-                  Affecter une prime
-                </button>
+                <h2 id="nom">
+                  {nom}
+                  {personne?.active === false && <span class="em-badge em-badge--neutral">Parti ou inactif</span>}
+                </h2>
+                {ecrit && (
+                  <button class="em-btn em-btn--primary" data-drawer-open="t-affecter">
+                    <Icon name="i-plus" cls="ico-sm" />
+                    Affecter une prime
+                  </button>
+                )}
               </div>
               {primes.length === 0 ? (
                 <Vide title="Aucune prime" icon="i-coins">
@@ -194,7 +188,7 @@ const relais = (p: Prime) => {
   <div class="rh-scrim" id="rh-scrim"></div>
 
   {
-    cible && !refus && (
+    cible && ecrit && !refus && (
       <>
         <Drawer id="t-affecter" title="Affecter une prime" sub={nom}>
           <div class="em-field">
@@ -269,8 +263,9 @@ const relais = (p: Prime) => {
             <b data-nom />
           </p>
           <p class="texte">
-            Pour une erreur de saisie : cette prime ne comptera pour aucun mois. Elle reste au dossier, marquée «
-            Retirée ». Un mois en préparation se recalcule quand la paie génère de nouveau.
+            Pour une erreur de saisie : cette prime disparaît, et ne comptera pour aucun mois. Payée par un mois déjà
+            validé, elle ne se retire plus : mettez-y fin. Un mois en préparation se recalcule quand la paie génère de
+            nouveau.
           </p>
           <p class="texte" data-relais />
           <Fragment slot="foot">
@@ -293,6 +288,10 @@ const relais = (p: Prime) => {
     const [mois, annee] = id(groupe).querySelectorAll('select');
     return `${annee.value}-${mois.value}`;
   };
+
+  document.getElementById('choisir')?.addEventListener('choisi', (e) => {
+    location.href = `/primes?pour=${encodeURIComponent((e as CustomEvent).detail.employee)}`;
+  });
 
   const sorte = id<HTMLSelectElement>('sorte');
   sorte?.addEventListener('change', () => {

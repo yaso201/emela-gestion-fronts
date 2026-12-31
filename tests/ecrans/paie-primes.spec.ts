@@ -124,11 +124,11 @@ test('[P03] une prime mal saisie se retire, puis se refait : jamais deux pour le
 }) => {
   test.setTimeout(90_000);
   await nettoyer();
-  const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${paye}`);
+  const ecran = await ouvrir(browser, RH, 'paie', `/primes?pour=${paye}`);
   await affecter(ecran, '250000', JUIN);
   await expect(laPrime(ecran, '250 000 F')).toContainText('À venir');
   await affecter(ecran, '25000', JUIN);
-  await attendreRefus(ecran, /existe déjà pour ce premier mois : 250\s000 F par mois.*Retirez-la d’abord/);
+  await attendreRefus(ecran, /existe déjà pour ce premier mois. Retirez-la d’abord/);
   expect(await logements()).toHaveLength(1);
 
   await ecran.reload();
@@ -136,20 +136,21 @@ test('[P03] une prime mal saisie se retire, puis se refait : jamais deux pour le
     .getByRole('button', { name: /^Retirer/ })
     .click();
   await ecran.getByRole('dialog').getByRole('button', { name: 'Retirer la prime' }).dblclick();
-  await expect(laPrime(ecran, '250 000 F')).toContainText('Retirée');
+  await expect(laPrime(ecran, '250 000 F')).toHaveCount(0);
+  expect(await logements()).toHaveLength(0);
   await affecter(ecran, '25000', JUIN);
   await expect(laPrime(ecran, '25 000 F')).toContainText('À venir');
   const juin = await amenerMois(JUIN, 'Validee finance');
   expect(primes(await bulletin(juin))).toEqual([['LOGEMENT', 25000]]);
 
-  // Un mois validé la compte : la retirer d'une page ouverte avant est refusé, et le bouton n'y est plus.
+  // Un mois validé l'a payée : le serveur refuse de la retirer, et dit quoi faire.
   await laPrime(ecran, '25 000 F')
     .getByRole('button', { name: /^Retirer/ })
     .click();
   await ecran.getByRole('dialog').getByRole('button', { name: 'Retirer la prime' }).click();
-  await attendreRefus(ecran, /juin 2027 est validée et la compte/);
+  await attendreRefus(ecran, /payée par un mois validé.*Donnez-lui une date de fin/);
+  expect(await logements()).toHaveLength(1);
   await ecran.reload();
-  await expect(laPrime(ecran, '25 000 F').getByRole('button', { name: /^Retirer/ })).toHaveCount(0);
   await expect(laPrime(ecran, '25 000 F').getByRole('button', { name: /^Mettre fin/ })).toBeVisible();
 });
 
@@ -177,7 +178,7 @@ test('[P03] fin d’une prime : l’écran nomme celle qui reprend, et une page 
       .getByRole('button', { name: /^Mettre fin/ })
       .click();
     await choisirMois(page.getByRole('dialog'), /Dernière paie qui la verse/, p);
-    await expect(page.getByRole('dialog')).toContainText(/sera versée à la place : 20\s000 F par mois/);
+    await expect(page.getByRole('dialog')).toContainText(/sera versée à la place : 20\s000\sF par mois/);
     await page
       .getByRole('dialog')
       .getByRole('button', { name: /^Mettre fin/ })
@@ -254,6 +255,6 @@ test('[P05] acompte et heures : demandés par le salarié, décidés, puis lus s
 
   await salarie.goto(`${ESS}/bulletin?id=${b.name}`);
   await expect(salarie.locator('main')).toContainText('Heures supplémentaires');
-  await expect(salarie.locator('main')).toContainText(/dont 30\s000 F d’acompte remboursé/);
+  await expect(salarie.locator('main')).toContainText(/dont 30\s000\sF d’acompte remboursé/);
   await libererMois(prochain);
 });

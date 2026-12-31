@@ -1,0 +1,498 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import ChoixPersonne from '../../components/paie/ChoixPersonne.astro';
+import ListesMois from '../../components/paie/ListesMois.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import {
+  deMois,
+  demandeDesRappels,
+  direMontantRappel,
+  direSuivi,
+  ETAT_RAPPEL,
+  francs,
+  getNomsComptes,
+  getRappels,
+  moisCourant,
+  repereDuRappel,
+} from '@emela/shared/rh-data';
+import type { Rappel } from '@emela/shared/rh-data';
+
+// Les rappels : ce qu'un mois déjà validé a payé en moins, ou en trop. Une personne demande, une autre approuve.
+// Les boutons de chaque ligne sont ceux du serveur ; les montants aussi.
+let rappels: Rappel[] = [];
+let refus = '';
+try {
+  rappels = await getRappels();
+} catch (e) {
+  refus =
+    (e as { status?: number }).status === 403
+      ? 'Votre compte n’a pas le droit de lire les rappels. Demandez-le à l’administrateur.'
+      : 'Le serveur n’a pas rendu les rappels. Rechargez la page dans un instant.';
+}
+const noms = await getNomsComptes(rappels.flatMap((r) => [r.requested_by, r.approved_by]));
+const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
+const demandeur = await demandeDesRappels();
+
+const mois = (r: Rappel) => ({ annee: r.origin_year, mois: r.origin_month });
+const nom = (r: Rappel) => r.employee_name ?? r.employee;
+/** Le montant demandé contre celui du calcul : c'est cet écart que juge la personne qui approuve. */
+const calcule = (r: Rappel) => r.proposal_code === 'PROPOSED' || r.proposal_code === 'NOTHING_DUE';
+const calcul = (r: Rappel) =>
+  calcule(r)
+    ? r.proposed_amount
+      ? direMontantRappel(r.proposed_amount)
+      : 'rien n’est dû pour ce mois'
+    : 'le système ne sait pas calculer ce mois';
+/** Sans calcul, le serveur rend 0 : ce n'est pas un désaccord. */
+const contraire = (r: Rappel) => calcule(r) && r.proposed_amount !== r.amount;
+
+const blocs: { titre: string; id: string; lignes: Rappel[]; replie?: boolean }[] = [
+  { titre: 'À approuver', id: 'a-approuver', lignes: rappels.filter((r) => r.status === 'Demande') },
+  { titre: 'En cours', id: 'en-cours', lignes: rappels.filter((r) => r.status === 'Approuve') },
+  {
+    titre: 'Terminés',
+    id: 'termines',
+    lignes: rappels.filter((r) => r.status === 'Solde' || r.status === 'Rejete'),
+    replie: true,
+  },
+].filter((b) => b.lignes.length > 0);
+const json = JSON.stringify;
+const ici = moisCourant();
+---
+
+<Layout title="Rappels — emela RH" page="rappels">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Rappels</h1>
+        <p class="sub">Un mois déjà validé a payé trop, ou pas assez : la différence passe au prochain bulletin.</p>
+      </div>
+      {
+        demandeur && !refus && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--primary" data-ouvre="demander">
+              <Icon name="i-plus" cls="ico-sm" />
+              Demander un rappel
+            </button>
+          </div>
+        )
+      }
+    </div>
+
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Rappels non visibles" icon="i-lock">
+            {refus}
+          </Vide>
+        </div>
+      ) : rappels.length === 0 ? (
+        <div class="rh-card">
+          <Vide title="Aucun rappel" icon="i-check">
+            {demandeur
+              ? 'Un mois validé a payé trop, ou pas assez ? Demandez un rappel.'
+              : 'Personne n’a demandé de rappel.'}
+          </Vide>
+        </div>
+      ) : (
+        blocs.map((b) => {
+          const liste = (
+            <ul class="lignes">
+              {b.lignes.map((r) => (
+                <li data-rappel={r.name}>
+                  <div class="qui">
+                    <b>{nom(r)}</b>
+                    <small>
+                      {`Paie ${deMois(mois(r))}, demandé par ${qui(r.requested_by)}`}
+                      {r.approved_by && `et approuvé par ${qui(r.approved_by)}`}
+                    </small>
+                    <small>« {r.reason} »</small>
+                    {r.monthly_cap > 0 && <small>Au plus {francs(r.monthly_cap)} par mois.</small>}
+                    {r.status === 'Demande' ? (
+                      <small class:list={{ contraire: contraire(r) }}>Le calcul dit : {calcul(r)}.</small>
+                    ) : (
+                      <small>{direSuivi(r)}</small>
+                    )}
+                    {(r.overtime?.length ?? 0) > 0 && (
+                      <small>Il paie aussi les heures supplémentaires de ce mois.</small>
+                    )}
+                    {r.document && (
+                      <a
+                        href={`/api/paie/piece?rappel=${encodeURIComponent(r.name)}`}
+                        target="_blank"
+                        aria-label={`Voir la pièce de ${nom(r)} (nouvel onglet)`}
+                      >
+                        Voir la pièce
+                      </a>
+                    )}
+                  </div>
+                  <span class="combien num">{direMontantRappel(r.amount)}</span>
+                  <div class="etat">
+                    <span class={`em-badge em-badge--${ETAT_RAPPEL[r.status].variant} em-badge--sm`}>
+                      {ETAT_RAPPEL[r.status].label}
+                    </span>
+                    {r.allowed_actions.includes('approve') && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="approuver"
+                        data-valeurs={json({ rappel: r.name, vu: repereDuRappel(r) })}
+                        data-sujet={`${nom(r)}, paie ${deMois(mois(r))}`}
+                        data-textes={json({
+                          demande: direMontantRappel(r.amount),
+                          calcul: calcul(r),
+                          motif: r.reason,
+                          piece: r.document ? 'Lisez-la dans la liste avant d’approuver.' : 'Aucune.',
+                        })}
+                        data-traits={[
+                          contraire(r) && 'contraire',
+                          r.needs_reason && 'motif',
+                          !calcule(r) && 'inconnu',
+                          r.overtime?.length && 'heures',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-label={`Approuver le rappel de ${nom(r)}`}
+                      >
+                        Approuver
+                      </button>
+                    )}
+                    {r.allowed_actions.includes('reject') && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="rejeter"
+                        data-valeurs={json({ rappel: r.name })}
+                        data-sujet={`${nom(r)}, paie ${deMois(mois(r))}, ${direMontantRappel(r.amount)}`}
+                        aria-label={`Rejeter le rappel de ${nom(r)}`}
+                      >
+                        Rejeter
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          );
+          return (
+            <section class="rh-card bloc" id={b.id} aria-labelledby={`${b.id}-titre`}>
+              <div class="bloc-tete">
+                <h2 id={`${b.id}-titre`}>{b.titre}</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{b.lignes.length}</span>
+              </div>
+              {b.replie ? (
+                <details class="groupe">
+                  <summary>{b.lignes.length > 1 ? `Voir les ${b.lignes.length} rappels` : 'Voir ce rappel'}</summary>
+                  {liste}
+                </details>
+              ) : (
+                liste
+              )}
+            </section>
+          );
+        })
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+
+  {
+    !refus && (
+      <>
+        <Tiroir geste="approuver" titre="Approuver un rappel" bouton="Approuver ce rappel" route="/api/paie/rappel">
+          <div class="em-alert em-alert--warning" data-si="contraire">
+            <div class="em-alert-body">
+              <div class="em-alert-title">La demande et le calcul ne disent pas la même chose.</div>
+              <div class="em-alert-text">Demandez pourquoi avant d’approuver.</div>
+            </div>
+          </div>
+          <dl class="chiffres">
+            <div>
+              <dt>Demandé</dt>
+              <dd data-dit="demande" />
+            </div>
+            <div>
+              <dt>Calculé</dt>
+              <dd data-dit="calcul" />
+            </div>
+          </dl>
+          <p class="tiroir-texte">
+            Motif, que la personne lira sur son bulletin : «&nbsp;
+            <span data-dit="motif" />
+            &nbsp;»
+          </p>
+          <p class="tiroir-texte">
+            Pièce jointe : <span data-dit="piece" />
+          </p>
+          <p class="tiroir-texte" data-si="heures">
+            <b>Il paie aussi les heures supplémentaires en retard de ce mois.</b> Elles ne seront plus payées ailleurs.
+          </p>
+          <p class="tiroir-texte" data-si="inconnu">
+            Rien ne permet au système de vérifier ce montant : comparez-le à la pièce.
+          </p>
+          <Champ
+            nom="motif"
+            libelle="Pourquoi l’approuver ?"
+            sorte="long"
+            si="motif"
+            aide="Votre motif reste au dossier du rappel."
+          />
+          <p class="tiroir-texte">
+            Il passera au prochain bulletin généré, sauf si le mois d’origine est refait. Une fois sur un bulletin
+            validé, il ne change plus : une erreur se corrige par un autre rappel.
+          </p>
+        </Tiroir>
+        <Tiroir geste="rejeter" titre="Rejeter un rappel" bouton="Rejeter ce rappel" route="/api/paie/rappel" defait>
+          <p class="tiroir-texte">Rien ne passera au bulletin. Le mois peut faire l’objet d’une autre demande.</p>
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier du rappel." />
+        </Tiroir>
+      </>
+    )
+  }
+  {
+    demandeur && !refus && (
+      <Tiroir
+        geste="demander"
+        titre="Demander un rappel"
+        sous="Une autre personne l’approuvera."
+        bouton="Demander ce rappel"
+        route="/api/paie/rappel"
+      >
+        <ChoixPersonne libelle="Pour qui ?" id="rappel-personne" />
+        <fieldset class="periode" id="rappel-mois">
+          <legend class="em-field-label">Quel mois a mal payé ?</legend>
+          <ListesMois {...ici} />
+        </fieldset>
+        <button type="button" class="em-btn em-btn--secondary" id="rappel-voir">
+          Voir ce que ce mois devait
+        </button>
+
+        <div id="rappel-suite" class="suite" tabindex="-1" hidden>
+          <div class="em-alert em-alert--info" role="status">
+            <div class="em-alert-body">
+              <div class="em-alert-title" id="rappel-titre" />
+              <div class="em-alert-text" id="rappel-dit" />
+            </div>
+          </div>
+          <div id="rappel-formulaire" class="suite">
+            <input type="hidden" name="employee" disabled />
+            <input type="hidden" name="annee" disabled />
+            <input type="hidden" name="mois" disabled />
+            <input type="hidden" name="heures_lues" disabled />
+            <fieldset
+              class="periode"
+              role="radiogroup"
+              data-obligatoire
+              data-libelle="on lui doit, ou elle a trop reçu"
+            >
+              <legend class="em-field-label">Dans quel sens ?</legend>
+              <label class="choix">
+                <input type="radio" name="sens" value="manque" disabled />
+                <span>
+                  <b>On lui doit</b>
+                  Le mois a payé trop peu.
+                </span>
+              </label>
+              <label class="choix">
+                <input type="radio" name="sens" value="trop" disabled />
+                <span>
+                  <b>Elle a trop reçu</b>
+                  La paie le reprendra sans dépasser ce que la loi permet de retenir.
+                </span>
+              </label>
+            </fieldset>
+            <div class="em-field">
+              <label class="em-field-label" for="rappel-montant">
+                Montant brut, en francs
+              </label>
+              <input
+                class="em-input"
+                id="rappel-montant"
+                name="montant"
+                inputmode="numeric"
+                autocomplete="off"
+                data-libelle="montant"
+                data-obligatoire
+                disabled
+              />
+            </div>
+            <label class="choix" id="rappel-heures" hidden>
+              <input type="checkbox" name="heures" disabled />
+              <span>
+                <b>Ce montant paie aussi les heures en retard de ce mois</b>
+                Au montant calculé, elles y sont déjà. Pour un autre montant, cochez si elles y sont : elles ne seront
+                plus payées ailleurs.
+              </span>
+            </label>
+            <div class="em-field" id="rappel-plafond" hidden>
+              <label class="em-field-label" for="rappel-plafond-champ">
+                Reprise au plus par mois, en francs (facultatif)
+              </label>
+              <input
+                class="em-input"
+                id="rappel-plafond-champ"
+                name="plafond"
+                inputmode="numeric"
+                autocomplete="off"
+                disabled
+              />
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="rappel-motif">
+                Motif
+              </label>
+              <textarea
+                class="em-textarea"
+                id="rappel-motif"
+                name="motif"
+                maxlength="110"
+                data-libelle="motif"
+                data-obligatoire
+                aria-describedby="rappel-motif-aide"
+                disabled
+              />
+              <span class="em-field-help" id="rappel-motif-aide">
+                <b>La personne lira ce motif sur son bulletin.</b> Exemple : augmentation au 1er janvier.
+              </span>
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="rappel-piece">
+                Pièce qui le justifie (facultatif)
+              </label>
+              <input
+                class="em-input"
+                type="file"
+                id="rappel-piece"
+                data-piece-jointe
+                accept="application/pdf,image/jpeg,image/png"
+                aria-describedby="rappel-piece-aide"
+              />
+              <span class="em-field-help" id="rappel-piece-aide">
+                PDF ou photo, 5 Mo au plus. La personne qui approuve la lit.
+              </span>
+            </div>
+          </div>
+        </div>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+
+  const tiroir = document.getElementById('t-demander');
+  if (tiroir) {
+    const un = <T extends HTMLElement>(s: string) => tiroir.querySelector<T>(s)!;
+    const suite = un('#rappel-suite');
+    const formulaire = un('#rappel-formulaire');
+    const envoi = un<HTMLButtonElement>('[data-envoyer]');
+    const voir = un<HTMLButtonElement>('#rappel-voir');
+    const [listeMois, listeAnnee] = un('#rappel-mois').querySelectorAll('select');
+    const recherche = un<HTMLInputElement>('#rappel-personne');
+    let choisie: { employee: string; employee_name: string } | null = null;
+
+    const saisie = (ouverte: boolean) => {
+      formulaire.hidden = !ouverte;
+      envoi.hidden = !ouverte;
+      formulaire.querySelectorAll<HTMLInputElement>('[name]').forEach((c) => (c.disabled = !ouverte));
+      montrerPlafond();
+    };
+    /** Une autre personne, un autre mois : ce qui a été lu ne vaut plus, ni ce qui a été écrit pour lui. */
+    const oublier = () => {
+      suite.hidden = true;
+      for (const c of formulaire.querySelectorAll<HTMLInputElement>(
+        'input:not([type="radio"], [type="checkbox"]), textarea',
+      ))
+        c.value = '';
+      formulaire
+        .querySelectorAll<HTMLInputElement>('[type="radio"], [type="checkbox"]')
+        .forEach((c) => (c.checked = false));
+      saisie(false);
+    };
+    function montrerPlafond() {
+      const trop = Boolean(un('[name="sens"][value="trop"]:checked'));
+      un('#rappel-plafond').hidden = !trop;
+      un<HTMLInputElement>('[name="plafond"]').disabled = !trop || formulaire.hidden;
+    }
+    tiroir.addEventListener('ouvert', () => {
+      choisie = null;
+      recherche.value = '';
+      recherche.dispatchEvent(new Event('input', { bubbles: true }));
+      oublier();
+    });
+    tiroir.addEventListener('choisi', (e) => {
+      choisie = (e as CustomEvent).detail;
+      oublier();
+    });
+    tiroir.addEventListener('efface', () => {
+      choisie = null;
+      oublier();
+    });
+    for (const l of [listeMois, listeAnnee]) l.addEventListener('change', oublier);
+    formulaire.querySelectorAll('[name="sens"]').forEach((r) => r.addEventListener('change', montrerPlafond));
+
+    voir.addEventListener('click', async () => {
+      if (!choisie) {
+        window.EmelaEnvoi.afficherRefus(voir, 'Choisissez d’abord la personne, dans la liste sous son nom.');
+        recherche.focus();
+        return;
+      }
+      const demande = { employee: choisie.employee, annee: listeAnnee.value, mois: listeMois.value };
+      const rep = await window.EmelaEnvoi.envoyer(voir, '/api/paie/rappel', { geste: 'proposer', ...demande });
+      // La personne ou le mois a changé pendant la lecture : cette réponse n'est plus la bonne.
+      if (!rep.ok || demande.employee !== choisie?.employee) return;
+      if (demande.annee !== listeAnnee.value || demande.mois !== listeMois.value) return;
+      un('#rappel-titre').textContent = choisie.employee_name;
+      const deja = rep.data.existants as string[];
+      un('#rappel-dit').textContent =
+        rep.data.dit + (deja.length ? ` Déjà demandé pour ce mois : ${deja.join(' ; ')}.` : '');
+      suite.hidden = false;
+      saisie(rep.data.formulaire);
+      if (rep.data.formulaire) {
+        for (const [nom, valeur] of Object.entries(demande)) un<HTMLInputElement>(`[name="${nom}"]`).value = valeur;
+        un<HTMLInputElement>('[name="montant"]').value = rep.data.montant ?? '';
+        formulaire
+          .querySelectorAll<HTMLInputElement>('[name="sens"]')
+          .forEach((r) => (r.checked = r.value === rep.data.sens));
+        montrerPlafond();
+        const heures = un<HTMLInputElement>('[name="heures"]');
+        heures.checked = false;
+        // Celles qu'on vient de lire : une déclaration validée entre-temps n'est pas dans ce montant.
+        un<HTMLInputElement>('[name="heures_lues"]').value = JSON.stringify(rep.data.heures);
+        heures.disabled = !rep.data.heures.length;
+        un('#rappel-heures').hidden = !rep.data.heures.length;
+      }
+      suite.focus();
+    });
+    oublier();
+  }
+</script>
+
+<style is:global>
+  .suite {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .suite[hidden] {
+    display: none;
+  }
+  .suite:focus {
+    outline: none;
+  }
+  .periode {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .lignes .contraire {
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+</style>

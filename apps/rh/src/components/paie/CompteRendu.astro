@@ -2,16 +2,20 @@
 import Personnes from './Personnes.astro';
 import type { Ligne } from './Personnes.astro';
 import {
-  ACOMPTE_TROP_GROS,
+  ACOMPTE_EN_PARTIE,
+  ACOMPTE_RIEN_RETENU,
   ACOMPTES,
+  DERNIERE_PAIE,
   ALERTES,
   CHANGEMENTS,
+  dateFr,
   deMois,
   dire,
   ECARTS,
   LAISSES,
   nomDuMois,
   quand,
+  RAPPELS,
 } from '@emela/shared/rh-data';
 import type { CompteRendu, Mois, Signalement } from '@emela/shared/rh-data';
 
@@ -43,18 +47,44 @@ const acompte = (s: Signalement): Ligne => {
   const l = ligne(
     s,
     `Acompte ${s.acompte}, dû en ${nommer(s.due)}`,
-    s.exceeds_quota ? ACOMPTE_TROP_GROS : dire(ACOMPTES, s.code, s.reason),
+    s.partly ? ACOMPTE_EN_PARTIE : s.exceeds_quota ? ACOMPTE_RIEN_RETENU : dire(ACOMPTES, s.code, s.reason),
   );
-  return s.last_pay ? { ...l, texte: `${l.texte} Dernière paie connue de cette personne : décidez maintenant.` } : l;
+  // Aucune paie ne suit : « il sera repris le mois prochain » serait faux.
+  const suit = s.partly || s.code === 'QUOTA';
+  return s.last_pay
+    ? {
+        ...l,
+        texte: `${s.partly ? 'Une part seulement est retenue ce mois.' : suit ? 'Il dépasse ce qu’on peut encore retenir ce mois.' : l.texte} Dernière paie connue de cette personne : décidez maintenant.`,
+        remede: suit ? DERNIERE_PAIE : l.remede,
+      }
+    : l;
 };
-const heures = (s: Signalement): Ligne =>
-  ligne(s, `Heures de ${nommer(s.period)}`, {
-    texte: 'Heures validées, mais aucun bulletin ne les paie.',
-    remede:
-      s.period === `${mois.annee}-${mois.mois}`
-        ? 'Si elles viennent d’être validées, générez de nouveau.'
-        : `Demandez aux RH de les ressaisir en ${nomDuMois(mois)}.`,
-  });
+const heures = (s: Signalement): Ligne => {
+  const deCeMois = s.period === `${mois.annee}-${mois.mois}`;
+  // Le rappel compte déjà ces heures : ressaisies, elles seraient payées deux fois.
+  return {
+    ...ligne(s, `Heures de ${nommer(s.period)}`, {
+      texte: 'Heures validées, mais aucun bulletin ne les paie.',
+      remede: s.rappel
+        ? 'Un rappel les retient, et ne passera plus. Rejetez-le, puis générez de nouveau.'
+        : deCeMois
+          ? 'Si elles viennent d’être validées, générez de nouveau.'
+          : 'Ne ressaisissez pas ces heures : demandez un rappel pour ce mois, s’il ne l’est pas déjà.',
+    }),
+    lien: deCeMois && !s.rappel ? undefined : { href: '/paie/rappels', texte: 'Ouvrir les rappels' },
+  };
+};
+
+const rappel = (s: Signalement): Ligne => {
+  const dit = dire(RAPPELS, s.code, s.reason);
+  return {
+    ...ligne(s, `Pour ${nommer(s.origin)}`, dit),
+    lien: aTraiter(s) ? { href: '/paie/rappels', texte: 'Ouvrir les rappels' } : undefined,
+  };
+};
+/** Un code inconnu se traite : on ne le range pas parmi ce qui va bien. */
+const aTraiter = (s: Signalement) => RAPPELS[s.code ?? '']?.aTraiter ?? !Object.hasOwn(RAPPELS, s.code ?? '');
+const rappels = rapport.arrears ?? [];
 
 const LISTES: { titre: string; ton: string; lignes: Ligne[] }[] = [
   {
@@ -67,7 +97,22 @@ const LISTES: { titre: string; ton: string; lignes: Ligne[] }[] = [
     ton: 'warning',
     lignes: rapport.warnings.map((s) => ligne(s, s.employee, dire(ALERTES, s.code, s.reason))),
   },
-  { titre: 'Acomptes approuvés, non retenus', ton: 'warning', lignes: rapport.deferred_acomptes.map(acompte) },
+  { titre: 'Rappels à traiter', ton: 'warning', lignes: rappels.filter(aTraiter).map(rappel) },
+  {
+    titre: 'Primes en double',
+    ton: 'warning',
+    lignes: (rapport.duplicate_primes ?? []).map((d) => ({
+      nom: d.target,
+      detail: d.prime_type,
+      texte: `La même prime est posée ${d.primes.length} fois à partir du ${dateFr(d.effective_from)}. Une seule est payée.`,
+      remede: 'Retirez l’autre, à la page des primes.',
+    })),
+  },
+  {
+    titre: 'Acomptes approuvés, pas retenus en entier',
+    ton: 'warning',
+    lignes: rapport.deferred_acomptes.map(acompte),
+  },
   { titre: 'Heures validées, non payées', ton: 'warning', lignes: rapport.unpaid_overtime.map(heures) },
   {
     titre: avant ? `Le mois précédent n’est plus juste` : '',
@@ -84,6 +129,7 @@ const LISTES: { titre: string; ton: string; lignes: Ligne[] }[] = [
     ton: 'neutral',
     lignes: rapport.pay_changes.map((s) => ligne(s, s.employee, dire(CHANGEMENTS, s.code, s.reason))),
   },
+  { titre: 'Rappels de ce mois', ton: 'neutral', lignes: rappels.filter((s) => !aTraiter(s)).map(rappel) },
   {
     titre: 'Acomptes d’un mois passé, retenus ce mois',
     ton: 'neutral',

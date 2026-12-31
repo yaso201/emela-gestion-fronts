@@ -142,6 +142,7 @@ const json = JSON.stringify;
                             data-valeurs={json({
                               cheque: n.cheque,
                               ecriture: n.journal_entry ?? '',
+                              statut: n.status,
                               ...(n.status === 'Servi' ? {} : { cas: 'numero' }),
                             })}
                             data-sujet={`Chèque ${n.number}`}

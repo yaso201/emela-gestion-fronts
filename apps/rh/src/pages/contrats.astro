@@ -1,11 +1,16 @@
 ---
+import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
 import Drawer from '../components/Drawer.astro';
 import StatusBadge from '../components/StatusBadge.astro';
 import Vide from '../components/Vide.astro';
+import Suspensions from '../components/contrats/Suspensions.astro';
+import TiroirsSuspension from '../components/contrats/TiroirsSuspension.astro';
 import { getContracts, getDirectory, CONTRACT_STATUS, CONTRACT_TYPE, fcfa } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 import type { Contract, DirectoryEmployee } from '@emela/shared/rh-data';
 
+const ecrit = getProfiles().some((p) => p === 'gest_rh' || p === 'admin');
 const contracts = await getContracts();
 let salaries: DirectoryEmployee[] = [];
 try {
@@ -366,6 +371,7 @@ const CHAMPS = [
         ))
       }
     </div>
+    <Suspensions ecrit={ecrit} />
     <Fragment slot="foot">
       <button class="em-btn em-btn--secondary" data-drawer-close>Fermer</button>
       <span data-roles="gest_rh admin">
@@ -375,6 +381,8 @@ const CHAMPS = [
       </span>
     </Fragment>
   </Drawer>
+
+  {ecrit && <TiroirsSuspension />}
 
   <script is:inline>
     (function () {

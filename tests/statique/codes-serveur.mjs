@@ -10,10 +10,14 @@ if (!back) {
   console.error('Usage : node tests/statique/codes-serveur.mjs <chemin du dépôt emela-gestion-back>');
   process.exit(2);
 }
-const lire = (chemin) => readFileSync(join(back, 'apps/benin_hr/benin_hr/api', chemin), 'utf8');
-const cycle = lire('payroll_cycle.py');
-const paiement = lire('payroll_payment.py');
-const ecran = readFileSync(new URL('../../packages/shared/src/rh/paie-textes.ts', import.meta.url), 'utf8');
+const lire = (chemin) => readFileSync(join(back, 'apps/benin_hr/benin_hr', chemin), 'utf8');
+const cycle = lire('api/payroll_cycle.py');
+const paiement = lire('api/payroll_payment.py');
+const suivi = lire('hr_localization/doctype/rappel_paie/rappel_paie.py');
+const propositions = lire('api/rappels.py');
+const ecran = ['paie-textes.ts', 'rappels-textes.ts']
+  .map((f) => readFileSync(new URL(`../../packages/shared/src/rh/${f}`, import.meta.url), 'utf8'))
+  .join('\n');
 
 /** Les clés d'un dictionnaire écrit en début de ligne, jusqu'à son accolade fermante. */
 function cles(source, debut, cle) {
@@ -25,7 +29,7 @@ function cles(source, debut, cle) {
   return trouvees;
 }
 const serveur = (source, nom) => cles(source, nom, /^ {4}"([A-Z_]+)":/gm);
-const table = (nom) => cles(ecran, `export const ${nom}: Table`, /^ {2}([A-Z_]+): \{/gm);
+const table = (nom) => cles(ecran, `export const ${nom}: ${TYPES[nom] ?? 'Table'}`, /^ {2}([A-Z_]+): \{/gm);
 
 // Les raisons d'un acompte reporté sont écrites dans le corps d'une fonction, pas dans un dictionnaire.
 const acomptes = cycle.slice(cycle.indexOf('def _acomptes_report('));
@@ -36,7 +40,13 @@ if (!code) throw new Error('Les raisons des acomptes sont introuvables : la sour
 const calcul = [...cycle.matchAll(/^ +return "([A-Z_]+)", CALCULATION_REASON/gm)].map((m) => m[1]);
 if (!calcul.length) throw new Error('Le code du calcul refusé est introuvable : la source a changé de forme.');
 
+const TYPES = {
+  RAPPELS: 'Record<string, Texte & { aTraiter?: boolean }>',
+  PROPOSITIONS: 'Record<string, { texte?: string; formulaire: boolean }>',
+};
 const COUPLES = {
+  RAPPELS: serveur(suivi, 'REPORT'),
+  PROPOSITIONS: serveur(propositions, 'PROPOSALS'),
   LAISSES: [...new Set([...serveur(cycle, 'SKIP_REASONS'), ...calcul])],
   ALERTES: serveur(cycle, 'WARNINGS'),
   ACOMPTES: [...code[1].matchAll(/"([A-Z_]+)"/g)].map((m) => m[1]),

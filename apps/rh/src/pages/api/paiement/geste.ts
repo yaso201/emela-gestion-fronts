@@ -17,7 +17,7 @@ export const prerender = false;
 
 const TEXTES = [
   'campagne', 'mode', 'banque', 'empreinte', 'date', 'reference', 'frais', 'motif', 'ordre', 'operateur', 'ecriture',
-  'bulletin', 'cheque', 'numero', 'carnet', 'cas',
+  'bulletin', 'cheque', 'statut', 'numero', 'carnet', 'cas',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const liste = (v: unknown): any[] => (Array.isArray(v) ? v : []);
@@ -46,6 +46,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const corps: CorpsPaiement = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
   corps.rendu = lu?.rendu === true;
   corps.malgre = lu?.malgre === true;
+  corps.releve = lu?.releve === true;
   corps.acomptes = liste(lu?.acomptes).map(texte).filter(Boolean);
   corps.cheques = liste(lu?.cheques).map((c) => ({ piece: texte(c?.piece), number: texte(c?.number) }));
   corps.sautes = [];

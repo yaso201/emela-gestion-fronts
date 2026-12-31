@@ -87,6 +87,7 @@ const totaux = c && [
   data-mois={mois.mois}
   data-adresse={adresse}
   data-vu={c && repereDuMois(c)}
+  data-lu={c?.month_fingerprint}
   data-libelle={deMois(mois)}
 >
   <section class="rh-card bloc" aria-labelledby="mois-titre">
@@ -330,7 +331,7 @@ const totaux = c && [
   }
 
   function brancher(racine: HTMLElement) {
-    const { campagne, annee, mois, adresse, vu } = racine.dataset;
+    const { campagne, annee, mois, adresse, vu, lu: montantsLus } = racine.dataset;
     const un = <T extends HTMLElement>(s: string, dans: ParentNode = racine) => dans.querySelector<T>(s);
     const panneau = un('[data-ecarts]');
     let empreinte = '';
@@ -406,7 +407,7 @@ const totaux = c && [
     async function faire(bouton: HTMLButtonElement, geste: string, plus: Record<string, string> = {}) {
       const attente = un(`[data-attente="${geste}"]`);
       if (attente) attente.hidden = false;
-      const demande = { geste, campagne, annee, mois, vu, ...plus };
+      const demande = { geste, campagne, annee, mois, vu, lu: montantsLus, ...plus };
       const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/paie/geste', demande);
       if (rep.ok) {
         history.replaceState(null, '', adresse);

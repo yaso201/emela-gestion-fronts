@@ -1,0 +1,75 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+
+const ROUTE = '/api/contrats/suspendre';
+---
+
+<Tiroir
+  geste="suspendre"
+  titre="Suspendre un contrat"
+  sous="La paie retire ces jours du prochain bulletin généré."
+  bouton="Enregistrer la suspension"
+  route={ROUTE}
+>
+  <div class="em-field">
+    <label class="em-field-label" for="sus-debut">Premier jour suspendu</label>
+    <input class="em-input" type="date" id="sus-debut" name="debut" data-libelle="premier jour" data-obligatoire />
+  </div>
+  <div class="em-field">
+    <label class="em-field-label" for="sus-fin">Dernier jour suspendu (facultatif)</label>
+    <input class="em-input" type="date" id="sus-fin" name="fin" aria-describedby="sus-fin-aide" />
+    <span class="em-field-help" id="sus-fin-aide"
+      >Vide : le contrat reste suspendu jusqu’à ce que vous le repreniez.</span
+    >
+  </div>
+  <Champ nom="motif" libelle="Motif" sorte="long" />
+  <div class="em-field">
+    <label class="em-field-label" for="sus-part">Part du salaire maintenue, en % (facultatif)</label>
+    <input
+      class="em-input"
+      id="sus-part"
+      name="part"
+      inputmode="decimal"
+      autocomplete="off"
+      aria-describedby="sus-part-aide"
+    />
+    <span class="em-field-help" id="sus-part-aide"
+      >Vide : ces jours ne sont pas payés. Sinon, joignez la décision écrite.</span
+    >
+  </div>
+  <div class="em-field">
+    <label class="em-field-label" for="sus-piece">Décision écrite (facultatif)</label>
+    <input
+      class="em-input"
+      type="file"
+      id="sus-piece"
+      data-piece-jointe
+      accept="application/pdf,image/jpeg,image/png"
+      aria-describedby="sus-piece-aide"
+    />
+    <span class="em-field-help" id="sus-piece-aide">PDF ou photo, 5 Mo au plus.</span>
+  </div>
+</Tiroir>
+<Tiroir geste="reprendre" titre="Reprendre un contrat" bouton="Reprendre le contrat" route={ROUTE}>
+  <div class="em-field">
+    <label class="em-field-label" for="rep-fin">Dernier jour suspendu</label>
+    <input
+      class="em-input"
+      type="date"
+      id="rep-fin"
+      name="fin"
+      data-libelle="dernier jour suspendu"
+      data-obligatoire
+      aria-describedby="rep-fin-aide"
+    />
+    <span class="em-field-help" id="rep-fin-aide">La paie reprend le lendemain.</span>
+  </div>
+  <p class="tiroir-texte">Suspension saisie par erreur ? Reprenez d’abord le contrat, puis retirez la période.</p>
+</Tiroir>
+<Tiroir geste="retirer" titre="Retirer une suspension" bouton="Retirer cette suspension" route={ROUTE} defait>
+  <p class="tiroir-texte">
+    Pour une erreur de saisie : ces jours seront payés comme les autres. Un mois déjà validé ne change pas : corrigez-le
+    par un rappel.
+  </p>
+</Tiroir>

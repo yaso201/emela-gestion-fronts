@@ -31,7 +31,7 @@ import {
 import type { GroupePaiement, LignePaiement, ModePaiement, Nets, Ordre, ResumePaiement } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
 
-// Payer la paie d'un mois. La paie et la personne qui paie voient chacun ; la finance et la direction, des totaux.
+// Payer la paie d'un mois. La paie, la personne qui paie et la direction voient chacun ; la comptabilité, des totaux.
 const nominatif = VOIENT_LES_MONTANTS.some((p) => getProfiles().includes(p));
 let mois = moisDemande(Astro.url);
 let campagne = '';

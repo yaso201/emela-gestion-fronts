@@ -147,9 +147,7 @@ for (const s of STATUTS)
       const { allowed_actions } = await base.lire('benin_hr.api.payroll_cycle.get_cycle', { payroll_run: campagne });
       await base.fermer();
       const ecran = await ouvrir(browser, RH, role, page(AVRIL));
-      const vus = await ecran
-        .locator('[data-geste]')
-        .evaluateAll((l) => l.map((b) => b.getAttribute('data-geste')).filter((g) => !/transmit/.test(g ?? '')));
+      const vus = await ecran.locator('[data-geste]').evaluateAll((l) => l.map((b) => b.getAttribute('data-geste')));
       expect([...new Set(vus)].sort(), `${role}, ${s}`).toEqual([...allowed_actions].sort());
 
       // Un appel forcé rend le refus du serveur, lisible, et ne change rien.
@@ -165,21 +163,21 @@ for (const s of STATUTS)
     expect((await mois(AVRIL)).status).toBe(s);
   });
 
-test('[P10] finance et direction : aucun montant individuel dans ce que reçoit le navigateur', async ({ browser }) => {
+test('[P10] comptabilité, finance : aucun montant individuel dans ce que reçoit le navigateur', async ({ browser }) => {
   test.setTimeout(60_000);
   const campagne = await amenerMois(AVRIL, 'Validee finance');
   const base = await Base.ouvrir('gestpaie');
   const bulletins = await base.liste('Payroll Slip', { payroll_run: campagne }, ['net_salary', 'gross_salary']);
   await base.fermer();
   expect(bulletins.length).toBeGreaterThan(1);
-  for (const role of ['compta', 'finance', 'direction'] as Compte[]) {
+  for (const role of ['compta', 'finance'] as Compte[]) {
     const ecran = await ouvrir(browser, RH, role);
     const oreille = ecouter(ecran);
     for (const chemin of ['/validation?mois=2027-04', page(AVRIL), '/paie/controle?mois=2027-04']) {
       await ecran.goto(RH + chemin);
       await ecran.waitForLoadState('networkidle');
     }
-    // `Payment Manager` paie : le serveur lui donne les nets à la demande. Les deux autres, jamais (Q3).
+    // `Payment Manager` paie : le serveur lui donne les nets à la demande. La comptabilité, jamais (Q3).
     if (role !== 'finance') {
       const force = await appeler(ecran, `/api/paie/bulletins?campagne=${campagne}`);
       expect(force).toMatchObject({ status: 403, corps: JSON.stringify({ error: 'Non autorisé.' }) });

@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import './dehors.test.mjs'; // joué par la même commande
 import { analyser, inventorier } from './succes-sinceres.mjs';
 
 /** Règles relevées sur une page (`gabarit` + `<script>`). */

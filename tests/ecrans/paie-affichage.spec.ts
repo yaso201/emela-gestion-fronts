@@ -46,8 +46,8 @@ for (const [nom, width] of LARGEURS)
         'gestpaie',
         [
           '/paie?mois=2027-04',
-          '/paie?mois=2027-10',
-          '/paie?mois=2027-09',
+          '/paie?mois=2028-10',
+          '/paie?mois=2028-09',
           '/paie/controle?mois=2027-04',
           `/primes?pour=${paye}`,
         ],
@@ -76,7 +76,7 @@ for (const [nom, width] of LARGEURS)
 test('[P10] compte rendu : un code inconnu se lit, une longue liste se replie avec son nombre exact', async ({
   browser,
 }) => {
-  const ecran = await ouvrir(browser, RH, 'paie', '/paie?mois=2027-10');
+  const ecran = await ouvrir(browser, RH, 'paie', '/paie?mois=2028-10');
   await expect(ecran.getByRole('link', { name: '13 laissés de côté, 0 à vérifier' })).toBeVisible();
   const rapport = ecran.locator('[data-rapport]');
   await expect(rapport.getByText('Rf-g Personne 10', { exact: true })).toBeVisible();
@@ -84,22 +84,23 @@ test('[P10] compte rendu : un code inconnu se lit, une longue liste se replie av
   await rapport.getByText('Tout afficher : 3 de plus, 13 en tout').click();
   await expect(rapport.getByText('Rf-g Personne 11', { exact: true })).toBeVisible();
   await expect(rapport).toContainText('Une raison que l’écran ne connaît pas encore (CODE_NOUVEAU)');
-  await expect(rapport).toContainText('Convenez d’un remboursement avec la personne'.replace('C', 'c'));
-  await expect(rapport).toContainText('ressaisir en octobre 2027');
+  await expect(rapport).toContainText('ne demandez rien à la personne');
+  await expect(rapport).toContainText('prévenez la paie si elle revient un jour');
+  await expect(rapport).toContainText('ne ressaisissez pas ces heures : demandez un rappel');
 });
 
 test('[P10] compte rendu vide : il le dit', async ({ browser }) => {
-  const ecran = await ouvrir(browser, RH, 'paie', '/paie?mois=2027-11');
+  const ecran = await ouvrir(browser, RH, 'paie', '/paie?mois=2028-11');
   await expect(ecran.locator('[data-rapport]')).toContainText('Rien à signaler');
   await expect(ecran.getByRole('link', { name: /personne n’est laissé de côté/ })).toBeVisible();
 });
 
 test('[P07] un mois pas encore ouvert : « Validations » le dit et laisse en choisir un autre', async ({ browser }) => {
-  const ecran = await ouvrir(browser, RH, 'finance', '/validation?mois=2027-09');
-  await expect(ecran.getByText('Mois pas ouvert : septembre 2027')).toBeVisible();
+  const ecran = await ouvrir(browser, RH, 'finance', '/validation?mois=2028-09');
+  await expect(ecran.getByText('Mois pas ouvert : septembre 2028')).toBeVisible();
   await ecran.getByLabel('Mois', { exact: true }).selectOption('10');
   await ecran.getByRole('button', { name: 'Voir' }).click();
-  await expect(ecran.getByRole('heading', { name: 'octobre 2027' })).toBeVisible();
+  await expect(ecran.getByRole('heading', { name: 'octobre 2028' })).toBeVisible();
 });
 
 test('[P11] clavier : un tiroir fermé ne prend pas le curseur ; ouvert, il le garde et le rend', async ({

@@ -1,6 +1,12 @@
 ---
 // Une liste de personnes : qui, ce qui se passe, ce qu'il faut faire. Au-delà de dix, la suite se déplie.
-export type Ligne = { nom: string; detail?: string; texte: string; remede?: string };
+export type Ligne = {
+  nom: string;
+  detail?: string;
+  texte: string;
+  remede?: string;
+  lien?: { href: string; texte: string };
+};
 interface Props {
   lignes: Ligne[];
 }
@@ -23,6 +29,7 @@ const paquets = [lignes.slice(0, LIMITE), lignes.slice(LIMITE)];
             <div>
               {l.texte}
               {l.remede && <span class="remede">À faire : {minuscule(l.remede)}</span>}
+              {l.lien && <a href={l.lien.href}>{l.lien.texte}</a>}
             </div>
           </li>
         ))}

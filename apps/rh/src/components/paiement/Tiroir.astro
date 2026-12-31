@@ -9,8 +9,10 @@ interface Props {
   sous?: string;
   bouton: string;
   defait?: boolean;
+  /** La route qui reçoit le geste, si ce n'est pas celle du paiement. */
+  route?: string;
 }
-const { geste, titre, sous, bouton, defait } = Astro.props;
+const { geste, titre, sous, bouton, defait, route } = Astro.props;
 ---
 
 <Drawer id={`t-${geste}`} title={titre} sub={sous}>
@@ -18,6 +20,8 @@ const { geste, titre, sous, bouton, defait } = Astro.props;
   <slot />
   <Fragment slot="foot">
     <button class="em-btn em-btn--secondary" data-drawer-close>Revenir</button>
-    <button class={`em-btn em-btn--${defait ? 'destructive' : 'primary'}`} data-envoyer={geste}>{bouton}</button>
+    <button class={`em-btn em-btn--${defait ? 'destructive' : 'primary'}`} data-envoyer={geste} data-route={route}
+      >{bouton}</button
+    >
   </Fragment>
 </Drawer>
