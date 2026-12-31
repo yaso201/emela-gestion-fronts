@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { attendreRefus, Base, ouvrir, PDF, RH } from './outils';
+import { adresse, attendreRefus, Base, choisirCaisse, ouvrir, PDF, RH } from './outils';
 import type { Compte } from './outils';
 
 test.describe.configure({ mode: 'serial' });
@@ -93,6 +93,7 @@ async function payer(page: Page, r: Reglement): Promise<void> {
   await tiroir.getByRole('checkbox', { name: /J’ai ouvert la pièce/ }).check();
   if (r.montant) await tiroir.getByLabel('Montant payé').fill(r.montant);
   await tiroir.getByLabel(r.moyen, { exact: true }).check();
+  if (r.moyen === 'En espèces') await choisirCaisse(tiroir);
   if (r.reference) await tiroir.getByLabel(/Numéro du chèque/).fill(r.reference);
   await tiroir.getByLabel('Jour du paiement').fill(r.jour);
   await tiroir.getByRole('button', { name: 'J’ai payé' }).click();
@@ -324,10 +325,17 @@ test('[C10] un mois se ferme dans l’ordre, par le chef comptable, et une autre
   browser,
 }) => {
   const comptable = await chez(browser, 'compta', '/comptabilite');
-  // L'accueil dit ce qui attend : la papeterie, 42 500 F, et mai 2026 avant tous les autres.
-  await expect(comptable.locator('[data-attente="depenses"] .grand')).toHaveText(/42.500.F/);
+  // L'accueil dit ce qui attend : la papeterie, 42 500 F, avec ce que d'autres parcours ont laissé ; et mai 2026 avant tous les autres.
+  const autres = await base.liste(
+    'Purchase Invoice',
+    { docstatus: 1, outstanding_amount: ['>', 0], supplier: ['not like', 'RF-G24-%'] },
+    ['outstanding_amount', 'owner'],
+  );
+  const attendu = 42_500 + autres.reduce((somme, f) => somme + f.outstanding_amount, 0);
+  const saisies = 1 + autres.filter((f) => f.owner === adresse('compta')).length;
+  expect(nombre(await comptable.locator('[data-attente="depenses"] .grand').textContent())).toBe(attendu);
   await expect(comptable.locator('[data-attente="depenses"]')).toContainText(
-    'Vous en avez saisi 1 : une autre personne les paie.',
+    `Vous en avez saisi ${saisies} : une autre personne les paie.`,
   );
   await expect(comptable.locator('[data-attente="mois"] .grand')).toHaveText('Mai 2026');
   await comptable.locator('[data-attente="mois"]').getByRole('link').click();
