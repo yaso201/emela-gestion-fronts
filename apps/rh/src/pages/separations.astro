@@ -20,7 +20,6 @@ import type { DepartListe, DepartLu, FinDeContrat } from '@emela/shared/rh-data'
 
 // Les départs : la RH demande, la direction décide, la paie solde. La liste, ou un départ (`?depart=`).
 const voulu = Astro.url.searchParams.get('depart');
-const personne = Astro.url.searchParams.get('id');
 let lu: Awaited<ReturnType<typeof getDeparts>> | null = null;
 let d: DepartLu | null = null;
 let refus = '';
@@ -250,8 +249,9 @@ const json = JSON.stringify;
   {(d || lu?.can_request) && <Tiroirs demander={Boolean(lu?.can_request)} d={d ?? undefined} />}
 </Layout>
 
-<script is:inline define:vars={{ personne }}>
-  // Venu de la fiche d'une personne : son départ, tout de suite.
+<script is:inline>
+  // Venu de la fiche d'une personne : son départ, tout de suite. Lu ici, et non recopié dans la page par le serveur.
+  const personne = new URLSearchParams(location.search).get('id');
   const bouton = document.getElementById('nouveau-depart');
   if (personne && bouton) {
     bouton.dataset.valeurs = JSON.stringify({ employee: personne });
