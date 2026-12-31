@@ -2,18 +2,27 @@
 import Layout from '../layouts/RhLayout.astro';
 import '../components/paie/blocs.css';
 import '../components/paiement/paiement.css';
+import Aib from '../components/declarations/Aib.astro';
 import Archives from '../components/declarations/Archives.astro';
 import Gestes from '../components/declarations/Gestes.astro';
 import Organismes from '../components/declarations/Organismes.astro';
-import { getArchives, getObligations } from '@emela/shared/rh-data';
+import { getArchives, getMoisAib, getObligations, moisDemande } from '@emela/shared/rh-data';
 
 // Les états se calculent à la demande, sur la période choisie. Ce qui est à payer, et ce qui l'est, se lit au-dessus.
 // Chacune de ces deux lectures a ses rôles : qui ne l'a pas voit la page sans elle.
 const siPermis = <T,>(lecture: Promise<T>) =>
   lecture.catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const)));
-const [obligations, archives] = await Promise.all([siPermis(getObligations()), siPermis(getArchives())]);
 const now = new Date();
 const moisPasse = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+const moisAib = moisDemande(Astro.url) ?? {
+  annee: String(moisPasse.getFullYear()),
+  mois: String(moisPasse.getMonth() + 1).padStart(2, '0'),
+};
+const [obligations, archives, aib] = await Promise.all([
+  siPermis(getObligations()),
+  siPermis(getArchives()),
+  siPermis(getMoisAib(`${moisAib.annee}-${moisAib.mois}`)),
+]);
 const triPasse = new Date(now.getFullYear(), now.getMonth() - 3, 1);
 const MOIS = [
   'Janvier',
@@ -247,6 +256,12 @@ const REGISTRES = [
     </div>
 
     <Organismes lu={obligations} />
+    <Aib
+      lu={aib}
+      mois={moisAib}
+      annees={ANNEES}
+      explique={Boolean(obligations && obligations !== 'panne' && obligations.can_pay)}
+    />
 
     <div data-roles="paie gest_rh dir admin">
       <h2 class="etats">Les états à déposer</h2>
@@ -409,7 +424,7 @@ const REGISTRES = [
     <Archives lu={archives} />
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
-  <Gestes organismes={obligations} archives={archives} />
+  <Gestes organismes={obligations} archives={archives} aib={aib} />
 
   <script is:inline>
     // États à la demande : POST /api/declarations/generate (le back garde les droits).

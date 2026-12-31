@@ -1,0 +1,144 @@
+---
+import { deMois, francs, LES_MOIS, quand } from '@emela/shared/rh-data';
+import type { Mois, MoisAib } from '@emela/shared/rh-data';
+
+// L'AIB du mois, facture par facture : retenu, il se doit à l'État ; ajouté par le vendeur, il est une avance sur notre impôt.
+interface Props {
+  lu: MoisAib | 'panne' | null;
+  mois: Mois;
+  annees: string[];
+  /** Qui explique une écriture : la finance. */
+  explique: boolean;
+}
+const { lu, mois, annees, explique } = Astro.props;
+const sens =
+  lu && lu !== 'panne' ? (['withheld', 'borne'] as const).map((k) => lu.lines.filter((l) => l.kind === k)) : [];
+---
+
+{
+  lu !== null && (
+    <section class="rh-card bloc" aria-labelledby="aib-titre" data-aib id="aib">
+      <div class="bloc-tete">
+        <div>
+          <h2 id="aib-titre">L’AIB {deMois(mois)}</h2>
+          <p>Lu dans la comptabilité, facture par facture.</p>
+        </div>
+        <form method="get" action="#aib" class="choisir">
+          <select class="em-select" name="m" aria-label="AIB : mois">
+            {LES_MOIS.map(([v, l]) => (
+              <option value={v} selected={v === mois.mois}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <select class="em-select" name="a" aria-label="AIB : année">
+            {annees.map((a) => (
+              <option value={a} selected={a === mois.annee}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <button class="em-btn em-btn--secondary">Voir</button>
+        </form>
+      </div>
+      {lu === 'panne' ? (
+        <p class="bloc-note">Ce mois n’a pas pu être lu. Rechargez la page dans un instant.</p>
+      ) : (
+        <>
+          <dl class="chiffres">
+            <div>
+              <dt>Retenu aux fournisseurs</dt>
+              <dd class="num">{francs(lu.withheld)}</dd>
+            </div>
+            <div>
+              <dt>Retenu aux vacataires ({lu.vacation.count})</dt>
+              <dd class="num">{francs(lu.vacation.withheld)}</dd>
+            </div>
+            <div data-aib-du>
+              <dt>
+                <b>À reverser à l’État</b>
+              </dt>
+              <dd class="num">{francs(lu.due)}</dd>
+            </div>
+            <div>
+              <dt>Ajouté par nos vendeurs, avance sur notre impôt (à confirmer par l’expert)</dt>
+              <dd class="num">{francs(lu.borne)}</dd>
+            </div>
+          </dl>
+          {lu.others.map((o) => (
+            <div class={`em-alert em-alert--${o.reason ? 'info' : 'error'} avis`} data-ecriture-aib={o.voucher_no}>
+              <div class="em-alert-body">
+                <div class="em-alert-text">
+                  L’écriture {o.voucher_no}, du {quand(o.day)}, porte {francs(o.amount)} sans facture.{' '}
+                  {o.reason
+                    ? `Elle est expliquée : ${o.reason}`
+                    : 'Le paiement attend : une autre personne que son auteur dit pourquoi, ou elle s’annule.'}
+                </div>
+                {!o.reason && explique && o.voucher_type === 'Journal Entry' && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="expliquer_aib"
+                    data-valeurs={JSON.stringify({ ecriture: o.voucher_no })}
+                    data-sujet={`${o.voucher_no}, ${francs(o.amount)}`}
+                    aria-label={`Expliquer l’écriture ${o.voucher_no}`}
+                  >
+                    Expliquer
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          {sens.map((lignes, borne) =>
+            lignes.length === 0 ? null : (
+              <details class="groupe" open={lignes.length <= 8}>
+                <summary>
+                  {borne ? 'Ajouté par nos vendeurs' : 'Retenu aux fournisseurs'} ({lignes.length})
+                </summary>
+                <ul class="lignes">
+                  {lignes.map((l) => (
+                    <li data-facture={l.invoice}>
+                      <span class="qui">
+                        <b>{l.name}</b>
+                        <small>
+                          {quand(l.date)}, facture {l.invoice_number || l.invoice}
+                        </small>
+                        <small>
+                          {l.tax_id
+                            ? `IFU ${l.tax_id}`
+                            : 'L’IFU manque : la finance l’écrit sur la fiche du fournisseur'}
+                        </small>
+                        <small>
+                          Sur {francs(l.base)}
+                          {l.rate !== null && `, soit ${l.rate.toLocaleString('fr-FR')} %`}
+                        </small>
+                      </span>
+                      <span class="combien num">{francs(l.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ),
+          )}
+          {lu.lines.length === 0 && <p class="bloc-note">Aucune facture de fournisseur ne porte d’AIB ce mois-là.</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .choisir {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .choisir .em-select {
+    width: auto;
+  }
+  .avis {
+    margin-top: var(--space-4);
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>

@@ -15,6 +15,8 @@ const annee = last?.year ?? 0;
 const deLAnnee = payslips.filter((p) => p.year === annee);
 const cumulNet = deLAnnee.reduce((s, p) => s + p.net, 0);
 const cumulITS = deLAnnee.reduce((s, p) => s + p.incomeTax, 0);
+// Le relevé d'une année : celles des bulletins, et la présente. Un mois payé avant le système y est aussi.
+const annees = [...new Set([new Date().getFullYear(), ...payslips.map((p) => p.year)])].sort((a, b) => b - a);
 const PS: Record<string, { v: string; l: string }> = {
   available: { v: 'success', l: 'Disponible' },
   archived: { v: 'neutral', l: 'Archivé' },
@@ -33,6 +35,31 @@ const PS: Record<string, { v: string; l: string }> = {
       .bp-kpis {
         grid-template-columns: 1fr;
       }
+    }
+    .releve {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4) var(--space-6);
+      padding: var(--space-5) var(--space-6);
+      margin-bottom: var(--space-6);
+    }
+    .releve h2 {
+      font-size: var(--text-base);
+      margin: 0;
+    }
+    .releve p {
+      margin: var(--space-1) 0 0;
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+    }
+    .releve-choix {
+      display: flex;
+      gap: var(--space-3);
+    }
+    .releve-choix .em-select {
+      width: auto;
     }
     .num {
       font-family: var(--font-mono);
@@ -90,6 +117,22 @@ const PS: Record<string, { v: string; l: string }> = {
       )
     }
 
+    <section class="em-card releve" aria-labelledby="releve-titre">
+      <div>
+        <h2 id="releve-titre">Mon relevé de l’année</h2>
+        <p>Brut, CNSS, impôt et net, mois par mois. Pour vos impôts, ou une banque qui le demande.</p>
+      </div>
+      <div class="releve-choix">
+        <select class="em-select" id="releve-annee" aria-label="Année du relevé">
+          {annees.map((a) => <option value={a}>{a}</option>)}
+        </select>
+        <button class="em-btn em-btn--secondary" id="releve-lire">
+          <Icon name="i-download" cls="ico-sm" />
+          Télécharger
+        </button>
+      </div>
+    </section>
+
     <div class="em-table-wrap" hidden={!last}>
       <table class="em-table">
         <thead>
@@ -138,11 +181,22 @@ const PS: Record<string, { v: string; l: string }> = {
   <script is:inline>
     // Téléchargement du bulletin via le proxy /api/bulletin/pdf (permission self-scope back).
     window._dlBusy = window._dlBusy || {};
-    window.downloadBulletin = async function (id) {
-      if (window._dlBusy[id]) return; // garde double-clic
-      window._dlBusy[id] = true;
+    window.downloadBulletin = function (id) {
+      return window.telechargerPdf(
+        '/api/bulletin/pdf?id=' + encodeURIComponent(id),
+        'bulletin-' + id + '.pdf',
+        'Bulletin téléchargé',
+      );
+    };
+    document.getElementById('releve-lire').addEventListener('click', function () {
+      var annee = document.getElementById('releve-annee').value;
+      window.telechargerPdf('/api/releve?annee=' + annee, 'releve-' + annee + '.pdf', 'Relevé téléchargé');
+    });
+    window.telechargerPdf = async function (adresse, nom, fait) {
+      if (window._dlBusy[adresse]) return; // garde double-clic
+      window._dlBusy[adresse] = true;
       try {
-        var res = await fetch('/api/bulletin/pdf?id=' + encodeURIComponent(id));
+        var res = await fetch(adresse);
         if (!res.ok) {
           var d = await res.json().catch(function () {
             return {};
@@ -154,18 +208,18 @@ const PS: Record<string, { v: string; l: string }> = {
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
         a.href = url;
-        a.download = 'bulletin-' + id + '.pdf';
+        a.download = nom;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(function () {
           URL.revokeObjectURL(url);
         }, 1000);
-        hrToast('Bulletin téléchargé', true);
+        hrToast(fait, true);
       } catch (e) {
         hrToast('Erreur réseau', false);
       } finally {
-        window._dlBusy[id] = false;
+        window._dlBusy[adresse] = false;
       }
     };
   </script>

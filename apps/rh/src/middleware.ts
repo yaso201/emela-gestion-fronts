@@ -8,6 +8,7 @@ const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/ap
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
 // Gate par page : profils autorisés à charger chaque route (miroir du nav RhLayout).
@@ -76,6 +77,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   // La finance y paie la CNSS et les impôts ; le serveur ne lui rend aucun état nominatif.
   '/declarations': DECLARATIONS,
+  // La fin de l'exercice, et le relevé de chacun : la finance n'y lit que des totaux, le serveur tranche.
+  '/cloture': CLOTURE,
   // Factures externes (DEC-38) : sans `paie` — Payroll User n'a pas de DocPerm
   // read sur Facture Externe (la page serait vide) ; l'enforcement reste back.
   '/factures-externes': ['gest_rh', 'dir', 'admin'],
@@ -138,6 +141,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/declarations/generate': DECLARATIONS,
   '/api/declarations/download': DECLARATIONS,
   '/api/declarations/geste': DECLARATIONS,
+  '/api/cloture/geste': CLOTURE,
+  '/api/cloture/releve': VOIENT_LES_MONTANTS,
   '/api/declarations/fichier': DECLARATIONS,
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
