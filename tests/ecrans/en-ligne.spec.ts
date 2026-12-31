@@ -93,6 +93,10 @@ test('[S07] du lien au reçu : une échéance payée se compte au franc, et le l
   await expect(recu.locator('body')).toContainText(/180.000/);
   const numero = (await page.locator('#paye-recu').textContent())!.replace(/^Reçu |\.$/g, '');
   await expect(recu.locator('body')).toContainText(numero);
+  // Un reçu court : ni le matricule, ni le nom entier, à qui n'a que le lien.
+  await expect(recu.locator('body')).toContainText('se retire à la scolarité');
+  await expect(recu.locator('body')).not.toContainText(matricule);
+  await expect(recu.locator('body')).not.toContainText('En-ligne');
 
   expect(await etat(matricule)).toEqual([600_000, 180_000, 420_000]);
   const [versement] = await base.liste('Student Fee Payment', { receipt_number: numero }, ['amount', 'payment_mode']);
