@@ -33,6 +33,7 @@ const nombre = async (page: Page, carte: string, champ: string) =>
 const CAS = [
   {
     nom: 'CNSS',
+    etape: 'P17',
     carte: '#etat-cnss',
     bouton: 'Bordereau PDF',
     periode: 'quarter',
@@ -44,6 +45,7 @@ const CAS = [
   },
   {
     nom: 'ITS',
+    etape: 'P16',
     carte: '#etat-its',
     bouton: 'État PDF',
     periode: 'month',
@@ -56,7 +58,9 @@ const CAS = [
 ];
 
 for (const c of CAS) {
-  test(`déclaration ${c.nom} : le PDF arrive, les montants sont ceux des bulletins en base`, async ({ browser }) => {
+  test(`[${c.etape}] déclaration ${c.nom} : le PDF arrive, les montants sont ceux des bulletins en base`, async ({
+    browser,
+  }) => {
     const page = await ouvrir(browser, RH, 'paie', '/declarations');
     const carte = page.locator(c.carte);
     await carte.locator(`[data-param="${c.periode}"]`).selectOption(c.pleine);
@@ -74,7 +78,9 @@ for (const c of CAS) {
     expect(await nombre(page, c.carte, c.champ)).toBe(reel[c.attendu]);
   });
 
-  test(`déclaration ${c.nom} : une période sans bulletin est refusée, sans fichier`, async ({ browser }) => {
+  test(`[${c.etape}] déclaration ${c.nom} : une période sans bulletin est refusée, sans fichier`, async ({
+    browser,
+  }) => {
     const page = await ouvrir(browser, RH, 'paie', '/declarations');
     let fichiers = 0;
     page.on('download', () => fichiers++);

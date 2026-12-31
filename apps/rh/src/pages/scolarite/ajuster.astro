@@ -15,7 +15,7 @@ import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
 import ParMatricule from '../../components/ajustements/ParMatricule.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
-import { matriculeDemande, ROUTE } from '../../components/ajustements/lire';
+import { matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
 import { francs } from '@emela/shared/rh-data';
 import {
   boursesPour,
@@ -213,9 +213,11 @@ const boursables = frais.filter(
                             « {g.reason} »{g.document && `, pièce ${g.document}`}
                           </li>
                           <li>
-                            {g.applied_on ? `Appliqué le ${jour(g.applied_on)}` : `Demandé le ${jour(g.requested_on)}`}
-                            {g.requested_by && `, par ${g.requested_by}`}
-                            {g.approved_by && g.status !== 'Refusé' && `, approuvé par ${g.approved_by}`}
+                            {suivre(
+                              g.applied_on ? `Appliqué le ${jour(g.applied_on)}` : `Demandé le ${jour(g.requested_on)}`,
+                              g.requested_by && `par ${g.requested_by}`,
+                              g.approved_by && g.status !== 'Refusé' && `approuvé par ${g.approved_by}`,
+                            )}
                           </li>
                           {(g.status === 'Refusé' || g.status === 'Défait') && (
                             <li>

@@ -11,7 +11,7 @@ import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
 import ParMatricule from '../../components/ajustements/ParMatricule.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
-import { ilYaJours, matriculeDemande, ROUTE } from '../../components/ajustements/lire';
+import { ilYaJours, matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
 import { jourCourant } from '../../components/paiement/jour';
 import { francs } from '@emela/shared/rh-data';
 import {
@@ -145,8 +145,8 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
             </ul>
             {enAttente.length > 0 && (
               <p class="bloc-note">
-                {enAttente.length === 1 ? 'Une autre demande attend' : `${enAttente.length} autres demandes attendent`}{' '}
-                la direction : <a href="/scolarite/a-approuver">À approuver</a>.
+                {enAttente.length === 1 ? 'Une demande attend' : `${enAttente.length} demandes attendent`} encore la
+                direction : <a href="/scolarite/a-approuver">À approuver</a>.
               </p>
             )}
           </section>
@@ -263,8 +263,8 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
                       </small>
                       <ul class="faits">
                         <li>
-                          {MODE[r.payment_mode]?.nom ?? r.payment_mode}, le {jour(r.paid_at)}
-                          {r.paid_by && `, par ${r.paid_by}`}
+                          {MODE[r.payment_mode]?.nom ?? r.payment_mode}, le{' '}
+                          {suivre(jour(r.paid_at), r.paid_by && `par ${r.paid_by}`)}
                         </li>
                       </ul>
                     </span>

@@ -21,6 +21,7 @@
   font-size: var(--text-sm);
 }
 
-.demande small a {
+.demande small a,
+.demande .faits a {
   text-decoration: underline;
 }

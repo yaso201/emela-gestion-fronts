@@ -8,7 +8,7 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
-import { ilYaJours, ROUTE } from '../../components/ajustements/lire';
+import { ilYaJours, ROUTE, suivre } from '../../components/ajustements/lire';
 import { jourCourant } from '../../components/paiement/jour';
 import { francs } from '@emela/shared/rh-data';
 import {
@@ -87,15 +87,14 @@ const sujet = (p: PaiementCandidat) => `${francs(p.amount_paid)}, ${nom(p)}`;
                   <li class="demande" data-paiement={p.name}>
                     <span class="qui">
                       <b>{nom(p)}</b>
-                      <small>
-                        {p.candidat?.applicant_id}
-                        {p.receipt_number && `, reçu ${p.receipt_number}`}
-                      </small>
+                      <small>{suivre(p.candidat?.applicant_id, p.receipt_number && `reçu ${p.receipt_number}`)}</small>
                       <ul class="faits">
                         <li>
-                          {MODES[p.payment_mode] ?? p.payment_mode}
-                          {p.paid_at && `, le ${jour(p.paid_at)}`}
-                          {p.payment_reference && `, n° ${p.payment_reference}`}
+                          {suivre(
+                            MODES[p.payment_mode] ?? p.payment_mode,
+                            p.paid_at && `le ${jour(p.paid_at)}`,
+                            p.payment_reference && `n° ${p.payment_reference}`,
+                          )}
                         </li>
                       </ul>
                     </span>

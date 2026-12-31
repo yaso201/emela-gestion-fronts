@@ -12,7 +12,7 @@ import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
 import ParMatricule from '../../components/ajustements/ParMatricule.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
-import { matriculeDemande, ROUTE } from '../../components/ajustements/lire';
+import { matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
 import { francs } from '@emela/shared/rh-data';
 import { lireCompteAjuste, lireDemandes, lireMoi } from '@emela/shared/ajustements';
 import type { CompteAjuste, Demande, FraisAjuste, Moi } from '@emela/shared/ajustements';
@@ -145,8 +145,11 @@ const payables = (source: FraisAjuste) =>
                   <b>{nomDuFrais(u.student_fee)}</b>
                   <ul class="faits">
                     <li>
-                      Avoir {u.credit_note}, le {jour(u.applied_on)}
-                      {u.requested_by && `, par ${u.requested_by}`}
+                      {suivre(
+                        `Avoir ${u.credit_note}`,
+                        `le ${jour(u.applied_on)}`,
+                        u.requested_by && `par ${u.requested_by}`,
+                      )}
                     </li>
                     <li>« {u.reason} »</li>
                   </ul>
