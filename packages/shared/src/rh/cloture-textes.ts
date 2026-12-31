@@ -63,3 +63,7 @@ export function direReleve(l: LigneReleves): string {
   if (l.missing.length) return `${mois}${avant}. Il manque : ${l.missing.join(', ').toLowerCase()}`;
   return `${mois}${avant}`;
 }
+
+/** L'impôt refait sur l'année. `gap` = retenu moins dû : positif, on a trop retenu. */
+export const direEcartImpot = (gap: number): string =>
+  `Impôt refait sur l’année : ${francs(Math.abs(gap))} ${gap > 0 ? 'retenus en trop' : 'de moins retenus que dû'}. Rien n’est retenu ni rendu : à confirmer par l’expert.`;

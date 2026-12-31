@@ -1,5 +1,5 @@
 ---
-import { direReleve, francs } from '@emela/shared/rh-data';
+import { direEcartImpot, direReleve, francs } from '@emela/shared/rh-data';
 import type { Releves } from '@emela/shared/rh-data';
 
 // Le relevé de l'année de chacun : douze mois, bulletins et mois payés avant le système. Des salaires : seul qui lit les bulletins.
@@ -63,12 +63,7 @@ const { lu, annee, annees, exercice } = Astro.props;
                       <small>
                         Brut {francs(l.totals.gross)}, CNSS {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
                       </small>
-                      {l.gap !== null && l.gap !== 0 && (
-                        <small>
-                          Impôt refait sur l’année : {francs(Math.abs(l.gap))} de {l.gap > 0 ? 'moins' : 'plus'} que ce
-                          qui a été retenu. Rien n’est retenu ni rendu : à confirmer par l’expert.
-                        </small>
-                      )}
+                      {l.gap !== null && l.gap !== 0 && <small>{direEcartImpot(l.gap)}</small>}
                     </span>
                     <span class="combien num">{francs(l.totals.net)}</span>
                     <button
