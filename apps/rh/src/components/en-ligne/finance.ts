@@ -5,7 +5,9 @@ document.querySelectorAll<HTMLElement>('[data-a-verser]').forEach((bloc) => {
   const cases = [...bloc.querySelectorAll<HTMLInputElement>('[data-porte]')];
   const pointer = bloc.querySelector<HTMLButtonElement>('[data-pointer]');
   const ouvre = bloc.querySelector<HTMLButtonElement>('[data-ouvre="pointer"]');
-  bloc.querySelector('[data-tous]')?.addEventListener('click', () => cases.forEach((c) => (c.checked = true)));
+  bloc
+    .querySelector('[data-tous]')
+    ?.addEventListener('click', () => cases.forEach((c) => (c.checked = !('douteux' in c.dataset))));
   pointer?.addEventListener('click', () => {
     const choisis = cases.filter((c) => c.checked);
     if (!choisis.length)

@@ -12,7 +12,7 @@ import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
 import { heure, jour } from '@emela/shared/scolarite';
-import { direCommission, direSens, etatPaiement, lireEnLigne } from '@emela/shared/en-ligne';
+import { direCommission, direQueFaire, direSens, direSomme, etatPaiement, lireEnLigne } from '@emela/shared/en-ligne';
 import type { EnLigne, Paiement, VirementPrestataire } from '@emela/shared/en-ligne';
 
 const ROUTE = '/api/en-ligne/geste';
@@ -29,13 +29,15 @@ try {
 const json = JSON.stringify;
 const ecrit = Boolean(vu?.can_write);
 const nom = (p: Paiement) => p.who ?? 'Nom inconnu';
-const sujet = (p: Paiement) => `${nom(p)}, ${francs(p.aside_amount || p.provider_amount)}, payé le ${jour(p.paid_on)}`;
+const sujet = (p: Paiement) => `${nom(p)}, ${direSomme(p)}, payé le ${jour(p.paid_on)}`;
 const compte = (p: Paiement) =>
   p.payer
     ? `/scolarite/payeur?payeur=${encodeURIComponent(p.payer)}`
     : p.student_id && `/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`;
 const ecart = (v: VirementPrestataire) =>
   v.gap_outcome ? `${direSens(v.gap)} : ${v.gap_outcome.toLowerCase()}, « ${v.gap_reason} »` : direSens(v.gap);
+/** Repris, ou contesté : il a pu être dans ce virement, mais il ne se coche pas avec les autres. */
+const douteux = (p: Paiement) => p.status === 'Repris par le prestataire' || Boolean(p.warning);
 const aExpliquer = vu?.payouts.filter((v) => v.to_explain) ?? [];
 const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length && !vu.running.length && !vu.owed.length;
 ---
@@ -154,6 +156,7 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                         Payé le {jour(p.paid_on)} · n° {p.provider_id}
                       </small>
                       <small>{p.aside_note}</small>
+                      {p.warning && <small data-dit-maintenant>{p.warning}</small>}
                       {p.aside_error && <small>Pas encore en comptabilité : {p.aside_error}</small>}
                       {p.proposed_label && (
                         <small data-propose>
@@ -162,8 +165,15 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                           {p.proposed_by_me && ' Une autre personne l’accorde.'}
                         </small>
                       )}
+                      {p.proposed_amount > 0 && (
+                        <small data-propose>
+                          {p.proposed_by_me ? 'Vous écrivez' : `${p.proposed_by} écrit`} qu’il nous en revient{' '}
+                          {francs(p.proposed_amount)}, « {p.proposed_reason} ».
+                          {p.proposed_by_me && ' Une autre personne l’accorde.'}
+                        </small>
+                      )}
                     </span>
-                    <span class="combien num">{p.aside_amount ? francs(p.aside_amount) : 'à demander'}</span>
+                    <span class="combien num">{direSomme(p)}</span>
                     {p.can_attach && (
                       <div class="gestes">
                         {p.proposed_label && !p.proposed_by_me && (
@@ -199,11 +209,41 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                         </button>
                       </div>
                     )}
-                    {!p.can_attach && ecrit && (
-                      <small class="autre">
-                        Voyez avec le prestataire ce qui nous en revient. Il se saisit au guichet quand la banque l’a
-                        reçu.
-                      </small>
+                    {p.can_take_back && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="reprendre"
+                        data-valeurs={json({ paiement: p.name })}
+                        data-sujet={sujet(p)}
+                        aria-label={`Le prestataire l’a repris : ${sujet(p)}`}
+                      >
+                        Le prestataire l’a repris
+                      </button>
+                    )}
+                    {p.can_say_due && (
+                      <div class="gestes">
+                        {p.proposed_amount > 0 && !p.proposed_by_me && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="dire_du"
+                            data-valeurs={json({ paiement: p.name, montant: String(p.proposed_amount) })}
+                            data-sujet={`${sujet(p)} : il nous en revient ${francs(p.proposed_amount)}`}
+                            aria-label={`J’accorde : ${sujet(p)}`}
+                          >
+                            J’accorde
+                          </button>
+                        )}
+                        <button
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          data-ouvre="dire_du"
+                          data-valeurs={json({ paiement: p.name })}
+                          data-traits="ecrire"
+                          data-sujet={sujet(p)}
+                          aria-label={`Écrire ce qui nous en revient : ${sujet(p)}`}
+                        >
+                          Écrire ce qui nous en revient
+                        </button>
+                      </div>
                     )}
                   </li>
                 ))}
@@ -223,6 +263,7 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                         {p.receipt_number && ` · reçu ${p.receipt_number}`}
                       </small>
                       <small>{p.warning}</small>
+                      {ecrit && <small>{direQueFaire(p)}</small>}
                     </span>
                     <span class="combien num">{francs(p.provider_amount)}</span>
                     <div class="gestes">
@@ -340,8 +381,9 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                       <input
                         type="checkbox"
                         data-porte={p.name}
-                        data-somme={p.provider_amount - (p.commission_known ? p.commission : 0)}
-                        aria-label={`Dans ce virement : ${nom(p)}, ${francs(p.provider_amount)}`}
+                        data-somme={p.due_amount - (p.commission_known ? p.commission : 0)}
+                        data-douteux={douteux(p) ? '' : undefined}
+                        aria-label={`Dans ce virement : ${nom(p)}, ${francs(p.due_amount)}`}
                       />
                     )}
                     <span class="qui">
@@ -349,11 +391,21 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                       <small>
                         Payé le {jour(p.paid_on)} · n° {p.provider_id} · {direCommission(p)}
                       </small>
+                      {douteux(p) && (
+                        <small>
+                          {p.warning ?? 'Le prestataire l’a repris depuis.'} Ne le cochez que si ce virement le portait.
+                        </small>
+                      )}
                     </span>
-                    <span class="combien num">{francs(p.provider_amount)}</span>
+                    <span class="combien num">{francs(p.due_amount)}</span>
                   </li>
                 ))}
               </ul>
+              {vu.owed_hidden > 0 && (
+                <p class="bloc-note" data-caches>
+                  Et {vu.owed_hidden} autres, plus récents : ils viendront quand ceux-ci seront pointés.
+                </p>
+              )}
               {ecrit && (
                 <div class="actions">
                   <button class="em-btn em-btn--primary" data-pointer>
@@ -459,6 +511,40 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
           sorte="long"
           facultatif
           aide="À écrire si le frais n’est pas au nom de qui a payé : une autre personne devra l’accorder."
+        />
+      </Tiroir>
+    )
+  }
+  {
+    vu?.aside.some((p) => p.can_take_back) && (
+      <Tiroir geste="reprendre" titre="Le prestataire l’a repris" bouton="Oui, il l’a repris" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Il a rendu cet argent à qui l’avait payé. Nous le lui redemandons, puis cet argent quitte nos comptes : rien
+          n’est compté, et personne ne nous le doit.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    vu?.aside.some((p) => p.can_say_due) && (
+      <Tiroir geste="dire_du" titre="Ce qui nous en revient" bouton="Enregistrer" route={ROUTE}>
+        <p class="tiroir-texte">
+          Une personne l’écrit, une autre l’accorde. Cet argent est alors à part comme un autre, et se compte sur un
+          frais.
+        </p>
+        <Champ
+          si="ecrire"
+          nom="montant"
+          libelle="En francs, avant sa commission"
+          chiffres
+          aide="Ce que le prestataire nous doit encore pour ce paiement. Demandez-le-lui, ou lisez-le sur son relevé."
+        />
+        <Champ
+          si="ecrire"
+          nom="motif"
+          libelle="Comment le savez-vous ?"
+          sorte="long"
+          aide="Cette phrase reste au dossier."
         />
       </Tiroir>
     )

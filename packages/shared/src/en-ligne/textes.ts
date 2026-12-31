@@ -14,6 +14,19 @@ export const etatPaiement = (p: Paiement): { variant: string; label: string } =>
       ? { variant: 'warning', label: 'À part' }
       : { variant: 'neutral', label: p.status };
 
+/** Ce que l'argent à part vaut pour nous, ou ce qu'il valait chez le prestataire si on ne le sait pas encore. */
+export const direSomme = (p: Paiement): string =>
+  p.due_amount || p.provider_currency === 'XOF'
+    ? francs(p.aside_amount || p.due_amount || p.provider_amount)
+    : `${p.provider_amount} ${p.provider_currency ?? ''}`.trim();
+/** Il a changé d'avis sur un paiement déjà compté : ce qu'il reste à faire. */
+export const direQueFaire = (p: Paiement): string =>
+  /« rendu en partie »/.test(p.warning ?? '')
+    ? 'Ouvrez le compte, annulez ce versement, puis écrivez ici ce qui nous en revient.'
+    : /« (rendu|non abouti) »/.test(p.warning ?? '')
+      ? 'Ouvrez le compte, annulez ce versement, et dites-le revenu impayé.'
+      : 'Voyez avec le prestataire lequel des deux montants est le bon.';
+
 /** La phrase du succès, et ce qui reste à faire. */
 export function direFaitEnLigne(geste: string, rep: any): { dit: string; suite?: string } {
   if (geste === 'rattacher')
@@ -23,6 +36,11 @@ export function direFaitEnLigne(geste: string, rep: any): { dit: string; suite?:
           dit: 'Proposé.',
           suite: 'Une autre personne de la finance l’accorde, sur cette page. Rien n’est compté avant.',
         };
+  if (geste === 'dire_du')
+    return rep.due_amount && !rep.proposed_amount
+      ? { dit: 'Accordé.', suite: 'Cet argent est à part, en comptabilité. Il reste à dire sur quel frais le compter.' }
+      : { dit: 'Écrit.', suite: 'Une autre personne de la finance l’accorde, sur cette page. Rien n’est écrit avant.' };
+  if (geste === 'reprendre') return { dit: 'Le prestataire l’a repris : il ne nous le doit plus.' };
   if (geste === 'redemander')
     return rep.check_note
       ? { dit: '', suite: rep.check_note }

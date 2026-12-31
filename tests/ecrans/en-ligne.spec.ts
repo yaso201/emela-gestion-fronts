@@ -64,7 +64,9 @@ const chezLui = async (page: Page, bouton: string) => {
   await page.waitForURL(`${RH}/payer/retour`);
 };
 
-test('du lien au reçu : une échéance payée se compte au franc, et le lien ne reste nulle part', async ({ browser }) => {
+test('[S07] du lien au reçu : une échéance payée se compte au franc, et le lien ne reste nulle part', async ({
+  browser,
+}) => {
   const matricule = await etudiantNeuf();
   const lien = await copierLien(browser, matricule);
   const secret = lien.split('#')[1];
@@ -101,7 +103,7 @@ test('du lien au reçu : une échéance payée se compte au franc, et le lien ne
   await contexte.close();
 });
 
-test('l’avis se perd : la page de retour redemande au prestataire, et l’argent se compte une fois', async ({
+test('[S07] l’avis se perd : la page de retour redemande au prestataire, et l’argent se compte une fois', async ({
   browser,
 }) => {
   const matricule = await etudiantNeuf();
@@ -124,7 +126,7 @@ test('l’avis se perd : la page de retour redemande au prestataire, et l’arge
   await contexte.close();
 });
 
-test('refusé chez lui : rien ne se compte ; puis trop payé, après un oui : le surplus reste au compte', async ({
+test('[S07] refusé chez lui : rien ne se compte ; puis trop payé, après un oui : le surplus reste au compte', async ({
   browser,
 }) => {
   const matricule = await etudiantNeuf();
@@ -152,7 +154,7 @@ test('refusé chez lui : rien ne se compte ; puis trop payé, après un oui : le
   await contexte.close();
 });
 
-test('la finance pointe le virement du prestataire ; un écart s’explique par une autre personne', async ({
+test('[S07] la finance pointe le virement du prestataire ; un écart s’explique par une autre personne', async ({
   browser,
 }) => {
   const matricule = await etudiantNeuf();
@@ -206,7 +208,93 @@ test('la finance pointe le virement du prestataire ; un écart s’explique par 
   expect(vu.ledger_gap, 'la comptabilité et les fiches disent la même chose').toBe(0);
 });
 
-test('un lien inventé ou coupé ne dit rien ; un compte sans la finance n’ouvre ni la page, ni le geste', async ({
+test('[S07] rendu en partie : l’une écrit ce qui nous en revient, l’autre l’accorde, et il se compte ; rendu en entier, il disparaît', async ({
+  browser,
+}) => {
+  const matricule = await etudiantNeuf();
+  /** 100 000 F, dont le prestataire rend aussitôt une partie. Rend son adresse chez lui, et notre fiche. */
+  const payer = async (rendreTout: boolean): Promise<any> => {
+    const { page, contexte } = await payeur(browser, await copierLien(browser, matricule));
+    await payerLaScolarite(page);
+    await page.getByRole('radio', { name: 'Un autre montant' }).check();
+    await page.getByLabel('Montant en francs').fill('100000');
+    await page.getByRole('button', { name: F(100_000) }).click();
+    await page.waitForURL(/127\.0\.0\.1:8099/);
+    const chezLui = page.url();
+    await page.getByRole('button', { name: 'Payer, et en reprendre une partie' }).click();
+    await expect(page.locator('#a-part')).toBeVisible({ timeout: 30_000 });
+    if (rendreTout) {
+      await page.goto(chezLui);
+      await page.getByRole('button', { name: 'Tout rendre' }).click();
+      await page.waitForURL(`${RH}/payer/retour`);
+    }
+    await contexte.close();
+    return (await fiches()).at(-1);
+  };
+  const fiches = async () =>
+    (await base.liste('Online Payment', { student_id: matricule }, ['name', 'status', 'due_amount'])).sort((x, y) =>
+      x.name.localeCompare(y.name),
+    );
+  const premier = await payer(false);
+  expect([premier.status, premier.due_amount]).toEqual(['À part', 0]);
+
+  // 100 000 F payés, 40 000 rendus : 60 000 nous reviennent.
+  const commis = await ouvrir(browser, RH, 'ajuste', '/scolarite/en-ligne');
+  const ligne = (p: Page, nom: string) => p.locator(`[data-a-part="${nom}"]`);
+  await expect(ligne(commis, premier.name).getByRole('button', { name: /^Compter sur/ })).toHaveCount(0);
+  await ligne(commis, premier.name)
+    .getByRole('button', { name: /^Écrire ce qui nous en revient/ })
+    .click();
+  const tiroir = commis.getByRole('dialog', { name: 'Ce qui nous en revient' });
+  await tiroir.getByLabel('En francs, avant sa commission').fill('60 000');
+  await tiroir.getByLabel('Comment le savez-vous ?').fill('Son relevé du jour');
+  await tiroir.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(ligne(commis, premier.name).locator('[data-propose]')).toContainText(
+    new RegExp(`Vous écrivez.*${F(60_000).source}`),
+  );
+  await expect(ligne(commis, premier.name).getByRole('button', { name: /^J’accorde/ })).toHaveCount(0);
+
+  const autre = await ouvrir(browser, RH, 'chefcompta', '/scolarite/en-ligne');
+  await ligne(autre, premier.name)
+    .getByRole('button', { name: /^J’accorde/ })
+    .click();
+  await autre
+    .getByRole('dialog', { name: 'Ce qui nous en revient' })
+    .getByRole('button', { name: 'Enregistrer' })
+    .click();
+  await expect(autre.locator('.rh-toast.ok')).toContainText('Accordé');
+  await ligne(autre, premier.name)
+    .getByRole('button', { name: /^Compter sur Scolarité/ })
+    .click();
+  await autre
+    .getByRole('dialog', { name: 'Compter cet argent' })
+    .getByRole('button', { name: 'Compter', exact: true })
+    .click();
+  await expect(autre.locator('.rh-toast.ok')).toContainText('Compté. Reçu');
+  await autre.context().close();
+  expect(await etat(matricule)).toEqual([600_000, 60_000, 540_000]);
+
+  // Un second, que le prestataire finit par rendre en entier.
+  const second = await payer(true);
+  await expect(async () => {
+    await commis.goto(`${RH}/scolarite/en-ligne`);
+    await expect(ligne(commis, second.name).locator('[data-dit-maintenant]')).toContainText('« rendu »', {
+      timeout: 1000,
+    });
+  }).toPass({ timeout: 30_000 });
+  await ligne(commis, second.name)
+    .getByRole('button', { name: /^Le prestataire l’a repris/ })
+    .click();
+  await commis.getByRole('button', { name: 'Oui, il l’a repris' }).click();
+  await expect(commis.locator('.rh-toast.ok')).toContainText('il ne nous le doit plus');
+  await expect(ligne(commis, second.name)).toHaveCount(0);
+  await commis.context().close();
+  expect((await fiches())[1].status).toBe('Repris par le prestataire');
+  expect(await etat(matricule)).toEqual([600_000, 60_000, 540_000]);
+  expect((await base.lire(EN_LIGNE)).ledger_gap).toBe(0);
+});
+
+test('[S07] un lien inventé ou coupé ne dit rien ; un compte sans la finance n’ouvre ni la page, ni le geste', async ({
   browser,
 }) => {
   const contexte = await browser.newContext();

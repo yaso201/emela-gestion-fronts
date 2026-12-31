@@ -38,14 +38,15 @@ export type Suivi = {
   overpaid?: number;
 };
 
+// `key` : le serveur tait ce nom-là dans ses journaux, comme `token`.
 const PORTES = {
   lien: ['open_link', { lien: 'token' }],
   payer: [
     'start',
-    { lien: 'token', frais: 'fee', montant: 'amount', trop: 'accept_overpayment', encore: 'again', suivi: 'follow' },
+    { lien: 'token', frais: 'fee', montant: 'amount', trop: 'accept_overpayment', encore: 'again', suivi: 'key' },
   ],
-  suivi: ['follow', { suivi: 'follow' }],
-  recu: ['receipt', { suivi: 'follow' }],
+  suivi: ['follow', { suivi: 'key' }],
+  recu: ['receipt', { suivi: 'key' }],
 } as const;
 export type Porte = keyof typeof PORTES;
 
@@ -67,17 +68,54 @@ export const pageOuverte = (page: 'lien' | 'suivi'): Promise<boolean | null> =>
     (e) => (e instanceof RefusServeur && e.status < 500 ? false : null),
   );
 
+// En octets. Le serveur nettoie chaque texte d'un visiteur avant de compter ses demandes : rien de long ne va jusqu'à lui.
+const PLUS_GRANDE_DEMANDE = 4_000;
+const PLUS_GRAND_AVIS = 100_000;
+
+/** Le corps d'une demande, ou `null` s'il dépasse. Il s'arrête de lire dès que c'est trop. */
+async function lirePeu(request: Request, limite: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > limite) return null;
+  const morceaux: Uint8Array[] = [];
+  let taille = 0;
+  for (const lecteur = request.body?.getReader(); lecteur; ) {
+    const { done, value } = await lecteur.read();
+    if (done) break;
+    taille += value.byteLength;
+    if (taille > limite) {
+      await lecteur.cancel();
+      return null;
+    }
+    morceaux.push(value);
+  }
+  const tout = new Uint8Array(taille);
+  let ou = 0;
+  for (const m of morceaux) {
+    tout.set(m, ou);
+    ou += m.byteLength;
+  }
+  return tout;
+}
+function lireJson(octets: Uint8Array): any {
+  try {
+    return JSON.parse(new TextDecoder().decode(octets));
+  } catch {
+    return null;
+  }
+}
+
 /** Une demande du payeur, passée au serveur telle quelle. Le journal ne reçoit que la porte et le code. */
 export async function recevoirPayeur(porte: Porte, request: Request): Promise<Response> {
   const [methode, noms] = PORTES[porte];
-  const lu = await request.json().catch(() => null);
+  const texte = await lirePeu(request, PLUS_GRANDE_DEMANDE);
+  if (texte === null) return repondre({ error: 'Cette demande est trop longue.' }, 413);
+  const lu = lireJson(texte);
   const corps = Object.fromEntries(
     Object.entries(noms)
       .map(([ici, la]): [string, unknown] => [la, lu?.[ici]])
       .filter(([, v]) => typeof v === 'string' || typeof v === 'number' || v === true)
       .map(([la, v]) => [la, v === true ? 1 : v]),
   );
-  if (!corps.token && !corps.follow) return repondre({ error: 'Rouvrez le lien reçu de l’université.' }, 400);
+  if (!corps.token && !corps.key) return repondre({ error: 'Rouvrez le lien reçu de l’université.' }, 400);
   try {
     return repondre(await appeler(methode, corps));
   } catch (e) {
@@ -92,13 +130,10 @@ export async function recevoirPayeur(porte: Porte, request: Request): Promise<Re
   }
 }
 
-const PLUS_GRAND_AVIS = 100_000; // octets
-
 /** L'avis du prestataire : ses octets et sa signature passent tels quels, et c'est le serveur qui juge. */
 export async function transmettreAvis(request: Request): Promise<Response> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > PLUS_GRAND_AVIS) return new Response(null, { status: 413 });
-  const octets = await request.arrayBuffer();
-  if (octets.byteLength > PLUS_GRAND_AVIS) return new Response(null, { status: 413 });
+  const octets = await lirePeu(request, PLUS_GRAND_AVIS);
+  if (!octets) return new Response(null, { status: 413 });
   try {
     const res = await fetch(`${API}.online_payment_receiver.receive`, {
       method: 'POST',

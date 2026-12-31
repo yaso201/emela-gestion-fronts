@@ -24,6 +24,8 @@ export type Paiement = {
   provider_id: string | null;
   provider_amount: number;
   provider_currency: string | null;
+  /** Ce qui nous en revient, en francs, avant sa commission. Zéro : pas encore connu. */
+  due_amount: number;
   commission: number;
   commission_known: 0 | 1;
   paid_on: string | null;
@@ -40,11 +42,16 @@ export type Paiement = {
   service_error: string | null;
   proposed_fee: string | null;
   proposed_label: string | null;
+  /** Rendu en partie, ou dans une autre monnaie : ce qu'une personne dit qu'il nous en revient. */
+  proposed_amount: number;
   proposed_by: string | null;
   proposed_by_me: boolean;
   proposed_reason: string | null;
-  /** Pour l'argent à part : se compte-t-il ici, et sur quels frais de cette personne. */
+  /** Pour l'argent à part : se compte-t-il ici, est-il repris, ou faut-il d'abord dire ce qui nous en revient. */
   can_attach?: boolean;
+  can_take_back?: boolean;
+  can_say_due?: boolean;
+  /** Les frais de cette personne où il peut se compter. */
   fees?: { fee: string; label: string; remaining: number; of_payer: boolean }[];
 };
 export type VirementPrestataire = {
@@ -89,6 +96,8 @@ export type EnLigne = {
   owed_net: number;
   owed_commission: number;
   owed_unknown: number;
+  /** Combien la page n'en montre pas : les sommes, elles, les comptent. */
+  owed_hidden: number;
   ledger_gap: number;
   payouts: VirementPrestataire[];
   statement_lines: LigneReleve[];
@@ -128,6 +137,11 @@ const GESTES: Record<string, Geste> = {
     exige: ['paiement', 'frais'],
     faire: (c) => writeMethod(`${API}.attach`, { payment: c.paiement, student_fee: c.frais, reason: c.motif }),
   },
+  dire_du: {
+    exige: ['paiement', 'montant'],
+    faire: (c) => writeMethod(`${API}.say_due`, { payment: c.paiement, francs: c.montant, reason: c.motif }),
+  },
+  reprendre: { exige: ['paiement'], faire: (c) => writeMethod(`${API}.take_back`, { payment: c.paiement }) },
   redemander: { exige: ['paiement'], faire: (c) => writeMethod(`${API}.look_again`, { payment: c.paiement }) },
   pointer: {
     exige: ['paiements'],
