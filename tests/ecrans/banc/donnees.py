@@ -509,11 +509,11 @@ admission(10, 50000, person_id="")
 admission(11, 45000)
 inscrire(11)  # l’admission a déjà donné son nom
 inscrire(12, "Kevin")
+inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
 frappe.set_user(adresse("compta2"))
 hier = record_payment(
     frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-12", "fee_category": "Scolarite"}), 120000, "Especes", "RFG-HIER-1"
 )["payment_name"]
-inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
 frappe.set_user(adresse("chefcompta"))
 for sorte, somme in (("Droits d'inscription", 50000), ("Scolarite", 80000)):
     paye = record_payment(

@@ -9,15 +9,13 @@ interface Props {
   sous?: string;
   bouton: string;
   defait?: boolean;
-  /** Le nom du tiroir, quand deux tiroirs envoient le même geste. */
-  id?: string;
   /** La route qui reçoit le geste, si ce n'est pas celle du paiement. */
   route?: string;
 }
-const { geste, titre, sous, bouton, defait, route, id = geste } = Astro.props;
+const { geste, titre, sous, bouton, defait, route } = Astro.props;
 ---
 
-<Drawer id={`t-${id}`} title={titre} sub={sous}>
+<Drawer id={`t-${geste}`} title={titre} sub={sous}>
   <p class="tiroir-sujet" data-sujet hidden></p>
   <slot />
   <Fragment slot="foot">

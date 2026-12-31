@@ -5,7 +5,7 @@ import type { Browser, Page } from '@playwright/test';
 import { adresse, attendreRefus, Base, ouvrir, RH } from './outils';
 import type { Compte } from './outils';
 
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', timeout: 60_000 });
 const ROUTE = '/api/scolarite/ajustements/geste';
 const API = 'university_finance.api';
 const ANNEE = '2026-2027';
@@ -57,6 +57,20 @@ const dansTiroir = (p: Page) => p.locator('.rh-drawer.is-open');
 async function envoyer(p: Page, nom: string | RegExp): Promise<void> {
   await dansTiroir(p).getByRole('button', { name: nom, exact: true }).click();
 }
+/** Un appel forcé, depuis la page : la session part avec. `page.request` ne l'envoie pas en `http`, et tout paraît fermé. */
+const forcer = (p: Page, chemin: string, corps?: object): Promise<{ code: number; texte: string; ou: string }> =>
+  p.evaluate(
+    async ([c, envoi]) => {
+      const r = await fetch(
+        c as string,
+        envoi
+          ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(envoi) }
+          : undefined,
+      );
+      return { code: r.status, texte: await r.text(), ou: new URL(r.url).pathname };
+    },
+    [chemin, corps] as const,
+  );
 /** Le geste a réussi : la page rechargée garde ce que le serveur a répondu. */
 const suite = (p: Page, texte: RegExp) => expect(p.locator('[data-suite]')).toContainText(texte);
 const franc = (n: number) => new RegExp(new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, '\\s') + '\\sF');
@@ -198,9 +212,9 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   await expect(demandeur.getByRole('button', { name: /^Payer/ })).toHaveCount(0);
   await expect(demandeur.locator('[data-bloc="a-payer"]')).toContainText('une autre personne de la finance paie');
   const [r] = await remboursements('E');
-  const force = await demandeur.request.post(RH + ROUTE, { data: { geste: 'payer_rendu', remboursement: r.name } });
-  expect(force.status()).toBe(403);
-  expect((await force.json()).error).toMatch(/^Ne remettez pas d’argent\./);
+  const force = await forcer(demandeur, ROUTE, { geste: 'payer_rendu', remboursement: r.name });
+  expect(force.code).toBe(403);
+  expect(JSON.parse(force.texte).error).toMatch(/^Ne remettez pas d’argent\./);
 
   const collegue = await page(browser, COLLEGUE, '/scolarite/rembourser?matricule=RF-G17-E');
   await collegue.getByRole('button', { name: /^Payer/ }).click();
@@ -214,8 +228,8 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   });
 
   // Un second envoi du même paiement n'écrit rien, et le dit sans faire remettre l'argent deux fois.
-  const encore = await collegue.request.post(RH + ROUTE, { data: { geste: 'payer_rendu', remboursement: r.name } });
-  expect((await encore.json()).suite).toMatch(/ce clic n’a rien écrit.*Ne remettez pas d’argent/s);
+  const encore = await forcer(collegue, ROUTE, { geste: 'payer_rendu', remboursement: r.name });
+  expect(JSON.parse(encore.texte).suite).toMatch(/ce clic n’a rien écrit.*Ne remettez pas d’argent/s);
 
   // Payé par erreur, premier temps : l'argent est dehors, et aucun écran ne dit le contraire.
   await direction.goto(`${RH}/scolarite/rembourser?matricule=RF-G17-E`);
@@ -232,6 +246,7 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
     await expect(p.locator('main')).not.toContainText(/est revenu(?!\?)[,.]/);
   }
 
+  const reste = await page(browser, 'compta2', '/scolarite/rembourser');
   // Second temps : dans la caisse de qui a les billets.
   await demandeur.getByRole('button', { name: /^L’argent est revenu/ }).click();
   await expect(dansTiroir(demandeur)).toContainText('Vous avez les billets en main');
@@ -240,13 +255,18 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   await suite(demandeur, /sont revenus, et comptés dans votre caisse/);
   expect((await remboursements('E'))[0]).toMatchObject({ status: 'Cancelled', reversal_cashier: adresse(DEMANDEUR) });
   expect(await etat('E')).toEqual([300_000, 300_000, 0, 100_000]);
-  for (const p of [direction, demandeur, collegue]) await p.context().close();
+  // La page ancienne d'un collègue : rien ne se range deux fois dans sa caisse.
+  await reste.getByRole('button', { name: /^L’argent est revenu/ }).click();
+  await dansTiroir(reste).getByLabel('Preuve du retour').fill('RECU-2');
+  await envoyer(reste, 'Noter le retour');
+  await suite(reste, /déjà noté : ce clic n’a rien écrit/);
+  for (const p of [direction, demandeur, collegue, reste]) await p.context().close();
 });
 
 test('[F] un avoir paie l’année suivante : ni caisse, ni reçu ; puis se défait', async ({ browser }) => {
   expect(await etat('F')).toEqual([600_000, 600_000, 0, 50_000]);
   const p = await page(browser, DEMANDEUR, '/scolarite/avoirs?matricule=RF-G17-F');
-  await p.getByRole('button', { name: /^Payer avec l’avoir .* : Scolarité 2027-2028/ }).click();
+  await p.getByRole('button', { name: /^Payer Scolarité 2027-2028/ }).click();
   await dansTiroir(p).getByLabel('Montant à utiliser').fill('50 000');
   await dansTiroir(p).getByLabel('Pourquoi ?').fill('À sa demande');
   await envoyer(p, 'Utiliser l’avoir');
@@ -391,7 +411,7 @@ test('[G] le montant a changé depuis la lecture : rien ne s’applique, la page
   const { name } = await fraisDe('C');
   await base.appeler(`${API}.fee_adjustments.request_adjustment`, {
     fee_name: name,
-    kind: 'Pénalité',
+    kind: 'Remise',
     amount: 20_000,
     reason: 'Entre deux',
     document: 'PIECE-4',
@@ -399,7 +419,7 @@ test('[G] le montant a changé depuis la lecture : rien ne s’applique, la page
   });
   await envoyer(direction, 'Approuver');
   await attendreRefus(direction, /Rien n’est fait\. Le montant a changé/);
-  expect((await fraisDe('C')).grand_total).toBe(620_000);
+  expect((await fraisDe('C')).grand_total).toBe(580_000);
   await p.context().close();
   await direction.context().close();
 });
@@ -428,12 +448,12 @@ test('[G5] un salarié, la RH, un responsable de filière : aucune de ces pages,
   for (const compte of ['salarie', 'gestrh', 'filiere', 'paie'] as const) {
     const p = await ouvrir(browser, RH, compte);
     for (const nom of PAGES) {
-      const rep = await p.request.get(`${RH}/scolarite/${nom}?matricule=RF-G17-A`, { maxRedirects: 0 });
-      expect.soft(rep.status(), `${compte}, ${nom}`).toBe(302);
-      expect.soft(await rep.text(), `${compte}, ${nom}`).not.toMatch(/Ajuste|RF-G17/);
+      const rep = await forcer(p, `/scolarite/${nom}?matricule=RF-G17-A`);
+      expect.soft(rep.ou, `${compte}, ${nom}`).not.toMatch(/scolarite|connexion/); // ramené chez lui, session ouverte
+      expect.soft(rep.texte, `${compte}, ${nom}`).not.toMatch(/Ajuste|RF-G17/);
     }
-    const geste = await p.request.post(RH + ROUTE, { data: { geste: 'payer_rendu', remboursement: 'x' } });
-    expect.soft(geste.status(), `${compte}, geste`).toBe(403);
+    const geste = await forcer(p, ROUTE, { geste: 'payer_rendu', remboursement: 'x' });
+    expect.soft(geste.code, `${compte}, geste`).toBe(403);
     await p.context().close();
   }
 });
@@ -441,6 +461,7 @@ test('[G5] un salarié, la RH, un responsable de filière : aucune de ces pages,
 // ------------------------------------------------------------------ les candidats
 
 test('[L7] un paiement de candidat s’annule, par une autre personne que celle qui l’a saisi', async ({ browser }) => {
+  const ancienne = await page(browser, 'compta2', '/scolarite/candidats?dossier=RF-G17');
   const p = await page(browser, DEMANDEUR, '/scolarite/candidats?dossier=RF-G17');
   const sien = p.locator('[data-paiement]').filter({ hasText: 'RF-G17-K1' });
   await expect(sien).toContainText('Vous l’avez saisi ou validé');
@@ -453,14 +474,24 @@ test('[L7] un paiement de candidat s’annule, par une autre personne que celle 
   await dansTiroir(p).getByLabel('Précisez').fill('Saisi deux fois');
   await envoyer(p, 'Annuler le paiement');
   await attendreRefus(p, /À choisir : où est l’argent/);
-  await dansTiroir(p)
-    .getByLabel(/^L’argent n’est jamais entré/)
-    .check();
+  await dansTiroir(p).getByLabel('L’argent n’est jamais entré').check();
   await envoyer(p, 'Annuler le paiement');
   await suite(p, /25\s000\sF.*Rien n’est à rendre/s);
   const [du] = await base.liste('Applicant Fee', { applicant_id: 'RF-G17-K2' }, ['name', 'outstanding_amount']);
   expect(du.outstanding_amount).toBe(25_000);
   await p.context().close();
+  // Une page ancienne, chez une autre personne : l'écran ne dit pas de rendre l'argent une seconde fois.
+  await ancienne
+    .locator('[data-paiement]')
+    .filter({ hasText: 'RF-G17-K2' })
+    .getByRole('button', { name: /^Annuler/ })
+    .click();
+  await dansTiroir(ancienne).getByLabel('Le candidat reprend son argent').check();
+  await dansTiroir(ancienne).getByLabel('Précisez').fill('Il se retire');
+  await envoyer(ancienne, 'Annuler le paiement');
+  await suite(ancienne, /déjà annulé par rf-g-compta.*Ne rendez rien au candidat sans parler/s);
+  await expect(ancienne.locator('[data-suite]')).not.toContainText('Rendez-lui');
+  await ancienne.context().close();
 });
 
 // ------------------------------------------------------------------ téléphone, clavier, chaque rôle seul

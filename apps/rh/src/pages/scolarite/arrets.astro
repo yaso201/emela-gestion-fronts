@@ -6,7 +6,7 @@ import Layout from '../../layouts/RhLayout.astro';
 import Vide from '../../components/Vide.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import DateLibre from '../../components/vacataires/Date.astro';
-import Tiroir from '../../components/paiement/Tiroir.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Cle from '../../components/ajustements/Cle.astro';
 import Decision from '../../components/ajustements/Decision.astro';
 import TiroirsDecision from '../../components/ajustements/TiroirsDecision.astro';
@@ -208,7 +208,7 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
     bouton="Proposer l’arrêt"
     route={ROUTE}
   >
-    <Cle />
+    <Cle compte={moi?.compte} />
     <p class="tiroir-texte" data-si="corrige">
       Un départ attend déjà pour ce frais. Votre date la remplacera, et la direction devra confirmer si le campus n’a
       pas annoncé celle-ci.

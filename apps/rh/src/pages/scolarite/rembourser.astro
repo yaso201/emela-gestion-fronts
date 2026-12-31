@@ -5,7 +5,7 @@ import '../../components/scolarite/scolarite.css';
 import '../../components/ajustements/ajustements.css';
 import Layout from '../../layouts/RhLayout.astro';
 import Champ from '../../components/paiement/Champ.astro';
-import Tiroir from '../../components/paiement/Tiroir.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Cle from '../../components/ajustements/Cle.astro';
 import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
 import ParMatricule from '../../components/ajustements/ParMatricule.astro';
@@ -216,10 +216,7 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
                       {a.student_id}, avoir {a.name}
                     </small>
                     <ul class="faits">
-                      <li>
-                        Depuis le {jour(a.creation)}
-                        {a.reason && ` : « ${a.reason} »`}
-                      </li>
+                      <li>Depuis le {jour(a.creation)}</li>
                     </ul>
                   </span>
                   <span class="combien num">{francs(a.free)}</span>
@@ -301,7 +298,7 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
   </main>
 
   <Tiroir geste="demander_rendu" titre="Demander ce remboursement" bouton="Demander" route={ROUTE}>
-    <Cle />
+    <Cle compte={moi?.compte} />
     <p class="tiroir-texte">Une autre personne le paiera. Ne remettez rien vous-même.</p>
     <Champ
       nom="montant"

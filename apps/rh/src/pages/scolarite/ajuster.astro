@@ -8,7 +8,7 @@ import Vide from '../../components/Vide.astro';
 import StatusBadge from '../../components/StatusBadge.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import DateLibre from '../../components/vacataires/Date.astro';
-import Tiroir from '../../components/paiement/Tiroir.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Cle from '../../components/ajustements/Cle.astro';
 import Defaire from '../../components/ajustements/Defaire.astro';
 import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
@@ -65,6 +65,9 @@ const auDessus = seuil
   ? `Au-dessus de ${francs(seuil)}, la direction approuve d’abord. Ce qui a déjà été accordé à cet étudiant, ou par vous, compte aussi.`
   : 'Au-dessus du seuil, la direction approuve d’abord. Ce qui a déjà été accordé à cet étudiant, ou par vous, compte aussi.';
 const page = `/scolarite/arrets?matricule=${encodeURIComponent(matricule)}`;
+const boursables = frais.filter(
+  (f) => f.fee_category === 'Scolarite' && !arrete(f) && boursesPour(bourses, f).length > 0,
+);
 ---
 
 <Layout title="Réduire un frais" page="scolarite">
@@ -239,41 +242,43 @@ const page = `/scolarite/arrets?matricule=${encodeURIComponent(matricule)}`;
                 </ul>
               </>
             )}
-            {moi!.finance && f.fee_category === 'Scolarite' && boursesPour(bourses, f).length > 0 && (
-              <Tiroir
-                geste="bourse"
-                id={`bourse-${f.name}`}
-                titre="Ajouter une bourse"
-                sous="Une autre personne la valide toujours, quel que soit le montant."
-                bouton="Demander la bourse"
-                route={ROUTE}
-              >
-                <Cle />
-                <div class="em-field">
-                  <label class="em-field-label" for={`b-${f.name}`}>
-                    Bourse
-                  </label>
-                  <select class="em-select" id={`b-${f.name}`} name="bourse" data-libelle="Bourse" data-obligatoire>
-                    <option value="">Choisir…</option>
-                    {boursesPour(bourses, f).map((b) => (
-                      <option value={b.name}>{b.scholarship_name}</option>
-                    ))}
-                  </select>
-                </div>
-                <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
-                <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />
-                <p class="tiroir-texte">
-                  Le serveur calcule la réduction : il compte les bourses déjà données, et leur plafond. Elle s’affiche
-                  après l’envoi, et le frais ne bouge pas avant l’accord.
-                </p>
-              </Tiroir>
-            )}
           </section>
         ))
     }
   </main>
+  {
+    boursables.map((f) => (
+      <Tiroir
+        geste="bourse"
+        id={`bourse-${f.name}`}
+        titre="Ajouter une bourse"
+        sous="Une autre personne la valide toujours, quel que soit le montant."
+        bouton="Demander la bourse"
+        route={ROUTE}
+      >
+        <Cle compte={moi?.compte} />
+        <div class="em-field">
+          <label class="em-field-label" for={`b-${f.name}`}>
+            Bourse
+          </label>
+          <select class="em-select" id={`b-${f.name}`} name="bourse" data-libelle="Bourse" data-obligatoire>
+            <option value="">Choisir…</option>
+            {boursesPour(bourses, f).map((b) => (
+              <option value={b.name}>{b.scholarship_name}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />
+        <p class="tiroir-texte">
+          Le serveur calcule la réduction : il compte les bourses déjà données, et leur plafond. Elle s’affiche après
+          l’envoi, et le frais ne bouge pas avant l’accord.
+        </p>
+      </Tiroir>
+    ))
+  }
   <Tiroir geste="ajuster" id="reduire" titre="Réduire ce frais" bouton="Réduire le frais" route={ROUTE}>
-    <Cle />
+    <Cle compte={moi?.compte} />
     <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="remise ou exonération">
       <legend>Que faites-vous ?</legend>
       <label class="choix">
@@ -294,7 +299,7 @@ const page = `/scolarite/arrets?matricule=${encodeURIComponent(matricule)}`;
     </p>
   </Tiroir>
   <Tiroir geste="ajuster" id="penalite" titre="Ajouter une pénalité" bouton="Ajouter la pénalité" route={ROUTE}>
-    <Cle />
+    <Cle compte={moi?.compte} />
     <Champ nom="montant" libelle="Montant à ajouter" chiffres aide="En francs entiers." />
     <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
     <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />

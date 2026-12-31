@@ -5,7 +5,7 @@ import '../../components/ajustements/ajustements.css';
 import Layout from '../../layouts/RhLayout.astro';
 import Vide from '../../components/Vide.astro';
 import Champ from '../../components/paiement/Champ.astro';
-import Tiroir from '../../components/paiement/Tiroir.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Cle from '../../components/ajustements/Cle.astro';
 import Defaire from '../../components/ajustements/Defaire.astro';
 import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
@@ -119,7 +119,7 @@ const payables = (source: FraisAjuste) =>
                           avoir: `Il reste ${francs(a.available)} sur l’avoir ${a.name}.`,
                           frais: `Il reste ${francs(cible.outstanding_amount)} à payer pour ${nom(cible)}.`,
                         })}
-                        aria-label={`Payer avec l’avoir ${a.name} : ${nom(cible)}`}
+                        aria-label={`Payer ${nom(cible)}, avec l’avoir ${a.name}`}
                       >
                         Payer {nom(cible)}
                       </button>
@@ -165,7 +165,7 @@ const payables = (source: FraisAjuste) =>
     }
   </main>
   <Tiroir geste="utiliser" titre="Payer avec cet avoir" bouton="Utiliser l’avoir" route={ROUTE}>
-    <Cle />
+    <Cle compte={moi?.compte} />
     <p class="tiroir-texte" data-dit="avoir"></p>
     <p class="tiroir-texte" data-dit="frais"></p>
     <Champ nom="montant" libelle="Montant à utiliser" chiffres aide="En francs entiers." />

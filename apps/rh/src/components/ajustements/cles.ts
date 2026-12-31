@@ -16,7 +16,7 @@ document.querySelectorAll<HTMLInputElement>('.rh-drawer input[name="cle"]').forE
   /** Un geste sur une chose : une autre remise, ou un autre frais, a sa propre clé. */
   const ou = (): string => {
     const v = JSON.parse(tiroir.dataset.valeurs ?? '{}');
-    return `emela:ajustement:${tiroir.id}:${v.avoir ?? ''}:${v.frais ?? ''}`;
+    return `emela:ajustement:${champ.dataset.compte ?? ''}:${tiroir.id}:${v.avoir ?? ''}:${v.frais ?? ''}`;
   };
   const lire = (): Attente | null => {
     try {

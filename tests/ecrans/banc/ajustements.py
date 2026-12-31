@@ -57,6 +57,8 @@ frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais]})
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Credit Note", "Fee Adjustment"):
     frappe.db.delete(doctype, {"student_fee": ["in", frais]})
 frappe.db.delete("Student Fee", siens)
+for motif in ("%RF-G17-%", "%PERS-970%", "%PERS-9790%"):
+    frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Ajuste%"]})
 frappe.db.delete("Scholarship Rate", {"scholarship_name": ["like", "Rf-g %"]})
 candidatures = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "RF-G17-%"]}, pluck="name") or [""]

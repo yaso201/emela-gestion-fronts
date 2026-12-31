@@ -11,6 +11,7 @@ import type {
   Demande,
   Moi,
   PaiementCandidat,
+  PaiementRelu,
   Paye,
   Remboursement,
   ReponseAjustement,
@@ -197,7 +198,9 @@ const FAIT: Record<string, (r: ReponseAjustement, c: CorpsAjustement) => FaitAju
     suite: [
       `Le candidat doit de nouveau ${francs(r.outstanding_amount ?? 0)}.`,
       c.cause === 'rendu'
-        ? 'Rendez-lui son argent maintenant, une seule fois, si ce n’est pas déjà fait. Faites signer un reçu.'
+        ? c.mode === 'Cash'
+          ? 'Rendez-lui son argent maintenant, une seule fois, si ce n’est pas déjà fait. Faites signer un reçu.'
+          : 'Cet argent n’est pas passé par une caisse : ne le rendez pas en espèces. Faites-le renvoyer par la banque, une seule fois.'
         : 'Rien n’est à rendre : cet argent n’est jamais entré.',
     ].join(' '),
   }),
@@ -218,6 +221,11 @@ export const DEJA_PAYE = [
 ].join(' ');
 export const DEJA_REVENU =
   'Ce retour était déjà noté : ce clic n’a rien écrit. Vous avez encore de l’argent de ce remboursement en main ? Demandez à qui l’a noté avant de le ranger.';
+/** Une page ancienne : l'argent du candidat a peut-être déjà été rendu par qui a annulé. */
+export const direDejaAnnule = (p: PaiementRelu, moi: string): string =>
+  p.cancelled_by === moi
+    ? 'Vous aviez déjà annulé ce paiement : ce clic n’a rien écrit. Si vous rendez l’argent, rendez-le une seule fois.'
+    : `Ce paiement était déjà annulé${p.cancelled_by ? ` par ${p.cancelled_by}` : ''}${p.cancellation_reason ? `, « ${p.cancellation_reason} »` : ''} : ce clic n’a rien écrit. Ne rendez rien au candidat sans parler à cette personne.`;
 
 export const PAGE_CHANGEE = 'Cette ligne a changé pendant que vous la lisiez. Rien n’est parti : rechargez la page.';
 export const REPONSE_PERDUE =

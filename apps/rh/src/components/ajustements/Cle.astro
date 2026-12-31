@@ -1,8 +1,10 @@
 ---
 // La clé du geste, et l'avis qui paraît quand le dernier envoi n'a pas eu de réponse.
+// Le compte : sur un poste partagé, l'envoi d'Afi ne se propose pas à Bio.
+const { compte } = Astro.props as { compte?: string };
 ---
 
-<input type="hidden" name="cle" />
+<input type="hidden" name="cle" data-compte={compte} />
 <div class="em-alert em-alert--warning" data-attente hidden>
   <div class="em-alert-body">
     <span class="em-alert-text">

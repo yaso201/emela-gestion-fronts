@@ -3,6 +3,7 @@ import { RefusServeur, repondre } from '@emela/shared/rh-data';
 import {
   DEJA_PAYE,
   DEJA_REVENU,
+  direDejaAnnule,
   direDemandesTombees,
   direFaitAjustement,
   direRefusAjustement,
@@ -11,6 +12,7 @@ import {
   lireMoi,
   lireRemboursements,
   PAGE_CHANGEE,
+  relirePaiementCandidat,
   relireRemboursement,
   REPONSE_PERDUE,
 } from '@emela/shared/ajustements';
@@ -33,6 +35,9 @@ const ATTENDU: Record<string, string[]> = {
   recevoir_retour: ['Paid'],
 };
 
+/** L'argent change de main : l'écran ne dit « remettez », ou « rangez », qu'à la personne qui a vraiment fait le geste. */
+const SIGNES = ['payer_rendu', 'recevoir_retour', 'annuler_candidat'];
+
 /** Réduire, arrêter, rendre. Le serveur décide de tout ; ici, on traduit. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
@@ -49,7 +54,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   let tombables: Remboursement[] = [];
   let moi = '';
   try {
-    if (geste === 'payer_rendu') moi = (await lireMoi()).compte;
+    if (SIGNES.includes(geste)) moi = (await lireMoi()).compte;
+    if (geste === 'annuler_candidat') {
+      const paiement = await relirePaiementCandidat(corps.paiement!);
+      if (paiement.payment_status === 'Annulé')
+        return repondre({ dit: 'Déjà annulé', suite: direDejaAnnule(paiement, moi) });
+      corps.mode = paiement.payment_mode;
+    }
     if (ATTENDU[geste]) {
       const { status } = await relireRemboursement(corps.remboursement!);
       if (!ATTENDU[geste].includes(status)) {
@@ -69,6 +80,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const rep = await faireGesteAjustement(geste, corps);
     // Deux personnes au même instant : le serveur rend le paiement de l'autre, sans erreur.
     if (geste === 'payer_rendu' && rep.paid_by !== moi) return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
+    if (geste === 'recevoir_retour' && (await relireRemboursement(corps.remboursement!)).cancelled_by !== moi)
+      return repondre({ dit: 'Déjà noté', suite: DEJA_REVENU });
+    if (geste === 'annuler_candidat') {
+      const paiement = await relirePaiementCandidat(corps.paiement!);
+      if (paiement.cancelled_by !== moi) return repondre({ dit: 'Déjà annulé', suite: direDejaAnnule(paiement, moi) });
+    }
     const fait = direFaitAjustement(geste, rep, corps);
     if (geste === 'defaire' && rep.kind === 'Arrêt') {
       const restent = await lireRemboursements().catch(() => null);

@@ -226,8 +226,16 @@ async function nomsDes(personnes: string[]): Promise<Map<string, string>> {
 /** L'état d'un remboursement, relu juste avant d'y toucher. */
 export const relireRemboursement = (
   nom: string,
-): Promise<{ status: StatutRemboursement; paid_by: string | null; return_authorized_by: string | null }> =>
+): Promise<{ status: StatutRemboursement; paid_by: string | null; cancelled_by: string | null }> =>
   fiche('Fee Refund', nom);
+/** Le paiement d'un candidat, relu de même : annulé par un autre, son argent est peut-être déjà rendu. */
+export type PaiementRelu = {
+  payment_status: string;
+  payment_mode: string;
+  cancelled_by: string | null;
+  cancellation_reason: string | null;
+};
+export const relirePaiementCandidat = (nom: string): Promise<PaiementRelu> => fiche('Applicant Fee Payment', nom);
 
 // ------------------------------------------------------------------ les candidats
 

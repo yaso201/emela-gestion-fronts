@@ -20,3 +20,7 @@
   margin: 0 0 var(--space-5);
   font-size: var(--text-sm);
 }
+
+.demande small a {
+  text-decoration: underline;
+}
