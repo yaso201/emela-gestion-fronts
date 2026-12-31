@@ -67,6 +67,56 @@ const ouverte = boite.is_set ? boite : null;
         <p class="tiroir-texte" data-si="depense">
           Vous avez lu le reçu : même somme, même achat.
         </p>
+        <p class="tiroir-texte" data-si="annulation">
+          Vous avez lu le motif, et vu où est l’argent. L’écriture inverse passe tout de suite.
+        </p>
+      </Tiroir>
+      <Tiroir
+        geste="defaire_mouvement"
+        titre="Annuler ce mouvement"
+        sous="L’un le demande, un autre le valide."
+        bouton="Demander l’annulation"
+        route={route}
+        defait
+      >
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        <ChoixTiroir
+          tiroirs={tiroirs}
+          libelle="Par quelle caisse passe l’argent ?"
+          aide="Elle le compte ce soir, en plus ou en moins."
+          si="caisse"
+          facultatif
+          aucun="Celle de ce mouvement"
+        />
+      </Tiroir>
+      <Tiroir
+        geste="reprendre_caisse"
+        titre="Remettre cet argent en caisse"
+        sous="Un autre le valide, quand l’argent est là."
+        bouton="Demander"
+        route={route}
+      >
+        <ChoixTiroir
+          tiroirs={tiroirs}
+          libelle="Dans quelle caisse d’aujourd’hui ?"
+          aide="Elle le comptera ce soir. Cette somme ne se porte plus à la banque telle quelle."
+        />
+      </Tiroir>
+      <Tiroir geste="valider_reprise" titre="Valider la remise en caisse" bouton="Valider" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Montant</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+          <div>
+            <dt>Dans la caisse de</dt>
+            <dd data-dit="tiroir" />
+          </div>
+        </dl>
+        <p class="tiroir-texte">Vous avez vu l’argent passer d’une caisse à l’autre, et il fait ce compte.</p>
+      </Tiroir>
+      <Tiroir geste="oter_reprise" titre="Retirer cette demande" bouton="Retirer" route={route} defait>
+        <p class="tiroir-texte">Rien n’a bougé. Cette caisse se porte à la banque, comme les autres.</p>
       </Tiroir>
       <Tiroir geste="oter_mouvement" titre="Retirer ce qui est préparé" bouton="Retirer" route={route} defait>
         <p class="tiroir-texte">

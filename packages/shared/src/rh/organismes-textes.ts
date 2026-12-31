@@ -60,6 +60,17 @@ export function direFaitOrganisme(
       return { dit: 'Virement retiré : la somme est de nouveau à payer' };
     case 'annuler_organisme':
       return { dit: 'Paiement annulé', suite: 'Paiement annulé : la somme est de nouveau à payer.' };
+    case 'demander_annulation':
+      return {
+        dit: 'Demande notée',
+        suite: 'Demande notée. Un responsable, qui n’est pas vous, annule ce paiement ici.',
+      };
+    case 'rattacher_ecriture':
+      return { dit: 'Écriture rattachée', suite: 'Écriture rattachée : ce qu’elle a payé n’est plus à payer.' };
+    case 'detacher_ecriture':
+      return { dit: 'Écriture détachée : la somme est de nouveau à payer' };
+    case 'remplacer_quittance':
+      return { dit: 'Bonne quittance ajoutée : la première reste gardée' };
     case 'joindre_quittance':
       return { dit: 'Quittance jointe : elle se garde dix ans' };
     default:

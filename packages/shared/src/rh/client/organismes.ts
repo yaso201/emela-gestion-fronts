@@ -26,6 +26,13 @@ export type PaiementOrganisme = {
   journal_entry: string | null;
   has_receipt: boolean;
   can_cancel: boolean;
+  /** Écrit au bureau, puis rattaché ici. */
+  outside: boolean;
+  /** La quittance est jointe : l'annuler demande deux personnes. */
+  can_ask_cancel: boolean;
+  cancel_asked: boolean;
+  can_replace_receipt: boolean;
+  can_detach: boolean;
 };
 export type Obligation = {
   obligation: string;
@@ -65,6 +72,8 @@ export type Obligations = {
   accounts: { name: string; label: string }[];
   can_pay: boolean;
   today: string;
+  /** Des écritures qui ont réglé un organisme hors de cette page, que personne n'a encore rattachées. Négatif : il a rendu l'argent. */
+  outside: { name: string; date: string; reference: string; amount: number; obligation: string; label: string }[];
 };
 export const getObligations = (): Promise<Obligations> => method(`${PAYER}.list_obligations`);
 
@@ -101,6 +110,9 @@ export type CorpsOrganisme = {
   /** La somme que la page montrait. */
   lu?: string;
   piece?: string;
+  ecriture?: string;
+  /** La référence est au relevé : la personne le sait, et confirme. */
+  releve?: boolean;
 };
 type Reponse = Record<string, any>;
 const GESTES: Record<string, [(keyof CorpsOrganisme)[], (c: CorpsOrganisme) => Promise<Reponse>]> = {
@@ -126,7 +138,31 @@ const GESTES: Record<string, [(keyof CorpsOrganisme)[], (c: CorpsOrganisme) => P
   ],
   annuler_organisme: [
     ['paiement', 'motif'],
-    (c) => writeMethod(`${PAYER}.cancel_payment`, { name: c.paiement, reason: c.motif }),
+    (c) =>
+      writeMethod(`${PAYER}.cancel_payment`, { name: c.paiement, reason: c.motif, on_statement: c.releve ? 1 : 0 }),
+  ],
+  demander_annulation: [
+    ['paiement', 'motif'],
+    (c) => writeMethod(`${PAYER}.ask_cancel`, { name: c.paiement, reason: c.motif }),
+  ],
+  rattacher_ecriture: [
+    ['obligation', 'periode', 'ecriture'],
+    (c) => writeMethod(`${PAYER}.link_entry`, { obligation: c.obligation, period: c.periode, entry: c.ecriture }),
+  ],
+  detacher_ecriture: [
+    ['paiement', 'motif'],
+    (c) => writeMethod(`${PAYER}.withdraw_payment`, { name: c.paiement, reason: c.motif }),
+  ],
+  remplacer_quittance: [
+    ['paiement', 'numero', 'montant', 'piece', 'motif'],
+    (c) =>
+      writeMethod(`${PAYER}.attach_receipt`, {
+        name: c.paiement,
+        receipt_number: c.numero,
+        amount: Number(c.montant),
+        content: c.piece,
+        reason: c.motif,
+      }),
   ],
   joindre_quittance: [
     ['paiement', 'numero', 'montant', 'piece'],

@@ -8,6 +8,8 @@ test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 10_000 });
 const API = 'university_finance.api.cash_moves';
 const PAGE = '/scolarite/caisse';
+/** Neuf à chaque passage : la base garde les retraits des précédents. */
+const CHEQUE = `CHQ-FICTIF-${Date.now()}`;
 
 let base: Base;
 test.beforeAll(async () => {
@@ -38,19 +40,64 @@ test('[L5b] un retrait de banque : l’un prépare, l’autre valide, et l’arg
   const banque = tiroir(un).locator('[name="banque"]');
   await banque.selectOption({ index: (await banque.locator('option[value=""]').count()) ? 1 : 0 });
   await tiroir(un).locator('[name="montant"]').fill('120 000');
-  await tiroir(un).locator('[name="reference"]').fill('CHQ-FICTIF-77');
+  await tiroir(un).locator('[name="reference"]').fill(CHEQUE);
   await un.locator('[data-envoyer="retirer_banque"]').click();
   await attendreRefus(un, /la caisse/); // sans caisse nommée, rien ne part
   await choisirCaisse(tiroir(un));
   await envoyer(un, 'retirer_banque');
-  await expect(un.locator('[data-mouvement]').filter({ hasText: 'CHQ-FICTIF-77' })).toContainText('Préparé par vous');
+  await expect(un.locator('[data-mouvement]').filter({ hasText: CHEQUE })).toContainText('Préparé par vous');
   await expect(un.getByRole('button', { name: /^Valider : Retrait de banque/ })).toHaveCount(0);
   expect(await contenu()).toBe(avant); // rien ne bouge avant la seconde personne
 
   const autre = await ouvrir(browser, RH, 'ajuste2');
   await valider(autre, /^Valider : Retrait de banque/);
   expect(await contenu()).toBe(avant + 120_000);
-  await expect(autre.locator('[data-mouvement]').filter({ hasText: 'CHQ-FICTIF-77' })).toHaveCount(0);
+  await expect(autre.locator('[data-mouvement]').filter({ hasText: CHEQUE })).toHaveCount(0);
+});
+
+test('[L5b] ce retrait était une erreur : l’un demande de l’annuler et dit pourquoi, l’autre valide', async ({
+  browser,
+}) => {
+  const avant = await contenu();
+  const un = await ouvrir(browser, RH, 'ajuste', PAGE);
+  await un.locator('[data-retraits] summary').click();
+  const retrait = un.locator('[data-retrait]').filter({ hasText: CHEQUE });
+  await retrait.getByRole('button', { name: /^Annuler le retrait/ }).click();
+  await un.locator('[data-envoyer="defaire_mouvement"]').click();
+  await attendreRefus(un, /[Pp]ourquoi/); // sans motif, rien ne part
+  await tiroir(un).locator('[name="motif"]').fill('Montant fictif mal lu');
+  await envoyer(un, 'defaire_mouvement');
+  await expect(un.getByRole('button', { name: /^Valider : Annulation/ })).toHaveCount(0);
+  expect(await contenu()).toBe(avant);
+
+  const autre = await ouvrir(browser, RH, 'ajuste2');
+  await valider(autre, /^Valider : Annulation/);
+  expect(await contenu()).toBe(avant - 120_000);
+  await expect(autre.locator('[data-retrait]').filter({ hasText: CHEQUE })).toHaveCount(0);
+});
+
+test('[L5b] une caisse close remise en caisse, à deux : elle ne se porte plus à la banque', async ({ browser }) => {
+  const avant = await contenu();
+  const un = await ouvrir(browser, RH, 'ajuste', PAGE);
+  const close = (page: Page) => page.locator('[data-close]').filter({ hasText: 'le 24/12/2026' });
+  await close(un)
+    .getByRole('button', { name: /^Remettre en caisse/ })
+    .click();
+  await choisirCaisse(tiroir(un));
+  await envoyer(un, 'reprendre_caisse');
+  await expect(close(un)).toContainText('Demandé par');
+  await expect(close(un).getByRole('button', { name: /^Valider/ })).toHaveCount(0);
+  expect(await contenu()).toBe(avant);
+
+  const autre = await ouvrir(browser, RH, 'ajuste2', PAGE);
+  await close(autre)
+    .getByRole('button', { name: /^Valider/ })
+    .click();
+  await envoyer(autre, 'valider_reprise');
+  expect(await contenu()).toBe(avant + 30_000);
+  await expect(close(autre)).toHaveCount(0);
+  await autre.goto(`${RH}/scolarite/banque`);
+  await expect(autre.getByText('Caisse du 24/12/2026')).toHaveCount(0);
 });
 
 test('[L5b] la boîte : rechargée d’une caisse, une dépense et son reçu, comptée, close, rechargée du juste montant', async ({

@@ -14,7 +14,7 @@ import type { CorpsOrganisme } from '@emela/shared/rh-data';
 export const prerender = false;
 
 const TEXTES = [
-  'obligation', 'periode', 'banque', 'reference', 'date', 'paiement', 'numero', 'montant', 'motif', 'mois', 'lu',
+  'obligation', 'periode', 'banque', 'reference', 'date', 'paiement', 'numero', 'montant', 'motif', 'mois', 'lu', 'ecriture',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -24,11 +24,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const lu = await request.json().catch(() => null);
   const corps: CorpsOrganisme = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
   corps.piece = texte(lu?.piece?.contenu) || undefined;
+  corps.releve = lu?.releve === true;
   corps.montant = corps.montant?.replace(/\s/g, '');
   if (corps.montant && !/^\d{1,12}$/.test(corps.montant))
     return repondre({ error: 'Écrivez le montant en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
   const { geste } = lu ?? {};
-  if (geste === 'joindre_quittance' && !corps.piece)
+  if ((geste === 'joindre_quittance' || geste === 'remplacer_quittance') && !corps.piece)
     return repondre({ error: 'Joignez la quittance, en PDF ou en photo.' }, 400);
   try {
     if (geste === 'verifier_archive') {
