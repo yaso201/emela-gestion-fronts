@@ -21,7 +21,7 @@ try {
 }
 const lit = lectureSeule();
 const json = JSON.stringify;
-const total = (caisses: CaisseClose[]) => caisses.reduce((somme, c) => somme + c.amount, 0);
+const total = (caisses: CaisseClose[]) => caisses.reduce((somme, c) => somme + (c.amount ?? 0), 0);
 /** Un bordereau ne mélange pas les espèces et les chèques. */
 const parMode = ['Especes', 'Cheque']
   .map((mode) => ({ mode, caisses: banque?.to_deposit.filter((c) => c.payment_mode === mode) ?? [] }))
@@ -36,6 +36,7 @@ const direEcart = (r: Remise) =>
   })[sens(r)];
 const aVoir = banque?.to_confirm ?? [];
 const ecarts = banque?.gaps ?? [];
+const retires = banque?.withdrawn ?? [];
 const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
 ---
 
@@ -78,7 +79,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                   <input
                     type="checkbox"
                     data-porte={c.name}
-                    data-somme={c.amount}
+                    data-somme={c.amount ?? 0}
                     aria-label={`Porter la caisse de ${c.cashier_name} du ${jour(c.day)}`}
                   />
                 )}
@@ -86,7 +87,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                   <b>{c.cashier_name}</b>
                   <small>Caisse du {jour(c.day)}</small>
                 </span>
-                <span class="combien num">{francs(c.amount)}</span>
+                <span class="combien num">{francs(c.amount ?? 0)}</span>
               </li>
             ))}
           </ul>
@@ -148,7 +149,9 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                   )}
                 </div>
                 {!r.can_confirm && !lit && (
-                  <small class="autre">C’est vous qui l’avez porté : une autre personne le voit au relevé.</small>
+                  <small class="autre">
+                    C’est vous qui l’avez porté : une autre personne le voit au relevé, ou retire ce bordereau.
+                  </small>
                 )}
               </li>
             ))}
@@ -182,7 +185,9 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                     class="em-btn em-btn--primary em-btn--sm"
                     data-ouvre="expliquer_ecart"
                     data-valeurs={json({ remise: r.name })}
-                    data-traits={r.gap ? `ecart ${sens(r)}` : 'relu'}
+                    data-traits={
+                      !r.gap ? 'relu' : r.needs_direction && !r.is_for_me ? 'ecart direction' : `ecart perdu ${sens(r)}`
+                    }
                     data-sujet={`${sujet(r)} : ${direEcart(r)}`}
                     aria-label={`Expliquer l’écart du bordereau ${r.reference}`}
                   >
@@ -191,7 +196,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                 ) : (
                   !lit && (
                     <small class="autre">
-                      Un responsable de la finance l’explique, s’il n’a ni porté l’argent, ni corrigé sa propre lecture.
+                      Un responsable de la finance l’explique, s’il n’a ni porté l’argent, ni lu ce montant au relevé.
                     </small>
                   )
                 )}
@@ -199,6 +204,29 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
             ))}
           </ul>
         </section>
+      )
+    }
+    {
+      retires.length > 0 && (
+        <details class="rh-card bloc groupe" data-retires>
+          <summary>Bordereaux retirés depuis deux mois ({retires.length})</summary>
+          <ul class="lignes">
+            {retires.map((r) => (
+              <li>
+                <span class="qui">
+                  <b>
+                    Bordereau {r.reference}, {nomMode(r.payment_mode).toLowerCase()}
+                  </b>
+                  <small>
+                    Porté le {jour(r.deposited_on)} par {r.deposited_by_name}, retiré le {jour(r.withdrawn_on)} par{' '}
+                    {r.withdrawn_by_name} : {r.reason}
+                  </small>
+                </span>
+                <span class="combien num">{francs(r.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )
     }
   </main>
@@ -261,7 +289,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
               <small>Une autre ligne du relevé le montre.</small>
             </span>
           </label>
-          <label class="choix" data-si="ecart">
+          <label class="choix" data-si="perdu">
             <input type="radio" name="issue" value="perdu" />
             <span>
               <b data-si="moins">Il ne reviendra pas</b>
@@ -271,6 +299,10 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
             </span>
           </label>
         </fieldset>
+        <p class="tiroir-texte" data-si="direction">
+          Cet écart dépasse le seuil des remises : seule la direction peut dire qu’il ne reviendra pas, sur cette même
+          page.
+        </p>
         <Champ nom="motif" libelle="Expliquez" sorte="long" aide="Cette phrase reste au dossier." />
       </Tiroir>
     )

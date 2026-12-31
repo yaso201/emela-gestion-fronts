@@ -553,8 +553,9 @@ for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
     frappe.db.set_value("UF Person", {"person_id": f"PERS-930{rang}"}, {"last_name": "Rf-g Homonyme", "date_of_birth": naissance})
 inscrire(16)
 # Trois étudiants de l'ancien suivi, importés par l'administrateur : à jour, en retard, et avec une remise.
-from university_finance.api import takeover  # noqa: E402
+from university_finance.api import takeover, takeover_exit  # noqa: E402
 
+frappe.db.delete("DefaultValue", {"defkey": takeover_exit.STATE})
 for rang, prenom, remise, verse, echeances in (
     (17, "Odette", 0, 420000, None), (18, "Prosper", 0, 100000, [("2026-10-31", 300000), ("2027-03-31", 300000)]), (19, "Rachel", 60000, 540000, None),
 ):  # fmt: skip

@@ -138,6 +138,7 @@ export const TACHE: Record<
         porter: 'Portez-le, et notez le numéro du bordereau.',
         voir: 'Une autre personne lit le relevé, et tape le montant qu’elle y voit.',
         ecart: 'Demandez à la banque, puis dites ce que l’écart est devenu.',
+        relu: 'Une autre personne ouvre le relevé, et dit si le montant confirmé est le bon.',
       })[t.step ?? 'porter'],
   },
   banque: {
@@ -247,7 +248,34 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
     dit: `Compte conforme : ${r.checked} ${r.checked > 1 ? 'étudiants relus' : 'étudiant relu'}`,
   }),
   annoncer: (r) => ({ dit: `${pluriel(r.announced, 'étudiant')} annoncé${r.announced > 1 ? 's' : ''} au campus` }),
-  facturer_inscrit: () => ({ dit: 'Étudiant facturé : son compte est ouvert' }),
+  annoncer_un: () => ({ dit: 'Étudiant annoncé au campus' }),
+  retirer_repris: () => ({
+    dit: 'Retrait demandé',
+    suite: 'Un autre responsable de la finance le confirme sur cette page. D’ici là, son compte ne change pas.',
+  }),
+  confirmer_retrait: (r) => ({
+    dit: 'Étudiant retiré de la reprise',
+    suite: r.campus_knows
+      ? 'Corrigez sa ligne dans le classeur, puis réimportez-la. Le campus connaît déjà son ancien solde : annoncez-le de nouveau après sa relecture.'
+      : 'Corrigez sa ligne dans le classeur, puis réimportez-la.',
+  }),
+  garder_repris: () => ({ dit: 'Il reste dans la reprise' }),
+  finir_reprise: (r) =>
+    ({
+      ending: { dit: 'Fin demandée', suite: 'Un autre responsable de la finance la confirme sur cette page.' },
+      reopening: {
+        dit: 'Réouverture demandée',
+        suite: 'Un autre responsable de la finance la confirme sur cette page.',
+      },
+      ended: { dit: 'Reprise terminée : plus rien ne s’importe' },
+      open: { dit: 'La reprise est ouverte' },
+    })[r.state as string]!,
+  facturer_inscrit: (r) => ({
+    dit:
+      r.billed?.length === 1
+        ? `Facturé : ${nomFrais(r.billed[0]).toLowerCase()}`
+        : 'Étudiant facturé : son compte est ouvert',
+  }),
   compter: (r, c) => ({
     dit: 'Caisse comptée',
     suite: !r.difference
@@ -312,6 +340,8 @@ export function sansEffet(geste: string, r: Record<string, any>, c: CorpsScolari
   if (geste === 'rejouer_ecriture' && !r.replayed?.length)
     return 'Il n’y avait rien à repasser : cette écriture n’est plus en échec. Rechargez la page.';
   if (geste === 'rejouer_inscription' && r.status === 'rejected') return r.error ?? 'La demande est encore refusée.';
+  if (geste === 'facturer_inscrit' && r.billed && !r.billed.length)
+    return 'Rien n’est facturé : cet étudiant l’était déjà. Comparez la liste de nouveau.';
   if (geste === 'refacturer' && !r.rebilled?.length)
     return (
       r.refused?.map((l: any) => versCompte(c, l.fee_name, l.cause).texte).join(' ') || 'Aucun frais n’a été refait.'
@@ -371,6 +401,9 @@ const REVIENT: Record<string, string> = {
   detacher: 'au responsable de la finance',
   expliquer_ecart: 'au responsable de la finance',
   annoncer: 'au responsable de la finance',
+  annoncer_un: 'au responsable de la finance',
+  confirmer_retrait: 'au responsable de la finance',
+  finir_reprise: 'au responsable de la finance',
   facturer_inscrit: 'au responsable de la finance',
   preremplir: 'au responsable de la finance',
   ajouter_tarif: 'au responsable de la finance',

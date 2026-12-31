@@ -3,16 +3,18 @@ import '../../components/paie/blocs.css';
 import '../../components/paiement/paiement.css';
 import '../../components/scolarite/scolarite.css';
 import Layout from '../../layouts/RhLayout.astro';
+import { jourCourant } from '../../components/paiement/jour';
 import Vide from '../../components/Vide.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
-import { comparerInscrits, direCause, lireGrille, nommer } from '@emela/shared/scolarite';
+import { comparerInscrits, direCause, jour, lireGrille, nommer } from '@emela/shared/scolarite';
 import type { Inscrits } from '@emela/shared/scolarite';
 
 const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
 const lignes = String(envoi?.get('lignes') ?? '');
+const du = String(envoi?.get('du') ?? '').trim();
 const annee = String(envoi?.get('annee') ?? '').trim();
 let annees: string[] = [];
 let vu: Inscrits | null = null;
@@ -27,6 +29,16 @@ const lit = lectureSeule();
 const agit = !lit;
 const json = JSON.stringify;
 const s = (n: number) => (n > 1 ? 's' : '');
+const manque = (m: Inscrits['missing'][number]) =>
+  m.log
+    ? `son inscription est arrivée, et attend : ${direCause(m.cause) || 'cause inconnue'}`
+    : m.lacks
+      ? `facturé, mais sans ${m.lacks.map((f) => (/droits/i.test(f) ? 'ses droits d’inscription' : 'sa scolarité')).join(' ni ')}`
+      : !m.is_known_program
+        ? 'la gestion ne connaît pas ce programme : vérifiez son code, ou créez-le d’abord'
+        : m.is_cancelled
+          ? 'sa facture de cette année a été annulée ici : lisez pourquoi sur son compte avant de le facturer'
+          : 'le campus n’a jamais envoyé son inscription';
 const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
 ---
 
@@ -68,6 +80,22 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
           {(annees.length ? annees : [annee]).filter(Boolean).map((a) => <option value={a}>{a}</option>)}
         </select>
       </div>
+      <div class="em-field">
+        <label class="em-field-label" for="du">La liste est du</label>
+        <input
+          class="em-input"
+          id="du"
+          name="du"
+          type="date"
+          value={du}
+          max={jourCourant()}
+          required
+          aria-describedby="du-aide"
+        />
+        <span class="em-field-help" id="du-aide"
+          >Le jour où le campus l’a sortie. Les inscrits d’après n’y sont pas.</span
+        >
+      </div>
       <button class="em-btn em-btn--primary">Comparer</button>
     </form>
     <div id="resultat" aria-live="polite">
@@ -90,12 +118,25 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
                   </dd>
                 </div>
                 <div>
-                  <dt>Sans facture</dt>
+                  <dt>Sans facture, ou pas de tout</dt>
                   <dd class="num" data-somme="sans">
                     {vu.missing.length}
                   </dd>
                 </div>
               </dl>
+              {du && (
+                <p class="bloc-note" data-du>
+                  {`Liste du ${jour(du)}. Un étudiant inscrit depuis n’y est pas : il paraît « absent de la liste ».`}
+                </p>
+              )}
+              {vu.written_otherwise.length > 0 && (
+                <p class="bloc-note" data-autrement>
+                  {`Écrits autrement sur la liste, et reconnus : ${[
+                    ...vu.written_otherwise.slice(0, 10).map((m) => `${m.written} est ${m.student_id}`),
+                    ...(vu.written_otherwise.length > 10 ? ['et d’autres'] : []),
+                  ].join(' ; ')}. Excel retire les zéros de tête.`}
+                </p>
+              )}
               {vu.faults.length > 0 && (
                 <p class="bloc-note" data-illisibles>
                   {`${vu.faults.length} ligne${s(vu.faults.length)} à corriger, puis à comparer de nouveau : ${[
@@ -114,19 +155,20 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
             )}
             {vu.missing.length > 0 && (
               <section class="rh-card bloc" aria-label="Sans facture">
-                <h2>Sans facture</h2>
+                <h2>Sans facture, ou pas de tout</h2>
+                {vu.missing.some((m) => m.lacks?.some((f) => /droits/i.test(f))) && (
+                  <p class="bloc-note" data-droits>
+                    Il manque les droits d’inscription d’un étudiant repris ? L’ancien suivi les mettait parfois dans la
+                    scolarité : regardez son compte avant de facturer.
+                  </p>
+                )}
                 <ul class="lignes">
                   {vu.missing.map((m) => (
                     <li data-manque={m.student_id}>
                       <span class="qui">
                         <b>{m.student_id}</b>
                         <small>
-                          {m.program}
-                          {m.log
-                            ? ` · son inscription est arrivée, et a été refusée : ${direCause(m.cause) || 'cause inconnue'}`
-                            : m.is_known_program
-                              ? ' · le campus n’a jamais envoyé son inscription'
-                              : ' · la gestion ne connaît pas ce programme : vérifiez son code, ou créez-le d’abord'}
+                          {m.program} · {manque(m)}
                         </small>
                       </span>
                       {vu!.can_bill && m.log && (
@@ -148,11 +190,13 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
                             matricule: m.student_id,
                             programme: m.program,
                             annee: vu!.academic_year,
+                            ...(m.level ? { niveau: m.level } : {}),
                           })}
+                          data-traits={m.lacks ? 'part' : 'tout'}
                           data-sujet={`${m.student_id}, ${m.program}, ${vu!.academic_year}`}
                           aria-label={`Facturer : ${m.student_id}`}
                         >
-                          Facturer
+                          {m.lacks ? 'Facturer ce qui manque' : 'Facturer'}
                         </button>
                       )}
                     </li>
@@ -230,7 +274,10 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
             facultatif
             aide="Comme dans la grille : L1, L2, M1. Vide : le prix commun à tous les niveaux."
           />
-          <p class="tiroir-texte">
+          <p class="tiroir-texte" data-si="part">
+            Seul ce qui manque naît, au prix de la grille, une seule fois. Ce qui est déjà facturé ne change pas.
+          </p>
+          <p class="tiroir-texte" data-si="tout">
             Ses droits d’inscription et sa scolarité naissent au prix de la grille, une seule fois. Si le campus envoie
             son inscription plus tard, rien ne se double.
           </p>

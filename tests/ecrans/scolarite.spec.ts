@@ -898,14 +898,17 @@ test('l’argent des caisses à la banque : l’un le porte, l’autre lit le re
   await porter.getByLabel('Numéro du bordereau').fill('RFG-BORD-FAUX');
   await porter.getByRole('button', { name: 'Noter le dépôt' }).click();
   await expect(page.locator('[data-a-porter="Cheque"]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Retirer le bordereau RFG-BORD-FAUX' }).click();
-  const retirer = page.getByRole('dialog', { name: 'Retirer un bordereau' });
+  await expect(page.getByRole('button', { name: 'Retirer le bordereau RFG-BORD-FAUX' })).toHaveCount(0); // un autre le fait
+  const autre = await ouvrir(browser, RH, 'chefcompta', '/scolarite/banque');
+  await autre.getByRole('button', { name: 'Retirer le bordereau RFG-BORD-FAUX' }).click();
+  const retirer = autre.getByRole('dialog', { name: 'Retirer un bordereau' });
   await retirer.getByLabel('Pourquoi ?').fill('Mauvais numéro');
   await retirer.getByRole('button', { name: 'Retirer le bordereau' }).click();
+  await expect(autre.locator('[data-retires]')).toContainText('Mauvais numéro');
+  await page.reload();
   await expect(cheques).toContainText(/40.000.F/);
 
   // L'autre personne ne lit nulle part le montant attendu. Le relevé dit 5 000 F de moins : elle relit, puis confirme.
-  const autre = await ouvrir(browser, RH, 'chefcompta', '/scolarite/banque');
   const sien = autre.locator('[data-remise]').filter({ hasText: 'RFG-BORD-1' });
   await expect(sien).toBeVisible();
   await expect(sien).not.toContainText(/240.000|150.000|90.000/);
@@ -922,17 +925,20 @@ test('l’argent des caisses à la banque : l’un le porte, l’autre lit le re
   const [ecart] = (await lire()).gaps.filter((r: any) => r.reference === 'RFG-BORD-1');
   expect([ecart.amount, ecart.credited_amount, ecart.gap]).toEqual([240000, 235000, -5000]);
 
-  // Qui l'a porté n'explique pas l'écart. Un responsable le fait.
+  // Ni qui l'a porté, ni qui l'a lu au relevé n'explique l'écart. Un autre responsable le fait.
   await page.reload();
   await expect(page.locator('[data-ecart]')).toContainText('s’il n’a ni porté l’argent');
   await expect(page.locator('[data-ecart]').getByRole('button')).toHaveCount(0);
-  await autre.getByRole('button', { name: 'Expliquer l’écart du bordereau RFG-BORD-1' }).click();
-  const expliquer = autre.getByRole('dialog', { name: 'Expliquer un écart' });
+  await expect(autre.locator('[data-ecart]')).toContainText('ni lu ce montant au relevé');
+  await expect(autre.locator('[data-ecart]').getByRole('button')).toHaveCount(0);
+  const tiers = await ouvrir(browser, RH, 'rolechef', '/scolarite/banque');
+  await tiers.getByRole('button', { name: 'Expliquer l’écart du bordereau RFG-BORD-1' }).click();
+  const expliquer = tiers.getByRole('dialog', { name: 'Expliquer un écart' });
   await expect(expliquer.getByText('Il est à nous')).toBeHidden(); // il en manque : ce n'est pas un gain
   await expliquer.getByLabel(/Il ne reviendra pas/).check();
   await expliquer.getByLabel('Expliquez').fill('Un faux billet, gardé par la banque');
   await expliquer.getByRole('button', { name: 'Enregistrer l’explication' }).click();
-  await expect(autre.locator('[data-ecart]')).toHaveCount(0);
+  await expect(tiers.locator('[data-ecart]')).toHaveCount(0);
   expect((await lire()).gaps.filter((r: any) => r.reference === 'RFG-BORD-1')).toEqual([]);
 
   // Taper autre chose, puis tomber juste : le compte est bon, et la première lecture reste, à expliquer par un autre.
@@ -952,13 +958,12 @@ test('l’argent des caisses à la banque : l’un le porte, l’autre lit le re
   await expect(autre.locator('[data-suite]')).toContainText(/Vous aviez d’abord lu 4.000.F/);
   await expect(autre.locator('[data-lu-d-abord]')).toHaveText(/Rf-g Chef comptable a d’abord lu 4.000.F/);
   await expect(autre.locator('[data-ecart]').getByRole('button')).toHaveCount(0); // il ne se donne pas raison seul
-  const tiers = await ouvrir(browser, RH, 'rolechef', '/scolarite/banque');
+  await tiers.reload();
   await tiers.getByRole('button', { name: 'Expliquer l’écart du bordereau RFG-BORD-2' }).click();
-  const lecture = tiers.getByRole('dialog', { name: 'Expliquer un écart' });
-  await expect(lecture.getByText('Il ne reviendra pas')).toBeHidden();
-  await lecture.getByLabel(/La première lecture était fausse/).check();
-  await lecture.getByLabel('Expliquez').fill('Un zéro oublié');
-  await lecture.getByRole('button', { name: 'Enregistrer l’explication' }).click();
+  await expect(expliquer.getByText('Il ne reviendra pas', { exact: true })).toBeHidden();
+  await expliquer.getByLabel(/La première lecture était fausse/).check();
+  await expliquer.getByLabel('Expliquez').fill('Un zéro oublié');
+  await expliquer.getByRole('button', { name: 'Enregistrer l’explication' }).click();
   await expect(tiers.locator('[data-ecart]')).toHaveCount(0);
 });
 
@@ -1034,7 +1039,7 @@ test('la reprise : relus un par un par un autre que l’importateur, puis annonc
   expect(nombre(await page.locator('[data-somme="relus"]').textContent())).toBe(debut + 1);
   await page.getByRole('link', { name: 'Voir aussi les comptes relus' }).click();
   await expect(prosper).toContainText('Relu');
-  await expect(prosper.getByRole('button')).toHaveCount(0);
+  await expect(prosper.getByRole('button', { name: /^Conforme/ })).toHaveCount(0);
   // Un compte qui a bougé depuis la lecture ne se dit pas conforme.
   expect(await forcer(page, { geste: 'relire_repris', matricule: 'ETU-RFG-17', lu: '1' })).toMatchObject({
     status: 400,
@@ -1056,12 +1061,19 @@ test('la reprise : relus un par un par un autre que l’importateur, puis annonc
   expect((await scolarite('17')).outstanding_amount).toBe(600000);
 
   // L'annonce : combien il en verrait en retard, avant le bouton. Un caissier n'annonce pas.
-  const lue = await base.lire('university_finance.api.takeover.read_campus_announcement');
-  expect(lue.late).toBeGreaterThan(0);
+  const annonces = () => base.lire('university_finance.api.takeover.read_campus_announcement');
+  const attendaient = (await annonces()).students;
+  const chef = await ouvrir(browser, RH, 'rolechef', '/scolarite/reprise?voir=tous');
+  // Un seul d'abord : il est relu, il vient de payer, et le campus le retient.
+  await chef.getByRole('button', { name: /^Annoncer au campus : Prosper/ }).click();
+  const seul = chef.getByRole('dialog', { name: 'Annoncer au campus' });
+  await seul.getByRole('button', { name: 'L’annoncer' }).click();
+  await expect(chef.getByRole('button', { name: /^Annoncer au campus : Prosper/ })).toHaveCount(0);
+  const lue = await annonces();
+  expect(lue.students).toBe(attendaient - 1);
   await page.goto(`${RH}/scolarite/reprise`);
   await expect(page.locator('[data-annonce]').getByRole('button')).toHaveCount(0);
   expect((await forcer(page, { geste: 'annoncer', lu: String(lue.students) })).status).toBe(403);
-  const chef = await ouvrir(browser, RH, 'rolechef', '/scolarite/reprise');
   const annonce = chef.locator('[data-annonce]');
   await expect(annonce.locator('[data-retards]')).toContainText(`Il en verrait ${lue.late} en retard`);
   await annonce.getByRole('button', { name: 'Annoncer au campus' }).click();
@@ -1070,7 +1082,66 @@ test('la reprise : relus un par un par un autre que l’importateur, puis annonc
   await expect(tiroir).toContainText(/encore été relus? par personne/);
   await tiroir.getByRole('button', { name: 'Annoncer', exact: true }).click();
   await expect(annonce).toHaveCount(0);
-  expect((await base.lire('university_finance.api.takeover.read_campus_announcement')).students).toBe(0);
+  expect((await annonces()).students).toBe(0);
+});
+
+test('un compte repris est faux : il sort de la reprise à deux, sans la caisse ; puis la reprise se ferme', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  const page = await ouvrir(browser, RH, 'compta', '/scolarite/reprise');
+  const chef = await ouvrir(browser, RH, 'rolechef', '/scolarite/reprise');
+  const rachel = page.locator('[data-repris="ETU-RFG-19"]');
+  await rachel.getByRole('button', { name: /^Retirer de la reprise/ }).click();
+  const demande = page.getByRole('dialog', { name: 'Retirer de la reprise' });
+  await demande.getByRole('button', { name: 'Demander le retrait' }).click();
+  await attendreRefus(page, /Qu’est-ce qui est faux/);
+  await demande.getByLabel('Qu’est-ce qui est faux ?').fill('Remise de 40 000 au registre');
+  await demande.getByRole('button', { name: 'Demander le retrait' }).click();
+  await expect(rachel.locator('[data-retrait]')).toContainText(
+    'Vous demandez son retrait : « Remise de 40 000 au registre »',
+  );
+  await expect(rachel.getByRole('button', { name: /^(Conforme|Confirmer)/ })).toHaveCount(0);
+  expect((await forcer(page, { geste: 'confirmer_retrait', matricule: 'ETU-RFG-19' })).status).toBe(403);
+  // Fermer la reprise attend que chaque retrait soit réglé.
+  const fin = chef.locator('[data-fin]');
+  await fin.getByRole('button', { name: 'Terminer la reprise' }).click();
+  const fermer = chef.getByRole('dialog', { name: 'La fin de la reprise' });
+  await expect(fermer).toContainText(/encore été relus? par personne/);
+  await fermer.getByRole('button', { name: 'Confirmer' }).click();
+  await attendreRefus(chef, /attendent d'être retirés/);
+  await chef.reload();
+  await chef
+    .locator('[data-repris="ETU-RFG-19"]')
+    .getByRole('button', { name: /^Confirmer le retrait/ })
+    .click();
+  const confirmer = chef.getByRole('dialog', { name: 'Confirmer le retrait' });
+  await expect(confirmer).toContainText('Remise de 40 000 au registre');
+  await confirmer.getByRole('button', { name: 'Le retirer' }).click();
+  await expect(chef.locator('[data-suite]')).toContainText('Corrigez sa ligne dans le classeur');
+  await expect(chef.locator('[data-repris="ETU-RFG-19"]')).toHaveCount(0);
+  // La fin se demande, puis attend un autre responsable.
+  await fin.getByRole('button', { name: 'Terminer la reprise' }).click();
+  await fermer.getByRole('button', { name: 'Confirmer' }).click();
+  await expect(fin.locator('[data-demandee]')).toContainText('Un autre responsable de la finance le confirme');
+  await expect(page.locator('[data-fin]').getByRole('button')).toHaveCount(0);
+  const autre = await ouvrir(browser, RH, 'chefcompta', '/scolarite/reprise');
+  await autre.locator('[data-fin]').getByRole('button', { name: 'Confirmer' }).click();
+  const accord = autre.getByRole('dialog', { name: 'La fin de la reprise' });
+  await accord.getByRole('button', { name: 'Confirmer' }).click();
+  await expect(autre.locator('[data-fin]')).toHaveAttribute('data-fin', 'ended');
+  await expect(autre.getByRole('button', { name: /^Retirer de la reprise/ })).toHaveCount(0);
+  // Rouverte de même, pour qui passe ensuite.
+  for (const qui of [autre, chef]) {
+    await qui.reload();
+    await qui
+      .locator('[data-fin]')
+      .getByRole('button', { name: /^(Rouvrir la reprise|Confirmer)$/ })
+      .click();
+    await qui.getByRole('dialog', { name: 'La fin de la reprise' }).getByRole('button', { name: 'Confirmer' }).click();
+    await expect(qui.locator('#rh-scrim.open, .rh-scrim.is-open')).toHaveCount(0);
+  }
+  await expect(fin).toHaveAttribute('data-fin', 'open');
 });
 
 test('aucun inscrit sans facture : la liste du campus se compare, et chaque manque a son geste', async ({
@@ -1085,7 +1156,9 @@ test('aucun inscrit sans facture : la liste du campus se compare, et chaque manq
   await attendreRefus(page, /n’est pas un CSV/);
   await page.locator('#fichier').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from(liste) });
   await expect(page.locator('#lignes')).toHaveValue(/ETU-RFG-97/);
+  await page.getByLabel('La liste est du').fill('2026-12-20');
   await page.getByRole('button', { name: 'Comparer' }).click();
+  await expect(page.locator('[data-du]')).toContainText('20/12/2026');
   await expect(page.locator('[data-somme="sans"]')).toHaveText('2');
   await expect(page.locator('#resultat')).not.toContainText(/[A-Z]\d \(/);
   await expect(page.locator('[data-illisibles]')).toContainText(/ligne 6, il faut un matricule et un programme/);
@@ -1103,6 +1176,7 @@ test('aucun inscrit sans facture : la liste du campus se compare, et chaque manq
   // Un caissier compare, il ne facture pas.
   const caissier = await ouvrir(browser, RH, 'compta', '/scolarite/inscrits');
   await caissier.locator('#lignes').fill('ETU-RFG-96;RFG');
+  await caissier.getByLabel('La liste est du').fill('2026-12-20');
   await caissier.getByRole('button', { name: 'Comparer' }).click();
   await expect(caissier.locator('[data-manque="ETU-RFG-96"]')).toBeVisible();
   await expect(caissier.locator('#resultat').getByRole('button')).toHaveCount(0);

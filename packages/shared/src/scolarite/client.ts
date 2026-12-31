@@ -211,7 +211,14 @@ export const lireCaissesOuvertes = (page = 1): Promise<Page<CaisseOuverte>> =>
 
 // ------------------------------------------------------------------ la banque
 
-export type CaisseClose = { name: string; cashier_name: string; day: string; payment_mode: string; amount: number };
+export type CaisseClose = {
+  name: string;
+  cashier_name: string;
+  day: string;
+  payment_mode: string;
+  /** Rien, pour qui doit encore lire le relevé. */
+  amount: number | null;
+};
 export type Remise = {
   name: string;
   reference: string;
@@ -229,8 +236,27 @@ export type Remise = {
   can_confirm: boolean;
   can_withdraw: boolean;
   can_settle: boolean;
+  /** Au-dessus du seuil : seule la direction le dit perdu. `is_for_me` : ce compte est à elle. */
+  needs_direction: boolean;
+  is_for_me: boolean;
 };
-export type Banque = { to_deposit: CaisseClose[]; to_confirm: Remise[]; gaps: Remise[]; can_deposit: boolean };
+export type RemiseRetiree = {
+  reference: string;
+  payment_mode: string;
+  amount: number;
+  deposited_on: string;
+  deposited_by_name: string;
+  withdrawn_on: string;
+  withdrawn_by_name: string;
+  reason: string;
+};
+export type Banque = {
+  to_deposit: CaisseClose[];
+  to_confirm: Remise[];
+  gaps: Remise[];
+  withdrawn: RemiseRetiree[];
+  can_deposit: boolean;
+};
 export const lireBanque = (): Promise<Banque> => method(`${API}.bank_deposit.read_bank_deposits`);
 
 // ------------------------------------------------------------------ les étudiants repris, les inscrits
@@ -242,20 +268,34 @@ export type Repris = {
   outstanding: number;
   is_checked: boolean;
   can_check: boolean;
+  is_importer: boolean;
+  /** Le campus ne sait encore rien de lui. */
+  is_held: boolean;
+  can_announce: boolean;
+  can_ask_removal: boolean;
+  /** Son retrait de la reprise est demandé : une autre personne le confirme. */
+  removal: { asked_by_name: string; reason: string; is_mine: boolean; can_confirm: boolean; can_drop: boolean } | null;
 };
-export type ListeRepris = Page<Repris> & { left: number; total: number; can_check: boolean };
+export type FinReprise = {
+  state: 'open' | 'ending' | 'ended' | 'reopening';
+  asked_by_name: string | null;
+  asked_on: string | null;
+  confirmed_by_name: string | null;
+  confirmed_on: string | null;
+  is_mine: boolean;
+  can_change: boolean;
+};
+type Reprise = { left: number; open: number; total: number; can_check: boolean; end: FinReprise };
+export type ListeRepris = Page<Repris> & Reprise;
 const PAR_PAGE = 20;
-/** Les étudiants repris de l'ancien suivi ; seulement ceux que personne n'a relus, sauf `tous`. */
+/** Les étudiants repris de l'ancien suivi ; seulement ceux qui attendent quelqu'un, sauf `tous`. */
 export async function lireRepris(tous: boolean, page = 1): Promise<ListeRepris> {
-  const lu: { rows: Repris[]; left: number; total: number; can_check: boolean } = await method(
-    `${API}.takeover.list_taken_over`,
-    {
-      only_unchecked: tous ? '0' : '1',
-      start: String((page - 1) * PAR_PAGE),
-      page_length: String(PAR_PAGE),
-    },
-  );
-  const count = tous ? lu.total : lu.left;
+  const lu: Reprise & { rows: Repris[] } = await method(`${API}.takeover.list_taken_over`, {
+    only_unchecked: tous ? '0' : '1',
+    start: String((page - 1) * PAR_PAGE),
+    page_length: String(PAR_PAGE),
+  });
+  const count = tous ? lu.total : lu.open;
   return { ...lu, count, page, pages: Math.max(Math.ceil(count / PAR_PAGE), 1) };
 }
 export type Annonce = {
@@ -280,7 +320,14 @@ export type Inscrits = {
     log: string | null;
     cause: string | null;
     is_known_program: boolean;
+    /** Facturé, mais pas de tout : les frais qui manquent. */
+    lacks: string[] | null;
+    level: string | null;
+    /** Son frais de l'année a été annulé ici. */
+    is_cancelled: boolean;
   }[];
+  /** Écrits autrement sur la liste : Excel retire les zéros de tête. */
+  written_otherwise: { student_id: string; written: string }[];
   other_program: { student_id: string; program: string; billed_program: string; fee_name: string }[];
   unlisted: { student_id: string; student_name: string | null; program: string; fee_name: string }[];
   can_bill: boolean;
@@ -466,6 +513,9 @@ export const CAUSES: Record<string, string> = {
 type Reponse = Record<string, any>;
 type Geste = { exige: (keyof CorpsScolarite)[]; faire: (c: CorpsScolarite) => Promise<Reponse> };
 
+const retrait = (c: CorpsScolarite, step: string) =>
+  writeMethod(`${API}.takeover_exit.remove_from_takeover`, { student_id: c.matricule, step, reason: c.motif });
+
 const GESTES: Record<string, Geste> = {
   encaisser: {
     exige: ['frais', 'montant', 'mode', 'reference'],
@@ -550,6 +600,20 @@ const GESTES: Record<string, Geste> = {
   annoncer: {
     exige: ['lu'],
     faire: (c) => writeMethod(`${API}.takeover.announce_to_campus`, { students_seen: Number(c.lu) }),
+  },
+  annoncer_un: {
+    exige: ['matricule'],
+    faire: (c) => writeMethod(`${API}.takeover.announce_to_campus`, { student_id: c.matricule }),
+  },
+  retirer_repris: {
+    exige: ['matricule', 'motif'],
+    faire: (c) => retrait(c, 'ask'),
+  },
+  confirmer_retrait: { exige: ['matricule'], faire: (c) => retrait(c, 'confirm') },
+  garder_repris: { exige: ['matricule'], faire: (c) => retrait(c, 'drop') },
+  finir_reprise: {
+    exige: ['issue'],
+    faire: (c) => writeMethod(`${API}.takeover_exit.end_takeover`, { step: c.issue }),
   },
   facturer_inscrit: {
     exige: ['matricule', 'programme', 'annee'],
