@@ -192,6 +192,7 @@ test('fermer, puis rouvrir : jamais la même personne, et la page le dit avant',
 
   const autre = await ouvrir(browser, RH, 'admin2', new URL(page.url()).pathname + new URL(page.url()).search);
   await autre.getByRole('button', { name: 'Rouvrir le compte' }).click();
+  await expect(autre.locator('.rh-drawer.is-open')).toContainText('Rouvert, ce compte redonne :');
   await confirmer(autre, 'Rouvrir le compte', 'Revient en janvier');
   await expect(autre.locator('[data-suite]')).toContainText('avec ses métiers d’avant');
   await expect(autre.locator('[data-geste-fait]').first()).toContainText('Compte rouvert');

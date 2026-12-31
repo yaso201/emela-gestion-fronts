@@ -21,7 +21,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (!estGesteCompte(lu?.geste) || !corps.compte || !corps.motif)
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
-    return repondre({ suite: direFaitCompte(lu.geste, await faireGesteCompte(lu.geste, corps), corps.metier) });
+    const rendu = await faireGesteCompte(lu.geste, corps);
+    return repondre({ suite: direFaitCompte(lu.geste, rendu, corps.metier, lu.ferme === true) });
   } catch (e) {
     if (e instanceof RefusServeur && e.status < 500)
       return repondreRefus(e, 'api/comptes/geste', 'Le serveur a refusé ce geste.');

@@ -24,11 +24,17 @@ const METIERS: Record<string, string> = {
 export const nomMetier = (role: string): string => (Object.hasOwn(METIERS, role) ? METIERS[role] : role);
 const liste = (roles: string[]) => roles.map((r) => `« ${nomMetier(r)} »`).join(', ');
 
-/** Ce que la personne garde. Deux métiers, un seul retiré : l'autre reste ouvert. */
-export const direReste = (roles: string[]): string =>
-  roles.length
+/** Ce que la personne garde. Deux métiers, un seul retiré : l'autre reste ouvert. Un compte fermé n'agit plus : on dit alors
+ *  ce que la réouverture rendrait. */
+export const direReste = (roles: string[], ferme = false): string => {
+  if (ferme)
+    return roles.length
+      ? `Rouvert, ce compte redonne : ${liste(roles)}.`
+      : 'Ce compte n’a plus aucun métier : rouvert, il ne donne accès à rien.';
+  return roles.length
     ? `Cette personne peut encore agir comme ${liste(roles)}.`
     : 'Aucun métier ne lui reste. Son compte s’ouvre encore : fermez-le si cette personne part.';
+};
 
 export const direDernier = (m: Pick<MetierTenu, 'others' | 'needed'>): string =>
   m.others || !m.needed
@@ -41,9 +47,10 @@ export const direQuiRouvre = (autres: number): string =>
     ? 'Un autre administrateur pourra le rouvrir ; pas la personne qui le ferme.'
     : 'Attention : aucun autre administrateur ne pourra le rouvrir. La personne qui ferme un compte ne le rouvre pas.';
 
-export function direFaitCompte(geste: NomGesteCompte, rendu: RenduCompte, metier: string): string {
+export function direFaitCompte(geste: NomGesteCompte, rendu: RenduCompte, metier: string, ferme = false): string {
   if (rendu.already) return 'C’était déjà fait. Rien n’a changé.';
-  if (geste === 'retirer') return `« ${nomMetier(metier)} » est retiré, tout de suite. ${direReste(rendu.roles ?? [])}`;
+  if (geste === 'retirer')
+    return `« ${nomMetier(metier)} » est retiré, tout de suite. ${direReste(rendu.roles ?? [], ferme)}`;
   return {
     fermer: 'Le compte est fermé : ni session, ni clé, ni second facteur. Son historique et sa paie n’ont pas bougé.',
     rouvrir:
