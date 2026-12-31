@@ -26,6 +26,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       },
       400,
     );
+  const entiere = lu.entiere === true;
+  const motif = String(lu.motif ?? '').trim();
+  if (entiere && !motif)
+    return repondre({ error: 'Dites pourquoi elle est versée entière : le motif reste au dossier.' }, 400);
   const prime: NouvellePrime = {
     prime_type: String(lu.prime),
     effective_from: `${lu.depuis}-01`,
@@ -35,6 +39,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     ...(part
       ? { amount_type: 'Pourcentage' as const, percent: valeur }
       : { amount_type: 'Fixe' as const, amount: valeur }),
+    ...(entiere ? { paid_whole: 1 as const, whole_reason: motif } : {}),
   };
   try {
     const { name } = await affecterPrime(prime);

@@ -70,7 +70,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   // HR_APPROVER_ROLES (HR User / Payroll User / Director / System Manager).
   '/courriers': ['gest_rh', 'paie', 'dir', 'admin'],
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
-  '/onboarding': ['admin', 'gestion_sm'],
+  // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
+  '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   '/parametres': ['admin', 'gestion_sm'],
   '/audit-acces': ['admin', 'dir'],
 };
@@ -85,6 +86,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],
   '/api/recrutement/validation': ['dir', 'admin'],
   '/api/recrutement/creation': ['gest_rh', 'admin'],
+  '/api/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
   '/api/contrats/creer': ['gest_rh', 'admin'],
   '/api/contrats/suspendre': ['gest_rh', 'admin'],

@@ -1,0 +1,167 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Liste from './Liste.astro';
+import Paiement from './Paiement.astro';
+import Termes from './Termes.astro';
+import { CATEGORIES } from '@emela/shared/rh-data';
+
+// Les gestes d'une embauche. Qui écrit le contrat ne l'approuve pas : le serveur le vérifie.
+interface Props {
+  genres: string[];
+  fonctions: Record<string, string>;
+}
+const { genres, fonctions } = Astro.props;
+const route = '/api/onboarding';
+const enClair: Record<string, string> = { Male: 'Homme', Female: 'Femme' };
+const connus = genres.filter((g) => enClair[g]);
+---
+
+<Tiroir
+  geste="creer"
+  titre="Créer le dossier"
+  sous="La fiche et le contrat, en une fois. Une autre personne approuvera le contrat."
+  bouton="Créer le dossier"
+  route={route}
+>
+  <Liste nom="genre" libelle="Genre" choix={(connus.length ? connus : genres).map((g) => [g, enClair[g] ?? g])} />
+  <Champ nom="naissance" libelle="Date de naissance" sorte="date" aEcrire />
+  <Liste
+    nom="fonction"
+    libelle="Sa fonction"
+    choix={Object.entries(fonctions)}
+    aide="Elle décide de son badge et de ses accès au campus."
+  />
+  <Liste
+    nom="categorie"
+    libelle="Catégorie salariale"
+    choix={CATEGORIES}
+    facultatif
+    aide="Elle peut donner droit à des primes."
+  />
+  <Champ nom="courriel" libelle="Adresse de messagerie" facultatif aide="Une adresse par personne." />
+  <Champ nom="telephone" libelle="Téléphone" facultatif />
+  <h3 class="partie">Son contrat</h3>
+  <Termes />
+  <h3 class="partie">Pour la paie</h3>
+  <Champ nom="cnss" libelle="Numéro CNSS" facultatif />
+  <Champ nom="ifu" libelle="IFU" facultatif aide="Treize chiffres." />
+  <Paiement />
+  <div data-si-refus="KnownPersonError" hidden>
+    <Champ
+      nom="ancien"
+      libelle="Matricule de sa fiche de vacataire"
+      facultatif
+      aide="Seulement si c’est la même personne : elle garde sa fiche et son numéro. Sinon, laissez vide et donnez son adresse à elle."
+    />
+  </div>
+  <label class="choix" data-si-refus="HomonymError" hidden>
+    <input type="checkbox" name="homonyme" />
+    <span>
+      <b>Ce sont deux personnes différentes</b>
+      J’ai vérifié l’autre dossier. La même personne aurait deux paies.
+    </span>
+  </label>
+</Tiroir>
+
+<Tiroir
+  geste="corriger"
+  titre="Corriger le contrat"
+  sous="Pour une faute de saisie. Vous ne pourrez pas l’approuver."
+  bouton="Enregistrer la correction"
+  route={route}
+>
+  <Termes />
+</Tiroir>
+
+<Tiroir geste="completer" titre="Compléter la fiche" bouton="Enregistrer" route={route}>
+  <Champ nom="cnss" libelle="Numéro CNSS" facultatif />
+  <Champ nom="ifu" libelle="IFU" facultatif aide="Treize chiffres." />
+  <Champ nom="courriel" libelle="Adresse de messagerie" facultatif aide="Une adresse par personne." />
+  <Champ nom="telephone" libelle="Téléphone" facultatif />
+  <Paiement />
+  <p class="tiroir-texte">
+    Un compte changé vaut pour les prochains paiements. Un ordre de virement déjà préparé garde l’ancien : prévenez la
+    personne qui paie.
+  </p>
+</Tiroir>
+
+<Tiroir geste="activer" titre="Approuver le contrat" bouton="Approuver ce contrat" route={route}>
+  <dl class="fiche">
+    <div><dt>Contrat</dt><dd data-dit="sorte"></dd></div>
+    <div><dt>Durée</dt><dd data-dit="duree"></dd></div>
+    <div><dt>Salaire de base</dt><dd data-dit="salaire"></dd></div>
+    <div><dt>Catégorie</dt><dd data-dit="categorie"></dd></div>
+    <div><dt>Permis de travail</dt><dd data-dit="permis"></dd></div>
+  </dl>
+  <p class="tiroir-texte">Comparez avec le contrat signé. La catégorie peut donner droit à des primes.</p>
+  <p class="tiroir-texte">
+    La prochaine paie versera ce salaire. Ensuite, il ne change que par un avenant, à deux personnes.
+  </p>
+</Tiroir>
+
+<Tiroir geste="rouvrir" titre="Remettre le contrat au brouillon" bouton="Remettre au brouillon" route={route} defait>
+  <p class="tiroir-texte">
+    Pour une faute de saisie, tant qu’aucun bulletin n’a lu ce contrat. Une augmentation se fait par un avenant.
+  </p>
+  <p class="tiroir-texte">
+    <b>La personne n’est plus payée</b> tant qu’il n’est pas approuvé de nouveau, par quelqu’un d’autre que vous.
+  </p>
+</Tiroir>
+
+<Tiroir geste="numero" titre="Redemander le numéro du campus" bouton="Le redemander" route={route}>
+  <p class="tiroir-texte">
+    Le système le redemande déjà chaque nuit. La paie ne l’attend pas ; l’accès au portail, si.
+  </p>
+</Tiroir>
+
+<script>
+  import { montrerTraits } from '../paiement/navigateur';
+
+  for (const id of ['t-creer', 't-completer']) {
+    const tiroir = document.getElementById(id);
+    const mode = tiroir?.querySelector<HTMLSelectElement>('[name="mode"]');
+    if (!tiroir || !mode) continue;
+    const regler = () =>
+      montrerTraits(tiroir, [mode.value === 'Bank' ? 'banque' : '', mode.value === 'Mobile Money' ? 'mobile' : '']);
+    mode.addEventListener('change', regler);
+    tiroir.addEventListener('ouvert', regler);
+  }
+</script>
+
+<style is:global>
+  .suite {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .suite[hidden] {
+    display: none;
+  }
+  .partie {
+    margin: var(--space-4) 0 0;
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-base);
+  }
+  .fiche {
+    margin: 0;
+  }
+  .fiche div {
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .fiche div:first-child {
+    border-top: 0;
+  }
+  .fiche dt {
+    color: var(--text-secondary);
+  }
+  .fiche dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+</style>

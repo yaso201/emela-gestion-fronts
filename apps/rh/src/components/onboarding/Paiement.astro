@@ -1,0 +1,32 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Liste from './Liste.astro';
+import { MODES } from '@emela/shared/rh-data';
+
+// Comment on paie la personne. Seuls les champs de son mode se montrent, et partent.
+const modes = Object.entries(MODES).map(([v, l]): [string, string] => [v, l.replace(/s$/, '')]);
+---
+
+<Liste
+  nom="mode"
+  libelle="Comment la payer"
+  choix={modes}
+  facultatif
+  regle
+  aide="Pas encore connu ? Vous le compléterez avant sa première paie."
+/>
+<div class="suite" data-si="banque">
+  <Champ nom="banque" libelle="Banque" />
+  <Champ nom="compte" libelle="Numéro de compte" aide="Recopié du relevé d’identité bancaire." />
+</div>
+<div class="suite" data-si="mobile">
+  <Liste
+    nom="operateur"
+    libelle="Opérateur"
+    choix={[
+      ['MTN', 'MTN'],
+      ['Celtiis', 'Celtiis'],
+    ]}
+  />
+  <Champ nom="numero_mobile" libelle="Numéro de mobile money" chiffres aide="Dix chiffres, en commençant par 01." />
+</div>

@@ -2,6 +2,7 @@
 import Layout from '../layouts/SelfServiceLayout.astro';
 import Icon from '../components/Icon.astro';
 import { getEmployee, getPayslipDetail, getPayslips } from '@emela/shared/data';
+import { direMaRetenue, getMesRetenues, getPaiementBulletin } from '@emela/shared/rh-data';
 
 const emp = await getEmployee();
 // `id` contrôlé par l'utilisateur : exiger un name plausible (sinon retour liste).
@@ -11,7 +12,12 @@ if (!slipId || !/^[\w-]{3,140}$/.test(slipId)) return Astro.redirect('/bulletins
 // ceux des autres, et la page les montrerait sous son propre nom.
 const mien = (await getPayslips()).find((p) => p.id === slipId);
 if (!mien) return Astro.redirect('/bulletins');
-const slip = await getPayslipDetail(slipId);
+// Le paiement et les retenues se lisent à part. Le serveur ne répond pas : on ne suppose rien, on le dit.
+const [slip, paiement, retenues] = await Promise.all([
+  getPayslipDetail(slipId),
+  getPaiementBulletin(slipId).catch(() => null),
+  getMesRetenues().catch(() => null),
+]);
 // Le bulletin ne porte pas sa période (elle est sur la campagne) : la liste la donne.
 const periode = mien.period;
 const emploi = [emp.position, emp.payProfile].filter(Boolean).join(' · ');
@@ -173,6 +179,24 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
     }
     table.rub td.gain {
       color: var(--success-700);
+    }
+
+    .reglement {
+      margin-top: var(--space-3);
+      font-size: var(--text-sm);
+      font-weight: 600;
+    }
+    .mes-retenues {
+      margin-top: var(--space-6);
+    }
+    .mes-retenues ul {
+      margin: 0;
+      padding-left: var(--space-5);
+    }
+    .mes-retenues li,
+    .mes-retenues p {
+      font-size: var(--text-sm);
+      margin: 0 0 var(--space-3);
     }
 
     details.journal {
@@ -360,12 +384,41 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
           <div style="font-size:var(--text-xs);color:var(--text-tertiary);margin-top:4px">
             Salaire brut {nf(slip.gross)} − retenues salariales {nf(slip.deductions)}
           </div>
+          <div class="reglement" data-reglement>
+            {
+              paiement
+                ? /^\d/.test(paiement.date_paiement)
+                  ? `Payé le ${paiement.date_paiement} : ${paiement.mode}`
+                  : `${paiement.mode}. ${paiement.date_paiement}.`
+                : 'Le mode et la date du paiement ne s’affichent pas. Rechargez la page dans un instant.'
+            }
+          </div>
         </div>
         <div class="num" style="font-family:var(--font-display);font-size:32px;font-weight:800;letter-spacing:-.02em">
           {nf(slip.net)} F
         </div>
       </div>
     </div>
+
+    {
+      (retenues === null || retenues.length > 0) && (
+        <section class="slip mes-retenues" aria-labelledby="mes-retenues">
+          <div class="slip-sec">
+            <h3 id="mes-retenues">Ce qu’on retient sur mon salaire</h3>
+            {retenues ? (
+              <ul>
+                {retenues.map((r) => (
+                  <li>{direMaRetenue(r)}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Cette liste ne s’affiche pas. Rechargez la page dans un instant.</p>
+            )}
+            {retenues && <p>À ce jour, tous mois compris. Une question ? Adressez-vous au service de la paie.</p>}
+          </div>
+        </section>
+      )
+    }
 
     <!-- Journal de calcul -->
     <details class="journal">

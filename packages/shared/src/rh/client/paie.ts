@@ -240,9 +240,12 @@ export type Prime = {
   effective_from: string;
   effective_to: string | null;
   is_active: 0 | 1;
+  /** Versée entière : les jours d'absence ne la réduisent pas. */
+  paid_whole: 0 | 1;
+  whole_reason: string | null;
 };
 export type NouvellePrime = Pick<Prime, 'prime_type' | 'target_type' | 'amount_type' | 'effective_from'> &
-  Partial<Pick<Prime, 'target_employee' | 'target_group' | 'amount' | 'percent'>>;
+  Partial<Pick<Prime, 'target_employee' | 'target_group' | 'amount' | 'percent' | 'paid_whole' | 'whole_reason'>>;
 
 /** Le premier mois plein qui la verse, « 2027-06 » : le serveur la compte si elle est en vigueur le premier jour payé. */
 export const premierMois = (p: Pick<Prime, 'effective_from'>): string => {
@@ -272,6 +275,8 @@ const CHAMPS_PRIME = [
   'effective_from',
   'effective_to',
   'is_active',
+  'paid_whole',
+  'whole_reason',
 ];
 const lirePrimes = (filtre: Partial<Prime> | unknown[]): Promise<Prime[]> =>
   resource('Prime Assignment', CHAMPS_PRIME, filtre, 'effective_from desc');

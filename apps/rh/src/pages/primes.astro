@@ -152,6 +152,11 @@ const relais = (p: Prime) => {
                       <div>
                         <b>{nomPrime(p.prime_type)}</b>, {valeur(p)}
                         <small>{groupe ? periode(p) : `${origine(p)}, ${periode(p)}`}</small>
+                        {p.paid_whole ? (
+                          <small>Versée entière, même en cas d’absence : « {p.whole_reason} »</small>
+                        ) : (
+                          ''
+                        )}
                       </div>
                       <div class="droite">
                         <span class={`em-badge em-badge--${etat(p)[1]} em-badge--sm`}>{etat(p)[0]}</span>
@@ -217,6 +222,22 @@ const relais = (p: Prime) => {
               Somme en francs, pour un mois plein
             </label>
             <input class="em-input" id="valeur" inputmode="decimal" autocomplete="off" />
+          </div>
+          <label class="entiere">
+            <input type="checkbox" id="entiere" aria-describedby="entiere-aide" />
+            <span>
+              <b>La verser entière, même en cas d’absence</b>
+              <small id="entiere-aide">
+                Pour un 13e mois, par exemple. Sans cette case, elle suit les jours payés. Elle vaut chaque mois où la
+                prime est en vigueur : pensez à y mettre fin.
+              </small>
+            </span>
+          </label>
+          <div class="em-field" id="motif-bloc" hidden>
+            <label class="em-field-label" for="motif">
+              Pourquoi entière ?
+            </label>
+            <input class="em-input" id="motif" autocomplete="off" />
           </div>
           <fieldset class="periode" id="depuis" aria-describedby="depuis-aide">
             <legend class="em-field-label">À partir de la paie de</legend>
@@ -299,6 +320,15 @@ const relais = (p: Prime) => {
       sorte.value === 'part' ? 'Part du salaire de base, en pour cent' : 'Somme en francs, pour un mois plein';
   });
 
+  const entiere = id<HTMLInputElement>('entiere');
+  const motifBloc = id('motif-bloc');
+  if (entiere) {
+    // Au retour en arrière, le navigateur garde la case : le motif la suit.
+    const regler = () => (motifBloc.hidden = !entiere.checked);
+    entiere.addEventListener('change', regler);
+    regler();
+  }
+
   const affecter = id<HTMLButtonElement>('affecter');
   affecter?.addEventListener('click', async () => {
     const rep = await window.EmelaEnvoi.envoyer(affecter, '/api/primes/affecter', {
@@ -307,6 +337,8 @@ const relais = (p: Prime) => {
       sorte: sorte.value,
       valeur: id<HTMLInputElement>('valeur').value,
       depuis: moisDe('depuis'),
+      entiere: entiere.checked,
+      motif: entiere.checked ? id<HTMLInputElement>('motif').value : '',
     });
     if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger('Prime affectée');
   });
@@ -401,5 +433,18 @@ const relais = (p: Prime) => {
   }
   .texte {
     margin: 0;
+  }
+  .entiere {
+    display: flex;
+    gap: var(--space-4);
+    align-items: flex-start;
+  }
+  .entiere input {
+    margin-top: 0.25em;
+  }
+  .entiere small {
+    display: block;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
   }
 </style>

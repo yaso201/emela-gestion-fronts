@@ -108,11 +108,22 @@ const route = '/api/paie/retenue';
             libelle="Total à retenir, en francs"
             chiffres
             facultatif
-            aide="La retenue s’arrête seule quand il est atteint. Vide : elle continue."
+            aide="La retenue s’arrête seule quand il est atteint."
           />
         </div>
-        <Mois nom="debut" libelle="Première paie qui la retient" aide="Une paie déjà validée ne change pas." />
-        <Mois nom="fin" libelle="Dernière paie" facultatif />
+        <Mois
+          nom="debut"
+          libelle="Première paie qui la retient"
+          aide="Au plus tôt, la première paie pas encore validée. Déjà commencée ailleurs ? Saisissez ce qui reste dû."
+        />
+        <div data-si="tiers">
+          <Mois
+            nom="fin"
+            libelle="Dernière paie"
+            facultatif
+            aide="Seulement s’il n’y a pas de total. Ni l’un ni l’autre : elle continue jusqu’à ce qu’on l’arrête."
+          />
+        </div>
         <div data-si="pret">
           <label class="choix">
             <input type="checkbox" name="deja" data-regle />
@@ -279,7 +290,8 @@ const route = '/api/paie/retenue';
           </div>
         </div>
         <p class="tiroir-texte" data-si="pret">
-          Le prêt cessera de se retenir. Si une paie validée l’a déjà retenu, l’écran refusera.
+          Le prêt cesse de se retenir jusqu’à son nouveau versement. Une paie l’a déjà retenu ? La personne attend son
+          argent : versez-le de nouveau sans tarder.
         </p>
         <Champ nom="date" libelle="Date du rejet ou de l’annulation" sorte="date" />
         <Champ

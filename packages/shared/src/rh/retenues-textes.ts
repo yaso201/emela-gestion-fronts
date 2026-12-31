@@ -59,7 +59,9 @@ export function direSuiviRetenue(r: Retenue): string {
     return `À partir de la paie ${direDeMois(r.first_month)}. Rien n’est retenu avant l’accord d’une autre personne.`;
   if (r.state === 'Rejete') return 'Rejetée : rien n’est retenu.';
   if (r.state === 'A verser')
-    return 'Approuvé, pas encore versé au salarié. La retenue commencera après le versement, jamais avant.';
+    return r.withheld
+      ? `À verser de nouveau. ${francs(r.withheld)} ont déjà été retenus : la personne attend son argent.`
+      : 'Approuvé, pas encore versé au salarié. La retenue commencera après le versement, jamais avant.';
   const pris = r.withheld ? `${francs(r.withheld)} retenus` : 'Rien n’est encore retenu';
   const reste = r.remaining ? `, reste ${francs(r.remaining)}` : '';
   if (r.state === 'Soldee') return `${pris} : tout est rendu.`;
