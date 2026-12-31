@@ -395,6 +395,14 @@ const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student
   {
     liste && liste.total > 0 && fin?.can_change && (
       <Tiroir geste="finir_reprise" titre="La fin de la reprise" bouton="Confirmer" route={ROUTE}>
+        {liste.unfinished > 0 && (
+          <p class="tiroir-texte" data-si="finir" data-inacheves>
+            <b>
+              {`${liste.unfinished} compte${s(liste.unfinished)} rest${liste.unfinished > 1 ? 'ent' : 'e'} à relire, ou à annoncer au campus.`}
+            </b>{' '}
+            Terminer les laisse ainsi. Relisez, et annoncez, d’abord.
+          </p>
+        )}
         <p class="tiroir-texte" data-si="reste">
           <b>{`${liste.left} compte${s(liste.left)} n’${liste.left > 1 ? 'ont' : 'a'} encore été relu${s(liste.left)} par personne.`}</b>{' '}
           Faux, ils ne pourront plus sortir de la reprise.

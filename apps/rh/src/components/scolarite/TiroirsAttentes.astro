@@ -1,0 +1,38 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import { ROUTE } from './lire';
+
+// Les tiroirs d'« Attentes », à la fin de la page : au-dessus du voile.
+---
+
+<Tiroir geste="confirmer_changement" titre="Confirmer ?" bouton="Confirmer" route={ROUTE}>
+  <p class="tiroir-texte" data-si="aller">
+    Vous avez lu les deux colonnes, et la pièce. L’ancienne scolarité s’arrête, la nouvelle naît, et ce qu’il a payé la
+    suit. Aucun argent ne bouge en caisse.
+  </p>
+  <p class="tiroir-texte" data-si="retour">
+    Il retrouve sa filière et son compte d’avant, au franc près. La nouvelle scolarité s’annule.
+  </p>
+</Tiroir>
+<Tiroir geste="confirmer_prise" titre="Confirmer ?" bouton="Confirmer" route={ROUTE}>
+  <p class="tiroir-texte" data-si="aller">
+    <b data-dit="payeur"></b> devra <b data-dit="somme"></b>, et l’étudiant le reste. Vous avez lu la convention, ou la
+    lettre qui l’engage.
+  </p>
+  <p class="tiroir-texte" data-si="retour">L’étudiant doit de nouveau toute sa scolarité. Prévenez-le.</p>
+</Tiroir>
+<Tiroir
+  geste="refuser_demande"
+  titre="Refuser, ou retirer, cette demande ?"
+  bouton="Refuser la demande"
+  route={ROUTE}
+  defait
+>
+  <p class="tiroir-texte">Rien ne change pour l’étudiant. La demande est close.</p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+</Tiroir>
+
+<script>
+  import '../paiement/navigateur';
+</script>

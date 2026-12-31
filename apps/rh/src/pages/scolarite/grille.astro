@@ -12,7 +12,7 @@ import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne, pageDemandee, ROUTE } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
-import { ETAT_TARIF, jour, lireGrille } from '@emela/shared/scolarite';
+import { anneeApres, ETAT_TARIF, jour, lireGrille } from '@emela/shared/scolarite';
 import type { Grille, Tarif } from '@emela/shared/scolarite';
 
 let grille: Grille | null = null;
@@ -68,6 +68,12 @@ const corrige = Boolean(grille?.can_edit);
           <button class="em-btn em-btn--secondary">Voir cette année</button>
           <a class="em-btn em-btn--ghost" href={`/scolarite/mauvais-prix?annee=${encodeURIComponent(annee)}`}>
             Frais à un autre prix
+          </a>
+          <a
+            class="em-btn em-btn--ghost"
+            href={`/scolarite/grille-suivante?annee=${encodeURIComponent(anneeApres(annee))}`}
+          >
+            Préparer {anneeApres(annee)}
           </a>
         </form>
       )

@@ -1,0 +1,24 @@
+---
+import Champ from '../paiement/Champ.astro';
+import { GENRES_PAYEUR } from '@emela/shared/scolarite';
+
+// La fiche d'un payeur : la même à l'ajout et à la correction.
+---
+
+<Champ nom="nom" libelle="Nom" aide="Tel qu’il doit paraître sur la facture." />
+<fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="qui il est">
+  <legend>Qui est-ce ?</legend>
+  {
+    GENRES_PAYEUR.map((g) => (
+      <label class="choix">
+        <input type="radio" name="genre" value={g} />
+        <span>{g}</span>
+      </label>
+    ))
+  }
+</fieldset>
+<Champ nom="contact" libelle="Personne à joindre" facultatif />
+<Champ nom="telephone" libelle="Téléphone" facultatif />
+<Champ nom="courriel" libelle="E-mail" facultatif />
+<Champ nom="ifu" libelle="IFU" facultatif aide="Il paraît sur la facture." />
+<Champ nom="adresse" libelle="Adresse" facultatif />

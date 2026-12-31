@@ -1,0 +1,180 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { jourCourant } from '../../components/paiement/jour';
+import { direPanne, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { cursus, lireCaisse, lirePayeur, MODE, nommer } from '@emela/shared/scolarite';
+import type { FichePayeur } from '@emela/shared/scolarite';
+
+const payeur = (Astro.url.searchParams.get('payeur') ?? '').trim();
+let p: FichePayeur | null = null;
+let moi = '';
+let refus = '';
+try {
+  p = await lirePayeur(payeur);
+  if (p.can_write) moi = (await lireCaisse()).cashier;
+} catch (e) {
+  refus = direPanne(e, 'virement');
+}
+const parts = p?.shares.filter((s) => s.outstanding_amount > 0) ?? [];
+const modes = ['Virement', 'Cheque', 'Especes', 'Mobile Money MTN', 'Mobile Money Moov'];
+const retour = `/scolarite/payeur?payeur=${encodeURIComponent(payeur)}`;
+---
+
+<Layout title="Enregistrer un paiement" page="scolarite-payeurs">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{p ? `Ce que ${p.payer_name} a payé` : 'Enregistrer un paiement'}</h1>
+        <p class="sub">Une seule ligne au relevé, répartie sur plusieurs étudiants. Elle se saisit une fois.</p>
+      </div>
+      <a class="em-btn em-btn--secondary" href={retour}>Revenir au payeur</a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {p && !p.can_write && <p class="bloc-note">Ce geste revient à la finance. La direction lit la fiche du payeur.</p>}
+    {
+      p?.can_write && parts.length === 0 && (
+        <p class="bloc-note">Il ne doit rien pour personne : il n’y a rien à répartir.</p>
+      )
+    }
+    {
+      p?.can_write && parts.length > 0 && (
+        <form class="rh-card bloc" data-repartir data-payeur={payeur} novalidate>
+          <h2>1. Le paiement</h2>
+          <div class="recherche">
+            <div class="em-field">
+              <label class="em-field-label" for="v-montant">
+                Montant reçu, en francs
+              </label>
+              <input class="em-input" id="v-montant" name="montant" inputmode="numeric" autocomplete="off" />
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="v-mode">
+                Comment ?
+              </label>
+              <select class="em-select" id="v-mode" name="mode">
+                {modes.map((m) => (
+                  <option value={m}>{MODE[m].nom}</option>
+                ))}
+              </select>
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="v-reference">
+                Numéro du virement, du chèque ou du reçu
+              </label>
+              <input class="em-input" id="v-reference" name="reference" autocomplete="off" />
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="v-jour">
+                Reçu le
+              </label>
+              <input class="em-input" type="date" id="v-jour" name="jour" value={jourCourant()} max={jourCourant()} />
+            </div>
+          </div>
+          <h2>2. La part de chacun</h2>
+          <div class="actions">
+            <button
+              type="button"
+              class="em-btn em-btn--secondary"
+              data-proposer
+              data-route="/api/scolarite/repartition"
+            >
+              Proposer une répartition
+            </button>
+          </div>
+          <p class="bloc-note">
+            Selon ce que chacun doit encore. Corrigez ligne à ligne si le payeur l’a dit autrement ; vide, l’étudiant ne
+            reçoit rien.
+          </p>
+          <ul class="lignes">
+            {parts.map((s) => (
+              <li>
+                <span class="qui">
+                  <b id={`n-${s.fee_name}`}>{nommer(s.student_name, s.student_id)}</b>
+                  <small>
+                    {s.student_id} · {cursus(s)} · reste {francs(s.outstanding_amount)}
+                  </small>
+                </span>
+                <input
+                  class="em-input part num"
+                  data-part={s.fee_name}
+                  data-reste={s.outstanding_amount}
+                  inputmode="numeric"
+                  autocomplete="off"
+                  aria-labelledby={`n-${s.fee_name}`}
+                />
+              </li>
+            ))}
+          </ul>
+          <p class="total" role="status" data-total />
+          <div class="actions">
+            <button type="button" class="em-btn em-btn--primary" data-relire>
+              Relire, puis enregistrer
+            </button>
+          </div>
+          <button type="button" data-ouvre="enregistrer_virement" hidden />
+        </form>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    p?.can_write && parts.length > 0 && (
+      <div data-vers={retour}>
+        <Tiroir geste="enregistrer_virement" titre="Enregistrer ce paiement" bouton="Enregistrer" route={ROUTE}>
+          <Cle compte={moi} />
+          <ul class="recap-parts" data-recap-parts />
+          <p class="tiroir-texte" data-dit="trop" />
+          <p class="tiroir-texte">
+            Vous avez l’avis de la banque sous les yeux, ou l’argent. Une autre personne dira ensuite qu’elle le voit au
+            relevé.
+          </p>
+        </Tiroir>
+      </div>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/virement';
+</script>
+
+<style>
+  .bloc h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .bloc h2 + .actions {
+    margin-top: 0;
+  }
+  .recherche {
+    margin-bottom: var(--space-6);
+  }
+  .part {
+    flex: 0 1 180px;
+    text-align: right;
+  }
+  .total {
+    margin: var(--space-4) 0;
+    font-weight: 600;
+  }
+  .recap-parts {
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    list-style: none;
+    font-size: var(--text-sm);
+  }
+  .recap-parts :global(li) {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    padding: var(--space-2) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+</style>

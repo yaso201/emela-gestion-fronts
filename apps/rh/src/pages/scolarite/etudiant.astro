@@ -2,11 +2,13 @@
 import '../../components/paie/blocs.css';
 import '../../components/paiement/paiement.css';
 import '../../components/scolarite/scolarite.css';
+import '../../components/ajustements/ajustements.css';
 import Layout from '../../layouts/RhLayout.astro';
 import Vide from '../../components/Vide.astro';
 import StatusBadge from '../../components/StatusBadge.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
 import Encaisser from '../../components/scolarite/Encaisser.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { jourCourant } from '../../components/paiement/jour';
@@ -14,23 +16,38 @@ import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire'
 import { francs, quand } from '@emela/shared/rh-data';
 import {
   cursus,
+  direChangement,
+  direCouvert,
   ETAT_ECHEANCE,
   ETAT_FRAIS,
   etatVersement,
   jour,
+  lireChangements,
   lireCompte,
+  lirePrisesEnCharge,
+  lireRelances,
   MODE,
   nomFrais,
   nomMode,
   POUR,
+  PRISE,
 } from '@emela/shared/scolarite';
-import type { Compte, Frais, Versement } from '@emela/shared/scolarite';
+import type { Changement, Compte, Frais, PriseEnCharge, Relance, Versement } from '@emela/shared/scolarite';
 
 const matricule = (Astro.url.searchParams.get('matricule') ?? '').trim();
 let compte: Compte | null = null;
+let changements: Changement[] = [];
+let prises: PriseEnCharge[] = [];
+let relances: Relance[] = [];
 let refus = '';
 try {
   compte = matricule ? await lireCompte(matricule) : null;
+  if (compte?.fees.length)
+    [changements, prises, relances] = await Promise.all([
+      lireChangements(matricule),
+      lirePrisesEnCharge(matricule),
+      lireRelances(matricule),
+    ]);
 } catch (e) {
   refus = direPanne(e, 'compte');
 }
@@ -80,6 +97,17 @@ const ditPar = fiche?.is_named && !fiche.is_confirmed && [
 ].filter(Boolean).join(', '); // prettier-ignore
 const closes = compte?.closed_modes ?? [];
 const recus = comptes.flatMap((f) => f.payments);
+const attend = (d: { status: string }) => d.status === 'À approuver' || d.status === 'Retrait à approuver';
+/** Ce qui attend une seconde personne sur ce frais : on le dit, on ne le redemande pas. */
+const enAttente = (f: Frais) => [...changements, ...prises].filter((d) => d.student_fee === f.name && attend(d));
+const change = (f: Frais) => changements.find((c) => c.new_fee === f.name && c.status === 'Appliqué');
+const prise = (f: Frais) =>
+  prises.find((p) => p.new_fee === f.covered_by?.fee_name && p.kind === 'Prise en charge' && p.status === 'Appliqué');
+const rendues = (f: Frais) => prises.filter((p) => p.student_fee === f.name && p.kind !== 'Prise en charge' && p.status === 'Appliqué' && p.can_undo); // prettier-ignore
+const papier = (quoi: string, de: string) => ({
+  'data-route': '/api/scolarite/document',
+  'data-document': json({ quoi, de }),
+});
 ---
 
 <Layout title={titre} page="scolarite">
@@ -110,6 +138,17 @@ const recus = comptes.flatMap((f) => f.payments);
               data-sujet={`Matricule ${matricule}`}
             >
               {fiche.is_named ? 'Corriger son nom' : 'Écrire son nom'}
+            </button>
+          )
+        }
+        {
+          comptes.length > 0 && (
+            <button
+              class="em-btn em-btn--secondary"
+              {...papier('situation', matricule)}
+              aria-label="Télécharger sa situation de compte"
+            >
+              Sa situation
             </button>
           )
         }
@@ -299,6 +338,90 @@ const recus = comptes.flatMap((f) => f.payments);
               Le reste compte {francs(f.unpaid_extra)} en plus : on les lui avait rendus sur un paiement revenu impayé.
             </p>
           )}
+          {f.replaced_by && (
+            <p class="bloc-note" data-remplace>
+              Il a changé de filière : sa scolarité est maintenant <a href={`#${f.replaced_by}`}>{f.replaced_by}</a>.
+              {f.can_pay ? 'Ce qu’il doit encore ici se paie ici.' : 'Rien d’autre ne s’encaisse ici.'}
+            </p>
+          )}
+          {change(f) && (
+            <p class="bloc-note" data-change>
+              Il a changé de filière le {jour(change(f)!.stop_date)} : {direChangement(change(f)!)}. Demandé par{' '}
+              {change(f)!.requested_by_name}, confirmé par {change(f)!.approved_by_name}.
+              {change(f)!.can_undo && (
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="defaire_changement"
+                  data-valeurs={json({ demande: change(f)!.name })}
+                  data-sujet={direChangement(change(f)!)}
+                >
+                  Défaire ce changement
+                </button>
+              )}
+            </p>
+          )}
+          {f.covered_by && (
+            <div class="couvert" data-couvert={f.covered_by.fee_name}>
+              <p>
+                <b>
+                  {f.covered_by.payer_name} prend en charge {francs(f.covered_by.due)}, en plus de ce compte.
+                </b>{' '}
+                {direCouvert(f.covered_by)}
+              </p>
+              {rendues(f).map((p) => (
+                <p>
+                  {PRISE[p.kind]} : {francs(p.amount)}, « {p.reason} ».
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="defaire_part"
+                    data-valeurs={json({ demande: p.name })}
+                    data-sujet={`${PRISE[p.kind]} : ${francs(p.amount)}`}
+                    aria-label={`Rendre au payeur les ${francs(p.amount)}`}
+                  >
+                    Le payeur la reprend
+                  </button>
+                </p>
+              ))}
+              <div class="actions">
+                <a
+                  class="em-btn em-btn--secondary em-btn--sm"
+                  href={`/scolarite/payeur?payeur=${encodeURIComponent(f.covered_by.payer)}`}
+                >
+                  Ouvrir le payeur
+                </a>
+                {!lit && !f.replaced_by && f.covered_by.outstanding > 0 && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="rendre_part"
+                    data-valeurs={json({ frais: f.name })}
+                    data-textes={json({ payeur: f.covered_by.payer_name, reste: francs(f.covered_by.outstanding) })}
+                    data-sujet={`${qui} : ${nomComplet(f)}`}
+                  >
+                    L’étudiant paiera à sa place
+                  </button>
+                )}
+                {!lit && !f.replaced_by && prise(f)?.can_undo && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="defaire_prise"
+                    data-valeurs={json({ demande: prise(f)!.name })}
+                    data-textes={json({ payeur: f.covered_by.payer_name, somme: francs(f.covered_by.due) })}
+                    data-sujet={`${f.covered_by.payer_name} : ${nomComplet(f)}`}
+                  >
+                    Le payeur se retire
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {enAttente(f).map((d) => (
+            <p class="bloc-note" data-en-attente={d.name}>
+              {d.status === 'À approuver' ? 'Demandé' : 'Retour en arrière demandé'} par{' '}
+              {d.status === 'À approuver' ? d.requested_by_name : d.undo_requested_by_name} :{' '}
+              {'new_program' in d ? direChangement(d) : `${d.payer_name} prend en charge ${francs(d.amount)}`}.{' '}
+              <a href="/scolarite/a-approuver">{d.is_mine ? 'Un collègue le confirme' : 'À confirmer'}</a>.
+            </p>
+          ))}
           <div class="actions">
             {f.can_pay && (
               <button
@@ -324,7 +447,7 @@ const recus = comptes.flatMap((f) => f.payments);
             )}
             {/* Soldé ou non : chaque frais a ses gestes. */}
             <span class="gestes" data-gestes-frais={f.name}>
-              {!lit && (
+              {!lit && !f.replaced_by && (
                 <>
                   <a
                     class="em-btn em-btn--secondary"
@@ -346,6 +469,40 @@ const recus = comptes.flatMap((f) => f.payments);
               )}
             </span>
           </div>
+          {!f.replaced_by && (
+            <details class="groupe" data-autres-gestes={f.name}>
+              <summary>Autres gestes</summary>
+              <div class="actions">
+                {f.paid_amount > 0 && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    {...papier('attestation', f.name)}
+                    aria-label={`Télécharger l’attestation de paiement : ${nomComplet(f)}`}
+                  >
+                    Attestation de paiement
+                  </button>
+                )}
+                {!lit && !f.covered_by && enAttente(f).length === 0 && (
+                  <a
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    href={vers('tiers', f)}
+                    aria-label={`Un tiers paie : ${nomComplet(f)}`}
+                  >
+                    Un tiers paie
+                  </a>
+                )}
+                {!lit && f.fee_category === 'Scolarite' && !arrete(f) && enAttente(f).length === 0 && (
+                  <a
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    href={vers('changer', f)}
+                    aria-label={`Changer de filière : ${nomComplet(f)}`}
+                  >
+                    Changer de filière
+                  </a>
+                )}
+              </div>
+            </details>
+          )}
 
           {f.instalments.length > 0 && (
             <>
@@ -528,6 +685,28 @@ const recus = comptes.flatMap((f) => f.payments);
       ))
     }
     {
+      relances.length > 0 && (
+        <details class="rh-card bloc groupe" data-relances>
+          <summary>Appels et rappels ({relances.length})</summary>
+          <ul class="lignes">
+            {relances.map((r) => (
+              <li>
+                <span class="qui">
+                  <b>
+                    {jour(r.sent_on)}, {r.channel.toLowerCase()}
+                  </b>
+                  <small>
+                    {r.answer && `« ${r.answer} »`} {r.sent_by_name && `par ${r.sent_by_name}`}
+                  </small>
+                </span>
+                <span class="combien num">{francs(r.late_amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )
+    }
+    {
       refaits.length > 0 && (
         <details class="rh-card bloc groupe">
           <summary>Comptes annulés ({refaits.length})</summary>
@@ -566,6 +745,54 @@ const recus = comptes.flatMap((f) => f.payments);
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
   {vivants.some((f) => f.can_pay) && <Encaisser modes={compte!.payment_modes} />}
+  {
+    vivants.some((f) => change(f)?.can_undo) && (
+      <Tiroir geste="defaire_changement" titre="Défaire ce changement" bouton="Demander le retour" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Il retrouve sa filière et son compte d’avant, au franc près. Un collègue de la finance le confirme.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+    )
+  }
+  {
+    !lit && vivants.some((f) => f.covered_by) && (
+      <>
+        <Tiroir
+          geste="rendre_part"
+          titre="L’étudiant paiera à sa place"
+          bouton="Lui demander cette somme"
+          route={ROUTE}
+        >
+          <Cle compte={compte!.cashier} />
+          <p class="tiroir-texte">
+            <b data-dit="payeur" /> doit encore <b data-dit="reste" />. Ce que vous écrivez ici passe à l’étudiant, avec
+            un nouveau délai : prévenez-le.
+          </p>
+          <Champ nom="montant" libelle="Combien, en francs" chiffres />
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+          <Champ nom="piece" libelle="Pièce" aide="La lettre du payeur, ou la décision de l’université." />
+        </Tiroir>
+        <Tiroir geste="defaire_prise" titre="Le payeur se retire" bouton="Demander le retrait" route={ROUTE} defait>
+          <p class="tiroir-texte">
+            Les <b data-dit="somme" /> de <b data-dit="payeur" /> reviennent à l’étudiant. Un collègue de la finance le
+            confirme. S’il a déjà payé une part, faites plutôt passer le reste à l’étudiant.
+          </p>
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        </Tiroir>
+        <Tiroir
+          geste="defaire_part"
+          titre="Rendre cette part au payeur"
+          bouton="La rendre au payeur"
+          route={ROUTE}
+          defait
+        >
+          <p class="tiroir-texte">Le payeur la doit de nouveau, et plus l’étudiant.</p>
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        </Tiroir>
+      </>
+    )
+  }
   {
     recus.some((v) => v.can_confirm) && (
       <Tiroir geste="confirmer" titre="Confirmer un versement" bouton="Confirmer : l’argent est là" route={ROUTE}>
@@ -750,5 +977,18 @@ const recus = comptes.flatMap((f) => f.payments);
   }
   .autre {
     flex: 1 1 100%;
+  }
+  .couvert {
+    margin-top: var(--space-4);
+    padding: var(--space-4) 0 0;
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+  }
+  .couvert p {
+    margin: 0 0 var(--space-3);
+    max-width: 68ch;
+  }
+  .bloc-note a {
+    text-decoration: underline;
   }
 </style>

@@ -1,0 +1,120 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import { CHOIX_PRIX, filiere, jour } from '@emela/shared/scolarite';
+import type { DeuxColonnes } from '@emela/shared/scolarite';
+
+// Ce qu'un changement de filière fait à son compte : avant, après, et ce qui ne suit pas.
+interface Props {
+  vue: DeuxColonnes;
+}
+const { vue: v } = Astro.props;
+const { before, after, third } = v;
+const tableaux = [
+  { titre: third ? 'L’étudiant' : '', avant: before, apres: after },
+  ...(third ? [{ titre: third.payer_name, avant: { ...third.before, credit: 0 }, apres: third.after }] : []),
+];
+const pert = [
+  ...v.lost.map((p) => `${p.kind.toLowerCase()} de ${francs(p.amount)}`),
+  ...v.lost_at_enrolment.map((nom) => `bourse « ${nom} »`),
+  ...(v.lost_promotion ? [`promotion de ${v.lost_promotion} %`] : []),
+];
+---
+
+{
+  tableaux.map((t) => (
+    <table class="em-table colonnes" data-colonnes={t.titre || 'L’étudiant'}>
+      <caption>{t.titre || 'Son compte'}</caption>
+      <thead>
+        <tr>
+          <td />
+          <th scope="col">Avant</th>
+          <th scope="col">Après</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Filière</th>
+          <td>{filiere(v.program, v.academic_level)}</td>
+          <td>{filiere(v.new_program, v.new_level)}</td>
+        </tr>
+        {t.apres.old_due > 0 && (
+          <tr>
+            <th scope="row">Dû pour l’ancienne</th>
+            <td class="num" />
+            <td class="num">{francs(t.apres.old_due)}</td>
+          </tr>
+        )}
+        <tr>
+          <th scope="row">{t.apres.old_due > 0 ? 'Dû pour la nouvelle' : 'Dû'}</th>
+          <td class="num">{francs(t.avant.due)}</td>
+          <td class="num">{francs(t.apres.due)}</td>
+        </tr>
+        <tr>
+          <th scope="row">Payé</th>
+          <td class="num">{francs(t.avant.paid)}</td>
+          <td class="num">{francs(t.apres.paid)}</td>
+        </tr>
+        <tr class="reste">
+          <th scope="row">Reste</th>
+          <td class="num">{francs(t.avant.outstanding)}</td>
+          <td class="num" data-reste-apres>
+            {francs(t.apres.outstanding)}
+          </td>
+        </tr>
+        {(t.avant.credit > 0 || t.apres.credit > 0) && (
+          <tr>
+            <th scope="row">Avoir à son nom</th>
+            <td class="num">{francs(t.avant.credit)}</td>
+            <td class="num">{francs(t.apres.credit)}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  ))
+}
+<p class="bloc-note">{CHOIX_PRIX[v.price_rule]} C’est une règle de l’université, la même pour tous.</p>
+{
+  v.instalments.length > 0 && (
+    <p class="bloc-note">
+      Ses échéances : {v.instalments.map((e) => `${francs(e.amount)} avant le ${jour(e.due_date)}`).join(' ; ')}.
+    </p>
+  )
+}
+{
+  pert.length > 0 && (
+    <p class="bloc-note" data-perdu>
+      <b>Ne suit pas : {pert.join(', ')}.</b> Si cela vaut encore, redemandez-le ensuite sur sa nouvelle scolarité.
+    </p>
+  )
+}
+
+<style>
+  .colonnes {
+    width: 100%;
+    max-width: 560px;
+    margin: var(--space-4) 0 0;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+  .colonnes caption {
+    text-align: left;
+    font-weight: 600;
+    padding-bottom: var(--space-2);
+  }
+  .colonnes th,
+  .colonnes td {
+    padding: var(--space-2) var(--space-3) var(--space-2) 0;
+    border-top: 1px solid var(--border-subtle);
+    text-align: right;
+    font-weight: 400;
+    background: none;
+  }
+  .colonnes th[scope='row'],
+  .colonnes thead td {
+    text-align: left;
+    color: var(--text-secondary);
+  }
+  .colonnes .reste td {
+    font-weight: 600;
+  }
+</style>

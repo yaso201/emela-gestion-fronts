@@ -71,7 +71,7 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Rembourser un étudiant</h1>
+        <h1>Rembourser</h1>
         <p class="sub">Une personne demande, une autre remet l’argent. L’écran le note : il n’envoie rien.</p>
       </div>
       {
@@ -203,7 +203,10 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
             <div class="bloc-tete">
               <div>
                 <h2 id="t-rendre">À rendre, pas encore demandé</h2>
-                <p>L’argent en trop des étudiants partis ou diplômés. Les autres le gardent à leur compte.</p>
+                <p>
+                  L’argent en trop des payeurs, et des étudiants partis ou diplômés. Les autres le gardent à leur
+                  compte.
+                </p>
               </div>
             </div>
             {aRendre.length === 0 && <p class="bloc-note">Personne n’attend.</p>}
@@ -245,7 +248,7 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
                 <h2 id="t-payes">Payés</h2>
                 <p>
                   {matricule
-                    ? 'Tous ceux de cet étudiant.'
+                    ? 'Tous ceux de ce compte.'
                     : `Depuis ${DEPUIS} jours. Un plus ancien : écrivez son matricule ci-dessous.`}
                 </p>
               </div>

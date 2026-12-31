@@ -29,6 +29,18 @@
   font-size: var(--text-base);
   margin: var(--space-5) 0 var(--space-2);
 }
+/* Un montant et ce qu'il est, dessous : à droite sur un grand écran, à la suite du nom sur un téléphone. */
+.combien > small {
+  display: block;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  white-space: normal;
+}
+@media (min-width: 761px) {
+  .combien:has(> small) {
+    text-align: right;
+  }
+}
 .combien.moins {
   color: var(--text-secondary);
 }

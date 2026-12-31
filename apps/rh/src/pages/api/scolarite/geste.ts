@@ -24,7 +24,8 @@ export const prerender = false;
 const TEXTES = [
   'frais', 'montant', 'mode', 'reference', 'versement', 'motif', 'jour', 'arrete', 'piece', 'demande', 'niveau', 'paiement',
   'annee', 'debut', 'fin', 'tarif', 'lu', 'programme', 'droits', 'scolarite', 'acompte', 'matricule', 'caissier', 'cause',
-  'remise', 'issue', 'nom', 'prenoms', 'naissance', 'telephone', 'papier',
+  'remise', 'issue', 'nom', 'prenoms', 'naissance', 'telephone', 'papier', 'cle', 'payeur', 'genre', 'contact', 'courriel',
+  'ifu', 'adresse', 'virement', 'absence', 'hausse', 'hausse_droits', 'dates', 'statut',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -35,17 +36,30 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const corps: CorpsScolarite = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
   corps.vu = lu?.vu === true;
   corps.sans_droits = lu?.sans_droits === true;
+  corps.sans_suite = lu?.sans_suite === true;
   corps.liste = Array.isArray(lu?.liste) ? lu.liste.map(texte).filter(Boolean) : undefined;
   corps.prix = Object.fromEntries(Object.entries(lu?.prix ?? {}).map(([frais, somme]) => [frais, texte(somme)]));
+  corps.parts = Object.fromEntries(
+    Object.entries(lu?.parts ?? {})
+      .map(([frais, somme]): [string, string] => [frais, texte(somme).replace(/\s/g, '')])
+      .filter(([, somme]) => somme && somme !== '0'),
+  );
   // « 100 000 » : on ôte les espaces, on refuse le reste. Une virgule deviendrait cent fois la somme.
   // Seule une caisse se compte en moins : un jour où il en sort plus qu'il n'en entre.
-  const forme = lu?.geste === 'compter' ? /^-?\d{1,9}$/ : /^\d{1,9}$/;
+  const forme = ['compter', 'compter_absent'].includes(lu?.geste) ? /^-?\d{1,9}$/ : /^\d{1,9}$/;
   for (const cle of ['montant', 'droits', 'scolarite'] as const) {
     corps[cle] = corps[cle]?.replace(/\s/g, '').replace(/^[−–]/, '-');
     if (corps[cle] && !forme.test(corps[cle]))
       return repondre({ error: 'Écrivez le montant en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
   }
   const { geste } = lu ?? {};
+  if (Object.values(corps.parts).some((somme) => !/^\d{1,9}$/.test(somme)))
+    return repondre({ error: 'Écrivez chaque part en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
+  for (const cle of ['hausse', 'hausse_droits'] as const) {
+    corps[cle] = corps[cle]?.replace(',', '.').replace(/\s|%/g, '').replace(/^[−–]/, '-');
+    if (corps[cle] && !/^-?\d{1,2}(\.\d)?$/.test(corps[cle]))
+      return repondre({ error: 'Une hausse s’écrit en pour cent : 5, ou 2,5. Rien n’est parti.' }, 400);
+  }
   try {
     if (geste === 'imputer' && corps.matricule && !corps.frais) {
       const trouve = await droitsDe(corps.matricule, corps.annee);

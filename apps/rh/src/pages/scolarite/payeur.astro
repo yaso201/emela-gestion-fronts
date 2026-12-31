@@ -1,0 +1,325 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChampsPayeur from '../../components/scolarite/ChampsPayeur.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { cursus, jour, lirePayeur, MODE, nommer, nomMode } from '@emela/shared/scolarite';
+import type { FichePayeur, Virement } from '@emela/shared/scolarite';
+
+const payeur = (Astro.url.searchParams.get('payeur') ?? '').trim();
+let p: FichePayeur | null = null;
+let refus = '';
+try {
+  p = await lirePayeur(payeur);
+} catch (e) {
+  refus = direPanne(e, 'payeur');
+}
+const json = JSON.stringify;
+const ici = `payeur=${encodeURIComponent(payeur)}`;
+const annees = [...new Set((p?.shares ?? []).map((s) => s.academic_year))];
+const ecrit = Boolean(p?.can_write);
+const annule = (v: Virement) => v.payment_status === 'Cancelled';
+const etat = (v: Virement) =>
+  annule(v)
+    ? { variant: 'neutral', label: v.is_unpaid ? 'Revenu impayé' : 'Annulé' }
+    : v.is_seen
+      ? { variant: 'success', label: 'Vu au relevé' }
+      : v.to_see
+        ? { variant: 'warning', label: 'Pas encore vu à la banque' }
+        : { variant: 'success', label: 'Encaissé' };
+const attend = (v: Virement) => ecrit && !annule(v) && Boolean(v.transfer);
+const sujet = (v: Virement) => `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, n° ${v.reference}`;
+const coordonnees = [p?.contact_name, p?.phone, p?.email, p?.tax_id && `IFU ${p.tax_id}`].filter(Boolean).join(' · ');
+---
+
+<Layout title={p?.payer_name ?? 'Payeur'} page="scolarite-payeurs">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{p?.payer_name ?? 'Payeur'}</h1>
+        {p && <p class="sub">{[p.kind, coordonnees].filter(Boolean).join(' · ')}</p>}
+      </div>
+      <div class="actions">
+        {
+          ecrit && (
+            <button
+              class="em-btn em-btn--ghost"
+              data-ouvre="corriger_payeur"
+              data-valeurs={json({ payeur })}
+              data-remplis={json({
+                nom: p!.payer_name,
+                contact: p!.contact_name,
+                telephone: p!.phone,
+                courriel: p!.email,
+                ifu: p!.tax_id,
+                adresse: p!.address,
+              })}
+              data-genre={p!.kind}
+              data-coches={p!.is_active ? '' : 'sans_suite'}
+            >
+              Corriger sa fiche
+            </button>
+          )
+        }
+        <a class="em-btn em-btn--secondary" href="/scolarite/payeurs">Tous les payeurs</a>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      p && (
+        <>
+          <section class="rh-card bloc" aria-label="Où en est-il">
+            <dl class="sommes">
+              <div>
+                <dt>Dû</dt>
+                <dd class="num" data-somme="du">
+                  {francs(p.due)}
+                </dd>
+              </div>
+              <div>
+                <dt>Payé</dt>
+                <dd class="num" data-somme="paye">
+                  {francs(p.paid)}
+                </dd>
+              </div>
+              <div>
+                <dt>Reste</dt>
+                <dd class="num" data-somme="reste">
+                  {francs(p.outstanding)}
+                </dd>
+              </div>
+            </dl>
+            {p.late_since && (
+              <p class="bloc-note">
+                {francs(p.late_amount)} en retard, depuis le {jour(p.late_since)}. Ses étudiants, eux, ne sont pas en
+                retard pour cela.
+              </p>
+            )}
+            <div class="actions" data-zone-refus>
+              {ecrit && p.outstanding > 0 && (
+                <a class="em-btn em-btn--primary" href={`/scolarite/virement?${ici}`}>
+                  Enregistrer son paiement
+                </a>
+              )}
+              {annees.map((annee) => (
+                <button
+                  class="em-btn em-btn--secondary"
+                  data-route="/api/scolarite/document"
+                  data-document={json({ quoi: 'facture', de: payeur, annee })}
+                >
+                  Télécharger la facture {annee}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section class="rh-card bloc" aria-labelledby="t-parts">
+            <div class="bloc-tete">
+              <h2 id="t-parts">Ses étudiants</h2>
+            </div>
+            {p.shares.length === 0 && (
+              <Vide title="Il ne prend encore personne en charge" icon="i-users">
+                Ouvrez le <a href="/scolarite">compte d’un étudiant</a>, puis « Un tiers paie ».
+              </Vide>
+            )}
+            <ul class="lignes">
+              {p.shares.map((s) => (
+                <li data-part={s.fee_name}>
+                  <span class="qui">
+                    <b>
+                      <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(s.student_id)}`}>
+                        {nommer(s.student_name, s.student_id)}
+                      </a>
+                    </b>
+                    <small>
+                      {s.student_id} · {cursus(s)}
+                    </small>
+                    <small>L’étudiant, lui, doit encore {francs(s.student_outstanding)}</small>
+                  </span>
+                  <span class="combien num">
+                    {francs(s.outstanding_amount)}
+                    <small>reste, sur {francs(s.grand_total)}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {p.credits.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="t-avoirs">
+              <div class="bloc-tete">
+                <h2 id="t-avoirs">Payé en trop</h2>
+              </div>
+              <p class="bloc-note seul">
+                Cet argent est au payeur, jamais à l’étudiant. Il se pose sur un autre de ses étudiants, ou il se rend.
+              </p>
+              <ul class="lignes">
+                {p.credits.map((c) => (
+                  <li data-avoir={c.credit_note}>
+                    <span class="qui">
+                      <b>{c.credit_note}</b>
+                      <small>Payé pour {c.student_name ?? c.fee_name}</small>
+                    </span>
+                    <span class="combien num">{francs(c.available)}</span>
+                    {ecrit && (
+                      <span class="etat">
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={`/scolarite/avoirs?matricule=${encodeURIComponent(payeur)}`}
+                          aria-label={`Pour un autre étudiant, l’avoir ${c.credit_note}`}
+                        >
+                          Pour un autre étudiant
+                        </a>
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={`/scolarite/rembourser?matricule=${encodeURIComponent(payeur)}`}
+                          aria-label={`Rendre au payeur l’avoir ${c.credit_note}`}
+                        >
+                          Rendre au payeur
+                        </a>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="t-virements">
+            <div class="bloc-tete">
+              <h2 id="t-virements">Ses paiements</h2>
+            </div>
+            {p.transfers.length === 0 && <p class="bloc-note seul">Rien encore.</p>}
+            <ul class="lignes">
+              {p.transfers.map((v) => (
+                <li data-virement={v.transfer ?? v.reference}>
+                  <span class="qui">
+                    <b class:list={{ barre: annule(v) }}>
+                      {jour(v.received_on)}, {nomMode(v.payment_mode)}
+                    </b>
+                    <small>
+                      N° {v.reference} · {v.students} étudiant{v.students > 1 && 's'}
+                      {v.cancellation_reason && ` · « ${v.cancellation_reason} »`}
+                    </small>
+                  </span>
+                  <span class="combien num">{francs(v.amount)}</span>
+                  <span class="etat">
+                    <StatusBadge variant={etat(v).variant} sm>
+                      {etat(v).label}
+                    </StatusBadge>
+                    {attend(v) && v.by_other && v.to_see && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="voir_virement"
+                        data-valeurs={json({ virement: v.transfer })}
+                        data-sujet={sujet(v)}
+                        aria-label={`Je l’ai vu au relevé : ${sujet(v)}`}
+                      >
+                        Je l’ai vu au relevé
+                      </button>
+                    )}
+                    {attend(v) && v.by_other && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="annuler_virement"
+                        data-valeurs={json({ virement: v.transfer })}
+                        data-traits={v.payment_mode === 'Especes' ? '' : 'impayable'}
+                        data-sujet={sujet(v)}
+                        aria-label={`Annuler : ${sujet(v)}`}
+                      >
+                        Annuler
+                      </button>
+                    )}
+                  </span>
+                  {attend(v) && !v.by_other && (
+                    <small class="autre">
+                      C’est vous qui l’avez saisi : un collègue le cherche au relevé, ou l’annule.
+                    </small>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    ecrit && (
+      <Tiroir geste="corriger_payeur" titre="Corriger sa fiche" bouton="Enregistrer" route={ROUTE}>
+        <ChampsPayeur />
+        <label class="choix">
+          <input type="checkbox" name="sans_suite" />
+          <span>
+            Ne plus lui confier de nouvel étudiant
+            <small>Ce qu’il doit déjà reste dû.</small>
+          </span>
+        </label>
+      </Tiroir>
+    )
+  }
+  {
+    p?.transfers.some(attend) && (
+      <>
+        <Tiroir geste="voir_virement" titre="Vu au relevé" bouton="Je l’ai vu" route={ROUTE}>
+          <Champ
+            nom="piece"
+            libelle="Où l’avez-vous lu ?"
+            aide="La date et le numéro de la ligne, sur le relevé de la banque ou de l’opérateur."
+          />
+          <p class="tiroir-texte">
+            Le relevé montre une seule ligne, du montant entier. Un autre montant ? Ne validez pas.
+          </p>
+        </Tiroir>
+        <Tiroir geste="annuler_virement" titre="Annuler ce paiement" bouton="Tout annuler" route={ROUTE} defait>
+          <p class="tiroir-texte">Il s’annule pour tous ses étudiants à la fois, ou pour aucun.</p>
+          <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qui s’est passé">
+            <legend>Que s’est-il passé ?</legend>
+            <label class="choix">
+              <input type="radio" name="cause" value="erreur" />
+              <span>
+                <b>Mal saisi, ou mal réparti</b>
+                <small>L’argent est bien là : il se ressaisit ensuite, juste.</small>
+              </span>
+            </label>
+            <div data-si="impayable">
+              <label class="choix">
+                <input type="radio" name="cause" value="impaye" />
+                <span>
+                  <b>Il est revenu impayé</b>
+                  <small>La banque ne l’a pas crédité : le payeur doit de nouveau cette somme.</small>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <Champ nom="motif" libelle="Précisez" sorte="long" aide="Cette phrase reste au dossier." />
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/payeur';
+</script>
+
+<style>
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .qui a {
+    text-decoration: underline;
+  }
+  .autre {
+    flex: 1 1 100%;
+  }
+</style>
