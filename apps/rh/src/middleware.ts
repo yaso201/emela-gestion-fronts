@@ -116,6 +116,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
   '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
+  // Un classeur entier de personnes et de salaires : l'administrateur seul, comme au serveur.
+  '/reprise': ['admin'],
+  '/reprise/fiche': ['admin'],
   // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
   '/parametres': ['admin', 'gestion_sm', 'dir'],
   '/audit-acces': ['admin', 'dir'],
@@ -138,6 +141,9 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/contrats/suspendre': ['gest_rh', 'admin'],
   '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/reprise/geste': ['admin'],
+  '/api/reprise/etat': ['admin'],
+  '/api/reprise/document': ['admin'],
   '/api/liaisons/geste': ['finance', 'gest_rh', 'admin'], // le serveur tranche selon ce qui se rejoue
   // La RH propose, la direction approuve, la RH ou la paie applique : le serveur tranche geste par geste.
   '/api/contrats/avenant': ['gest_rh', 'paie', 'dir', 'admin'],
@@ -204,6 +210,7 @@ const API_FERMEES = [
   '/api/paiement/',
   '/api/primes/',
   '/api/contrats/',
+  '/api/reprise/',
   '/api/separations/',
   '/api/absences/',
   '/api/augmentations/',
