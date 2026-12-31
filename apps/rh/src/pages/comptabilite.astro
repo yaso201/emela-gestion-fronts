@@ -62,8 +62,8 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
               </span>
               {depenses.count > 0 && (
                 <p>
-                  {ligne(depenses.count, 'facture')}, la plus ancienne du {dateFr(depenses.oldest)}
-                  {depenses.late > 0 && `, ${ligne(depenses.late, 'en retard', 'en retard')}`}.
+                  {ligne(depenses.count, 'facture')}, la plus ancienne du{' '}
+                  {`${dateFr(depenses.oldest)}${depenses.late > 0 ? `, ${depenses.late} en retard` : ''}.`}
                   {!lit && depenses.mine > 0 && ` Vous en avez saisi ${depenses.mine} : une autre personne les paie.`}
                 </p>
               )}
