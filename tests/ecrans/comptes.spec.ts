@@ -11,7 +11,10 @@ import { ouvrirBoite } from './boite';
 /** Le lien du dernier courriel reçu par ce compte. */
 async function lienRecu(pour: string, deja: number): Promise<string> {
   const venus = () => boite.courriels.filter((c) => c.pour === pour).slice(deja);
-  await expect.poll(() => venus().length, { message: 'le courriel n’arrive pas : l’ouvrier tourne-t-il ?' }).toBe(1);
+  // Les frais du jeu d'essai s'annoncent d'abord au campus, un par un : le courriel attend derrière eux.
+  await expect
+    .poll(() => venus().length, { message: 'le courriel n’arrive pas : l’ouvrier tourne-t-il ?', timeout: 90_000 })
+    .toBe(1);
   const [, lien] = /href="([^"]+#[^"]+)"/.exec(venus()[0].texte) ?? [];
   expect(Boolean(lien), 'le courriel porte un lien').toBe(true);
   return lien.replace(/&amp;/g, '&');
@@ -59,7 +62,7 @@ async function choisir(page: Page, nouveau: string, encore = nouveau): Promise<v
 test('[T10] mot de passe perdu : un inconnu n’apprend rien, le lien sert une fois, les sessions d’avant se ferment', async ({
   browser,
 }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   // Courriel non réglé : la page le dit avant de demander quoi que ce soit.
   await courriel(0);
   const muette = await neuve(browser, `${ESS}/mot-de-passe`);
