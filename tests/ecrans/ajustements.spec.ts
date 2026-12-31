@@ -112,7 +112,7 @@ async function arreter(b: Browser, cle: string, jours: number): Promise<void> {
 
 // ------------------------------------------------------------------ G1 : les six étudiants
 
-test('[A] une remise de 100 000 F attend la direction, puis baisse le dû ; le surplus devient un avoir', async ({
+test('[S11] une remise de 100 000 F attend la direction, puis baisse le dû ; le surplus devient un avoir', async ({
   browser,
 }) => {
   expect(await etat('A')).toEqual([600_000, 600_000, 0, 0]);
@@ -130,7 +130,7 @@ test('[A] une remise de 100 000 F attend la direction, puis baisse le dû ; le s
   expect(await etat('A')).toEqual([500_000, 500_000, 0, 100_000]);
 });
 
-test('[B] une bourse tardive : le serveur la calcule, plafond compris, et une autre personne la valide', async ({
+test('[S11] une bourse tardive : le serveur la calcule, plafond compris, et une autre personne la valide', async ({
   browser,
 }) => {
   expect(await etat('B')).toEqual([420_000, 200_000, 220_000, 0]);
@@ -147,7 +147,7 @@ test('[B] une bourse tardive : le serveur la calcule, plafond compris, et une au
   expect(await etat('B')).toEqual([300_000, 200_000, 100_000, 0]);
 });
 
-test('[C] une pénalité s’applique tout de suite, puis se défait', async ({ browser }) => {
+test('[S11] une pénalité s’applique tout de suite, puis se défait', async ({ browser }) => {
   const p = await page(browser, DEMANDEUR, '/scolarite/ajuster?matricule=RF-G17-C');
   await p.getByRole('button', { name: /^Ajouter une pénalité : Scolarité/ }).click();
   await dansTiroir(p).getByLabel('Montant à ajouter').fill('10000');
@@ -170,7 +170,9 @@ for (const [cle, jours, attendu, part] of [
   ['D2', 0, [300_000, 300_000, 0, 100_000], 'au premier semestre'],
   ['D3', 90, [600_000, 400_000, 200_000, 0], 'au second semestre'],
 ] as const)
-  test(`[${cle}] un départ ${part} : proposé, confirmé, et le dû devient la part du barème`, async ({ browser }) => {
+  test(`[S12] ${cle}, un départ ${part} : proposé, confirmé, et le dû devient la part du barème`, async ({
+    browser,
+  }) => {
     await arreter(browser, cle, jours);
     expect(await etat(cle)).toEqual(attendu);
     const p = await page(browser, DEMANDEUR, `/scolarite/arrets?matricule=RF-G17-${cle}`);
@@ -190,7 +192,7 @@ async function demander(p: Page, cle: string, montant?: string): Promise<void> {
   await envoyer(p, 'Demander');
 }
 
-test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, sans jamais dire l’argent rentré avant', async ({
+test('[S13] rembourser : trois signatures, puis une erreur reprise en deux temps, sans jamais dire l’argent rentré avant', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -268,7 +270,7 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   for (const p of [direction, demandeur, collegue, reste]) await p.context().close();
 });
 
-test('[F] un avoir paie l’année suivante : ni caisse, ni reçu ; puis se défait', async ({ browser }) => {
+test('[S11] un avoir paie l’année suivante : ni caisse, ni reçu ; puis se défait', async ({ browser }) => {
   expect(await etat('F')).toEqual([600_000, 600_000, 0, 50_000]);
   const p = await page(browser, DEMANDEUR, '/scolarite/avoirs?matricule=RF-G17-F');
   await p.getByRole('button', { name: /^Payer Scolarité 2027-2028/ }).click();
@@ -326,7 +328,7 @@ test('le compte de l’étudiant mène à chaque geste, frais par frais, soldé 
 
 // ------------------------------------------------------------------ il revient
 
-test('[H] il revient : la page nomme l’argent déjà rendu, sa date, et les demandes qui tombent', async ({
+test('[S12] il revient : la page nomme l’argent déjà rendu, sa date, et les demandes qui tombent', async ({
   browser,
 }) => {
   test.setTimeout(90_000);

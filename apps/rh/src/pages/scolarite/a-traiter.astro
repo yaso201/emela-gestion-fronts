@@ -70,13 +70,15 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                   <span class="qui">
                     <b>{TACHE[t.kind].titre}</b>
                     <small>
-                      {qui(t)}
+                      {t.kind === 'remise' ? t.written_by : qui(t)}
                       {t.since && ` · depuis le ${jour(t.since)}`}
                       {t.payment_mode && ` · ${nomMode(t.payment_mode)}`}
                       {t.program && ` · ${t.program} ${t.academic_year ?? ''}`}
                     </small>
                   </span>
-                  {t.amount != null && <span class="combien num">{francs(t.amount)}</span>}
+                  {t.amount != null && !(t.step === 'voir' && t.can_act) && (
+                    <span class="combien num">{francs(t.amount)}</span>
+                  )}
                   <div class="recit">
                     <p>{TACHE[t.kind].passe(t)}</p>
                     <p>
@@ -120,6 +122,26 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                           Rejouer la demande
                         </button>
                       )}
+                      {t.can_act && t.kind === 'banque' && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="vu_au_releve"
+                          data-valeurs={json({ versement: t.name })}
+                          data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}, n° ${t.reference}`}
+                          aria-label={`Je l’ai vu au relevé : ${qui(t)}, n° ${t.reference}`}
+                        >
+                          Je l’ai vu au relevé
+                        </button>
+                      )}
+                      {t.kind === 'remise' && (
+                        <a
+                          class={`em-btn em-btn--${t.can_act ? 'primary' : 'secondary'} em-btn--sm`}
+                          href="/scolarite/banque"
+                          aria-label={`Aller à la page Banque : ${t.reference ? `bordereau ${t.reference}` : `caisse de ${t.written_by}`}`}
+                        >
+                          Aller à la page Banque
+                        </a>
+                      )}
                       {t.can_act && t.kind === 'acompte' && (
                         <button
                           class="em-btn em-btn--primary em-btn--sm"
@@ -146,6 +168,9 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                         </a>
                       )}
                     </div>
+                    {t.kind === 'banque' && !t.can_act && !lit && (
+                      <p>C’est vous qui l’avez écrit : une autre personne le cherche au relevé.</p>
+                    )}
                     {t.needs_manager && !t.can_act && !lit && (
                       <p>
                         Ce rattachement revient au responsable de la finance, s’il n’a pas saisi ce paiement lui-même.
@@ -179,6 +204,14 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
             libelle="La pièce qui le prouve"
             aide="La ligne du relevé, le numéro de la transaction, ou le reçu de caisse."
           />
+        </Tiroir>
+        <Tiroir geste="vu_au_releve" titre="Vu au relevé" bouton="Je l’ai vu" route={ROUTE}>
+          <Champ
+            nom="piece"
+            libelle="Où l’avez-vous lu ?"
+            aide="La date et le numéro de la ligne, sur le relevé de la banque ou de l’opérateur."
+          />
+          <p class="tiroir-texte">Le numéro et le montant sont les mêmes que ci-dessus. Sinon, ne validez pas.</p>
         </Tiroir>
         <Tiroir geste="rejouer_inscription" titre="Rejouer une inscription" bouton="Rejouer la demande" route={ROUTE}>
           <Champ
