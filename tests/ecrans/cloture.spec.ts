@@ -128,7 +128,7 @@ test('l’AIB du mois : chaque facture dans son sens, une écriture expliquée p
   await ecriture.getByRole('button', { name: /^Expliquer/ }).click();
   await tiroir(chef).locator('[name="motif"]').fill('Retenue oubliée sur une facture fictive');
   await envoyer(chef, 'expliquer_aib');
-  await expect(ecriture).toContainText('Elle est expliquée : Retenue oubliée');
+  await expect(ecriture).toContainText('Expliqué par une autre personne : Retenue oubliée');
   expect(await du()).toBe(avant + 7000);
 });
 

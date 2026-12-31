@@ -61,7 +61,9 @@ const { lu, annee, annees, exercice } = Astro.props;
                       <b>{l.employee_name}</b>
                       <small>{direReleve(l)}</small>
                       <small>
-                        Brut {francs(l.totals.gross)}, CNSS {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
+                        Brut {francs(l.totals.gross)}
+                        {l.totals.advance > 0 && `, avancé pour la CNSS ${francs(l.totals.advance)}`}, CNSS{' '}
+                        {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
                       </small>
                       {l.gap !== null && l.gap !== 0 && <small>{direEcartImpot(l.gap)}</small>}
                     </span>

@@ -3,7 +3,7 @@
    ============================================================ */
 import type { RefusServeur } from '../erreurs';
 import type { RefusDit } from './paie-textes';
-import type { Exercice, LigneReleves } from './client/cloture';
+import type { EcritureAib, Exercice, LigneReleves } from './client/cloture';
 import { francs } from './paiement-textes';
 
 const jour = (iso: string): string => iso.slice(0, 10).split('-').reverse().join('/');
@@ -67,3 +67,12 @@ export function direReleve(l: LigneReleves): string {
 /** L'impôt refait sur l'année. `gap` = retenu moins dû : positif, on a trop retenu. */
 export const direEcartImpot = (gap: number): string =>
   `Impôt refait sur l’année : ${francs(Math.abs(gap))} ${gap > 0 ? 'retenus en trop' : 'de moins retenus que dû'}. Rien n’est retenu ni rendu : à confirmer par l’expert.`;
+
+/** Une pièce au compte de l'AIB, sans facture : le seul geste qui sort ce mois de l'attente. */
+export function direEcritureAib(o: EcritureAib): string {
+  if (o.reason) return `Expliqué par une autre personne : ${o.reason}`;
+  if (!o.attach) return 'Le paiement attend : une autre personne que son auteur dit pourquoi, ou la pièce s’annule.';
+  return o.voucher_type === 'Payment Entry'
+    ? 'Cet argent est déjà sorti, et ce paiement ne se rattache pas : annulez-le, puis payez l’AIB d’ici.'
+    : 'L’AIB est déjà payé par cette écriture : une autre personne que son auteur la rattache à son mois, plus haut.';
+}

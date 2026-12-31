@@ -1,5 +1,5 @@
 ---
-import { deMois, francs, LES_MOIS, quand } from '@emela/shared/rh-data';
+import { deMois, direEcritureAib, francs, LES_MOIS, quand } from '@emela/shared/rh-data';
 import type { Mois, MoisAib } from '@emela/shared/rh-data';
 
 // L'AIB du mois, facture par facture : retenu, il se doit à l'État ; ajouté par le vendeur, il est une avance sur notre impôt.
@@ -69,15 +69,10 @@ const sens =
             <div class={`em-alert em-alert--${o.reason ? 'info' : 'error'} avis`} data-ecriture-aib={o.voucher_no}>
               <div class="em-alert-body">
                 <div class="em-alert-text">
-                  L’écriture {o.voucher_no}, du {quand(o.day)}, {o.amount > 0 ? 'porte' : 'sort'}{' '}
-                  {francs(Math.abs(o.amount))} sans facture.{' '}
-                  {o.reason
-                    ? `Elle est expliquée : ${o.reason}`
-                    : o.amount > 0
-                      ? 'Le paiement attend : une autre personne que son auteur dit pourquoi, ou elle s’annule.'
-                      : 'Si elle a payé l’AIB, rattachez-la à son mois, plus haut ; sinon, une autre personne que son auteur dit pourquoi.'}
+                  {o.voucher_type === 'Payment Entry' ? 'Le paiement' : 'L’écriture'} {o.voucher_no}, du {quand(o.day)},{' '}
+                  {o.amount > 0 ? 'porte' : 'sort'} {francs(Math.abs(o.amount))} sans facture. {direEcritureAib(o)}
                 </div>
-                {!o.reason && explique && o.voucher_type === 'Journal Entry' && (
+                {!o.reason && !o.attach && explique && (
                   <button
                     class="em-btn em-btn--secondary em-btn--sm"
                     data-ouvre="expliquer_aib"
