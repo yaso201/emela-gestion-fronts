@@ -224,7 +224,11 @@ const rouvrable =
           defait
         >
           <Champ nom="motif" libelle="Pourquoi les annuler ?" sorte="long" />
-          <p class="tiroir-texte">Aucune de ces séances ne sera payée. L’état reste au dossier, avec votre motif.</p>
+          <p class="tiroir-texte">
+            {etat?.lines.some((l) => l.campus?.state === 'Realisee')
+              ? 'Ce que vous avez tapé ne sera pas payé. Mais le campus dit que des cours ont eu lieu : ils reviennent aussitôt dans de nouvelles heures, à certifier. Pour qu’un cours ne se paie pas, le campus l’annule.'
+              : 'Aucune de ces séances ne sera payée. L’état reste au dossier, avec votre motif.'}
+          </p>
         </Tiroir>
       </>
     )

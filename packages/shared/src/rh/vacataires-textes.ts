@@ -147,7 +147,7 @@ export function direRetour(statut: string): { suite?: string; refus?: string } {
 
 const FAIT: Record<string, string> = {
   rouvrir: 'Heures rouvertes : corrigez-les, puis elles se certifient de nouveau',
-  annuler_heures: 'Heures annulées : ce mois est libre',
+  annuler_heures: 'Heures annulées. Ce que le campus dit fait, s’il y en a, revient à certifier',
   relire_campus: 'Séances relues. Ce qui manque encore est resté dans « Ce qui attend »',
   choisir_filiere: 'Filière choisie : elle vaut pour toutes les séances de ce code, et pour les suivantes',
   garder_signe: 'Ce qui est signé reste. Votre motif est gardé avec la séance',
