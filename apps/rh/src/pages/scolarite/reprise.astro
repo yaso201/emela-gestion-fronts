@@ -169,7 +169,7 @@ const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student
                         data-ouvre="retirer_repris"
                         data-valeurs={json({ matricule: r.student_id })}
                         data-sujet={qui(r)}
-                        aria-label={`Retirer de la reprise : ${nommer(r.student_name, r.student_id)}`}
+                        aria-label={`C’est faux : retirer de la reprise, ${nommer(r.student_name, r.student_id)}`}
                       >
                         C’est faux
                       </button>
