@@ -209,10 +209,16 @@ export const direFaitAjustement = (geste: string, r: ReponseAjustement, c: Corps
   FAIT[geste](r, c);
 
 /** L'arrêt défait a emporté des demandes de remboursement, et l'argent déjà rendu manque de nouveau. */
-export const direDemandesTombees = (tombees: Remboursement[]): string =>
-  tombees.length
-    ? `Demandes de remboursement annulées : ${tombees.map((r) => `${r.name}, ${francs(r.refund_amount)}`).join(' ; ')}. Ne les payez pas.`
+const nommerRendus = (l: Remboursement[]): string => l.map((r) => `${r.name}, ${francs(r.refund_amount)}`).join(' ; ');
+export const direDemandesTombees = (l: Remboursement[]): string =>
+  l.length ? `Demandes de remboursement annulées : ${nommerRendus(l)}. Ne les payez pas.` : '';
+/** Payée pendant qu'on défaisait l'arrêt : elle n'est pas tombée, et son argent est dehors. */
+export const direPayesEntreTemps = (l: Remboursement[]): string =>
+  l.length
+    ? `Payé pendant ce temps : ${nommerRendus(l)}. Cet argent est dehors, et il fait partie de ce qui reste à payer.`
     : '';
+export const direSansReponse = (l: Remboursement[]): string =>
+  l.length ? `À vérifier avant de payer quoi que ce soit, à la page « Rembourser » : ${nommerRendus(l)}.` : '';
 /** Ce clic n'a rien écrit : c'était déjà payé. L'avis reste, car il dit s'il faut remettre l'argent. */
 export const DEJA_PAYE = [
   'Ce remboursement était déjà noté payé : ce clic n’a rien écrit.',

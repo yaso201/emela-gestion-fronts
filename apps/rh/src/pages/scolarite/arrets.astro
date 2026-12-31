@@ -164,7 +164,7 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
                           Dû avant : {francs(d.due_before)}. Dû après : {francs(d.due_after)}.
                         </li>
                         {payes
-                          .filter(() => matricule)
+                          .filter((p) => p.student_fee === d.student_fee)
                           .map((p) => (
                             <li class="dehors" data-sorti={p.name}>
                               {francs(p.refund_amount)} lui ont été rendus le {jour(p.paid_at)}
@@ -176,7 +176,12 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
                     {moi!.finance && (
                       <span class="etat">
                         {matricule ? (
-                          <BoutonDefaire geste={d} qui={qui} payes={payes} attendent={aPayer} />
+                          <BoutonDefaire
+                            geste={d}
+                            qui={qui}
+                            payes={payes.filter((p) => p.student_fee === d.student_fee)}
+                            attendent={aPayer.filter((r) => r.student_fee === d.student_fee)}
+                          />
                         ) : (
                           <a
                             href={`/scolarite/arrets?matricule=${encodeURIComponent(d.student_id)}`}

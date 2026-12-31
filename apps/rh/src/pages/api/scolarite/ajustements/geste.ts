@@ -6,7 +6,9 @@ import {
   direDejaAnnule,
   direDemandesTombees,
   direFaitAjustement,
+  direPayesEntreTemps,
   direRefusAjustement,
+  direSansReponse,
   faireGesteAjustement,
   gesteAjustementComplet,
   lireMoi,
@@ -90,8 +92,25 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     if (geste === 'defaire' && rep.kind === 'Arrêt') {
       const restent = await lireRemboursements().catch(() => null);
       const noms = new Set(restent?.refunds.map((r) => r.name));
-      const tombees = restent ? tombables.filter((r) => !noms.has(r.name) && r.student_id === corps.matricule) : [];
-      fait.suite = [fait.suite, direDemandesTombees(tombees)].filter(Boolean).join(' ');
+      const parties = restent ? tombables.filter((r) => !noms.has(r.name) && r.student_id === corps.matricule) : [];
+      // Partie de la liste : annulée par l'arrêt défait, ou payée au même instant. Seul son statut le dit.
+      const statuts = await Promise.all(
+        parties.map((r) =>
+          relireRemboursement(r.name).then(
+            (x) => x.status,
+            () => null,
+          ),
+        ),
+      );
+      const au = (statut: string | null) => parties.filter((_, i) => statuts[i] === statut);
+      fait.suite = [
+        fait.suite,
+        direDemandesTombees(au('Cancelled')),
+        direPayesEntreTemps(au('Paid')),
+        direSansReponse(au(null)),
+      ]
+        .filter(Boolean)
+        .join(' ');
     }
     return repondre(fait);
   } catch (e) {
