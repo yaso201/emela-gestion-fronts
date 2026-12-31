@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { Base, ouvrir, RH } from './outils';
 
 const NOM = `Rf-g Recrue ${Date.now()}`;
-const MATRICULE = `PERS-8${String(Date.now()).slice(-4)}`;
+let MATRICULE = '';
 let rh: Base;
 
 const demandes = () =>
@@ -18,6 +18,9 @@ const dossiers = () => rh.liste('Employee', { custom_person_id: MATRICULE }, ['n
 
 test.beforeAll(async () => {
   rh = await Base.ouvrir('gestrh');
+  // Un matricule libre : les passages d'avant laissent leurs dossiers, et l'horloge retombait parfois sur l'un d'eux.
+  do MATRICULE = `PERS-8${String(Math.floor(Math.random() * 1e4)).padStart(4, '0')}`;
+  while ((await dossiers()).length);
 });
 // Resté actif sans contrat, ce dossier compterait dans les contrôles de paie des autres parcours.
 test.afterAll(async () => {
