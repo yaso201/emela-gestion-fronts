@@ -5,7 +5,7 @@ import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import Embauches from '../components/onboarding/Embauches.astro';
 import Tiroirs from '../components/onboarding/Tiroirs.astro';
-import { getEmbauches } from '@emela/shared/rh-data';
+import { getEmbauches, nomMetier } from '@emela/shared/rh-data';
 import type { ContexteEmbauche } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
 
@@ -26,12 +26,34 @@ if (embauche)
         : 'Le serveur n’a pas rendu les embauches. Rechargez la page dans un instant.';
   }
 
-// Provisioning contraint : la liste blanche réelle est imposée côté back
-// (Gestion-SM : Employee/HR User/Payroll User ; Director réservé à l'Admin SI).
-const ROLES = [
-  { value: 'Employee', label: 'Salarié (espace personnel)' },
-  { value: 'HR User', label: 'Gestionnaire RH' },
-  { value: 'Payroll User', label: 'Responsable paie' },
+// Le serveur tient la vraie liste (`provisioning.py`) : la RH donne les trois premiers, l'administrateur tous. On ne montre à chacun que les siens.
+const METIERS = [
+  { role: 'Employee', permet: 'Son espace personnel : ses bulletins, ses congés, ses demandes.' },
+  { role: 'HR User', permet: 'Les dossiers, les contrats, les congés. Ne voit pas les bulletins.' },
+  { role: 'Payroll User', permet: 'Ouvre le mois, génère, émet, envoie en comptabilité. Ne valide pas.' },
+  {
+    role: 'HR Manager',
+    admin: true,
+    permet: 'Lit les contrats et les bulletins de tous, et valide les avenants pour la RH.',
+  },
+  { role: 'Accounts User', admin: true, permet: 'Tient les comptes. Voit les totaux de la paie, jamais un bulletin.' },
+  {
+    role: 'Accounts Manager',
+    admin: true,
+    permet: 'Comme le comptable, et décide ce qu’il ne peut pas : un écart, une contre-passation.',
+  },
+  {
+    role: 'Payment User',
+    admin: true,
+    permet: 'Comme « Prépare la paie », et saisit les acomptes. Pas la même personne que « Valide et paie ».',
+  },
+  {
+    role: 'Payment Manager',
+    admin: true,
+    permet:
+      'Valide la paie pour la finance, prépare les ordres et note les paiements. Pas la même personne que « Prépare et émet la paie ».',
+  },
+  { role: 'Director', admin: true, permet: 'Lit tout, et valide la paie en second.' },
 ];
 ---
 
@@ -62,33 +84,28 @@ const ROLES = [
             </div>
             <div class="em-field">
               <label class="em-field-label" for="ob-emp">
-                Matricule à relier <span class="em-field-label-opt">(optionnel — PERS-…)</span>
+                Son matricule <span class="em-field-label-opt">(obligatoire pour tout métier autre que salarié)</span>
               </label>
-              <input class="em-input" id="ob-emp" placeholder="PERS-90001" />
+              <input class="em-input" id="ob-emp" placeholder="M-001" />
               <span class="em-field-help">
-                Le rôle « Salarié » est activé automatiquement quand un matricule est relié.
+                Il relie le compte au dossier, dont l’adresse doit être celle écrite au-dessus.
               </span>
             </div>
 
             <div class="em-field">
-              <label class="em-field-label">Rôles à attribuer</label>
+              <label class="em-field-label">Ses métiers</label>
               <div class="ob-roles">
-                {ROLES.map((r) => (
-                  <label class="em-check">
+                {METIERS.filter(({ admin }) => !admin || getProfiles().includes('admin')).map(({ role, permet }) => (
+                  <label class="em-check ob-metier">
                     <>
-                      <input type="checkbox" class="em-check-input ob-role" value={r.value} />
-                      <span>{r.label}</span>
+                      <input type="checkbox" class="em-check-input ob-role" value={role} />
+                      <span>
+                        {nomMetier(role)}
+                        <span class="ob-permet">{permet}</span>
+                      </span>
                     </>
                   </label>
                 ))}
-                <label class="em-check" data-roles="admin">
-                  <>
-                    <input type="checkbox" class="em-check-input ob-role" value="Director" />
-                    <span>
-                      Direction <span class="em-field-label-opt">(Admin SI uniquement)</span>
-                    </span>
-                  </>
-                </label>
               </div>
             </div>
 
@@ -98,8 +115,7 @@ const ROLES = [
               </span>
               <div class="em-alert-body">
                 <span class="em-alert-text">
-                  Vous ne pouvez pas attribuer de rôle que vous ne gérez pas, ni en attribuer à vous-même. Le compte est
-                  créé sans mot de passe ; l'utilisateur l'initialise par invitation.
+                  Personne ne s’ouvre un métier à soi-même : demandez-le à une autre personne qui tient les comptes.
                 </span>
               </div>
             </div>
@@ -136,6 +152,14 @@ const ROLES = [
       display: flex;
       flex-direction: column;
     }
+    .ob-metier {
+      align-items: flex-start;
+    }
+    .ob-permet {
+      display: block;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
     .ob-actions {
       display: flex;
       justify-content: flex-end;
@@ -160,7 +184,7 @@ const ROLES = [
         });
         var body = { email: v('ob-email'), full_name: v('ob-name'), roles: roles, employee: v('ob-emp') || undefined };
         if (!body.email || !body.full_name || roles.length === 0) {
-          rhToast('Nom, e-mail et au moins un rôle requis.', false);
+          rhToast('Il manque le nom, l’adresse, ou un métier.', false);
           return;
         }
         btn.disabled = true;

@@ -231,6 +231,25 @@ test('la revue : la direction note « à retirer », l’administration retire, 
   await expect(page.locator('[data-gestes] li').nth(1)).toContainText('À retirer : Gestionnaire RH');
 });
 
+test('ouvrir un compte : chaque métier dit ce qu’il permet, et la RH ne voit que les siens', async ({ browser }) => {
+  const page = await ouvrir(browser, RH, 'admin', '/onboarding');
+  const metiers = page.locator('.ob-metier:visible');
+  await expect(metiers).toHaveCount(9);
+  for (const m of ['Payment User', 'Payment Manager'])
+    await expect(metiers.filter({ has: page.locator(`[value="${m}"]`) })).toContainText('Pas la même personne');
+  for (const m of await metiers.all()) await expect(m.locator('.ob-permet')).not.toBeEmpty();
+  // Un refus dit ce qui manque, pas « échec ».
+  await page.getByLabel('Nom complet').fill('Rf-g Sans dossier');
+  await page.getByLabel('E-mail (identifiant)').fill('rf-g-sans-dossier@lanem.bj');
+  await page.getByRole('checkbox', { name: /^Comptable/ }).check();
+  await page.getByRole('button', { name: 'Créer le compte' }).click();
+  await expect(page.getByText(/indiquez le matricule.*Aucun compte n’est ouvert/)).toBeVisible();
+
+  const rh = await ouvrir(browser, RH, 'gestion', '/onboarding');
+  await expect(rh.locator('.ob-metier:visible')).toHaveCount(3);
+  await expect(rh.getByRole('checkbox', { name: /Valide et paie|Direction/ })).toHaveCount(0);
+});
+
 test('son propre compte : aucun geste ; un comptable n’entre pas', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'admin', '/comptes');
   await fiche(page, 'Rf-g Admin');

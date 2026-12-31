@@ -14,14 +14,14 @@ pnpm check            # typecheck (doit être 0 erreur)
 pnpm build            # build des 2 apps + packages
 ```
 
-Puis : **(a)** choisir le mode de rendu (statique vs SSR), **(b)** basculer la source de
-données `mock → frappe`, **(c)** régler l'auth (même origine recommandée). Voir ci-dessous.
+Puis : **(b)** basculer la source de
+données `mock → frappe`. Voir ci-dessous.
 
 ---
 
 ## 1. Rendu : SSR (✅ ACTIF)
 
-Les 2 apps sont en **SSR** (`output: 'server'`, adapter **`@astrojs/cloudflare`** v12) : le code de
+Les 2 apps sont en **SSR** (`output: 'server'`, adapter **`@astrojs/node`**, servis par **notre** serveur) : le code de
 frontmatter (`const x = await getX()`) s'exécute **PAR REQUÊTE**, ce qui propage la session de
 l'utilisateur au back → chaque salarié voit SES données (indispensable avec `frappeSource`).
 
@@ -31,11 +31,9 @@ l'utilisateur au back → chaque salarié voit SES données (indispensable avec 
 | Statique + `mockSource`   | données de démo figées au build           | démo (repasser `source = mockSource`) |
 | Statique + `frappeSource` | ❌ fetch au build sans session → faux     | à ne pas faire                        |
 
-> Alternative serveur Node si vous ne déployez pas sur Cloudflare : remplacer l'adapter par
-> `@astrojs/node` (`adapter: node({ mode: 'standalone' })`) dans `apps/*/astro.config.mjs`.
-> NB Cloudflare : un avertissement « binding SESSION » peut apparaître (feature session
-> expérimentale d'Astro, non utilisée ici) ; sans impact tant que les pages n'appellent pas
-> `Astro.session`.
+> **`EMELA_ADRESSE`** (à la construction) : l'adresse publique de l'application, `https://…`. Sans elle, Astro ne croit ni
+> `Host` ni `X-Forwarded-Proto`, et refuse ses propres formulaires. Par défaut : l'adresse du banc.
+> **L'adresse de la personne** vient de `X-Forwarded-For` : nginx, devant l'application, la **remplace** toujours.
 
 ---
 
@@ -59,62 +57,49 @@ whitelistées `cockpit.*`/`analytics.*`/`declarations.*`/`get_team_pending`/`ret
 
 ## 3. Environnement
 
-`PUBLIC_FRAPPE_URL` (cf. `apps/*/.env.example`), lue par les deux clients :
+Les deux se lisent **à la construction** :
 
-- **VIDE = même origine** (recommandé) : le front est servi **sous le domaine Frappe**
-  (reverse-proxy). Les appels `/api/...` portent le cookie de session → auth transparente.
-- **URL absolue = cross-origin** (ex. `https://hr.lanem.bj`) : nécessite côté Frappe le **CORS**
-  (`allow_cors`) + cookies **`SameSite=None; Secure`**, OU une **auth par token**
-  (`Authorization: token <key>:<secret>`) à injecter dans les en-têtes des clients.
+- `PUBLIC_FRAPPE_URL` : où l'application joint Frappe, `http://127.0.0.1:<port>` sur le serveur.
+- `EMELA_ADRESSE` : où une personne ouvre l'application, `https://…`.
 
 ---
 
 ## 4. Authentification & sécurité
 
-- **Recommandé : même origine** (reverse-proxy le front sous le domaine Frappe) → le cookie de
-  session Frappe suffit, `credentials: 'include'` fonctionne, CSRF géré par Frappe.
-- **Déconnexion** : `window.hrLogout` (self-service) est un point d'extension → brancher sur
-  `POST /api/method/logout` puis redirection `/connexion`.
+- L'application garde la session dans un témoin fermé aux scripts (`HttpOnly`, `Secure`) et parle seule à Frappe. Le
+  navigateur ne joint jamais Frappe : ni CORS, ni clé d'API.
 - **Garde de routes par rôle** : le sélecteur de 6 rôles du back-office `rh` est une **commodité
   d'affichage**, **PAS une sécurité**. La sécurité réelle = les permissions `benin_hr` côté back
   (`permission_query_conditions` + `frappe.only_for`), déjà en place. Ne jamais s'y fier côté front.
 
 ---
 
-## 5. Cibles de déploiement
+## 5. Déploiement
 
-### Option A — même origine (recommandée)
+**Un seul chemin : notre serveur** (DEC-347, DEC-378). Aucun salaire ne passe chez un tiers. Les scripts sont dans
+`emela-gestion-back/scripts/serveur/` ; le mode d'emploi, au corpus, dans `gestion/G12-B1/LE-JOUR-DU-SERVEUR.md`.
 
-Servir le build derrière le **reverse-proxy du serveur Frappe** (nginx) sous des chemins dédiés,
-ex. `/hr/` (self-service) et `/hr/admin/` (rh), même domaine que `benin_hr`. Cookie de session
-partagé, zéro CORS. Régler `base` dans `astro.config` si sous-chemin.
-
-### Option B — Cloudflare (convention des autres fronts LaNEM)
-
-Build SSR (adapter Cloudflare) déployé sur **Cloudflare Workers/Pages au push GitHub**, comme
-`admission-lanem` / `staff-lanem`. Configurer `PUBLIC_FRAPPE_URL` + le CORS/cookies Frappe
-(option cross-origin du §3). Un projet Cloudflare par app (ou un Worker routant les 2).
-
-> Les 2 apps écoutent par défaut le port `4321` en dev → ports distincts si simultané
-> (`astro dev --port 4322`). En prod, les router par chemin/sous-domaine.
+- Chaque application est un service Node, sur `127.0.0.1` : `HOST=127.0.0.1 PORT=4322 node apps/rh/dist/server/entry.mjs`.
+- nginx tient le https, l'adresse de la personne et les en-têtes de sécurité.
+- `PUBLIC_FRAPPE_URL` désigne l'entrée **interne** de Frappe. Elle est écrite dans l'application à la construction, et
+  le navigateur ne la voit pas : l'installateur le vérifie.
 
 ---
 
 ## 6. CI/CD
 
 `.github/workflows/ci.yml` exécute `install → check → build → format:check` sur push/PR.
-Ajouter l'étape de déploiement (Cloudflare Pages action, ou rsync vers le serveur Frappe)
-selon l'option retenue. Garder `pnpm check` **bloquant** (0 erreur exigé).
+Garder `pnpm check` **bloquant** (0 erreur exigé).
 
 ---
 
 ## 7. Checklist de mise en production
 
 - [x] `pnpm install && pnpm check && pnpm build` — vert (SSR).
-- [x] **SSR** activé (`output: 'server'` + adapter Cloudflare v12 sur les 2 apps).
+- [x] **SSR** activé (`output: 'server'` + adapter Node sur les 2 apps).
 - [x] Source = `frappeSource` (back benin_hr) dans les 2 `data/index.ts`.
-- [ ] `PUBLIC_FRAPPE_URL` réglée (vide si même origine).
-- [ ] Auth : même origine (reverse-proxy) **ou** CORS+cookies/token (cross-origin).
+- [x] `PUBLIC_FRAPPE_URL` et `EMELA_ADRESSE` : posées par l'installateur.
+- [x] Auth : l'application garde le `sid` et parle seule au serveur ; aucun CORS.
 - [ ] Brancher `hrLogout` + redirection de connexion.
 - [ ] Combler les **BACK-GAP** côté `benin_hr` si les écrans concernés sont activés
       (colleagues, documents, évaluations, suivi déclarations, séparations, modèles).
