@@ -906,7 +906,10 @@ test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par 
   await defaire.getByRole('radio', { name: 'Il n’est jamais parti' }).check();
   await defaire.getByLabel('Pourquoi').fill('RF-G24 virement jamais envoyé');
   await defaire.getByRole('button', { name: 'Défaire le paiement' }).click();
-  await attendreRefus(chef, /Le relevé montre une sortie de 8.000 F, le 03\/07\/2026, « VIR EMIS DIVERS »/);
+  await attendreRefus(
+    chef,
+    /Le relevé montre, sans explication : une sortie de 8.000 F, le 03\/07\/2026, « VIR EMIS DIVERS »/,
+  );
   expect(await juillet('5211')).toBe(-8_000); // rien n'est annulé
   await defaire.getByRole('checkbox', { name: /n’est pas ce paiement/ }).check();
   await defaire.getByRole('button', { name: 'Défaire le paiement' }).click();
