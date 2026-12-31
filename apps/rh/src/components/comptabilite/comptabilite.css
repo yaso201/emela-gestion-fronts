@@ -1,0 +1,125 @@
+/* Les pages de la comptabilité. Les blocs, les lignes et les tiroirs viennent de la paie, du paiement et de la scolarité. */
+.compta-vues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.compta-attentes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+}
+.compta-attentes .bloc {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.compta-attentes h2 {
+  font-size: var(--text-md);
+  margin: 0;
+}
+.compta-attentes p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.compta-attentes .grand {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.compta-attentes .em-btn {
+  margin-top: auto;
+}
+.compta-mois {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.compta-mois a {
+  display: block;
+  min-height: var(--touch-min);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: inherit;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.compta-mois a:hover {
+  background: var(--ink-50);
+}
+.compta-mois a[aria-current] {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.compta-mois b,
+.compta-mois small {
+  display: block;
+}
+.compta-mois small {
+  color: var(--text-secondary);
+}
+.lignes .suivi {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lignes .suivi li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+  color: var(--text-secondary);
+}
+.lignes .gestes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.lignes .autre {
+  flex: 1 1 100%;
+}
+.point {
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-4) 0;
+}
+.point:last-child {
+  padding-bottom: 0;
+}
+.point-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+.point-tete b {
+  flex: 1 1 240px;
+}
+.point p {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+@media (max-width: 760px) {
+  .compta-attentes {
+    grid-template-columns: 1fr;
+  }
+  .compta-mois {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Un lien seul sur sa ligne se touche du doigt. */
+.point > p > a,
+[data-exercice] .qui a {
+  display: inline-block;
+  padding-block: var(--space-1);
+}

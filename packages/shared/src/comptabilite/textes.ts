@@ -1,0 +1,137 @@
+/* ============================================================
+   @emela/shared — La comptabilité à l'écran : ce que l'on dit, en français et sans mot d'un logiciel.
+   ============================================================ */
+import { dateFr } from '../dates';
+import type { RefusServeur } from '../erreurs';
+import { francs } from '../rh/paiement-textes';
+import type { CorpsCompta, Exercice, Moyen, PaiementFait, PointDuMois, ReponseCompta } from './client';
+
+const MOYENS: Record<Moyen | 'banque' | 'bureau', string> = {
+  virement: 'Virement',
+  cheque: 'Chèque',
+  especes: 'Espèces',
+  prelevement: 'Prélèvement',
+  banque: 'Par la banque',
+  bureau: 'Écrit au bureau',
+};
+export const nomMoyen = (moyen: PaiementFait['way']): string => MOYENS[moyen];
+export const ligne = (n: number, un: string, plusieurs = `${un}s`): string => `${n} ${n > 1 ? plusieurs : un}`;
+/** « A, B ou C » : à qui le demander. */
+export const nommerPersonnes = (noms: string[]): string =>
+  noms.length > 1 ? `${noms.slice(0, -1).join(', ')} ou ${noms.at(-1)}` : (noms[0] ?? 'personne pour l’instant');
+
+export const ETATS_EXERCICE: Record<Exercice['state'], { label: string; variant: string }> = {
+  closed: { label: 'Clos', variant: 'neutral' },
+  past: { label: 'Fini, à clore', variant: 'warning' },
+  current: { label: 'Ouvert', variant: 'success' },
+  next: { label: 'À venir', variant: 'info' },
+};
+
+/** Où l'on règle chaque point de la liste de fermeture. Sans page à nous, on dit où : « au bureau ». */
+type Reglage = { vers?: string; texte: string };
+const PAIE: Reglage = { vers: '/paie/controle', texte: 'Voir le contrôle de la paie' };
+const VACATAIRES: Reglage = { vers: '/paiement/vacataires', texte: 'Voir les notes de vacataires' };
+const A_TRAITER: Reglage = { vers: '/scolarite/a-traiter', texte: 'Voir ce que la scolarité doit traiter' };
+const BANQUE: Reglage = { texte: 'Le rapprochement se fait au bureau : demandez au chef comptable.' };
+const REGLAGES: Record<string, Reglage> = {
+  MONTH_NOT_OVER: { texte: 'Le mois se ferme à partir du premier jour du mois suivant.' },
+  DRAFT: { texte: 'Ces pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.' },
+  ENTRY_FAILED: A_TRAITER,
+  RECEIPT_NOT_BOOKED: A_TRAITER,
+  REFUND_NOT_BOOKED: A_TRAITER,
+  RECEIPT_CANCELLED: { texte: 'Demandez à la personne nommée où est l’argent, et écrivez sa réponse en fermant.' },
+  MONEY_IN_TRANSIT: { vers: '/scolarite/banque', texte: 'Voir l’argent porté à la banque' },
+  DEPRECIATION_LATE: {
+    texte: 'Le serveur passe les amortissements chaque nuit. S’ils manquent encore demain, prévenez l’administrateur.',
+  },
+  STATEMENTS_WRONG: {
+    texte: 'Un état ne tombe pas juste : le chef comptable le lit au bureau, et corrige l’écriture.',
+  },
+  BANK_ENTRY_NOT_CLEARED: BANQUE,
+  STATEMENT_LINE_UNEXPLAINED: BANQUE,
+  ORDER_NOT_SETTLED: { vers: '/paiement', texte: 'Voir les ordres de virement' },
+  ACOMPTE_NOT_WITHHELD: { vers: '/paiement/acomptes', texte: 'Voir les acomptes' },
+  NOTE_NOT_IN_LEDGER: VACATAIRES,
+  NOTE_NOT_PAID: VACATAIRES,
+};
+/** Ce qui règle ce point. Un point que l'on ne connaît pas vient du contrôle de la paie : elle seule en ajoute. */
+export const reglageDe = (
+  point: Pick<PointDuMois, 'code'>,
+  mois: { month: string; first_open: { month: string; label: string } | null },
+): Reglage => {
+  if (point.code === 'PREVIOUS_MONTH_OPEN' && mois.first_open)
+    return {
+      vers: `/comptabilite/mois?mois=${mois.first_open.month}`,
+      texte: `Fermer d’abord ${mois.first_open.label.toLowerCase()}`,
+    };
+  const [annee, numero] = mois.month.split('-');
+  const reglage = REGLAGES[point.code] ?? PAIE;
+  return reglage === PAIE ? { ...PAIE, vers: `${PAIE.vers}?annee=${annee}&mois=${numero}` } : reglage;
+};
+
+// ------------------------------------------------------------------ ce que le serveur a fait, ce qu'il a refusé
+
+export type FaitDit = { dit: string; suite?: string };
+const jourDit = (c: CorpsCompta) => dateFr(c.jour);
+/** Un geste réussi, dit avec ce que le serveur rend. */
+export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta): FaitDit {
+  switch (geste) {
+    case 'saisir_depense':
+      return {
+        dit: `Dépense enregistrée : ${francs(rep.amount)}.`,
+        suite: `Dépense enregistrée : ${francs(rep.amount)}. Une autre personne vérifie la pièce, puis paie. ${rep.who_can_pay}`,
+      };
+    case 'payer_depense':
+      return {
+        dit:
+          rep.left > 0
+            ? `${francs(rep.amount)} payés. Il reste ${francs(rep.left)}.`
+            : `Dépense payée : ${francs(rep.amount)}.`,
+      };
+    case 'reprendre_depense':
+      return { dit: `Dépense annulée : ${francs(rep.amount)}. Elle reste au dossier, avec le motif.` };
+    case 'defaire_paiement':
+      return {
+        dit:
+          c.devenu === 'revenu'
+            ? `Retour écrit au ${jourDit(c)} : ${francs(rep.amount)}. La dépense est de nouveau à payer.`
+            : `Paiement annulé : ${francs(rep.amount)}. La dépense est de nouveau à payer.`,
+      };
+    case 'ajouter_fournisseur':
+      return { dit: `${rep.label} est dans la liste des fournisseurs.` };
+    case 'payer_note':
+      return { dit: `Note de frais payée : ${francs(Number(c.montant))}.` };
+    case 'fermer_mois':
+      return { dit: `${rep.label} est fermé.` };
+    case 'rouvrir_mois':
+      return { dit: `${rep.label} est rouvert.` };
+    default:
+      return { dit: 'C’est fait.' };
+  }
+}
+
+const REVIENT: Record<string, string> = {
+  ajouter_fournisseur: 'au chef comptable',
+  fermer_mois: 'au chef comptable',
+  rouvrir_mois: 'au chef comptable ou à la direction',
+};
+/** Ce qu'il faut relire avant de recommencer : la page montrait autre chose. */
+const PERIME =
+  /relisez|déjà (annulée?|écrit|fermé|validé)|n’est plus à payer|n'est plus à payer|n’est pas fermé|n'est pas fermé/i;
+/** Un refus : la raison du serveur, et ce qu'elle appelle. */
+export function direRefusCompta(e: RefusServeur, geste: string): { error: string; type: string; recharger?: boolean } {
+  const { type, raison, status } = e;
+  if (status === 403)
+    return {
+      type,
+      error:
+        raison && !/^Votre (rôle|compte)/.test(raison)
+          ? raison
+          : `Ce geste revient ${REVIENT[geste] ?? 'à la comptabilité'}. Rien n’est parti.`,
+    };
+  return {
+    type,
+    error: raison || 'Le serveur a refusé, sans dire pourquoi. Rien n’a été fait.',
+    recharger: PERIME.test(raison) || undefined,
+  };
+}

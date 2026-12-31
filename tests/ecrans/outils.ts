@@ -138,6 +138,11 @@ export class Base {
     return (await this.api.post(`/api/method/${methode}`, { data })).status();
   }
 
+  /** Le code que rend le serveur à une lecture directe. */
+  async essayerLire(methode: string, params: Record<string, string> = {}): Promise<number> {
+    return (await this.api.get(`/api/method/${methode}`, { params })).status();
+  }
+
   async lire(methode: string, params: Record<string, string> = {}): Promise<any> {
     const r = await this.api.get(`/api/method/${methode}`, { params });
     expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();

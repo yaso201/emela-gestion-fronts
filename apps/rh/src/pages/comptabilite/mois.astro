@@ -1,0 +1,287 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import { jourCourant } from '../../components/paiement/jour';
+import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/lire';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import {
+  ETATS_EXERCICE,
+  ligne,
+  lireExercices,
+  lireMois,
+  lireTableau,
+  nommerPersonnes,
+  reglageDe,
+} from '@emela/shared/comptabilite';
+import type { EtatMois, Exercice, MoisLu, Tableau } from '@emela/shared/comptabilite';
+
+const demande = (nom: string, forme: RegExp) => {
+  const valeur = Astro.url.searchParams.get(nom) ?? '';
+  return forme.test(valeur) ? valeur : '';
+};
+const lit = lectureSeule();
+let exercices: Exercice[] = [];
+let tableau: Tableau | null = null;
+let mois: MoisLu | null = null;
+let refus = '';
+try {
+  exercices = await lireExercices();
+  const voulu = demande('mois', /^\d{4}-(0[1-9]|1[0-2])$/);
+  // L'exercice du mois demandé ; sinon celui que l'on choisit ; sinon celui d'aujourd'hui.
+  const sien = voulu && exercices.find((e) => e.start.slice(0, 7) <= voulu && voulu <= e.end.slice(0, 7))?.name;
+  const choisi = exercices.find((e) => e.name === demande('exercice', /^[\w .-]{1,60}$/))?.name;
+  tableau = await lireTableau(sien || choisi || '');
+  const finis = tableau.months.filter((m) => m.month < jourCourant().slice(0, 7));
+  // Le mois à regarder d'abord : le premier fini et encore ouvert, sinon le dernier fermé.
+  const premier =
+    finis.find((m) => exercices.some((e) => e.open_months.includes(m.month))) ?? finis.at(-1) ?? tableau.months[0];
+  mois = await lireMois(sien ? voulu : premier.month);
+} catch (e) {
+  refus = direPanne(e, 'mois');
+}
+const json = JSON.stringify;
+const ceMois = jourCourant().slice(0, 7);
+const attendus = new Set(exercices.flatMap((e) => e.open_months));
+const etat = (m: EtatMois): string => {
+  if (m.closed) return 'Fermé';
+  if (m.month >= ceMois) return m.month === ceMois ? 'En cours' : 'À venir';
+  return attendus.has(m.month) ? 'À fermer' : 'Rien à fermer';
+};
+const avant = mois?.lines.filter((l) => l.level === 'bloquant') ?? [];
+const aExpliquer = mois?.lines.filter((l) => l.level !== 'bloquant') ?? [];
+const court = (label: string) => label.replace(/ \d{4}$/, '');
+const total = avant.length + aExpliquer.length;
+const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year);
+---
+
+<Layout title="Fermer un mois" page="comptabilite-mois">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Fermer un mois</h1>
+        <p class="sub">
+          Un mois fermé ne bouge plus : aucune écriture n’y entre. Les mois se ferment dans l’ordre, et une autre
+          personne peut rouvrir le dernier.{
+            lit && ' Vous lisez cette page ; un seul geste est à vous : rouvrir un mois fermé.'
+          }
+        </p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      tableau && (
+        <section class="rh-card bloc" aria-label={`Exercice ${tableau.fiscal_year}`}>
+          <div class="bloc-tete">
+            <div>
+              <h2>Exercice {tableau.fiscal_year}</h2>
+              {actuel && (
+                <p>
+                  Du {dateFr(actuel.start)} au {dateFr(actuel.end)}
+                </p>
+              )}
+            </div>
+            {actuel && (
+              <span class={`em-badge em-badge--${ETATS_EXERCICE[actuel.state].variant}`}>
+                {ETATS_EXERCICE[actuel.state].label}
+              </span>
+            )}
+          </div>
+          <ul class="compta-mois">
+            {tableau.months.map((m) => (
+              <li data-mois={m.month}>
+                <a
+                  href={`/comptabilite/mois?mois=${m.month}`}
+                  aria-current={m.month === mois?.month ? 'page' : undefined}
+                  aria-label={`${m.label} : ${etat(m).toLowerCase()}`}
+                >
+                  <b>{m.label}</b>
+                  <small>{etat(m)}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      mois && (
+        <section class="rh-card bloc" aria-labelledby="mois-titre" data-mois-lu={mois.month}>
+          <div class="bloc-tete">
+            <div>
+              <h2 id="mois-titre">{mois.label}</h2>
+              <p data-etat>
+                {mois.closed
+                  ? `Fermé${mois.last ? ` par ${mois.last.by}, le ${dateFr(mois.last.on)}` : ''}.`
+                  : !mois.is_over
+                    ? 'Ce mois n’est pas fini.'
+                    : total === 0
+                      ? 'Tout est réglé : il peut se fermer.'
+                      : avant.length
+                        ? `${ligne(avant.length, 'point à régler', 'points à régler')} avant de fermer.`
+                        : `Il peut se fermer, en expliquant ${ligne(total, 'point')}.`}
+              </p>
+            </div>
+          </div>
+          {mois.last?.reason && (
+            <p class="tiroir-texte" data-motif>
+              {mois.closed ? 'Écrit en fermant' : `Rouvert par ${mois.last.by}, le ${dateFr(mois.last.on)}`} :{' '}
+              {mois.last.reason}
+            </p>
+          )}
+          {[
+            { titre: 'À régler avant de fermer', points: avant, badge: 'error', mot: 'À régler' },
+            { titre: 'À expliquer en fermant', points: aExpliquer, badge: 'warning', mot: 'À expliquer' },
+          ].map(
+            ({ titre, points, badge, mot }) =>
+              points.length > 0 && (
+                <>
+                  <h3>{titre}</h3>
+                  {points.map((p) => {
+                    const reglage = reglageDe(p, mois!);
+                    return (
+                      <div class="point" data-point={p.code}>
+                        <div class="point-tete">
+                          <b>{p.message}</b>
+                          <span class={`em-badge em-badge--${badge}`}>{mot}</span>
+                          {p.amount ? <span class="num">{francs(p.amount)}</span> : null}
+                        </div>
+                        <p>{reglage.vers ? <a href={reglage.vers}>{reglage.texte}</a> : reglage.texte}</p>
+                        {p.code !== 'MONTH_NOT_OVER' && p.details.length > 0 && (
+                          <details class="groupe">
+                            <summary>
+                              {ligne(p.count, 'pièce')}
+                              {p.details.length < p.count && `, les ${p.details.length} premières`}
+                            </summary>
+                            <ul class="lignes">
+                              {p.details.map((d) => (
+                                <li>
+                                  <span class="qui">
+                                    <b>{d.text}</b>
+                                    {(d.kind || d.day) && (
+                                      <small>
+                                        {[d.kind, d.day && `le ${dateFr(d.day)}`, d.kind && d.name !== d.text && d.name]
+                                          .filter(Boolean)
+                                          .join(', ')}
+                                      </small>
+                                    )}
+                                  </span>
+                                  {d.amount !== null && <span class="combien num">{francs(d.amount)}</span>}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </div>
+                    );
+                  })}
+                </>
+              ),
+          )}
+          {!lit || mois.can_reopen ? (
+            <div class="actions">
+              {!mois.closed && mois.can_close && mois.can_write && (
+                <button
+                  class="em-btn em-btn--primary"
+                  data-ouvre="fermer_mois"
+                  data-valeurs={json({ mois: mois.month, lu: mois.fingerprint })}
+                  data-traits={total ? 'expliquer' : ''}
+                  data-sujet={mois.label}
+                >
+                  Fermer {court(mois.label).toLowerCase()}
+                </button>
+              )}
+              {mois.closed && mois.can_reopen && (
+                <button
+                  class="em-btn em-btn--secondary"
+                  data-ouvre="rouvrir_mois"
+                  data-valeurs={json({ mois: mois.month })}
+                  data-sujet={mois.label}
+                >
+                  Rouvrir {court(mois.label).toLowerCase()}
+                </button>
+              )}
+            </div>
+          ) : null}
+          {!lit && !mois.closed && mois.is_over && !mois.can_write && (
+            <p class="bloc-note">Le chef comptable ferme le mois : {nommerPersonnes(mois.closers)}.</p>
+          )}
+          {!lit && mois.closed && !mois.can_reopen && (
+            <p class="bloc-note" data-qui-rouvre>
+              Pour le rouvrir, il faut une autre personne que celle qui l’a fermé :{' '}
+              {nommerPersonnes(mois.reopeners.filter((n) => n !== mois!.last?.by))}.
+            </p>
+          )}
+        </section>
+      )
+    }
+    {
+      exercices.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="exercices-titre">
+          <h2 id="exercices-titre">Les exercices</h2>
+          <ul class="lignes">
+            {exercices.map((e) => (
+              <li data-exercice={e.name}>
+                <span class="qui">
+                  <b>
+                    <a href={`/comptabilite/mois?exercice=${encodeURIComponent(e.name)}`}>Exercice {e.name}</a>
+                  </b>
+                  <small>
+                    Du {dateFr(e.start)} au {dateFr(e.end)}
+                    {e.open_months.length > 0 &&
+                      ` · ${ligne(e.open_months.length, 'mois fini et encore ouvert', 'mois finis et encore ouverts')}`}
+                  </small>
+                </span>
+                <span class={`em-badge em-badge--${ETATS_EXERCICE[e.state].variant}`}>
+                  {ETATS_EXERCICE[e.state].label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  {
+    mois && !mois.closed && mois.can_write && (
+      <Tiroir geste="fermer_mois" titre="Fermer ce mois" bouton="Fermer le mois" route={ROUTE}>
+        <p class="tiroir-texte">
+          Plus aucune écriture n’y entrera. Une erreur trouvée ensuite se corrige à la date du jour, ou une autre
+          personne rouvre le mois.
+        </p>
+        <div data-si="expliquer">
+          <Champ
+            nom="motif"
+            libelle="Expliquez les points qui restent"
+            sorte="long"
+            aide="Un par un, en quelques mots. Cette phrase reste au dossier du mois."
+          />
+        </div>
+      </Tiroir>
+    )
+  }
+  {
+    mois && mois.closed && mois.can_reopen && (
+      <Tiroir geste="rouvrir_mois" titre="Rouvrir ce mois" bouton="Rouvrir le mois" defait route={ROUTE}>
+        <p class="tiroir-texte">Les écritures y entreront de nouveau. Il faudra relire la liste, puis le refermer.</p>
+        <Champ nom="motif" libelle="Pourquoi le rouvrir" sorte="long" />
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>

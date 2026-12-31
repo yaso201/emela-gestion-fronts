@@ -1,0 +1,470 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Moyens from '../../components/comptabilite/Moyens.astro';
+import Piece from '../../components/comptabilite/Piece.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/lire';
+import { pageDemandee } from '../../components/scolarite/lire';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import { lireDepenses, lireFormulaire, lireNotes, ligne, nommerPersonnes, nomMoyen } from '@emela/shared/comptabilite';
+import type { Depense, Depenses, EtatDepense, Formulaire, NoteAPayer, PaiementFait } from '@emela/shared/comptabilite';
+
+const VUES: Record<string, { etat: EtatDepense; titre: string; vide: string }> = {
+  'a-payer': { etat: 'to_pay', titre: 'À payer', vide: 'Aucune dépense n’attend son paiement.' },
+  payees: { etat: 'paid', titre: 'Payées', vide: 'Aucune dépense payée pour l’instant.' },
+  annulees: { etat: 'dropped', titre: 'Annulées', vide: 'Aucune dépense annulée.' },
+};
+const demandee = Astro.url.searchParams.get('vue') ?? '';
+const cle = Object.hasOwn(VUES, demandee) ? demandee : 'a-payer';
+const vue = VUES[cle];
+// Un nom ne va pas dans l'adresse : les serveurs la notent, et le poste la garde.
+const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+const cherche = String(envoi?.get('q') ?? '').trim();
+const lit = lectureSeule();
+
+let liste: Depenses | null = null;
+let formulaire: Formulaire | null = null;
+let notes: NoteAPayer[] = [];
+let refus = '';
+try {
+  [liste, formulaire, notes] = await Promise.all([
+    lireDepenses(vue.etat, pageDemandee(Astro.url), cherche),
+    lit ? null : lireFormulaire(),
+    cle === 'a-payer' ? lireNotes().then((n) => n.claims) : [],
+  ]);
+} catch (e) {
+  refus = direPanne(e, 'depenses');
+}
+const json = JSON.stringify;
+const sujet = (d: Depense) => `${d.supplier_name} : ${d.object}, ${francs(d.due > 0 ? d.due : d.amount)}`;
+const adresse = (d: Depense, piece: string) =>
+  `/api/comptabilite/piece?${new URLSearchParams({ depense: d.name, piece })}`;
+const suivi = (p: PaiementFait) =>
+  [
+    `${nomMoyen(p.way)}${p.reference && p.way !== 'especes' ? ` ${p.reference}` : ''}, le ${dateFr(p.date)}`,
+    p.by && `par ${p.by}`,
+    p.on_statement && `vu au relevé le ${dateFr(p.on_statement)}`,
+    p.returned_on && `revenu le ${dateFr(p.returned_on)} : ${p.return_reason}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+---
+
+<Layout title="Dépenses" page="comptabilite-depenses">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Dépenses</h1>
+        <p class="sub">
+          {
+            lit
+              ? 'Vous lisez cette page. Une personne de la comptabilité saisit la facture, une autre la vérifie et paie.'
+              : 'Une personne saisit la facture. Une autre ouvre la pièce, vérifie, et paie.'
+          }
+        </p>
+      </div>
+      {
+        formulaire && (
+          <button class="em-btn em-btn--primary" data-ouvre="saisir_depense" data-saisir>
+            Saisir une dépense
+          </button>
+        )
+      }
+    </div>
+    <nav class="compta-vues" aria-label="Quelles dépenses">
+      {
+        Object.entries(VUES).map(([nom, v]) => (
+          <a
+            class={`em-btn em-btn--sm em-btn--${nom === cle ? 'primary' : 'secondary'}`}
+            href={`/comptabilite/depenses?vue=${nom}`}
+            aria-current={nom === cle ? 'page' : undefined}
+          >
+            {v.titre}
+          </a>
+        ))
+      }
+    </nav>
+    {refus && <Panne refus={refus} />}
+    {
+      liste && (liste.count > 0 || cherche) && (
+        <form class="rh-card bloc recherche" method="POST" role="search">
+          <div class="em-field">
+            <label class="em-field-label" for="q">
+              Fournisseur ou numéro de facture
+            </label>
+            <input class="em-input" id="q" name="q" type="search" value={cherche} autocomplete="off" />
+          </div>
+          <button class="em-btn em-btn--secondary">Chercher</button>
+        </form>
+      )
+    }
+    {
+      liste && (
+        <section class="rh-card bloc" aria-label={`Dépenses : ${vue.titre.toLowerCase()}`} data-vue={cle}>
+          <div class="bloc-tete">
+            <div>
+              <h2>{vue.titre}</h2>
+              <p>
+                {ligne(liste.count, 'dépense')}
+                {cherche && ` pour « ${cherche} »`}
+              </p>
+            </div>
+            {cle === 'a-payer' && liste.count > 0 && (
+              <b class="num" data-total>
+                {francs(liste.total)}
+              </b>
+            )}
+          </div>
+          {liste.count === 0 && (
+            <Vide title={cherche ? 'Rien ne correspond' : 'Rien ici'} icon={cherche ? 'i-search' : 'i-check'}>
+              {cherche ? 'Essayez une partie du nom, ou le numéro de la facture.' : vue.vide}
+            </Vide>
+          )}
+          <ul class="lignes">
+            {liste.rows.map((d) => (
+              <li data-depense={d.name}>
+                <span class="qui">
+                  <b>{d.supplier_name}</b>
+                  <span>
+                    {d.object}
+                    {d.more > 0 && `, et ${ligne(d.more, 'autre ligne', 'autres lignes')}`}
+                  </span>
+                  <small>
+                    {d.number ? `Facture ${d.number} du ${dateFr(d.date)}` : `Le ${dateFr(d.date)}, sans numéro`} ·
+                    saisie par {d.is_mine ? 'vous' : d.entered_by}
+                  </small>
+                  {d.reason && (
+                    <small data-motif>
+                      Annulée par {d.reason.by} : {d.reason.text}
+                    </small>
+                  )}
+                </span>
+                {d.is_late && <span class="em-badge em-badge--error">À payer depuis le {dateFr(d.due_date)}</span>}
+                <span class="combien num">
+                  {francs(cle === 'a-payer' ? d.due : d.amount)}
+                  {cle === 'a-payer' && d.due < d.amount && <small>sur {francs(d.amount)}</small>}
+                </span>
+                <div class="gestes">
+                  {d.pieces.map((p, i) => (
+                    <a
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      href={adresse(d, p.name)}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Voir la pièce${d.pieces.length > 1 ? ` ${i + 1}` : ''} : ${d.supplier_name}`}
+                    >
+                      Voir la pièce{d.pieces.length > 1 && ` ${i + 1}`}
+                    </a>
+                  ))}
+                  {d.pieces.length === 0 && <span class="em-badge em-badge--warning">Sans pièce</span>}
+                  {d.can_pay && (
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="payer_depense"
+                      data-valeurs={json({ depense: d.name, reste: d.due })}
+                      data-remplis={json({ montant: d.due })}
+                      data-textes={json({ montant: francs(d.due) })}
+                      data-sujet={sujet(d)}
+                      aria-label={`Payer : ${d.supplier_name}, ${francs(d.due)}`}
+                    >
+                      Payer
+                    </button>
+                  )}
+                  {d.can_drop && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="reprendre_depense"
+                      data-valeurs={json({ depense: d.name })}
+                      data-sujet={sujet(d)}
+                      aria-label={`${d.is_mine ? 'Reprendre' : 'Refuser'} : ${d.supplier_name}, ${francs(d.due)}`}
+                    >
+                      {d.is_mine ? 'Reprendre' : 'Refuser'}
+                    </button>
+                  )}
+                </div>
+                {cle === 'a-payer' && !d.can_pay && !lit && (
+                  <small class="autre">
+                    {d.is_mine ? 'Vous l’avez saisie' : 'Vous avez défait ou changé son paiement'} : une autre personne
+                    la paie. {d.who_can_pay}
+                  </small>
+                )}
+                {cle === 'a-payer' && lit && <small class="autre">{d.who_can_pay}</small>}
+                {d.payments.length > 0 && (
+                  <ul class="suivi" aria-label={`Paiements : ${d.supplier_name}`}>
+                    {d.payments.map((p) => (
+                      <li data-paiement={p.name}>
+                        <small>
+                          <span class="num">{francs(p.amount)}</span> · {suivi(p)}
+                        </small>
+                        {(p.can_undo || p.can_return) && (
+                          <button
+                            class="em-btn em-btn--ghost em-btn--sm"
+                            data-ouvre="defaire_paiement"
+                            data-valeurs={json({ paiement: p.name, sorte: p.way })}
+                            data-sujet={`${d.supplier_name} : ${francs(p.amount)}, ${suivi(p)}`}
+                            aria-label={`Défaire le paiement de ${francs(p.amount)} : ${d.supplier_name}`}
+                          >
+                            Défaire
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Pages page={liste.page} pages={liste.pages} count={liste.count} de="dépenses" />
+        </section>
+      )
+    }
+    {
+      notes.length > 0 && (
+        <section class="rh-card bloc" aria-label="Notes de frais à payer">
+          <div class="bloc-tete">
+            <div>
+              <h2>Notes de frais à payer</h2>
+              <p>Déjà accordées à la personne qui a avancé l’argent.</p>
+            </div>
+          </div>
+          <ul class="lignes">
+            {notes.map((n) => (
+              <li data-note={n.name}>
+                <span class="qui">
+                  <b>{n.employee_name}</b>
+                  <small>Accordée le {dateFr(n.date)}</small>
+                </span>
+                <span class="combien num">{francs(n.amount)}</span>
+                <div class="gestes">
+                  {n.pieces.map((p) => (
+                    <a
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      href={`/api/comptabilite/piece?${new URLSearchParams({ note: n.name, piece: p.name })}`}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Voir le reçu : ${n.employee_name}`}
+                    >
+                      Voir le reçu
+                    </a>
+                  ))}
+                  {n.can_pay && (
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="payer_note"
+                      data-valeurs={json({ note: n.name, montant: n.amount })}
+                      data-sujet={`${n.employee_name} : ${francs(n.amount)}`}
+                      aria-label={`Payer la note de frais : ${n.employee_name}, ${francs(n.amount)}`}
+                    >
+                      Payer
+                    </button>
+                  )}
+                </div>
+                {!n.can_pay && !lit && (
+                  <small class="autre">Vous l’avez accordée, ou elle vous revient : une autre personne la paie.</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  {
+    formulaire && (
+      <>
+        <Tiroir geste="saisir_depense" titre="Saisir une dépense" bouton="Enregistrer la dépense" route={ROUTE}>
+          <div class="em-field">
+            <label class="em-field-label" for="fournisseur">
+              Fournisseur
+            </label>
+            <select
+              class="em-select"
+              id="fournisseur"
+              name="fournisseur"
+              data-obligatoire
+              data-redemande
+              data-libelle="Fournisseur"
+            >
+              <option value="">Choisir</option>
+              {formulaire.suppliers.map((s) => (
+                <option value={s.name}>{s.label}</option>
+              ))}
+            </select>
+            <span class="em-field-help">
+              {formulaire.can_add_supplier ? (
+                <button type="button" class="em-btn em-btn--ghost em-btn--sm" data-ouvre="ajouter_fournisseur">
+                  Il n’est pas dans la liste : l’ajouter
+                </button>
+              ) : (
+                `Il n’est pas dans la liste ? ${nommerPersonnes(formulaire.supplier_makers)} peut l’ajouter.`
+              )}
+            </span>
+          </div>
+          <div class="em-field">
+            <label class="em-field-label" for="objet">
+              Pour quoi
+            </label>
+            <select class="em-select" id="objet" name="objet" data-obligatoire data-libelle="Pour quoi">
+              <option value="">Choisir</option>
+              {formulaire.objects.map((o) => (
+                <option value={o.key}>{o.label}</option>
+              ))}
+              <option value="autre">Autre dépense</option>
+            </select>
+          </div>
+          <div class="em-field" data-autre hidden>
+            <label class="em-field-label" for="autre">
+              Nature de la dépense
+            </label>
+            <select
+              class="em-select"
+              id="autre"
+              name="autre"
+              data-obligatoire
+              data-libelle="Nature de la dépense"
+              disabled
+            >
+              <option value="">Choisir</option>
+              {formulaire.others.map((o) => (
+                <option value={o.name}>{o.label}</option>
+              ))}
+            </select>
+          </div>
+          <Champ nom="montant" libelle="Montant de la facture, en francs" chiffres />
+          <Champ nom="jour" libelle="Date de la facture" sorte="date" />
+          <Champ
+            nom="numero"
+            libelle="Numéro de la facture"
+            facultatif
+            aide="Sans lui, une facture saisie deux fois se voit moins bien."
+          />
+          <Champ nom="precision" libelle="Précision" facultatif aide="« Loyer de janvier », « ramettes A4 »." />
+          <div class="em-field">
+            <label class="em-field-label" for="avant">
+              À payer avant le (facultatif)
+            </label>
+            <input class="em-input" type="date" id="avant" name="avant" data-libelle="À payer avant le" />
+          </div>
+          <Piece libelle="La facture" />
+          <p class="tiroir-texte bloc-note">
+            Un ordinateur, un meuble, un véhicule : un bien qui sert plusieurs années ne se saisit pas ici. Demandez au
+            chef comptable, il l’enregistre au bureau.
+          </p>
+          <div data-si-refus="LookAlikeError" hidden>
+            <label class="choix">
+              <input
+                type="checkbox"
+                name="confirme"
+                data-obligatoire
+                data-libelle="ce sont deux dépenses différentes"
+                disabled
+              />
+              <span>J’ai vérifié : ce sont deux dépenses différentes.</span>
+            </label>
+          </div>
+        </Tiroir>
+        {formulaire.can_add_supplier && (
+          <Tiroir geste="ajouter_fournisseur" titre="Ajouter un fournisseur" bouton="Ajouter" route={ROUTE}>
+            <Champ nom="nom" libelle="Nom, tel qu’il est écrit sur ses factures" />
+            <Champ nom="telephone" libelle="Téléphone" facultatif />
+            <Champ nom="ifu" libelle="Numéro IFU" facultatif />
+          </Tiroir>
+        )}
+        <Tiroir geste="payer_depense" titre="Payer une dépense" bouton="J’ai payé" route={ROUTE}>
+          <label class="choix">
+            <input type="checkbox" name="verifie" data-obligatoire data-libelle="vous avez ouvert la pièce" />
+            <span>
+              J’ai ouvert la pièce : elle dit bien <b class="num" data-dit="montant" /> à payer.
+            </span>
+          </label>
+          <Champ
+            nom="montant"
+            libelle="Montant payé, en francs"
+            chiffres
+            aide="Moins que le total si vous payez en plusieurs fois."
+          />
+          <Moyens comptes={formulaire.accounts} tiroirs={formulaire.drawers} prelevement />
+          <Champ nom="jour" libelle="Jour du paiement" sorte="date" />
+        </Tiroir>
+        <Tiroir
+          geste="reprendre_depense"
+          titre="Annuler cette dépense"
+          bouton="Annuler la dépense"
+          defait
+          route={ROUTE}
+        >
+          <p class="tiroir-texte">Elle n’est plus à payer. Elle reste au dossier avec sa pièce et votre motif.</p>
+          <Champ nom="motif" libelle="Pourquoi" sorte="long" />
+        </Tiroir>
+        <Tiroir geste="defaire_paiement" titre="Défaire un paiement" bouton="Défaire le paiement" defait route={ROUTE}>
+          <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce que l’argent est devenu">
+            <legend>Qu’est devenu l’argent ?</legend>
+            <label class="choix">
+              <input type="radio" name="devenu" value="jamais" />
+              <span>
+                <b>Il n’est jamais parti</b>
+                <small>Chèque jamais remis, virement jamais envoyé, saisie par erreur.</small>
+              </span>
+            </label>
+            <label class="choix">
+              <input type="radio" name="devenu" value="revenu" />
+              <span>
+                <b>Il est revenu</b>
+                <small>Chèque rejeté, virement rendu par la banque, argent rapporté.</small>
+              </span>
+            </label>
+          </fieldset>
+          <div data-si="revenu">
+            <p class="tiroir-texte bloc-note">
+              La dépense redevient à payer, mais plus par vous. Si c’est vous qui la paierez, laissez la personne qui
+              l’a saisie écrire ce retour.
+            </p>
+            <Champ nom="jour" libelle="Jour où il est revenu" sorte="date" />
+          </div>
+          <div data-si="revenu">
+            <Champ nom="reference" libelle="Référence du retour" aide="Comme la banque l’écrit sur le relevé." />
+          </div>
+          {formulaire.drawers && (
+            <div class="em-field" data-si="especes">
+              <label class="em-field-label" for="rentre">
+                Dans quel tiroir il rentre
+              </label>
+              <select
+                class="em-select"
+                id="rentre"
+                name="tiroir"
+                data-obligatoire
+                data-libelle="Dans quel tiroir il rentre"
+              >
+                {formulaire.drawers
+                  .filter((t) => !t.closed)
+                  .map((t) => (
+                    <option value={t.cashier}>{t.is_mine ? 'Le mien' : t.name}</option>
+                  ))}
+              </select>
+            </div>
+          )}
+          <Champ nom="motif" libelle="Pourquoi" sorte="long" />
+        </Tiroir>
+        {notes.length > 0 && (
+          <Tiroir geste="payer_note" titre="Payer une note de frais" bouton="J’ai payé" route={ROUTE}>
+            <Moyens comptes={formulaire.accounts} tiroirs={formulaire.drawers} />
+          </Tiroir>
+        )}
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/comptabilite/moyens';
+  import '../../components/comptabilite/depenses';
+</script>
