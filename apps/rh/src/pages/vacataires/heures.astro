@@ -70,11 +70,17 @@ const adresse = (e: EtatHeures) => `/vacataires/etat?nom=${encodeURIComponent(e.
     <div class="rh-pagehead">
       <div>
         <h1>Heures des vacataires</h1>
-        <p class="sub">Saisies par la RH, certifiées par le responsable de filière, puis payées sur une note.</p>
+        <p class="sub">
+          Saisies par la RH ou envoyées par le campus, certifiées par le responsable de filière, puis payées sur une
+          note.
+        </p>
       </div>
       {
         saisit && (
           <div class="rh-pagehead-actions">
+            <a class="em-btn em-btn--secondary" href={`/vacataires/campus?mois=${mois.annee}-${mois.mois}`}>
+              Reçu du campus
+            </a>
             <a class="em-btn em-btn--primary" href={`/vacataires/saisie?mois=${mois.annee}-${mois.mois}`}>
               <Icon name="i-plus" cls="ico-sm" />
               Saisir des heures
@@ -85,7 +91,10 @@ const adresse = (e: EtatHeures) => `/vacataires/etat?nom=${encodeURIComponent(e.
     </div>
     {
       !saisit && !refus && (
-        <p class="bloc-note entete">Saisir, corriger et émettre la note reviennent à un gestionnaire RH.</p>
+        <p class="bloc-note entete">
+          Saisir, corriger et émettre la note reviennent à un gestionnaire RH.{' '}
+          <a href={`/vacataires/campus?mois=${mois.annee}-${mois.mois}`}>Ce que le campus a envoyé</a>
+        </p>
       )
     }
     <div class="entete"><ChoixMois {...mois} action="/vacataires/heures" annees={[]} /></div>

@@ -153,13 +153,18 @@ const leMois = `mois=${mois.annee}-${mois.mois}`;
           >
             <ol data-seances>
               {lignes.map((l) => (
-                <li data-seance data-id={l?.id}>
+                <li data-seance data-id={l?.id} data-campus={l?.from_campus ? '' : undefined}>
                   <div class="tete">
                     <b data-rang />
                     <button type="button" class="em-btn em-btn--ghost em-btn--sm" data-oter>
                       Ôter
                     </button>
                   </div>
+                  {l?.from_campus && (
+                    <p class="bloc-note" data-origine>
+                      Envoyée par le campus. Corrigez-la si besoin ; pour l’ôter, le campus l’annule.
+                    </p>
+                  )}
                   <label class="em-field">
                     <span class="em-field-label">Jour</span>
                     <input
@@ -252,7 +257,7 @@ const leMois = `mois=${mois.annee}-${mois.mois}`;
         r.querySelector('[data-rang]')!.textContent = `Séance ${i + 1}`;
         const oter = r.querySelector<HTMLButtonElement>('[data-oter]')!;
         oter.setAttribute('aria-label', `Ôter la séance ${i + 1}`);
-        oter.hidden = toutes.length === 1;
+        oter.hidden = toutes.length === 1 || r.dataset.campus !== undefined;
       });
     const effacerMarques = () =>
       rangees().forEach((r) => {
@@ -272,6 +277,8 @@ const leMois = `mois=${mois.annee}-${mois.mois}`;
       const modele = rangees().at(-1)!;
       const neuve = modele.cloneNode(true) as HTMLElement;
       delete neuve.dataset.id;
+      delete neuve.dataset.campus;
+      neuve.querySelector('[data-origine]')?.remove();
       delete neuve.dataset.enCause;
       for (const nom of ['de', 'a', 'type', 'matiere', 'filiere']) champ(neuve, nom).value = champ(modele, nom).value;
       champ(neuve, 'jour').value = '';

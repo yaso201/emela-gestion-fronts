@@ -13,6 +13,7 @@ import type { Mois } from '../mois';
 
 const ENGAGER = 'benin_hr.api.vacataire';
 const HEURES = 'benin_hr.api.vacation_service';
+const CAMPUS = 'benin_hr.api.campus_hours_receiver';
 const NOTES = 'benin_hr.api.ess_facture';
 const PAYER = 'benin_hr.api.vacation_payment';
 const PIECES = 'benin_hr.api.payment_documents';
@@ -187,6 +188,10 @@ export type Seance = {
   certified_on: string | null;
   gap: string | null;
   gap_reason: string | null;
+  /** Le campus l'a envoyée, et personne ne l'a changée ici. */
+  from_campus: boolean;
+  /** Ce que le campus dit de ces heures ; `null`, il n'en dit rien. */
+  campus: { state: string; planned_hours: number; delivered_hours: number } | null;
 };
 export type EtatComplet = EtatHeures & {
   reason: string | null;
@@ -229,6 +234,54 @@ export const saisirHeures = (corps: {
     lines: corps.seances,
     ...(corps.etat ? { name: corps.etat, seen: corps.lu ?? '' } : {}),
   });
+
+// ----------------------------------------------------------------- ce que le campus envoie
+
+export type StatutCampus =
+  | 'Attend'
+  | "Sur l'etat"
+  | 'Rien a payer'
+  | 'Titulaire'
+  | 'Certifiee'
+  | 'Ecart'
+  | 'Ecart clos';
+export type SeanceCampus = {
+  reference: string;
+  version: string;
+  person_id: string;
+  person_name: string | null;
+  planned_person_name: string | null;
+  replaced: boolean;
+  beneficiary: string | null;
+  session_date: string;
+  start_time: string;
+  end_time: string;
+  course_type: string;
+  subject: string;
+  department_code: string | null;
+  department: string | null;
+  shared: boolean;
+  planned_hours: number;
+  delivered_hours: number;
+  campus_status: 'Planifie' | 'Confirme' | 'Realise' | 'Annule';
+  status: StatutCampus;
+  waiting_code: string | null;
+  /** Ce qui manque, et le geste à faire. */
+  missing: string | null;
+  service_state: string | null;
+  gap: string | null;
+  decision_reason: string | null;
+  /** Déjà signée au nom d'une autre personne : celle qui a fait cours attend. */
+  signed_for: { name: string; amount: number; noted: boolean } | null;
+};
+export const getSeancesCampus = ({ annee, mois }: Mois): Promise<SeanceCampus[]> =>
+  method(`${CAMPUS}.list_campus_sessions`, { year: annee, month: mois });
+/** Tous mois confondus : une séance qui attend depuis mars ne se perd pas en juin. */
+export const getAttenteCampus = (): Promise<{
+  last_contact: string | null;
+  silence: string | null;
+  waiting: SeanceCampus[];
+}> => method(`${CAMPUS}.list_campus_waiting`);
 
 // ----------------------------------------------------------------------- les notes
 
@@ -493,6 +546,9 @@ export type CorpsVacataire = {
   compte?: string;
   debut?: string;
   fin?: string;
+  reference?: string;
+  annee?: string;
+  mois?: string;
 };
 export type ReponseVacataire = { status?: string; statut?: string; notices?: Avis[] } | null | undefined | void;
 
@@ -511,6 +567,19 @@ const GESTES: Record<string, [(keyof CorpsVacataire)[], (c: CorpsVacataire) => P
   annuler_heures: [
     ['etat', 'motif'],
     (c) => writeMethod(`${HEURES}.cancel_service_state`, { name: c.etat, reason: c.motif, seen: c.lu ?? '' }),
+  ],
+  relire_campus: [[], () => writeMethod(`${CAMPUS}.replay_campus_sessions`, {})],
+  choisir_filiere: [
+    ['code', 'filiere'],
+    (c) => writeMethod(`${CAMPUS}.choose_campus_department`, { code: c.code, department: c.filiere }),
+  ],
+  garder_signe: [
+    ['reference', 'motif', 'lu'],
+    (c) => writeMethod(`${CAMPUS}.close_campus_gap`, { reference: c.reference, reason: c.motif, version: c.lu }),
+  ],
+  completer: [
+    ['personne', 'annee', 'mois'],
+    (c) => writeMethod(`${CAMPUS}.open_complement`, { beneficiary: c.personne, year: c.annee, month: c.mois }),
   ],
   emettre: [['etat'], (c) => writeMethod(`${NOTES}.issue_fee_note`, { state: c.etat, seen: c.lu ?? '' })],
   transmettre: [['note'], (c) => writeMethod(`${NOTES}.transmettre_facture`, { name: c.note })],

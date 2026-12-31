@@ -17,6 +17,7 @@ import {
   jourFr,
   nomDuMois,
   nomFiliere,
+  origine,
   RefusServeur,
   seances,
 } from '@emela/shared/rh-data';
@@ -130,6 +131,7 @@ const rouvrable =
                       {l.certified &&
                         `. Certifiée par ${noms[l.certified_by!] ?? l.certified_by}, le ${jourFr(l.certified_on)}`}
                     </small>
+                    {origine(l) && <small data-origine>{origine(l)}</small>}
                     {l.gap && (
                       <small class="ecart">
                         {l.gap}
