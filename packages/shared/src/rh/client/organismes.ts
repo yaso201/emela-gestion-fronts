@@ -77,9 +77,16 @@ export type Obligations = {
 };
 export const getObligations = (): Promise<Obligations> => method(`${PAYER}.list_obligations`);
 
+/** Deux archives par mois. Le serveur ne rend que celles que la personne peut lire. */
+export type SorteArchive = 'paie' | 'comptabilite';
 export type Archives = {
-  can_make: boolean;
-  rows: { month: string; is_running: boolean; archives: { name: string; made_on: string; size: number }[] }[];
+  rows: {
+    month: string;
+    kind: SorteArchive;
+    is_running: boolean;
+    can_make: boolean;
+    archives: { name: string; made_on: string; size: number }[];
+  }[];
 };
 export const getArchives = (): Promise<Archives> => method(`${GARDER}.list_archives`);
 export type Verification = {
@@ -107,6 +114,8 @@ export type CorpsOrganisme = {
   montant?: string;
   motif?: string;
   mois?: string;
+  /** L'archive de la paie, ou celle de la comptabilité. */
+  sorte?: string;
   /** La somme que la page montrait. */
   lu?: string;
   piece?: string;
@@ -174,7 +183,7 @@ const GESTES: Record<string, [(keyof CorpsOrganisme)[], (c: CorpsOrganisme) => P
         content: c.piece,
       }),
   ],
-  archiver_mois: [['mois'], (c) => writeMethod(`${GARDER}.make_archive`, { month: c.mois })],
+  archiver_mois: [['mois', 'sorte'], (c) => writeMethod(`${GARDER}.make_archive`, { month: c.mois, kind: c.sorte })],
 };
 export const gesteOrganismeComplet = (geste: unknown, c: CorpsOrganisme): geste is string =>
   typeof geste === 'string' && Object.hasOwn(GESTES, geste) && GESTES[geste][0].every((cle) => Boolean(c[cle]));

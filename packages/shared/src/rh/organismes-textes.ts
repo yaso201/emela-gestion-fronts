@@ -76,7 +76,7 @@ export function direFaitOrganisme(
     default:
       return {
         dit: 'Archive demandée',
-        suite: `L’archive ${c.mois} se prépare. Elle prend quelques minutes : revenez, et rechargez la page.`,
+        suite: `L’archive ${c.mois} (${c.sorte === 'paie' ? 'paie' : 'comptabilité'}) se prépare. Elle prend quelques minutes : revenez, et rechargez la page.`,
       };
   }
 }
@@ -85,7 +85,7 @@ export const direRefusOrganisme = (e: RefusServeur): RefusDit => ({
   type: e.type,
   error:
     e.status === 403 && (!e.raison || /^Votre (rôle|compte)/.test(e.raison))
-      ? 'Ce geste revient à la finance.'
+      ? 'Ce geste ne fait pas partie de votre rôle.'
       : e.raison || 'Le serveur a refusé, sans dire pourquoi. Rien n’a été écrit.',
 });
 
