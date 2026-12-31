@@ -40,6 +40,9 @@ const REGLAGES: Record<string, Reglage> = {
   RECEIPT_NOT_BOOKED: A_TRAITER,
   REFUND_NOT_BOOKED: A_TRAITER,
   RECEIPT_CANCELLED: { texte: 'Demandez à la personne nommée où est l’argent, et écrivez sa réponse en fermant.' },
+  PAYMENT_CANCELLED: {
+    texte: 'Demandez à la personne nommée si l’argent est resté chez nous, et écrivez sa réponse en fermant.',
+  },
   MONEY_IN_TRANSIT: { vers: '/scolarite/banque', texte: 'Voir l’argent porté à la banque' },
   DEPRECIATION_LATE: {
     texte: 'Le serveur passe les amortissements chaque nuit. S’ils manquent encore demain, prévenez l’administrateur.',
