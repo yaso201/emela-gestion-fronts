@@ -160,9 +160,15 @@ export function direRefusRetenue(e: RefusServeur, geste: string): RefusDit {
     return {
       type,
       recharger: true,
-      error: `Rien n’a été écrit : la liste a changé depuis que vous l’avez lue. ${raison}`,
+      // Le compte a changé pendant qu'on virait à l'ancien : relire puis payer la ligne, c'est payer deux fois.
+      error: `Rien n’a été écrit : la liste a changé depuis que vous l’avez lue. ${raison}${
+        geste === 'verser' ? ' Déjà envoyé à l’ancien compte ? Notez-le, ne renvoyez rien.' : ''
+      }`,
     };
   if (type === 'WithholdingChangedError')
     return { type, recharger: true, error: 'Cette fiche a changé depuis que vous l’avez lue. Rien n’est décidé.' };
+  // « Il s'arrêtera ensuite » se lirait comme un conseil de l'arrêter.
+  if (/il s.arrêtera ensuite/.test(raison))
+    return { type, error: raison.replace(/il s.arrêtera ensuite/, 'il s’arrêtera seul, une fois rendu') };
   return { type, error: raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.` };
 }

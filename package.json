@@ -9,7 +9,7 @@
     "dev:rh": "pnpm --filter @emela/rh dev",
     "build": "pnpm -r build",
     "check": "pnpm -r check",
-    "test:statique": "node tests/statique/succes-sinceres.mjs && node --test tests/statique/succes-sinceres.test.mjs",
+    "test:statique": "node tests/statique/succes-sinceres.mjs && node --test tests/statique/*.test.mjs",
     "test:ecrans": "playwright test",
     "format": "prettier --write \"**/*.{astro,ts,js,css,md,json}\"",
     "format:check": "prettier --check \"**/*.{astro,ts,js,css,md,json}\""

@@ -311,6 +311,10 @@ test('un mauvais compte se corrige à deux personnes, et son versement s’annul
 });
 
 test('la page et ses gestes sont fermés à qui n’y a pas droit', async ({ browser }) => {
+  // Le gestionnaire RH n'a pas le menu : le serveur lui ferme la page.
+  const menu = (e: Page) => e.locator('a[href="/paie/retenues"]');
+  await expect(menu(await ouvrir(browser, RH, 'gestrh', '/contrats'))).toHaveCount(0);
+  await expect(menu(await ouvrir(browser, RH, 'paie', '/contrats'))).not.toHaveCount(0);
   for (const compte of ['salarie', 'compta'] as const) {
     const ecran = await ouvrir(browser, RH, compte, '/paie/retenues');
     await expect(ecran.getByRole('heading', { name: 'Retenues', exact: true })).toHaveCount(0);
