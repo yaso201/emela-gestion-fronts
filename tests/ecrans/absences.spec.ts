@@ -93,6 +93,7 @@ test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembo
   expect(await lu(nom)).toMatchObject({ employer_percent: 50, cnss_percent: 50, advance: 1, advance_taxable: 0 });
 
   // Qui demande ne décide pas.
+  await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
   await gestrh.goto(RH + page(nom));
   await expect(gestrh.getByRole('heading', { name: NOM })).toBeVisible();
   await expect(gestrh.getByRole('button', { name: 'Accorder cette absence' })).toHaveCount(0);
@@ -200,6 +201,7 @@ test('une maladie se refuse avec un motif ; accordée, ses dates se corrigent, p
   await expect.poll(() => statut(premiere)).toBe('Refusee');
 
   const seconde = await demander();
+  await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
   await direction.goto(RH + page(seconde));
   tiroir = await agir(direction, 'Accorder cette absence', 'Accorder cette absence');
   await tiroir.getByRole('button', { name: 'Accorder cette absence' }).click();
