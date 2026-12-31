@@ -174,7 +174,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                     Porté le {jour(r.deposited_on)} par {r.deposited_by_name} · caisses {francs(r.amount ?? 0)}, banque{' '}
                     {francs(r.credited_amount)}
                   </small>
-                  {r.first_reading && r.first_reading !== r.credited_amount && (
+                  {r.first_reading !== null && r.first_reading !== r.credited_amount && (
                     <small data-lu-d-abord>
                       {r.first_read_by_name} a d’abord lu {francs(r.first_reading)}
                     </small>
@@ -197,6 +197,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                   !lit && (
                     <small class="autre">
                       Un responsable de la finance l’explique, s’il n’a ni porté l’argent, ni lu ce montant au relevé.
+                      {r.needs_direction && ' Pour le dire perdu ou gagné, il faut la direction.'}
                     </small>
                   )
                 )}

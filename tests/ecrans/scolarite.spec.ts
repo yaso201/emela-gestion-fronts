@@ -70,9 +70,13 @@ async function saisir(page: Page, { montant, mode, piece }: Saisie): Promise<voi
 const valider = (page: Page) =>
   page.getByRole('dialog', { name: 'Encaisser' }).getByRole('button', { name: /^Encaisser / });
 async function encaisser(page: Page, saisie: Saisie): Promise<string> {
+  const recu = page.locator('[data-recu]');
+  const avant = (await recu.count()) ? await recu.getAttribute('data-recu') : null;
   await saisir(page, saisie);
   await valider(page).click();
-  await expect(page.locator('[data-recu]')).toBeVisible();
+  // Le reçu d'avant se voit encore tant que la page n'est pas revenue : on attend le sien.
+  await expect(recu).toBeVisible();
+  if (avant) await expect(recu).not.toHaveAttribute('data-recu', avant);
   return (await page.locator('[data-recu]').getAttribute('data-recu'))!;
 }
 async function mode(caissier: Page | string, nom: string, jour = ''): Promise<any> {
@@ -1019,7 +1023,9 @@ test('un étudiant a un nom : écrit d’après sa carte, sans la copier, et ses
   });
 });
 
-test('la reprise : relus un par un par un autre que l’importateur, puis annoncés au campus', async ({ browser }) => {
+test('[S14] la reprise : relus un par un par un autre que l’importateur, puis annoncés au campus', async ({
+  browser,
+}) => {
   test.setTimeout(90_000);
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/reprise');
   await expect(page.locator('[data-protection]')).toContainText('de vrais noms et de vrais montants');
@@ -1085,7 +1091,7 @@ test('la reprise : relus un par un par un autre que l’importateur, puis annonc
   expect((await annonces()).students).toBe(0);
 });
 
-test('un compte repris est faux : il sort de la reprise à deux, sans la caisse ; puis la reprise se ferme', async ({
+test('[S14] un compte repris est faux : il sort de la reprise à deux, sans la caisse ; puis la reprise se ferme', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -1144,7 +1150,7 @@ test('un compte repris est faux : il sort de la reprise à deux, sans la caisse 
   await expect(fin).toHaveAttribute('data-fin', 'open');
 });
 
-test('aucun inscrit sans facture : la liste du campus se compare, et chaque manque a son geste', async ({
+test('[S19] aucun inscrit sans facture : la liste du campus se compare, et chaque manque a son geste', async ({
   browser,
 }) => {
   test.setTimeout(60_000);
