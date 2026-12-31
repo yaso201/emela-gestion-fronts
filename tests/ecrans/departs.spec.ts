@@ -105,6 +105,7 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
   expect((await departs()).filter((d) => d.status === 'Demande')).toHaveLength(1);
 
   // Qui demande ne décide pas.
+  await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
   await gestrh.goto(RH + page(nom));
   await expect(gestrh.getByRole('heading', { name: NOM })).toBeVisible();
   await expect(gestrh.getByRole('button', { name: 'Accorder ce départ' })).toHaveCount(0);
@@ -210,6 +211,7 @@ test('la direction refuse avec un motif ; un départ accordé s’annule à deux
   await expect.poll(async () => (await departs()).find((d) => d.name === premier)?.status).toBe('Rejete');
 
   const second = await demander();
+  await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
   await direction.goto(RH + page(second));
   tiroir = await agir(direction, 'Accorder ce départ', 'Accorder ce départ');
   await tiroir.getByRole('button', { name: 'Accorder ce départ' }).click();
