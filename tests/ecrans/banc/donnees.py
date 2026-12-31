@@ -442,7 +442,8 @@ versements = frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais]
 avoirs = frappe.get_all("Fee Credit Note", {"student_fee": ["in", frais]}, pluck="name")
 admis = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "APP-RFG-%"]}, pluck="name")
 paiements = frappe.get_all("Applicant Fee Payment", {"applicant_fee": ["in", admis]}, pluck="name")
-for source in (*versements, *avoirs, *paiements):
+remises = frappe.get_all("Remise Banque", {"deposited_by": ["like", "rf-g-%"]}, pluck="name")
+for source in (*versements, *avoirs, *paiements, *remises):
     for ecriture in frappe.get_all("Journal Entry", {"cheque_no": ["like", f"UF-%{source}%"]}, pluck="name"):
         for table, champ in (("GL Entry", "voucher_no"), ("Payment Ledger Entry", "voucher_no"), ("Journal Entry Account", "parent")):
             frappe.db.delete(table, {champ: ecriture})
@@ -457,8 +458,10 @@ for table, champ, noms in (
 for motif in ("%ETU-RFG-%", "%APP-RFG-%", "%PERS-930%"):
     frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("Cash Closing", {"cashier": ["like", "rf-g-%"]})
+frappe.db.delete("Remise Banque", {"name": ["in", remises or ["—"]]})
 frappe.db.delete("Fee Tariff", {"program": ["in", list(PROGRAMMES)]})
-frappe.db.delete("UF Person", {"person_id": ["like", "PERS-930%"]})
+for motif in ("PERS-930%", "ATTENTE-ETU-RFG-%"):
+    frappe.db.delete("UF Person", {"person_id": ["like", motif]})
 for code, nom in PROGRAMMES.items():
     if not frappe.db.exists("UF Program Ref", code):
         creer("UF Program Ref", program_code=code, program_name=nom)
@@ -536,6 +539,30 @@ frappe.db.set_value("Student Fee Payment", hier, {
     "received_on": "2026-12-29 10:00:00", "confirmed_on": "2026-12-29 10:00:00",
     "accounting_status": "En échec", "accounting_error": "Le compte de caisse était fermé."
 })  # fmt: skip
+
+# Closes, jamais portées à la banque : deux soirs d'espèces, et les chèques d'un soir.
+for jour_clos, moyen, somme in (("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
+    clos = creer(
+        "Cash Closing", cashier=adresse("compta2"), closing_date=jour_clos, payment_mode=moyen, is_counted=1, counted_amount=somme,
+        difference_reason="Essai")  # fmt: skip
+    frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {
+        "expected_amount": somme, "difference": 0, "difference_reason": None, "status": "Clos"})  # fmt: skip
+# Deux du même nom : la date de naissance les distingue. Un troisième, dont personne n'a encore dit le nom.
+for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
+    inscrire(rang, "Nadia")
+    frappe.db.set_value("UF Person", {"person_id": f"PERS-930{rang}"}, {"last_name": "Rf-g Homonyme", "date_of_birth": naissance})
+inscrire(16)
+# Trois étudiants de l'ancien suivi, importés par l'administrateur : à jour, en retard, et avec une remise.
+from university_finance.api import takeover  # noqa: E402
+
+for rang, prenom, remise, verse, echeances in (
+    (17, "Odette", 0, 420000, None), (18, "Prosper", 0, 100000, [("2026-10-31", 300000), ("2027-03-31", 300000)]), (19, "Rachel", 60000, 540000, None),
+):  # fmt: skip
+    etudiant = f"ETU-RFG-{rang}"
+    personne = takeover.take_over_person(etudiant, prenom, "Rf-g Repris", f"200{rang - 15}-02-14")
+    repris = takeover.take_over_fee(
+        etudiant, personne, "Scolarite", ANNEE, "RFG", None, 600000, remission=remise, reason="Mérite", instalments=echeances)  # fmt: skip
+    takeover.take_over_payment(repris, "2026-10-15", verse, "Cheque", f"RFG-ANCIEN-{rang}")
 
 # --- Se connecter en deux temps (connexion.spec.ts, qui l'allume et l'éteint). Un passage tué en route l'a laissé allumé. ---
 from frappe.twofactor import clear_default, set_default  # noqa: E402
