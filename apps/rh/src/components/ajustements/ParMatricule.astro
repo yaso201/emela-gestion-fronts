@@ -1,0 +1,18 @@
+---
+import '../scolarite/scolarite.css';
+// Ouvrir cette page sur un étudiant. Le nom se cherche au guichet : ici, le matricule suffit.
+interface Props {
+  matricule?: string;
+  bouton?: string;
+}
+const { matricule = '', bouton = 'Ouvrir' } = Astro.props;
+---
+
+<form class="rh-card bloc recherche" method="get">
+  <div class="em-field">
+    <label class="em-field-label" for="matricule">Matricule de l’étudiant</label>
+    <input class="em-input" id="matricule" name="matricule" value={matricule} autocomplete="off" required />
+  </div>
+  <button class="em-btn em-btn--secondary">{bouton}</button>
+  <a class="em-btn em-btn--ghost" href="/scolarite">Chercher par le nom</a>
+</form>

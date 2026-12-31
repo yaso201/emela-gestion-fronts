@@ -17,7 +17,7 @@ async function bulletins(mois: string[]): Promise<Record<string, number>> {
     period_month: ['in', mois],
     status: 'Generee',
   });
-  const champs = ['gross_salary', 'cnss_employee', 'its_amount', 'employee'];
+  const champs = ['gross_salary', 'cnss_employee', 'its_amount', 'vps_employer', 'employee'];
   const lignes = await base.liste('Payroll Slip', { payroll_run: ['in', campagnes.map((c) => c.name)] }, champs);
   const somme = (c: string) => lignes.reduce((n, l) => n + Number(l[c]), 0);
   return {
@@ -25,6 +25,7 @@ async function bulletins(mois: string[]): Promise<Record<string, number>> {
     brut: somme('gross_salary'),
     cnss: somme('cnss_employee'),
     its: somme('its_amount'),
+    vps: somme('vps_employer'),
   };
 }
 const nombre = async (page: Page, carte: string, champ: string) =>
@@ -33,6 +34,7 @@ const nombre = async (page: Page, carte: string, champ: string) =>
 const CAS = [
   {
     nom: 'CNSS',
+    etape: 'P17',
     carte: '#etat-cnss',
     bouton: 'Bordereau PDF',
     periode: 'quarter',
@@ -41,9 +43,11 @@ const CAS = [
     mois: ['07', '08', '09'],
     champ: 'totaux.total_cnss_salarie',
     attendu: 'cnss',
+    brut: 'totaux.masse_salariale_brute',
   },
   {
     nom: 'ITS',
+    etape: 'P16',
     carte: '#etat-its',
     bouton: 'État PDF',
     periode: 'month',
@@ -52,36 +56,55 @@ const CAS = [
     mois: ['11'],
     champ: 'totaux.total_its_retenu',
     attendu: 'its',
+    brut: 'totaux.masse_salariale_brute',
+  },
+  {
+    nom: 'ITS et VPS',
+    etape: 'P16',
+    carte: '#etat-ivp',
+    bouton: 'PDF',
+    periode: 'month',
+    pleine: '11',
+    vide: '02',
+    mois: ['11'],
+    champ: 'total_vps',
+    attendu: 'vps',
+    brut: 'total_brut',
   },
 ];
 
 for (const c of CAS) {
-  test(`déclaration ${c.nom} : le PDF arrive, les montants sont ceux des bulletins en base`, async ({ browser }) => {
+  test(`[${c.etape}] déclaration ${c.nom} : le PDF arrive, les montants sont ceux des bulletins en base`, async ({
+    browser,
+  }) => {
     const page = await ouvrir(browser, RH, 'paie', '/declarations');
     const carte = page.locator(c.carte);
     await carte.locator(`[data-param="${c.periode}"]`).selectOption(c.pleine);
     await carte.locator('[data-param="year"]').selectOption('2026');
     const [fichier] = await Promise.all([
       page.waitForEvent('download'),
-      carte.getByRole('button', { name: c.bouton }).click(),
+      carte.getByRole('button', { name: c.bouton, exact: true }).click(),
     ]);
     expect((await readFile(await fichier.path())).subarray(0, 5).toString()).toBe('%PDF-');
     await expect(page.locator('.rh-toast.ok')).toContainText('Fichier téléchargé');
     const reel = await bulletins(c.mois);
     expect(reel.salaries).toBeGreaterThan(0);
     expect(await nombre(page, c.carte, 'nb')).toBe(reel.salaries);
-    expect(await nombre(page, c.carte, 'totaux.masse_salariale_brute')).toBe(reel.brut);
+    expect(await nombre(page, c.carte, c.brut)).toBe(reel.brut);
+    expect(reel[c.attendu]).toBeGreaterThan(0);
     expect(await nombre(page, c.carte, c.champ)).toBe(reel[c.attendu]);
   });
 
-  test(`déclaration ${c.nom} : une période sans bulletin est refusée, sans fichier`, async ({ browser }) => {
+  test(`[${c.etape}] déclaration ${c.nom} : une période sans bulletin est refusée, sans fichier`, async ({
+    browser,
+  }) => {
     const page = await ouvrir(browser, RH, 'paie', '/declarations');
     let fichiers = 0;
     page.on('download', () => fichiers++);
     const carte = page.locator(c.carte);
     await carte.locator(`[data-param="${c.periode}"]`).selectOption(c.vide);
     await carte.locator('[data-param="year"]').selectOption('2026');
-    await carte.getByRole('button', { name: c.bouton }).click();
+    await carte.getByRole('button', { name: c.bouton, exact: true }).click();
     await attendreRefus(page, /Aucune campagne « Générée »/);
     expect(fichiers).toBe(0);
   });

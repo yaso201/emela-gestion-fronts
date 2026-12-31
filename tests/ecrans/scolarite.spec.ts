@@ -480,7 +480,7 @@ test('un caissier ne clôt pas sa caisse, n’annule pas le sien, ne change pas 
   await autre.fermer();
 
   await page.goto(`${RH}/scolarite/grille`);
-  await expect(page.locator('[data-tarif]')).toContainText(/600.000.F/);
+  await expect(page.locator('[data-tarif]').filter({ hasText: 'Licence d’essai' })).toContainText(/600.000.F/);
   await expect(page.locator('main button[data-ouvre]')).toHaveCount(0);
   const { rows } = await base.lire(`${LIRE}.list_tariffs`);
   const t = rows[0];

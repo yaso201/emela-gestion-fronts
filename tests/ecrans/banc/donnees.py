@@ -468,6 +468,9 @@ from university_finance.api.student_fees import create_student_fee  # noqa: E402
 from university_finance.tasks.overdue import calculate_and_sync_overdue  # noqa: E402
 
 compte("compta2", "Comptable Deux", "Accounts User")
+# Les parcours « réduire, arrêter, rendre » ont leurs caisses à eux : la journée de caisse, ci-dessous, compte la sienne.
+compte("ajuste", "Ajusteur", "Accounts User")
+compte("ajuste2", "Ajusteur Deux", "Accounts User", "Accounts Manager")
 ANNEE, PROGRAMMES = "2026-2027", {"RFG": "Rf-g Licence d’essai", "RFH": "Rf-g Licence sans prix"}
 frais = frappe.get_all("Student Fee", {"student_id": ["like", "ETU-RFG-%"]}, pluck="name")
 versements = frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais]}, pluck="name")

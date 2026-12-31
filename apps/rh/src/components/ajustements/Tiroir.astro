@@ -1,0 +1,28 @@
+---
+import Drawer from '../Drawer.astro';
+
+// Le tiroir de paiement, avec un nom à lui : ici, deux tiroirs envoient parfois le même geste.
+interface Props {
+  /** Nom du geste, celui de `GESTES` (ajustements/client.ts). */
+  geste: string;
+  titre: string;
+  sous?: string;
+  bouton: string;
+  defait?: boolean;
+  /** Le nom du tiroir, quand deux tiroirs envoient le même geste. */
+  id?: string;
+  route: string;
+}
+const { geste, titre, sous, bouton, defait, route, id = geste } = Astro.props;
+---
+
+<Drawer id={`t-${id}`} title={titre} sub={sous}>
+  <p class="tiroir-sujet" data-sujet hidden></p>
+  <slot />
+  <Fragment slot="foot">
+    <button class="em-btn em-btn--secondary" data-drawer-close>Revenir</button>
+    <button class={`em-btn em-btn--${defait ? 'destructive' : 'primary'}`} data-envoyer={geste} data-route={route}
+      >{bouton}</button
+    >
+  </Fragment>
+</Drawer>
