@@ -1,0 +1,85 @@
+---
+import './ajustements.css';
+import { francs } from '@emela/shared/rh-data';
+import { demandeur, direArret, nomSorte, pourquoiPasApprouver, quiApprouve } from '@emela/shared/ajustements';
+import type { Demande, Moi } from '@emela/shared/ajustements';
+import { jour, nommer } from '@emela/shared/scolarite';
+
+// Une demande qui attend quelqu'un : ce qu'elle change, d'où elle vient, et le geste, ou la raison de son absence.
+interface Props {
+  demande: Demande;
+  moi: Moi;
+}
+const { demande: d, moi } = Astro.props;
+const retrait = d.status === 'Retrait à approuver';
+const arret = d.kind === 'Arrêt';
+const auteur = demandeur(d);
+const pourquoi = pourquoiPasApprouver(moi, auteur, d.approver_roles);
+const sienne = auteur === moi.compte;
+const quoi = retrait ? 'Retirer une pénalité' : nomSorte(d.kind);
+const nom = nommer(d.student_name, d.student_id);
+const sujet = `${quoi} : ${francs(d.amount)}, ${nom}`;
+const json = JSON.stringify;
+const valeurs = json({ demande: d.name });
+---
+
+<li class="demande" data-demande={d.name} data-montant={d.amount}>
+  <span class="qui">
+    <b>{nom}</b>
+    <small>
+      <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(d.student_id)}`}>{d.student_id}</a>, {
+        d.academic_year
+      }, {d.student_fee}
+    </small>
+    <ul class="faits">
+      <li>
+        {quoi}{arret && ` · ${direArret(d)}`}
+      </li>
+      {arret && <li>{d.announced ? 'Date annoncée par le campus' : 'Le campus n’a pas annoncé cette date'}</li>}
+      <li>Motif : « {retrait ? d.undo_reason : d.reason} »{d.document && `, pièce ${d.document}`}</li>
+      <li>Demandé par {auteur}, le {jour(d.requested_on)}</li>
+      {
+        !arret && (
+          <li>
+            Déjà accordé à cet étudiant : {francs(d.student_total ?? 0)}. Déjà accordé seul par qui demande :{' '}
+            {francs(d.requester_total ?? 0)}. Seuil de la direction : {francs(d.threshold ?? 0)}.
+          </li>
+        )
+      }
+    </ul>
+  </span>
+  <span class="combien num">{arret ? `− ${francs(d.amount)}` : francs(d.amount)}</span>
+  {
+    (!pourquoi || sienne) && (
+      <span class="etat">
+        {!pourquoi && (
+          <button
+            class="em-btn em-btn--primary em-btn--sm"
+            data-ouvre="approuver"
+            data-valeurs={json({ demande: d.name, lu: String(d.amount) })}
+            data-sujet={sujet}
+            data-textes={json({
+              effet: retrait
+                ? `La pénalité de ${francs(d.amount)} est retirée : l’étudiant ne la doit plus.`
+                : `Le frais baisse de ${francs(d.amount)}, dès maintenant.`,
+            })}
+            data-traits={arret ? 'arret' : ''}
+            aria-label={`${arret ? 'Confirmer' : 'Approuver'} : ${sujet}`}
+          >
+            {arret ? 'Confirmer' : 'Approuver'}
+          </button>
+        )}
+        <button
+          class="em-btn em-btn--ghost em-btn--sm"
+          data-ouvre="refuser"
+          data-valeurs={valeurs}
+          data-sujet={sujet}
+          aria-label={`${sienne ? 'Retirer ma demande' : 'Refuser'} : ${sujet}`}
+        >
+          {sienne ? 'Retirer ma demande' : 'Refuser'}
+        </button>
+      </span>
+    )
+  }
+  {pourquoi && <small class="pourquoi">{sienne ? pourquoi : `${quiApprouve(d.approver_roles)} approuve.`}</small>}
+</li>

@@ -1,0 +1,95 @@
+import type { APIRoute } from 'astro';
+import { RefusServeur, repondre } from '@emela/shared/rh-data';
+import {
+  DEJA_PAYE,
+  DEJA_REVENU,
+  direDemandesTombees,
+  direFaitAjustement,
+  direRefusAjustement,
+  faireGesteAjustement,
+  gesteAjustementComplet,
+  lireMoi,
+  lireRemboursements,
+  PAGE_CHANGEE,
+  relireRemboursement,
+  REPONSE_PERDUE,
+} from '@emela/shared/ajustements';
+import type { CorpsAjustement, Remboursement } from '@emela/shared/ajustements';
+
+export const prerender = false;
+
+const TEXTES = [
+  'frais', 'genre', 'montant', 'motif', 'piece', 'cle', 'date', 'bourse', 'demande', 'lu', 'avoir', 'mode', 'remboursement',
+  'reference', 'preuve', 'paiement', 'cause', 'matricule',
+] as const; // prettier-ignore
+const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** Le statut que la page montrait. Un remboursement payé entre-temps ne s'annule pas : son argent est dehors. */
+const ATTENDU: Record<string, string[]> = {
+  approuver_rendu: ['Pending Approval'],
+  annuler_rendu: ['Pending Approval', 'Approved'],
+  autoriser_retour: ['Paid'],
+  payer_rendu: ['Approved'],
+  recevoir_retour: ['Paid'],
+};
+
+/** Réduire, arrêter, rendre. Le serveur décide de tout ; ici, on traduit. */
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
+  const lu = await request.json().catch(() => null);
+  const corps: CorpsAjustement = Object.fromEntries(TEXTES.map((cle) => [cle, texte(lu?.[cle]) || undefined]));
+  // « 100 000 » : on ôte les espaces, on refuse le reste. Une virgule deviendrait cent fois la somme.
+  corps.montant = corps.montant?.replace(/\s/g, '');
+  if (corps.montant && (!/^\d{1,9}$/.test(corps.montant) || Number(corps.montant) === 0))
+    return repondre({ error: 'Écrivez le montant en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
+  const geste: unknown = lu?.geste;
+  if (!gesteAjustementComplet(geste, corps))
+    return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
+
+  let tombables: Remboursement[] = [];
+  let moi = '';
+  try {
+    if (geste === 'payer_rendu') moi = (await lireMoi()).compte;
+    if (ATTENDU[geste]) {
+      const { status } = await relireRemboursement(corps.remboursement!);
+      if (!ATTENDU[geste].includes(status)) {
+        if (geste === 'payer_rendu' && status === 'Paid') return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
+        if (geste === 'recevoir_retour' && status === 'Cancelled')
+          return repondre({ dit: 'Déjà noté', suite: DEJA_REVENU });
+        return repondre({ error: PAGE_CHANGEE, recharger: true }, 400);
+      }
+    }
+    // Défaire un arrêt annule des demandes : on garde de quoi les nommer.
+    if (geste === 'defaire') tombables = (await lireRemboursements()).refunds;
+  } catch (e) {
+    return refuser(e, geste, 'Le serveur ne répond pas. Rien n’est parti.');
+  }
+
+  try {
+    const rep = await faireGesteAjustement(geste, corps);
+    // Deux personnes au même instant : le serveur rend le paiement de l'autre, sans erreur.
+    if (geste === 'payer_rendu' && rep.paid_by !== moi) return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
+    const fait = direFaitAjustement(geste, rep, corps);
+    if (geste === 'defaire' && rep.kind === 'Arrêt') {
+      const restent = await lireRemboursements().catch(() => null);
+      const noms = new Set(restent?.refunds.map((r) => r.name));
+      const tombees = restent ? tombables.filter((r) => !noms.has(r.name) && r.student_id === corps.matricule) : [];
+      fait.suite = [fait.suite, direDemandesTombees(tombees)].filter(Boolean).join(' ');
+    }
+    return repondre(fait);
+  } catch (e) {
+    return refuser(e, geste, REPONSE_PERDUE);
+  }
+};
+
+/** Le journal ne reçoit que le geste et le code : ni nom, ni montant. */
+function refuser(e: unknown, geste: string, panne: string): Response {
+  const connu = e instanceof RefusServeur && e.status < 500;
+  console.error(
+    '[api/scolarite/ajustements]',
+    geste,
+    e instanceof RefusServeur ? `${e.status} ${e.type}` : 'sans réponse',
+  );
+  if (connu) return repondre(direRefusAjustement(e, geste), e.status === 403 ? 403 : 400);
+  return repondre({ error: panne, recharger: true, incertain: true }, 502);
+}

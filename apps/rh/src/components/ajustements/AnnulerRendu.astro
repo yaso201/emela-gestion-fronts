@@ -1,0 +1,17 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import { ROUTE } from './lire';
+// Retirer une demande de remboursement qui n'est pas notée payée. L'argent, lui, a pu sortir sans être noté.
+---
+
+<Tiroir geste="annuler_rendu" titre="Annuler cette demande ?" bouton="Annuler la demande" defait route={ROUTE}>
+  <p class="tiroir-texte">
+    <b>L’argent est-il déjà sorti ?</b> S’il l’est, n’annulez pas : faites noter ce remboursement payé, sans remettre d’argent.
+  </p>
+  <p class="tiroir-texte">S’il ne l’est pas, la demande tombe, et l’avoir reste à rendre.</p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+</Tiroir>
+<script>
+  import '../paiement/navigateur';
+</script>

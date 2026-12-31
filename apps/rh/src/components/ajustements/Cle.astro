@@ -1,0 +1,17 @@
+---
+// La clé du geste, et l'avis qui paraît quand le dernier envoi n'a pas eu de réponse.
+---
+
+<input type="hidden" name="cle" />
+<div class="em-alert em-alert--warning" data-attente hidden>
+  <div class="em-alert-body">
+    <span class="em-alert-text">
+      Votre dernier envoi n’a pas eu de réponse. Il est peut-être passé : regardez la page d’abord. Les mêmes valeurs
+      sont remises ici ; les renvoyer telles quelles ne fera pas le geste deux fois.
+    </span>
+    <button type="button" class="em-btn em-btn--secondary em-btn--sm" data-oublier>C’est vu : partir de zéro</button>
+  </div>
+</div>
+<script>
+  import './cles';
+</script>

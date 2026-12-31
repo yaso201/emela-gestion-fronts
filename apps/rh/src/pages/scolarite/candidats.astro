@@ -1,0 +1,150 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/ajustements/ajustements.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { ilYaJours, ROUTE } from '../../components/ajustements/lire';
+import { jourCourant } from '../../components/paiement/jour';
+import { francs } from '@emela/shared/rh-data';
+import {
+  CAUSES_CANDIDAT,
+  lireMoi,
+  lirePaiementsCandidats,
+  pourquoiPasAnnulerCandidat,
+} from '@emela/shared/ajustements';
+import type { Moi, PaiementCandidat } from '@emela/shared/ajustements';
+import { jour } from '@emela/shared/scolarite';
+
+const DEPUIS = 30;
+const LIGNES = 50;
+const cherche = (Astro.url.searchParams.get('dossier') ?? '').trim();
+let moi: Moi | null = null;
+let lus: PaiementCandidat[] = [];
+let refus = '';
+let ferme = false;
+try {
+  moi = await lireMoi();
+  // Le responsable de la finance, sans l'autre rôle, ne lit pas ces fiches : la page dit qui les ouvre.
+  ferme = !moi.direction && !moi.roles.includes('Accounts User') && !moi.roles.includes('System Manager');
+  if (!ferme) lus = await lirePaiementsCandidats(cherche ? { cherche } : { depuis: ilYaJours(jourCourant(), DEPUIS) });
+} catch (e) {
+  refus = direPanne(e, 'candidats');
+}
+const json = JSON.stringify;
+const MODES: Record<string, string> = { Cash: 'Espèces', Bank: 'Banque', Online: 'En ligne' };
+const nom = (p: PaiementCandidat) => p.candidat?.applicant_name || p.candidat?.applicant_id || p.applicant_fee;
+const sujet = (p: PaiementCandidat) => `${francs(p.amount_paid)}, ${nom(p)}`;
+---
+
+<Layout title="Paiements des candidats" page="scolarite-candidats">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Paiements des candidats</h1>
+        <p class="sub">Annuler un paiement de l’admission, saisi par erreur ou à rendre.</p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      ferme && (
+        <Panne refus="Votre rôle ne lit pas les paiements des candidats. Ils s’ouvrent à un agent de la comptabilité et à la direction." />
+      )
+    }
+    {
+      moi && !ferme && !refus && (
+        <>
+          <form class="rh-card bloc recherche" method="get">
+            <div class="em-field">
+              <label class="em-field-label" for="dossier">
+                Numéro de candidature
+              </label>
+              <input class="em-input" id="dossier" name="dossier" value={cherche} autocomplete="off" />
+            </div>
+            <button class="em-btn em-btn--secondary">Chercher</button>
+          </form>
+          <section class="rh-card bloc" aria-labelledby="t-candidats">
+            <div class="bloc-tete">
+              <div>
+                <h2 id="t-candidats">Paiements confirmés</h2>
+                <p>
+                  {cherche
+                    ? 'Tous ceux de cette candidature.'
+                    : `Depuis ${DEPUIS} jours. Un plus ancien : cherchez la candidature.`}
+                  {lus.length > LIGNES && ` Les ${LIGNES} derniers, sur ${lus.length}.`}
+                </p>
+              </div>
+            </div>
+            {lus.length === 0 && <p class="bloc-note">Aucun paiement confirmé.</p>}
+            <ul class="lignes">
+              {lus.slice(0, LIGNES).map((p) => {
+                const pourquoi = pourquoiPasAnnulerCandidat(moi!, p);
+                return (
+                  <li class="demande" data-paiement={p.name}>
+                    <span class="qui">
+                      <b>{nom(p)}</b>
+                      <small>
+                        {p.candidat?.applicant_id}
+                        {p.receipt_number && `, reçu ${p.receipt_number}`}
+                      </small>
+                      <ul class="faits">
+                        <li>
+                          {MODES[p.payment_mode] ?? p.payment_mode}
+                          {p.paid_at && `, le ${jour(p.paid_at)}`}
+                          {p.payment_reference && `, n° ${p.payment_reference}`}
+                        </li>
+                      </ul>
+                    </span>
+                    <span class="combien num">{francs(p.amount_paid)}</span>
+                    {!pourquoi && (
+                      <span class="etat">
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="annuler_candidat"
+                          data-valeurs={json({ paiement: p.name })}
+                          data-sujet={sujet(p)}
+                          aria-label={`Annuler : ${sujet(p)}`}
+                        >
+                          Annuler
+                        </button>
+                      </span>
+                    )}
+                    {pourquoi && moi!.finance && <small class="pourquoi">{pourquoi}</small>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
+      )
+    }
+  </main>
+  <Tiroir
+    geste="annuler_candidat"
+    titre="Annuler ce paiement ?"
+    sous="Le candidat devra de nouveau cette somme. Si elle avait soldé ses droits d’inscription, ils redeviennent dus."
+    bouton="Annuler le paiement"
+    defait
+    route={ROUTE}
+  >
+    <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="où est l’argent">
+      <legend>Où est l’argent ?</legend>
+      <label class="choix">
+        <input type="radio" name="cause" value="jamais" />
+        <span><b>{CAUSES_CANDIDAT.jamais}</b><small>Saisi par erreur, ou deux fois. Rien n’est à rendre.</small></span>
+      </label>
+      <label class="choix">
+        <input type="radio" name="cause" value="rendu" />
+        <span><b>{CAUSES_CANDIDAT.rendu}</b><small>Déjà rendu, ou à rendre juste après.</small></span>
+      </label>
+    </fieldset>
+    <Champ nom="motif" libelle="Précisez" sorte="long" />
+  </Tiroir>
+</Layout>
+<script>
+  import '../../components/paiement/navigateur';
+</script>

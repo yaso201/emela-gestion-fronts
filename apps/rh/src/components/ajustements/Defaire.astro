@@ -1,0 +1,24 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import { ROUTE } from './lire';
+---
+
+<Tiroir geste="defaire" titre="Défaire ce geste ?" bouton="Défaire" defait route={ROUTE}>
+  <p class="tiroir-texte" data-dit="effet"></p>
+  <p class="tiroir-texte" data-si="penalite">Au-dessus du seuil, la direction approuve d’abord ce retrait.</p>
+  <div data-si="sorti">
+    <p class="tiroir-texte"><b>De l’argent est déjà dehors.</b> <span data-dit="sorti"></span></p>
+    <p class="tiroir-texte">
+      Défaire l’arrêt ne le fait pas revenir. Son frais entier étant de nouveau dû, cette somme redevient à payer.
+    </p>
+  </div>
+  <p class="tiroir-texte" data-si="attend">
+    <b>Demandes de remboursement qui tomberont :</b>
+    <span data-dit="attend"></span>. L’une d’elles est déjà remise à l’étudiant ? Faites-la d’abord noter payée.
+  </p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+</Tiroir>
+<script>
+  import '../paiement/navigateur';
+</script>
