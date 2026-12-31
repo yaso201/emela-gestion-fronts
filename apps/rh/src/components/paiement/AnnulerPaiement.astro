@@ -1,8 +1,14 @@
 ---
 import Champ from './Champ.astro';
 import MotifPaiement from './MotifPaiement.astro';
+import RetourCaisse from './RetourCaisse.astro';
 import Tiroir from './Tiroir.astro';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
 // « Annuler un paiement » : le nom que donne le serveur quand le bureau comptable refuse.
+interface Props {
+  tiroirs: TiroirCaisse[];
+}
+const { tiroirs } = Astro.props;
 ---
 
 <Tiroir
@@ -26,6 +32,7 @@ import Tiroir from './Tiroir.astro';
   </p>
   <Champ nom="ecriture" libelle="Numéro de l’écriture" aide="Il commence par ACC-JV. Il est au contrôle du mois." />
   <MotifPaiement />
+  <RetourCaisse tiroirs={tiroirs} />
   <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
     <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
     <span>

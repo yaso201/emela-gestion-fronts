@@ -1,0 +1,192 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import Fiche from '../components/absences/Fiche.astro';
+import Tiroirs from '../components/absences/Tiroirs.astro';
+import {
+  direDates,
+  direDu,
+  etatAbsence,
+  getAbsence,
+  getAbsences,
+  getNomsComptes,
+  getParts,
+  SORTES_ABSENCE,
+} from '@emela/shared/rh-data';
+import type { Absence, AbsenceLue, Parts, SorteAbsence } from '@emela/shared/rh-data';
+
+// Maternité, maladie, accident : la RH demande, la direction décide, la paie suit ce que la CNSS doit. La liste, ou une absence (`?absence=`).
+const voulue = Astro.url.searchParams.get('absence');
+let lu: Awaited<ReturnType<typeof getAbsences>> | null = null;
+let a: AbsenceLue | null = null;
+let parts: Partial<Record<SorteAbsence, Parts | null>> = {};
+let refus = '';
+try {
+  if (voulue) a = await getAbsence(voulue);
+  else {
+    lu = await getAbsences();
+    if (lu.can_request)
+      parts = Object.fromEntries(
+        await Promise.all(
+          (Object.keys(SORTES_ABSENCE) as SorteAbsence[]).map(async (k) => [k, (await getParts(k)).shares]),
+        ),
+      );
+  }
+} catch (e) {
+  const status = (e as { status?: number }).status;
+  refus =
+    status === 403
+      ? 'Votre compte n’a pas le droit de lire les absences. Demandez-le à l’administrateur.'
+      : status === 404
+        ? 'Cette absence n’existe pas. Revenez à la liste.'
+        : 'Le serveur n’a pas rendu les absences. Rechargez la page dans un instant.';
+}
+const noms = a
+  ? await getNomsComptes([
+      a.requested_by,
+      a.decided_by,
+      a.change_requested_by,
+      ...a.receipts.flatMap((v) => [v.recorded_by, v.confirmed_by, v.cancelled_by]),
+    ])
+  : {};
+const absences = lu?.absences ?? [];
+const aDecider = absences.filter((x) => x.status === 'Demande' || x.change_requested_by);
+const dues = absences.filter((x) => !aDecider.includes(x) && (x.owed ?? 0) !== 0);
+const accordees = absences.filter((x) => ![...aDecider, ...dues].includes(x) && x.status === 'Accordee');
+const autres = absences.filter((x) => ![...aDecider, ...dues, ...accordees].includes(x));
+const groupes: [string, string, Absence[]][] = [
+  ['a-decider', 'À décider', aDecider],
+  ['dues', 'La CNSS doit encore', dues],
+  ['accordees', 'Accordées', accordees],
+];
+---
+
+<Layout title="Absences — emela RH" page="absences">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        {
+          a ? (
+            <>
+              <h1>{a.employee_name ?? a.employee}</h1>
+              <p class="sub">
+                <a href="/absences">Toutes les absences</a>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Absences</h1>
+              <p class="sub">Maternité, maladie, accident du travail : qui paie ces jours, et ce que la CNSS doit.</p>
+            </>
+          )
+        }
+      </div>
+      {
+        lu?.can_request && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--primary" data-ouvre="demander" data-valeurs="{}">
+              <Icon name="i-plus" cls="ico-sm" />
+              Enregistrer une absence
+            </button>
+          </div>
+        )
+      }
+    </div>
+
+    {
+      refus && (
+        <div class="rh-card">
+          <Vide title="Absences non visibles" icon="i-lock">
+            {refus} {voulue && <a href="/absences">Voir toutes les absences</a>}
+          </Vide>
+        </div>
+      )
+    }
+    {a && <Fiche a={a} noms={noms} />}
+
+    {
+      lu && (
+        <>
+          {groupes.map(
+            ([id, titre, liste]) =>
+              (liste.length > 0 || id === 'accordees') && (
+                <section class="rh-card bloc" aria-labelledby={id}>
+                  <div class="bloc-tete">
+                    <h2 id={id}>{titre}</h2>
+                    <span class="em-badge em-badge--neutral em-badge--sm">{liste.length}</span>
+                  </div>
+                  {liste.length === 0 ? (
+                    <Vide title="Aucune absence accordée" icon="i-check">
+                      {lu.can_request
+                        ? 'Un certificat est arrivé ? Enregistrez-le avant la paie du mois : elle comptera ces jours à part.'
+                        : 'Les ressources humaines enregistrent les absences.'}
+                    </Vide>
+                  ) : (
+                    <ul class="lignes">
+                      {liste.map((x) => (
+                        <li data-absence={x.name}>
+                          <div class="qui">
+                            <b>
+                              <a href={`/absences?absence=${encodeURIComponent(x.name)}`}>
+                                {x.employee_name ?? x.employee}
+                              </a>
+                            </b>
+                            <small>
+                              {x.kind_label}, {direDates(x)}
+                            </small>
+                            {(x.owed ?? 0) !== 0 && <small>{direDu(x)}</small>}
+                          </div>
+                          <div class="etat">
+                            <span class={`em-badge em-badge--${etatAbsence(x).variant} em-badge--sm`}>
+                              {etatAbsence(x).label}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ),
+          )}
+          {autres.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="autres">
+              <div class="bloc-tete">
+                <h2 id="autres">Refusées ou annulées</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{autres.length}</span>
+              </div>
+              <details class="groupe">
+                <summary>{autres.length > 1 ? `Voir les ${autres.length} absences` : 'Voir cette absence'}</summary>
+                <ul class="lignes">
+                  {autres.map((x) => (
+                    <li>
+                      <div class="qui">
+                        <b>
+                          <a href={`/absences?absence=${encodeURIComponent(x.name)}`}>
+                            {x.employee_name ?? x.employee}
+                          </a>
+                        </b>
+                        <small>
+                          {x.kind_label}, {direDates(x)}
+                        </small>
+                      </div>
+                      <div class="etat">
+                        <span class={`em-badge em-badge--${etatAbsence(x).variant} em-badge--sm`}>
+                          {etatAbsence(x).label}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {(a || lu?.can_request) && <Tiroirs demander={Boolean(lu?.can_request)} parts={parts} a={a ?? undefined} />}
+</Layout>

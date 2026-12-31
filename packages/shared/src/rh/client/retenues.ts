@@ -11,8 +11,18 @@ import type { ModePaiement } from './paiement';
 const RETENUES = 'benin_hr.api.retenues';
 
 export type SorteRetenue = 'Pension' | 'Saisie' | 'Pret' | 'Autre';
-export type EtatRetenue = 'Demande' | 'Rejete' | 'A verser' | 'En cours' | 'Suspendue' | 'Arretee' | 'Soldee';
-export type ChangementRetenue = 'Montant' | 'Suspendre' | 'Arreter' | 'Beneficiaire';
+/** `A rendre`, `Rendue` : un prêt abandonné après l'annulation de son versement. Ce qui en était retenu revient à la personne. */
+export type EtatRetenue =
+  | 'Demande'
+  | 'Rejete'
+  | 'A verser'
+  | 'En cours'
+  | 'Suspendue'
+  | 'Arretee'
+  | 'Soldee'
+  | 'A rendre'
+  | 'Rendue';
+export type ChangementRetenue = 'Montant' | 'Suspendre' | 'Arreter' | 'Beneficiaire' | 'Renoncer';
 type Decision = 'approve' | 'reject';
 type Traite = {
   name: string;
@@ -62,7 +72,10 @@ export type Retenue = Traite & {
   carried: number;
   months: { month: string; amount: number }[];
   steps: EtapeRetenue[];
-  allowed_actions: (Decision | 'change' | 'change_payee')[];
+  allowed_actions: (Decision | 'change' | 'change_payee' | 'renounce')[];
+  renounced: boolean;
+  /** Elle concerne la personne connectée : aucun geste. */
+  mine: boolean;
   first_open_month: string;
 };
 export type MaRetenue = Pick<
@@ -96,6 +109,15 @@ export type LigneAVerser = {
   bank_name: string | null;
   account: string | null;
   missing: boolean;
+  /** Un prêt : la fiche porte un IBAN et un autre numéro. L'IBAN l'emporte. */
+  two_accounts: boolean;
+  /** Le compte du bénéficiaire a changé : quand, et ce qu'il était. */
+  payee_changed: { on: string; before: string } | null;
+  /** Un prêt abandonné : c'est ce qui en était retenu qu'on rend. */
+  returned: boolean;
+  /** Un prêt arrêté, versé de nouveau : l'arrêt tombe, il se retiendra de nouveau. */
+  stopped?: boolean;
+  mine: boolean;
   /** Pourquoi la personne connectée ne peut pas la payer. */
   blocked: string | null;
   seen: string;
@@ -158,7 +180,9 @@ export type FaitVersement = {
   /** Un prêt versé : le mois où sa retenue commence. */
   starts_on?: string | null;
 };
-export const verserRetenue = (v: Versement & { reference?: string; frais?: string }): Promise<FaitVersement> =>
+export const verserRetenue = (
+  v: Versement & { reference?: string; frais?: string; tiroir?: string; memeVirement?: boolean },
+): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.record_withheld_payment`, {
     piece_type: v.type,
     piece: v.piece,
@@ -166,6 +190,8 @@ export const verserRetenue = (v: Versement & { reference?: string; frais?: strin
     payment_date: v.date,
     reference: v.reference,
     fees: v.frais || 0,
+    cash_drawer: v.tiroir,
+    same_transfer: v.memeVirement ? 1 : 0,
   });
 type Motive = { number: string; reason: string };
 /** Un chèque a son numéro, dans le carnet de la paie. */
@@ -188,6 +214,8 @@ export const annulerVersement = (v: {
   date?: string;
   /** La personne sait que la banque l'a débité, et confirme. */
   releve?: boolean;
+  /** La caisse où des espèces reviennent. */
+  tiroir?: string;
 }): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.cancel_withheld_payment`, {
     piece_type: v.type,
@@ -196,6 +224,7 @@ export const annulerVersement = (v: {
     reason: v.motif,
     cancel_date: v.date,
     on_statement: v.releve ? 1 : 0,
+    cash_drawer: v.tiroir,
   });
 /** Le numéro que le carnet attend, ou `null`. Une aide : le serveur vérifie celui qu'on écrit. */
 export const prochainCheque = (type: TypeVersement): Promise<string | null> =>

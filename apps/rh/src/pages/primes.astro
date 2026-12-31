@@ -228,8 +228,16 @@ const relais = (p: Prime) => {
             <span>
               <b>La verser entière, même en cas d’absence</b>
               <small id="entiere-aide">
-                Pour un 13e mois, par exemple. Sans cette case, elle suit les jours payés. Elle vaut chaque mois où la
-                prime est en vigueur : pensez à y mettre fin.
+                Pour un 13e mois, par exemple. Sans cette case, elle suit les jours payés.
+              </small>
+            </span>
+          </label>
+          <label class="entiere" id="unique-bloc" hidden>
+            <input type="checkbox" id="unique" checked aria-describedby="unique-aide" />
+            <span>
+              <b>Ce mois-là seulement</b>
+              <small id="unique-aide">
+                Sans cette case, elle revient entière à chaque paie, jusqu’à ce que vous y mettiez fin.
               </small>
             </span>
           </label>
@@ -330,7 +338,7 @@ const relais = (p: Prime) => {
   const motifBloc = id('motif-bloc');
   if (entiere) {
     // Au retour en arrière, le navigateur garde la case : le motif la suit.
-    const regler = () => (motifBloc.hidden = !entiere.checked);
+    const regler = () => (motifBloc.hidden = id('unique-bloc').hidden = !entiere.checked);
     entiere.addEventListener('change', regler);
     regler();
   }
@@ -351,6 +359,7 @@ const relais = (p: Prime) => {
       valeur: id<HTMLInputElement>('valeur').value,
       depuis: moisDe('depuis'),
       entiere: entiere.checked,
+      unique: entiere.checked && id<HTMLInputElement>('unique').checked,
       motif: entiere.checked ? id<HTMLInputElement>('motif').value : '',
       vu: vu.checked,
     });

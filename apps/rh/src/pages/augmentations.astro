@@ -1,0 +1,177 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import Fiche from '../components/augmentations/Fiche.astro';
+import Preparer from '../components/augmentations/Preparer.astro';
+import Tiroirs from '../components/augmentations/Tiroirs.astro';
+import {
+  direDepuis,
+  direHausse,
+  ETAT_REVISION,
+  francs,
+  getNomsComptes,
+  getRappelsRevision,
+  getRevision,
+  getRevisions,
+  personnes,
+} from '@emela/shared/rh-data';
+import type { RevisionLue } from '@emela/shared/rh-data';
+
+// Augmenter, ou changer de catégorie ou de poste : une personne ou toutes. La liste, une révision (`?revision=`), ou en préparer une (`?preparer`).
+const voulue = Astro.url.searchParams.get('revision');
+const preparer = Astro.url.searchParams.has('preparer');
+let lu: Awaited<ReturnType<typeof getRevisions>> | null = null;
+let r: RevisionLue | null = null;
+let rappels: Awaited<ReturnType<typeof getRappelsRevision>> | null = null;
+let refus = '';
+try {
+  if (voulue) {
+    r = await getRevision(voulue);
+    if (r.status === 'Accordee') rappels = await getRappelsRevision(voulue).catch(() => null);
+  } else lu = await getRevisions();
+} catch (e) {
+  const status = (e as { status?: number }).status;
+  refus =
+    status === 403
+      ? 'Ces pages disent des salaires : votre compte n’a pas le droit de les lire. Demandez-le à l’administrateur.'
+      : status === 404
+        ? 'Cette augmentation n’existe pas. Revenez à la liste.'
+        : 'Le serveur n’a pas rendu les augmentations. Rechargez la page dans un instant.';
+}
+const noms = r ? await getNomsComptes([r.requested_by, r.decided_by]) : {};
+const revisions = lu?.revisions ?? [];
+const aDecider = revisions.filter((x) => x.status === 'Demande' || x.waiting);
+const passees = revisions.filter((x) => !aDecider.includes(x));
+---
+
+<Layout title="Augmentations — emela RH" page="augmentations">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{r ? `${direHausse(r)}, ${r.scope}` : preparer ? 'Préparer une augmentation' : 'Augmentations'}</h1>
+        <p class="sub">
+          {
+            r || preparer ? (
+              <a href="/augmentations">Toutes les augmentations</a>
+            ) : (
+              'Un salaire, une catégorie, un poste : pour une personne ou pour toutes.'
+            )
+          }
+        </p>
+      </div>
+      {
+        lu?.can_request && !preparer && (
+          <div class="rh-pagehead-actions">
+            <a class="em-btn em-btn--primary" href="/augmentations?preparer">
+              <Icon name="i-plus" cls="ico-sm" />
+              Préparer une augmentation
+            </a>
+          </div>
+        )
+      }
+    </div>
+
+    {
+      refus && (
+        <div class="rh-card">
+          <Vide title="Augmentations non visibles" icon="i-lock">
+            {refus} {voulue && <a href="/augmentations">Voir toutes les augmentations</a>}
+          </Vide>
+        </div>
+      )
+    }
+    {r && <Fiche r={r} rappels={rappels} noms={noms} />}
+    {
+      preparer && lu && !lu.choices && (
+        <div class="rh-card">
+          <Vide title="Ce geste ne vous revient pas" icon="i-lock">
+            La responsable des ressources humaines prépare une augmentation ; la direction l’accorde.
+          </Vide>
+        </div>
+      )
+    }
+    {preparer && lu?.choices && <Preparer choix={lu.choices} />}
+
+    {
+      lu && !preparer && (
+        <>
+          {aDecider.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="a-decider">
+              <div class="bloc-tete">
+                <h2 id="a-decider">À décider</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{aDecider.length}</span>
+              </div>
+              <ul class="lignes">
+                {aDecider.map((x) => (
+                  <li data-revision={x.name}>
+                    <div class="qui">
+                      <b>
+                        <a href={`/augmentations?revision=${encodeURIComponent(x.name)}`}>
+                          {direHausse(x)}, {x.scope}
+                        </a>
+                      </b>
+                      <small>
+                        {personnes(x.people)}, {direDepuis(x)}
+                      </small>
+                      {x.status === 'Accordee' && (
+                        <small>
+                          {x.waiting > 1 ? `${x.waiting} lignes attendent` : 'Une ligne attend'} une autre personne de
+                          la direction : nul ne décide de la sienne.
+                        </small>
+                      )}
+                    </div>
+                    <span class="combien num">{francs(x.annual_cost)} par an</span>
+                    <div class="etat">
+                      <span class="em-badge em-badge--warning em-badge--sm">À décider</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section class="rh-card bloc" aria-labelledby="passees">
+            <div class="bloc-tete">
+              <h2 id="passees">Décidées</h2>
+              <span class="em-badge em-badge--neutral em-badge--sm">{passees.length}</span>
+            </div>
+            {passees.length === 0 ? (
+              <Vide title="Aucune augmentation décidée" icon="i-trendup">
+                {lu.can_request
+                  ? 'Préparez la première : vous lirez chaque salaire, avant et après, avant de rien demander.'
+                  : 'La responsable des ressources humaines les prépare, la direction les accorde.'}
+              </Vide>
+            ) : (
+              <ul class="lignes">
+                {passees.map((x) => (
+                  <li>
+                    <div class="qui">
+                      <b>
+                        <a href={`/augmentations?revision=${encodeURIComponent(x.name)}`}>
+                          {direHausse(x)}, {x.scope}
+                        </a>
+                      </b>
+                      <small>
+                        {personnes(x.people)}, {direDepuis(x)}
+                      </small>
+                    </div>
+                    <span class="combien num">{francs(x.annual_cost)} par an</span>
+                    <div class="etat">
+                      <span class={`em-badge em-badge--${ETAT_REVISION[x.status].variant} em-badge--sm`}>
+                        {ETAT_REVISION[x.status].label}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {(r || (preparer && lu?.choices)) && <Tiroirs r={r ?? undefined} />}
+</Layout>

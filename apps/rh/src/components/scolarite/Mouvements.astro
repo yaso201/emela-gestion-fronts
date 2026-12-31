@@ -1,0 +1,317 @@
+---
+import Vide from '../Vide.astro';
+import { francs } from '@emela/shared/rh-data';
+import { jour } from '@emela/shared/scolarite';
+import type { Boite, Prepare, Retraits } from '@emela/shared/scolarite';
+
+// L'argent des tiroirs, hors guichet : le retrait de banque, et la boîte des menues dépenses. L'un prépare, l'autre valide.
+interface Props {
+  retraits: Retraits;
+  boite: Boite;
+}
+const { retraits, boite } = Astro.props;
+const json = JSON.stringify;
+const ouverte = boite.is_set ? boite : null;
+const compte = ouverte?.count;
+const prepares: Prepare[] = [...retraits.rows, ...(ouverte?.drafts ?? [])];
+const quoi = (p: Prepare) =>
+  p.kind === 'Retrait de banque'
+    ? `Retrait de banque, pour la caisse de ${p.drawer_name}`
+    : p.kind === 'Menue dépense'
+      ? (p.label ?? p.kind)
+      : p.kind === 'Annulation'
+        ? (p.label ?? p.kind)
+        : `Recharge des menues dépenses, ${p.drawer_name ? `de la caisse de ${p.drawer_name}` : 'de la banque'}`;
+const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(nom)}`;
+---
+
+{
+  prepares.length > 0 && (
+    <section class="rh-card bloc" aria-label="À valider">
+      <h2>À valider</h2>
+      <p class="bloc-note seul">Rien n’a encore bougé. L’un prépare, un autre valide.</p>
+      <ul class="lignes">
+        {prepares.map((p) => (
+          <li data-mouvement={p.name}>
+            <span class="qui">
+              <b>{quoi(p)}</b>
+              <small>
+                {p.is_mine ? 'Préparé par vous : un autre le valide' : `Préparé par ${p.by}`}
+                {p.reference && ` · ${p.reference}`}
+              </small>
+            </span>
+            <span class="combien num">{francs(p.amount)}</span>
+            {p.has_receipt && (
+              <a class="em-btn em-btn--ghost em-btn--sm" href={recu(p.name)} aria-label={`Lire le reçu : ${quoi(p)}`}>
+                Reçu
+              </a>
+            )}
+            {p.can_confirm && (
+              <button
+                class="em-btn em-btn--primary em-btn--sm"
+                data-ouvre="valider_mouvement"
+                data-valeurs={json({ mouvement: p.name, lu: String(p.amount) })}
+                data-textes={json({ somme: francs(p.amount), quoi: quoi(p) })}
+                data-traits={{ 'Menue dépense': 'depense', Annulation: 'annulation' }[p.kind as string] ?? 'argent'}
+                aria-label={`Valider : ${quoi(p)}`}
+              >
+                Valider
+              </button>
+            )}
+            {retraits.can_write && (
+              <button
+                class="em-btn em-btn--ghost em-btn--sm"
+                data-ouvre="oter_mouvement"
+                data-valeurs={json({ mouvement: p.name })}
+                data-sujet={`${quoi(p)}, ${francs(p.amount)}`}
+                aria-label={`Retirer : ${quoi(p)}`}
+              >
+                Retirer
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+{
+  retraits.can_write && (
+    <section class="rh-card bloc" aria-label="Prendre de l’argent à la banque">
+      <div class="bloc-tete">
+        <div>
+          <h2>Il manque des espèces ?</h2>
+          <p>Un retrait de banque entre dans une caisse, et s’y compte.</p>
+        </div>
+        <button class="em-btn em-btn--secondary" data-ouvre="retirer_banque">
+          Préparer un retrait
+        </button>
+      </div>
+      {retraits.done.length > 0 && (
+        <details class="groupe" data-retraits>
+          <summary>Les derniers retraits ({retraits.done.length})</summary>
+          <ul class="lignes">
+            {retraits.done.map((r) => (
+              <li data-retrait={r.name}>
+                <span class="qui">
+                  <b>Pour la caisse de {r.drawer_name}</b>
+                  <small>
+                    {jour(r.day)}
+                    {r.reference && ` · ${r.reference}`}
+                  </small>
+                </span>
+                <span class="combien num">{francs(r.amount)}</span>
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="defaire_mouvement"
+                  data-valeurs={json({ mouvement: r.name })}
+                  data-traits="caisse"
+                  data-sujet={`Retrait de banque du ${jour(r.day)}, ${francs(r.amount)}`}
+                  aria-label={`Annuler le retrait ${r.reference ?? ''} du ${jour(r.day)}, ${francs(r.amount)}`}
+                >
+                  Annuler
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+{
+  retraits.closed.length > 0 && (
+    <section class="rh-card bloc" aria-label="Caisses closes, encore ici" data-closes>
+      <h2>Caisses closes, encore ici</h2>
+      <p class="bloc-note seul">
+        Cet argent se porte à la banque. S’il doit encore payer quelqu’un, il revient dans une caisse d’aujourd’hui :
+        l’un le demande, un autre valide.
+      </p>
+      <ul class="lignes">
+        {retraits.closed.map((c) => (
+          <li data-close={c.name}>
+            <span class="qui">
+              <b>
+                {c.cashier_name}, le {jour(c.day)}
+              </b>
+              {c.asked_by && (
+                <small>
+                  Demandé par {c.asked_by}, pour la caisse de {c.drawer_name}
+                </small>
+              )}
+            </span>
+            <span class="combien num">{francs(c.amount)}</span>
+            {c.can_ask && (
+              <button
+                class="em-btn em-btn--secondary em-btn--sm"
+                data-ouvre="reprendre_caisse"
+                data-valeurs={json({ arrete: c.name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}, ${francs(c.amount)}`}
+                aria-label={`Remettre en caisse : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Remettre en caisse
+              </button>
+            )}
+            {c.can_confirm && (
+              <button
+                class="em-btn em-btn--primary em-btn--sm"
+                data-ouvre="valider_reprise"
+                data-valeurs={json({ arrete: c.name, lu: String(c.amount) })}
+                data-textes={json({ somme: francs(c.amount), tiroir: c.drawer_name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}`}
+                aria-label={`Valider la remise en caisse : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Valider
+              </button>
+            )}
+            {c.can_drop && (
+              <button
+                class="em-btn em-btn--ghost em-btn--sm"
+                data-ouvre="oter_reprise"
+                data-valeurs={json({ arrete: c.name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}`}
+                aria-label={`Retirer la demande : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Retirer
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+<section class="rh-card bloc" aria-label="Menues dépenses" data-boite>
+  {
+    !ouverte ? (
+      <>
+        <h2>Menues dépenses</h2>
+        <Vide title="La boîte n’est pas encore ouverte" icon="i-wallet">
+          La direction en fixe le montant. L’administrateur l’écrit ensuite dans les réglages.
+        </Vide>
+      </>
+    ) : (
+      <>
+        <h2>Menues dépenses</h2>
+        <dl class="sommes">
+          <div>
+            <dt>Dans la boîte</dt>
+            <dd class="num" data-somme="boite">
+              {francs(ouverte.balance)}
+            </dd>
+          </div>
+          <div>
+            <dt>Montant fixe</dt>
+            <dd class="num">{francs(ouverte.target)}</dd>
+          </div>
+          <div>
+            <dt>À recharger</dt>
+            <dd class="num">{francs(Math.max(ouverte.target - ouverte.balance, 0))}</dd>
+          </div>
+        </dl>
+        {compte && compte.status !== 'Clos' && (
+          <p class="bloc-note" data-compte-boite>
+            Comptée par {compte.cashier_name} le {jour(compte.closing_date)} : {francs(compte.counted_amount)}, pour{' '}
+            {francs(compte.expected_amount)} attendus.
+            {compte.difference !== 0 &&
+              (compte.difference_reason
+                ? ` Motif de l’écart : « ${compte.difference_reason} ».`
+                : ' L’écart n’a pas de motif : à recompter, en l’écrivant.')}
+            {!compte.can_close && ' Une autre personne clôt ce compte.'}
+          </p>
+        )}
+        {ouverte.can_write && ouverte.needs_count && compte?.status !== 'Ouvert' && (
+          <p class="bloc-note">Pour la recharger : comptez-la, puis un collègue clôt ce compte.</p>
+        )}
+        {ouverte.can_write && (
+          <div class="actions">
+            {ouverte.balance > 0 && (
+              <button class="em-btn em-btn--primary" data-ouvre="depenser_boite">
+                Noter une dépense
+              </button>
+            )}
+            {compte?.can_close && (
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="clore_boite"
+                data-valeurs={json({ arrete: compte.name })}
+                data-textes={json({
+                  attendu: francs(compte.expected_amount),
+                  compte: francs(compte.counted_amount),
+                  ecart: francs(compte.difference),
+                })}
+              >
+                Clore ce compte
+              </button>
+            )}
+            {ouverte.can_count && (
+              <button class="em-btn em-btn--secondary" data-ouvre="compter_boite">
+                Compter la boîte
+              </button>
+            )}
+            {ouverte.can_top_up && (
+              <button class="em-btn em-btn--secondary" data-ouvre="recharger_boite">
+                Recharger de {francs(ouverte.target - ouverte.balance)}
+              </button>
+            )}
+          </div>
+        )}
+        {ouverte.rows.length > 0 && (
+          <details class="groupe">
+            <summary>Les derniers mouvements ({ouverte.rows.length})</summary>
+            <ul class="lignes">
+              {ouverte.rows.map((l) => (
+                <li>
+                  <span class="qui">
+                    <b>{l.label ?? l.kind ?? 'Écriture'}</b>
+                    <small>
+                      {jour(l.day)} · {l.by} · {l.name}
+                    </small>
+                  </span>
+                  <span class="combien num">{francs(l.amount)}</span>
+                  {l.has_receipt && (
+                    <a
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      href={recu(l.name)}
+                      aria-label={`Lire le reçu ${l.name}`}
+                    >
+                      Reçu
+                    </a>
+                  )}
+                  {l.can_undo && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="defaire_mouvement"
+                      data-valeurs={json({ mouvement: l.name })}
+                      data-traits={l.through_a_drawer ? 'caisse' : 'boite'}
+                      data-sujet={`${l.label ?? l.kind}, ${francs(Math.abs(l.amount))}`}
+                      aria-label={`Annuler : ${l.label ?? l.kind}`}
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </>
+    )
+  }
+</section>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>

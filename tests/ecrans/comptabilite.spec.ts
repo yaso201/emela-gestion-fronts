@@ -1000,7 +1000,7 @@ test('la direction ouvre chaque page de la comptabilité et n’écrit rien ; la
     for (const geste of GESTES) expect(await session.essayer(`${API}.${geste}`, CORPS), `${compte} ${geste}`).toBe(403);
     if (compte !== 'direction') {
       for (const [lecture, avec] of Object.entries(LECTURES))
-        expect(await session.essayerLire(`${API}.${lecture}`, avec), `${compte} ${lecture}`).toBe(403);
+        expect(await session.sonder(`${API}.${lecture}`, avec), `${compte} ${lecture}`).toBe(403);
     }
     await session.fermer();
   }

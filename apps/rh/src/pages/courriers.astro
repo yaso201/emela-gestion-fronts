@@ -484,52 +484,52 @@ const dfr = (s?: string) => {
         )
       }
     </div>
-
-    <div class="rh-scrim" id="rh-scrim"></div>
-    <Drawer
-      id="drawer-lettre"
-      title="Nouveau courrier"
-      sub="Le texte vient du modèle. Une fois le courrier validé, il ne change plus."
-    >
-      <div class="em-field">
-        <label class="em-field-label" for="lt-template">Modèle <span class="em-required">*</span></label>
-        <select class="em-select" id="lt-template">
-          <option value="">Sélectionner…</option>
-          {
-            modeles.map((m) => (
-              <option value={m.name}>
-                {m.letter_type} — {m.name}
-              </option>
-            ))
-          }
-        </select>
-      </div>
-      <div class="em-field">
-        <label class="em-field-label" for="lt-employee">Salarié <span class="em-required">*</span></label>
-        <select class="em-select" id="lt-employee">
-          <option value="">Sélectionner…</option>
-          {
-            annuaire.map((e) => (
-              <option value={e.id}>
-                {e.employeeName} — {e.id}
-              </option>
-            ))
-          }
-        </select>
-        {
-          annuaire.length === 0 && (
-            <span class="em-field-help">
-              Votre profil n'a pas accès à l'annuaire : un gestionnaire RH doit créer ce courrier.
-            </span>
-          )
-        }
-      </div>
-      <Fragment slot="foot">
-        <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-        <button class="em-btn em-btn--primary" id="lt-create">Créer le brouillon</button>
-      </Fragment>
-    </Drawer>
   </main>
+
+  <div class="rh-scrim" id="rh-scrim"></div>
+  <Drawer
+    id="drawer-lettre"
+    title="Nouveau courrier"
+    sub="Le texte vient du modèle. Une fois le courrier validé, il ne change plus."
+  >
+    <div class="em-field">
+      <label class="em-field-label" for="lt-template">Modèle <span class="em-required">*</span></label>
+      <select class="em-select" id="lt-template">
+        <option value="">Sélectionner…</option>
+        {
+          modeles.map((m) => (
+            <option value={m.name}>
+              {m.letter_type} — {m.name}
+            </option>
+          ))
+        }
+      </select>
+    </div>
+    <div class="em-field">
+      <label class="em-field-label" for="lt-employee">Salarié <span class="em-required">*</span></label>
+      <select class="em-select" id="lt-employee">
+        <option value="">Sélectionner…</option>
+        {
+          annuaire.map((e) => (
+            <option value={e.id}>
+              {e.employeeName} — {e.id}
+            </option>
+          ))
+        }
+      </select>
+      {
+        annuaire.length === 0 && (
+          <span class="em-field-help">
+            Votre profil n'a pas accès à l'annuaire : un gestionnaire RH doit créer ce courrier.
+          </span>
+        )
+      }
+    </div>
+    <Fragment slot="foot">
+      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
+      <button class="em-btn em-btn--primary" id="lt-create">Créer le brouillon</button>
+    </Fragment>
+  </Drawer>
 
   <script is:inline>
     // Courriers : décision d'attestation → POST /api/validations/attestation (proxy

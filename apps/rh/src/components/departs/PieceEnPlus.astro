@@ -1,0 +1,44 @@
+---
+// Une deuxième pièce dans un même tiroir : lue dès qu'on la choisit, elle part dans un champ caché.
+interface Props {
+  nom: string;
+  libelle: string;
+  aide?: string;
+}
+const { nom, libelle, aide = 'PDF ou photo, 5 Mo au plus.' } = Astro.props;
+// Le même champ peut être dans deux tiroirs de la page : un repère par tiroir, sinon l'étiquette mène à l'autre.
+const id = `piece-${nom}-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field" data-piece-en-plus>
+  <label class="em-field-label" for={id}>{libelle}</label>
+  <input
+    class="em-input"
+    type="file"
+    id={id}
+    accept="application/pdf,image/jpeg,image/png"
+    aria-describedby={`${id}-aide`}
+  />
+  <input type="hidden" name={nom} />
+  <span class="em-field-help" id={`${id}-aide`}>{aide}</span>
+</div>
+
+<script>
+  import { lireFichier } from '../../../../../packages/shared/src/navigateur/fichier';
+
+  document.querySelectorAll<HTMLElement>('[data-piece-en-plus]').forEach((bloc) => {
+    const champ = bloc.querySelector<HTMLInputElement>('[type="file"]')!;
+    const cache = bloc.querySelector<HTMLInputElement>('[type="hidden"]')!;
+    const envoi = bloc.closest('.rh-drawer')!.querySelector<HTMLButtonElement>('[data-envoyer]')!;
+    champ.addEventListener('change', async () => {
+      cache.value = '';
+      // Tant qu'elle se lit, le geste attend : il partirait sans elle.
+      envoi.disabled = true;
+      const lue = await lireFichier(envoi, champ);
+      envoi.disabled = false;
+      if (lue) cache.value = lue.contenu;
+      else champ.value = '';
+    });
+    bloc.closest('.rh-drawer')!.addEventListener('ouvert', () => (champ.value = ''));
+  });
+</script>
