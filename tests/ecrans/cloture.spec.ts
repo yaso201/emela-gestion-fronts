@@ -37,6 +37,79 @@ const papier = async (page: Page, clic: () => Promise<void>): Promise<{ nom: str
   return { nom: fichier.suggestedFilename(), texte: textePdf(octets) };
 };
 
+/** Le prix d'un jour, demandé par l'un et accordé par l'autre, sans page : pour rendre la valeur d'avant. */
+const PRIX = 'PAYROLL.YEAR_END.LEAVE_DIVISOR';
+async function rendreLePrix(): Promise<void> {
+  const [admin, direction] = [await Base.ouvrir('admin'), await Base.ouvrir('direction')];
+  const lire = async () =>
+    (await direction.lire('benin_hr.api.config.get_settings')).year_end.find((r: any) => r.key === PRIX);
+  let r = await lire();
+  if (r.pending)
+    await direction.appeler('benin_hr.api.config.decide_setting', {
+      name: r.pending.name,
+      decision: 'reject',
+      seen: r.pending.seen,
+    });
+  if (r.current.value !== '24') {
+    await admin.appeler('benin_hr.api.config.request_setting', {
+      parameter_key: PRIX,
+      parameter_value: '24',
+      effective_from: '2026-08-31',
+      source: 'Fin de l’essai fictif',
+    });
+    r = await lire();
+    await direction.appeler('benin_hr.api.config.decide_setting', {
+      name: r.pending.name,
+      decision: 'approve',
+      seen: r.pending.seen,
+    });
+  }
+  await Promise.all([admin.fermer(), direction.fermer()]);
+}
+
+test('le prix d’un jour de congé se change à deux : demandé, accordé par la direction, et la fin de l’exercice le lit', async ({
+  browser,
+}) => {
+  await rendreLePrix();
+  try {
+    const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+    const prix = (page: Page) => page.locator('[data-reglage="diviseur"]');
+    await expect(admin.locator('[data-fin-exercice]')).toContainText('À confirmer par l’expert');
+    await expect(prix(admin)).toContainText('Le mois divisé par 24');
+    await prix(admin)
+      .getByRole('button', { name: /^Demander un changement/ })
+      .click();
+    await tiroir(admin).getByLabel('Le mois divisé par combien de jours ?').fill('26');
+    await tiroir(admin).getByLabel('À partir du').fill('2026-08-31');
+    await tiroir(admin).getByLabel('D’après quoi ?').fill('Avis fictif de l’expert');
+    await envoyer(admin, 'demander_reglage');
+    // Rien n'a changé, et qui demande ne s'accorde pas.
+    await expect(prix(admin).locator('[data-demande]')).toContainText('Le mois divisé par 26, à partir du 31/08/2026');
+    await expect(prix(admin).getByRole('button', { name: /^Accorder/ })).toHaveCount(0);
+    expect((await exercice()).charges).toBe(365500);
+
+    const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+    await expect(direction.getByRole('button', { name: 'Enregistrer' })).toBeHidden(); // les taux ne sont pas à elle
+    await expect(prix(direction)).toContainText('Avis fictif de l’expert');
+    await prix(direction)
+      .getByRole('button', { name: /^Accorder/ })
+      .click();
+    await expect(tiroir(direction)).toContainText('Le mois divisé par 26');
+    await envoyer(direction, 'accorder_reglage');
+    await expect(prix(direction).locator('[data-qui]')).toContainText(
+      'Demandé par Rf-g Admin, accordé par Rf-g Direction. Vaut depuis le 31/08/2026',
+    );
+    await expect(direction.locator('[data-fin-exercice]')).toContainText('À confirmer par l’expert');
+
+    // 24 jours x 250 000 / 26 = 230 769. CNSS 17,4 % : 40 154. Versement patronal 4 % : 9 231. Avec le gardien, 62 000 : 342 154.
+    const page = await ouvrir(browser, RH, 'compta', PAGE);
+    await expect(page.locator('.totaux-exercice')).toContainText(/342\s154\sF/);
+    await expect(page.locator('[data-avis="DAY_VALUE"]')).toContainText(/à confirmer par l.expert/);
+  } finally {
+    await rendreLePrix();
+  }
+});
+
 test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne corrigée, une ajoutée, à deux, puis défaite', async ({
   browser,
 }) => {
@@ -158,7 +231,7 @@ test('[C13] l’AIB du mois : chaque facture dans son sens, une écriture expliq
   await ecriture.getByRole('button', { name: /^Expliquer/ }).click();
   await tiroir(chef).locator('[name="motif"]').fill('Retenue oubliée sur une facture fictive');
   await envoyer(chef, 'expliquer_aib');
-  await expect(ecriture).toContainText('Elle est expliquée : Retenue oubliée');
+  await expect(ecriture).toContainText('Expliqué par une autre personne : Retenue oubliée');
   expect(await chiffre(/À reverser/)).toBe(15000); // les 7 000 de l'écriture s'ajoutent
 
   // Le paiement : l'un prépare, l'autre valide, et 15 000 F quittent le 4475. Puis la banque le rejette : tout est dû de nouveau.

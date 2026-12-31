@@ -1,11 +1,29 @@
 ---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
 import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
-import { getHolidays, getPayrollParameters, fcfa } from '@emela/shared/rh-data';
+import FinExercice from '../components/parametres/FinExercice.astro';
+import Gestes from '../components/parametres/Gestes.astro';
+import {
+  direAVenir,
+  direQuiEtQuand,
+  getHolidays,
+  getPayrollParameters,
+  getReglages,
+  fcfa,
+} from '@emela/shared/rh-data';
 import type { PublicHoliday } from '@emela/shared/rh-data';
 
-const params = await getPayrollParameters();
+// La direction n'y lit que la fin d'exercice : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
+const [params, reglages] = await Promise.all([
+  getPayrollParameters().catch((e) => {
+    if ((e as { status?: number }).status === 403) return [];
+    throw e;
+  }),
+  getReglages().catch(() => 'panne' as const),
+]);
 const valeur = (cle: string) => params.find((p) => p.key === cle)?.value ?? null;
 /** Paramètre structuré (JSON) du back, ou null s'il est absent ou illisible. */
 const structure = (cle: string): any => {
@@ -24,8 +42,8 @@ const TAUX: [string, string][] = [
   ['PAYROLL.CNSS.RISQUES_PRO_RATE', 'Risques professionnels'],
 ];
 const taux = TAUX.flatMap(([cle, libelle]) => {
-  const v = valeur(cle);
-  return v === null ? [] : [{ cle, libelle, v }];
+  const reglage = reglages === 'panne' ? undefined : reglages.rates.find((r) => r.key === cle);
+  return reglage?.current ? [{ cle, libelle, reglage, vigueur: reglage.current }] : [];
 });
 const pct = (v: string | number) => (Number(v) * 100).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' %';
 
@@ -103,6 +121,9 @@ const jour = (iso: string) =>
       width: 120px;
       text-align: right;
     }
+    .fin-exercice {
+      margin-top: var(--space-7);
+    }
     .access-gate {
       padding: var(--space-12) var(--space-7);
     }
@@ -110,7 +131,7 @@ const jour = (iso: string) =>
 
   <main class="rh-page">
     <!-- Gate non-admin -->
-    <div data-roles="manager gest_rh paie finance dir gestion_sm">
+    <div data-roles="manager gest_rh paie finance">
       <div
         class="rh-card access-gate"
         style="text-align:center;display:flex;flex-direction:column;align-items:center;gap:var(--space-4)"
@@ -164,19 +185,31 @@ const jour = (iso: string) =>
                         <label class="t" for={t.cle}>
                           {t.libelle}
                         </label>
-                        <div class="d">en vigueur : {pct(t.v)}</div>
+                        <div class="d">en vigueur : {pct(t.vigueur.value)}</div>
+                        <div class="d" data-qui>
+                          {direQuiEtQuand(t.vigueur)}
+                        </div>
+                        {t.reglage.coming && <div class="d">{direAVenir(t.reglage, pct)}</div>}
                       </div>
                       <input
                         class="em-input param-edit"
                         id={t.cle}
                         inputmode="decimal"
-                        value={t.v}
-                        data-initial={t.v}
+                        value={t.vigueur.value}
+                        data-initial={t.vigueur.value}
                       />
                     </div>
                   ))
                 }
-                {taux.length === 0 && <Vide title="Aucun taux enregistré">Aucun taux CNSS actif n'est réglé.</Vide>}
+                {
+                  taux.length === 0 && (
+                    <Vide title={reglages === 'panne' ? 'Taux indisponibles' : 'Aucun taux enregistré'}>
+                      {reglages === 'panne'
+                        ? 'Le serveur n’a pas rendu les taux. Rechargez la page dans un instant.'
+                        : 'Aucun taux CNSS actif n’est réglé.'}
+                    </Vide>
+                  )
+                }
               </div>
             </div>
             <div class="rh-card">
@@ -238,8 +271,8 @@ const jour = (iso: string) =>
                   class="em-alert-body"
                 >
                   <span class="em-alert-text"
-                    >Les taux et tranches alimentent le moteur de paie. Un taux enregistré ici remplace le précédent dès
-                    le prochain calcul.</span
+                    >Un taux enregistré aujourd’hui vaut pour les mois de paie qui commencent après : le mois en cours
+                    et les mois passés gardent l’ancien, même refaits.</span
                   >
                 </div>
               </div>
@@ -312,7 +345,22 @@ const jour = (iso: string) =>
         </div>
       </div>
     </div>
+
+    <!-- La fin d'exercice : l'administration demande, la direction accorde. -->
+    <div data-roles="admin gestion_sm dir" class="fin-exercice">
+      <div class="rh-pagehead" data-roles="gestion_sm dir">
+        <div>
+          <h1>Paramètres</h1>
+          <p class="sub">Les réglages de la fin de l’exercice. Les taux de la paie restent à l’administration.</p>
+        </div>
+      </div>
+      <FinExercice lu={reglages} />
+    </div>
   </main>
+  <Gestes />
+  <script>
+    import '../components/paiement/navigateur';
+  </script>
   <script is:inline>
     document.getElementById('ptabs').addEventListener('click', function (e) {
       var b = e.target.closest('.em-tab');

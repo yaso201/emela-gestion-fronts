@@ -1,5 +1,5 @@
 ---
-import { francs } from '@emela/shared/rh-data';
+import { francs, quand } from '@emela/shared/rh-data';
 import type { PersonnesExercice } from '@emela/shared/rh-data';
 
 // À qui l'université doit des jours, et combien. Ces lignes portent des salaires : seul qui lit les bulletins les voit.
@@ -29,6 +29,7 @@ const jours = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigit
               <li data-personne={l.employee}>
                 <span class="qui">
                   <b>{l.employee_name}</b>
+                  {l.last_day < lu.closing_date && <small>Dernier jour : {quand(l.last_day)}</small>}
                   <small>
                     Congés : {jours(l.acquired)} acquis
                     {l.carried > 0 && `, ${jours(l.carried)} reportés`}, {jours(l.taken)} pris, reste {jours(l.balance)}

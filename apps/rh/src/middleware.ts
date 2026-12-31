@@ -99,7 +99,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
-  '/parametres': ['admin', 'gestion_sm'],
+  // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
+  '/parametres': ['admin', 'gestion_sm', 'dir'],
   '/audit-acces': ['admin', 'dir'],
   // La direction y marque « à retirer » ; elle ne retire rien.
   '/comptes': ['admin', 'gestion_sm', 'dir'],
@@ -109,7 +110,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
 // déjà le rôle (403), mais on refuse aussi en amont au middleware pour ne pas
 // dépendre uniquement du back. Miroir du gate de page correspondant.
 const API_PROFILES: Record<string, string[]> = {
-  '/api/parametres': ['admin', 'gestion_sm'],
+  '/api/parametres': ['admin', 'gestion_sm', 'dir'],
   // Recrutement : gate grossier au middleware ; le back fait le four-eyes fin
   // (Directeur valide ≠ demandeur, RH crée ≠ validateur).
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],

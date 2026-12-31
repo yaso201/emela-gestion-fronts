@@ -61,6 +61,8 @@ export const getExercice = (annee = ''): Promise<Exercice> =>
 export type PersonneExercice = {
   employee: string;
   employee_name: string;
+  /** Le dernier jour travaillé dans l'exercice. */
+  last_day: string;
   /** `null` : aucun mois de paie connu. */
   monthly: number | null;
   months: number;
@@ -102,6 +104,8 @@ export type EcritureAib = {
   day: string;
   amount: number;
   reason: string | null;
+  /** La banque ou la caisse a payé : la pièce se rattache à son mois, elle ne s'explique pas. */
+  attach: boolean;
 };
 export type MoisAib = {
   from_date: string;
@@ -120,7 +124,7 @@ export const getMoisAib = (premier: string): Promise<MoisAib> =>
 export type LigneReleves = {
   employee: string;
   employee_name: string;
-  totals: Record<'gross' | 'cnss' | 'its' | 'others' | 'net', number>;
+  totals: Record<'gross' | 'advance' | 'cnss' | 'its' | 'others' | 'net', number>;
   missing: string[];
   complete: boolean;
   taken_over: number;

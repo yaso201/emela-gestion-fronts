@@ -123,7 +123,7 @@ async function monBulletin(browser: Browser, compte: Compte, campagne: string) {
   return lu;
 }
 
-test('[P08 P09] août : un mois plein ligne à ligne, une entrée le 12, une sortie le 20, trois jours sans solde', async ({
+test('[P08 montants] août : le mois passe par quatre comptes, et le bulletin d’un mois plein est juste, ligne à ligne', async ({
   browser,
 }) => {
   test.setTimeout(150_000);
@@ -139,17 +139,6 @@ test('[P08 P09] août : un mois plein ligne à ligne, une entrée le 12, une sor
   await gestpaie.goto(RH + paieDe(AOUT));
   await confirmer(gestpaie, 'issue', /^Émettre/);
   await statut(AOUT, 'Generee');
-
-  // Entrée le 12 : 30 - 12 + 1 = 19 jours. 300 000 x 19 / 30 = 190 000. CNSS 6 840 ; imposable 183 160 ;
-  // impôt 9 000 + 15 % de 33 160 = 4 974, soit 13 974. Net 190 000 - 6 840 - 13 974 = 169 186.
-  await gestpaie.reload();
-  expect(await ligneDe(gestpaie, 'Rf-g Entree')).toEqual(['19 sur 30', '190 000 F', '169 186 F']);
-  // Sortie le 20 : 20 jours, 200 000. CNSS 7 200 ; imposable 192 800 ; impôt 9 000 + 15 % de 42 800 = 6 420, soit 15 420.
-  // Net 200 000 - 7 200 - 15 420 = 177 380.
-  expect(await ligneDe(gestpaie, 'Rf-g Sortie')).toEqual(['20 sur 30', '200 000 F', '177 380 F']);
-  // Trois jours sans solde : 27 jours, 270 000. CNSS 9 720 ; imposable 260 280 ;
-  // impôt 9 000 + 15 000 + 19 % de 10 280 = 1 953, soit 25 953. Net 270 000 - 9 720 - 25 953 = 234 327.
-  expect(await ligneDe(gestpaie, 'Rf-g Absente')).toEqual(['27 sur 30', '270 000 F', '234 327 F']);
 
   // Le mois plein, lu par la personne. 300 000 x 3,6 % = 10 800 ; imposable 289 200 ;
   // impôt 9 000 + 15 000 + 19 % de 39 200 = 7 448, soit 31 448. Net 300 000 - 10 800 - 31 448 = 257 752.
@@ -167,15 +156,62 @@ test('[P08 P09] août : un mois plein ligne à ligne, une entrée le 12, une sor
   expect(recap).toEqual(['300 000 F', '−42 248 F', '257 752 F', '364 200 F']);
 });
 
-test('[P11 P12] octobre : une prime saisie après l’accord ne bouge pas le bulletin ; annulé et refait, le nouveau la paie, et l’ancien se lit', async ({
+// Le même mois d'août, déjà émis : ce que la paie voit, et ce que la personne lit chez elle, sont le même calcul.
+for (const [geste, compte, nom, dit, attendu, ligneCnss, ligneImpot] of [
+  // 30 - 12 + 1 = 19 jours. 300 000 x 19 / 30 = 190 000. CNSS 6 840 ; imposable 183 160 ;
+  // impôt 9 000 + 15 % de 33 160 = 4 974, soit 13 974. Net 190 000 - 6 840 - 13 974 = 169 186.
+  [
+    'entrée',
+    'entree',
+    'Rf-g Entree',
+    'arrivée le 12 : dix-neuf jours',
+    ['19 sur 30', '190 000 F', '169 186 F'],
+    '6 840',
+    '13 974',
+  ],
+  // 20 jours, 200 000. CNSS 7 200 ; imposable 192 800 ; impôt 9 000 + 15 % de 42 800 = 6 420, soit 15 420.
+  // Net 200 000 - 7 200 - 15 420 = 177 380.
+  [
+    'sortie',
+    'sortie',
+    'Rf-g Sortie',
+    'partie le 20 : vingt jours',
+    ['20 sur 30', '200 000 F', '177 380 F'],
+    '7 200',
+    '15 420',
+  ],
+  // 27 jours, 270 000. CNSS 9 720 ; imposable 260 280 ; impôt 9 000 + 15 000 + 19 % de 10 280 = 1 953, soit 25 953.
+  // Net 270 000 - 9 720 - 25 953 = 234 327.
+  [
+    'absence',
+    'absente',
+    'Rf-g Absente',
+    'trois jours sans solde : vingt-sept jours',
+    ['27 sur 30', '270 000 F', '234 327 F'],
+    '9 720',
+    '25 953',
+  ],
+] as const)
+  test(`[P09 ${geste}] août : ${dit}, au franc, pour la paie et pour la personne`, async ({ browser }) => {
+    const gestpaie = await ouvrir(browser, RH, 'gestpaie', paieDe(AOUT));
+    expect(await ligneDe(gestpaie, nom)).toEqual([...attendu]);
+    const { retenues, recap } = await monBulletin(browser, compte, (await mois(AOUT)).payroll_run);
+    expect(retenues['CNSS vieillesse'][2]).toBe(ligneCnss);
+    expect(retenues['ITS'][2]).toBe(ligneImpot);
+    expect([recap[0], recap[2]]).toEqual([attendu[1], attendu[2]]);
+  });
+
+/** Le bulletin plein de Paye, 257 752, calculé plus haut ; et la campagne qui le porte. */
+const PLEIN = ['30 sur 30', '300 000 F', '257 752 F'];
+let ancienne = '';
+
+test('[P11 gelé] octobre : une prime saisie après l’accord ne bouge pas le bulletin, et l’écart se dit', async ({
   browser,
 }) => {
   test.setTimeout(150_000);
-  const ancienne = await amenerMois(OCTOBRE, 'Validee direction');
+  ancienne = await amenerMois(OCTOBRE, 'Validee direction');
   const ecran = await ouvrir(browser, RH, 'gestpaie', paieDe(OCTOBRE));
-  // Le mois plein de Paye : 257 752, calculé plus haut.
-  const plein = ['30 sur 30', '300 000 F', '257 752 F'];
-  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(plein);
+  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(PLEIN);
 
   await ecran.goto(`${RH}/primes?pour=${fiches.paye}`);
   await ecran.getByRole('button', { name: 'Affecter une prime' }).click();
@@ -192,10 +228,16 @@ test('[P11 P12] octobre : une prime saisie après l’accord ne bouge pas le bul
 
   // Le bulletin accordé n'a pas bougé d'un franc, et l'écart se dit.
   await ecran.goto(RH + paieDe(OCTOBRE));
-  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(plein);
+  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(PLEIN);
   await ecran.getByRole('button', { name: 'Vérifier maintenant' }).click();
   await expect(ecran.locator('[data-ecarts]')).toContainText('Rf-g Paye');
+});
 
+test('[P12] octobre annulé puis refait : le nouveau bulletin paie la prime, et l’ancien se lit encore', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const ecran = await ouvrir(browser, RH, 'gestpaie', paieDe(OCTOBRE));
   // Annulé, puis refait : la prime est cotisée et imposée. Brut 320 000 ; CNSS 11 520 ; imposable 308 480 ;
   // impôt 9 000 + 15 000 + 19 % de 58 480 = 11 111, soit 35 111. Net 320 000 - 11 520 - 35 111 = 273 369.
   await confirmer(ecran, 'cancel', /^Annuler ce mois/);
@@ -209,7 +251,7 @@ test('[P11 P12] octobre : une prime saisie après l’accord ne bouge pas le bul
   await ecran.getByText(/^Paies annulées/).click();
   await ecran.locator(`a[href="/paie?campagne=${encodeURIComponent(ancienne)}"]`).click();
   await expect(ecran.locator('[data-mois-paie]')).toContainText('Annulée');
-  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(plein);
+  expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(PLEIN);
 });
 
 test('[P18] un départ le 20 août : congés, préavis, indemnité, trois montants saisis, accordés, et au bulletin', async ({
@@ -303,6 +345,15 @@ test('[P01] un taux changé aujourd’hui : août 2026 refait garde l’ancien, 
   await champ.fill('0,04');
   await admin.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(admin.locator('main')).toContainText(/en vigueur : 4\s?%/);
+  // Qui, quand, depuis quand, et la première paie qui le lit : le mois en cours garde l'ancien, sauf le premier du mois.
+  const jour = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Porto-Novo' }) + 'T12:00:00');
+  const premier = new Date(jour.getFullYear(), jour.getMonth() + (jour.getDate() > 1 ? 1 : 0), 1);
+  const enJour = jour.toLocaleDateString('fr-FR');
+  const dit = admin.locator('.param-row').filter({ has: champ }).locator('[data-qui]');
+  await expect(dit).toContainText(`Changé par Rf-g Admin, le ${enJour}. Vaut depuis le ${enJour}`);
+  await expect(dit).toContainText(
+    `premier mois payé avec : ${premier.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}`,
+  );
 
   // Le passé, généré de nouveau après le changement : 10 800 de CNSS, 257 752 de net, comme avant.
   const ecran = await ouvrir(browser, RH, 'gestpaie', paieDe(PASSE));
