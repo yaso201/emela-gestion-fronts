@@ -56,7 +56,12 @@ const valeurs = json({ demande: d.name });
           <button
             class="em-btn em-btn--primary em-btn--sm"
             data-ouvre="approuver"
-            data-valeurs={json({ demande: d.name, lu: String(d.amount) })}
+            data-valeurs={json({
+              demande: d.name,
+              lu: String(d.amount),
+              matricule: d.student_id,
+              vu: d.stop_date ?? undefined,
+            })}
             data-sujet={sujet}
             data-textes={json({
               effet: retrait

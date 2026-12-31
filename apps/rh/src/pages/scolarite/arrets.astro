@@ -24,6 +24,7 @@ import {
   lireMoi,
   lirePayes,
   lireRemboursements,
+  vuDuFrais,
 } from '@emela/shared/ajustements';
 import type { CompteAjuste, Demande, Moi, Paye, Remboursement } from '@emela/shared/ajustements';
 import { cursus, jour, nomFrais, nommer } from '@emela/shared/scolarite';
@@ -59,6 +60,7 @@ const json = JSON.stringify;
 const qui = nommer(compte?.student_name ?? null, matricule);
 const enCours = new Map([...attendent, ...confirmes].map((d) => [d.student_fee, d]));
 const scolarites = (compte?.fees ?? []).filter((f) => f.fee_category === 'Scolarite' && f.financial_status !== 'ANN');
+// Défaire son dernier arrêt fait tomber toutes ses demandes. S'il en reste un autre, seulement celles de ce frais.
 const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqué');
 ---
 
@@ -117,7 +119,7 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
                   <button
                     class="em-btn em-btn--primary"
                     data-ouvre="arreter"
-                    data-valeurs={json({ frais: f.name })}
+                    data-valeurs={json({ frais: f.name, matricule, vu: vuDuFrais(f) })}
                     data-sujet={`${qui} : ${nomFrais(f.fee_category)} ${f.academic_year}`}
                     data-traits={enCours.has(f.name) ? 'corrige' : ''}
                     aria-label={`${enCours.has(f.name) ? 'Corriger la date' : 'Il s’en va'} : ${nomFrais(f.fee_category)} ${f.academic_year}`}
@@ -180,7 +182,9 @@ const libres = scolarites.filter((f) => enCours.get(f.name)?.status !== 'Appliqu
                             geste={d}
                             qui={qui}
                             payes={payes.filter((p) => p.student_fee === d.student_fee)}
-                            attendent={aPayer.filter((r) => r.student_fee === d.student_fee)}
+                            attendent={
+                              confirmes.length > 1 ? aPayer.filter((r) => r.student_fee === d.student_fee) : aPayer
+                            }
                           />
                         ) : (
                           <a

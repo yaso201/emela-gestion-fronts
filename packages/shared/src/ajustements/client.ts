@@ -84,10 +84,17 @@ export type FraisAjuste = {
   outstanding_amount: number;
   financial_status: 'NFA' | 'DU' | 'PPY' | 'PYD' | 'RET' | 'ANN' | 'SOL';
   credit_notes: { name: string; credit_amount: number; available: number; credit_type: 'avoir' | 'refund' }[];
+  adjustments: { name: string; status: string }[];
 };
 export type CompteAjuste = { student_id: string; student_name: string | null; fees: FraisAjuste[] };
 export const lireCompteAjuste = (matricule: string): Promise<CompteAjuste> =>
   method(`${API}.cash_desk.get_student_account`, { student_id: matricule });
+/** Ce que la page montrait de ce frais. Une remise posée ailleurs entre-temps, même en attente, le change. */
+export const vuDuFrais = (f: Pick<FraisAjuste, 'outstanding_amount' | 'adjustments'>): string =>
+  [f.outstanding_amount, f.adjustments.length, ...f.adjustments.slice(-1).map((a) => a.status)].join('/');
+/** Le geste de cette clé est déjà écrit : c'est un renvoi, il ne se compare plus à la page. */
+export const cleConnue = async (doctype: 'Fee Adjustment' | 'Fee Refund', cle: string): Promise<boolean> =>
+  (await resource<unknown[]>(doctype, ['name'], { request_key: cle })).length > 0;
 /** Le matricule d'un frais. `null` : ce compte ne lit pas la fiche, ou elle n'existe pas. */
 export const matriculeDuFrais = async (frais: string): Promise<string | null> => {
   try {
@@ -154,6 +161,9 @@ export type Remboursement = {
   return_authorized_on?: string | null;
 };
 export type Paye = Remboursement & {
+  approved_by: string | null;
+  /** Le numéro du reçu signé, du chèque ou du virement. Vide : personne n'a dit avoir fait signer. */
+  refund_reference: string | null;
   paid_at: string | null;
   paid_by: string | null;
   cashier: string | null;
@@ -192,6 +202,8 @@ export async function lirePayes(f: { matricule?: string; depuis?: string }): Pro
       'paid_by',
       'cashier',
       'return_authorized_by',
+      'approved_by',
+      'refund_reference',
     ],
     {
       status: 'Paid',
@@ -226,8 +238,13 @@ async function nomsDes(personnes: string[]): Promise<Map<string, string>> {
 /** L'état d'un remboursement, relu juste avant d'y toucher. */
 export const relireRemboursement = (
   nom: string,
-): Promise<{ status: StatutRemboursement; paid_by: string | null; cancelled_by: string | null }> =>
-  fiche('Fee Refund', nom);
+): Promise<{
+  status: StatutRemboursement;
+  payment_mode: string;
+  credit_note: string;
+  paid_by: string | null;
+  cancelled_by: string | null;
+}> => fiche('Fee Refund', nom);
 /** Le paiement d'un candidat, relu de même : annulé par un autre, son argent est peut-être déjà rendu. */
 export type PaiementRelu = {
   payment_status: string;
@@ -297,6 +314,84 @@ export async function lirePaiementsCandidats(f: { depuis?: string; cherche?: str
   return paiements.map((p) => ({ ...p, candidat: par.get(p.applicant_fee) ?? null }));
 }
 
+// ------------------------------------------------------------------ fait sans la direction
+
+export type FaitSeul = {
+  /** Ce que c'est : « Remise », « Arrêt défait », « Remboursement ». */
+  quoi: string;
+  montant: number;
+  qui: string;
+  second: string | null;
+  jour: string;
+  etudiant: string;
+  motif: string | null;
+};
+/** Tout ce qui s'est fait depuis ce jour sans l'accord de `moi`, le plus récent d'abord. */
+export async function lireFaitSansMoi(depuis: string, moi: string): Promise<FaitSeul[]> {
+  type Annule = {
+    amount_paid: number;
+    cancelled_by: string;
+    cancelled_on: string;
+    cancellation_reason: string | null;
+    applicant_fee: string;
+  };
+  const [appliques, defaits, payes, annules] = await Promise.all([
+    lireDemandes({ statut: 'Appliqué' }),
+    lireDemandes({ statut: 'Défait' }),
+    lirePayes({ depuis }),
+    resource<Annule[]>(
+      'Applicant Fee Payment',
+      ['amount_paid', 'cancelled_by', 'cancelled_on', 'cancellation_reason', 'applicant_fee'],
+      { payment_status: 'Annulé', cancelled_on: ['>=', depuis] },
+    ),
+  ]);
+  const nom = (d: Demande) => d.student_name || d.student_id;
+  return [
+    ...appliques
+      .filter((d) => (d.applied_on ?? '') >= depuis && d.approved_by !== moi)
+      .map((d) => ({
+        quoi: d.kind as string,
+        montant: d.amount,
+        qui: d.requested_by ?? '',
+        second: d.approved_by,
+        jour: d.applied_on!,
+        etudiant: nom(d),
+        motif: d.reason,
+      })),
+    ...defaits
+      .filter((d) => (d.undone_on ?? '') >= depuis && d.undone_by !== moi)
+      .map((d) => ({
+        quoi: `${d.kind}, défait`,
+        montant: d.amount,
+        qui: d.undo_requested_by ?? d.undone_by ?? '',
+        second: d.undo_requested_by ? d.undone_by : null,
+        jour: d.undone_on!,
+        etudiant: nom(d),
+        motif: d.undo_reason,
+      })),
+    ...payes
+      .filter((r) => r.approved_by !== moi)
+      .map((r) => ({
+        quoi: 'Remboursement',
+        montant: r.refund_amount,
+        qui: r.created_by_user,
+        second: r.approved_by ?? r.paid_by,
+        jour: r.paid_at!,
+        etudiant: r.student_name || r.student_id || r.person_id,
+        motif: null,
+      })),
+    ...annules.map((p) => ({
+      quoi: 'Paiement de candidat, annulé',
+      montant: p.amount_paid,
+      qui: p.cancelled_by,
+      second: null,
+      jour: p.cancelled_on,
+      etudiant: p.applicant_fee,
+      motif: p.cancellation_reason,
+    })),
+  ].sort((a, b) => b.jour.localeCompare(a.jour));
+}
+
 // ------------------------------------------------------------------ les gestes
 
 export type CorpsAjustement = {
@@ -312,6 +407,8 @@ export type CorpsAjustement = {
   demande?: string;
   /** Le montant que la page montrait à qui approuve. */
   lu?: string;
+  /** Le reste, ou la date de départ, que la page montrait. */
+  vu?: string;
   avoir?: string;
   mode?: string;
   remboursement?: string;
@@ -345,7 +442,7 @@ const annulerRendu = (c: CorpsAjustement): Promise<ReponseAjustement> =>
   writeMethod(`${RENDRE}.cancel_refund`, { refund_name: c.remboursement, reason: c.motif });
 const GESTES: Record<string, Geste> = {
   ajuster: [
-    ['frais', 'genre', 'montant', 'motif', 'piece', 'cle'],
+    ['frais', 'genre', 'montant', 'motif', 'piece', 'cle', 'vu', 'matricule'],
     (c) =>
       writeMethod(`${AJUSTER}.request_adjustment`, {
         fee_name: c.frais,
@@ -356,15 +453,15 @@ const GESTES: Record<string, Geste> = {
       }),
   ],
   bourse: [
-    ['frais', 'bourse', 'motif', 'piece', 'cle'],
+    ['frais', 'bourse', 'motif', 'piece', 'cle', 'vu', 'matricule'],
     (c) => writeMethod(`${AJUSTER}.request_scholarship`, { fee_name: c.frais, scholarship: c.bourse, ...signe(c) }),
   ],
   arreter: [
-    ['frais', 'date', 'motif', 'piece', 'cle'],
+    ['frais', 'date', 'motif', 'piece', 'cle', 'vu', 'matricule'],
     (c) => writeMethod(`${AJUSTER}.request_stop`, { fee_name: c.frais, stop_date: c.date, ...signe(c) }),
   ],
   utiliser: [
-    ['avoir', 'frais', 'montant', 'motif', 'cle'],
+    ['avoir', 'frais', 'montant', 'motif', 'cle', 'vu', 'matricule'],
     (c) =>
       writeMethod(`${AJUSTER}.use_credit`, {
         credit_note: c.avoir,
@@ -375,7 +472,7 @@ const GESTES: Record<string, Geste> = {
       }),
   ],
   approuver: [
-    ['demande', 'lu'],
+    ['demande', 'lu', 'matricule'],
     (c) => writeMethod(`${AJUSTER}.approve_adjustment`, { name: c.demande, amount: c.lu }),
   ],
   refuser: [
@@ -387,7 +484,7 @@ const GESTES: Record<string, Geste> = {
     (c) => writeMethod(`${AJUSTER}.undo_adjustment`, { name: c.demande, reason: c.motif }),
   ],
   demander_rendu: [
-    ['avoir', 'montant', 'mode', 'cle'],
+    ['avoir', 'montant', 'mode', 'cle', 'vu'],
     (c) =>
       writeMethod(`${RENDRE}.request_refund`, {
         credit_note: c.avoir,
@@ -401,8 +498,8 @@ const GESTES: Record<string, Geste> = {
     (c) => writeMethod(`${RENDRE}.approve_refund`, { refund_name: c.remboursement }),
   ],
   payer_rendu: [
-    ['remboursement'],
-    (c) => writeMethod(`${RENDRE}.pay_refund`, { refund_name: c.remboursement, refund_reference: c.reference || null }),
+    ['remboursement', 'reference'],
+    (c) => writeMethod(`${RENDRE}.pay_refund`, { refund_name: c.remboursement, refund_reference: c.reference }),
   ],
   annuler_rendu: [['remboursement', 'motif'], annulerRendu],
   autoriser_retour: [['remboursement', 'motif'], annulerRendu],

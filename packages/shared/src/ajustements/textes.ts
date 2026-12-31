@@ -183,7 +183,7 @@ const FAIT: Record<string, (r: ReponseAjustement, c: CorpsAjustement) => FaitAju
       : {
           dit: 'Demande annulée',
           suite:
-            'Rien n’est sorti des comptes, et l’avoir reste à rendre. L’argent était déjà remis ? Redemandez ce remboursement tout de suite, et faites-le noter payé, sans remettre d’argent.',
+            'Rien n’est sorti des comptes, et l’avoir reste à rendre. L’argent était déjà remis ? Redemandez ce remboursement tout de suite, et faites-le noter payé, sans rien remettre de plus à l’étudiant.',
         },
   autoriser_retour: () => ({
     dit: 'Retour autorisé',
@@ -191,7 +191,7 @@ const FAIT: Record<string, (r: ReponseAjustement, c: CorpsAjustement) => FaitAju
   }),
   recevoir_retour: (r) => ({
     dit: 'Argent revenu',
-    suite: `${francs(r.refund_amount ?? 0)} sont revenus${especes(r.payment_mode ?? '') ? ', et comptés dans votre caisse : mettez-y les billets' : ''}. L’avoir est de nouveau à rendre.`,
+    suite: `${francs(r.refund_amount ?? 0)} sont revenus${especes(r.payment_mode ?? '') ? ', et comptés dans votre caisse : mettez-y les billets' : ''}. ${r.a_rendre ? 'L’avoir est de nouveau à rendre.' : 'Rien n’est plus à lui rendre : cet argent est à son compte, ou paie son frais.'}`,
   }),
   annuler_candidat: (r, c) => ({
     dit: 'Paiement annulé',
@@ -199,7 +199,7 @@ const FAIT: Record<string, (r: ReponseAjustement, c: CorpsAjustement) => FaitAju
       `Le candidat doit de nouveau ${francs(r.outstanding_amount ?? 0)}.`,
       c.cause === 'rendu'
         ? c.mode === 'Cash'
-          ? 'Rendez-lui son argent maintenant, une seule fois, si ce n’est pas déjà fait. Faites signer un reçu.'
+          ? 'Rendez-lui son argent une seule fois, si ce n’est pas déjà fait. Pas de votre caisse : là où l’admission a déposé cet argent. Faites signer un reçu.'
           : 'Cet argent n’est pas passé par une caisse : ne le rendez pas en espèces. Faites-le renvoyer par la banque, une seule fois.'
         : 'Rien n’est à rendre : cet argent n’est jamais entré.',
     ].join(' '),
@@ -211,7 +211,9 @@ export const direFaitAjustement = (geste: string, r: ReponseAjustement, c: Corps
 /** L'arrêt défait a emporté des demandes de remboursement, et l'argent déjà rendu manque de nouveau. */
 const nommerRendus = (l: Remboursement[]): string => l.map((r) => `${r.name}, ${francs(r.refund_amount)}`).join(' ; ');
 export const direDemandesTombees = (l: Remboursement[]): string =>
-  l.length ? `Demandes de remboursement annulées : ${nommerRendus(l)}. Ne les payez pas.` : '';
+  l.length
+    ? `Demandes de remboursement annulées : ${nommerRendus(l)}. Ne les payez pas. L’une d’elles est déjà remise ? Dites-le tout de suite à votre responsable : cet argent n’est noté nulle part.`
+    : '';
 /** Payée pendant qu'on défaisait l'arrêt : elle n'est pas tombée, et son argent est dehors. */
 export const direPayesEntreTemps = (l: Remboursement[]): string =>
   l.length
@@ -234,6 +236,11 @@ export const direDejaAnnule = (p: PaiementRelu, moi: string): string =>
     : `Ce paiement était déjà annulé${p.cancelled_by ? ` par ${p.cancelled_by}` : ''}${p.cancellation_reason ? `, « ${p.cancellation_reason} »` : ''} : ce clic n’a rien écrit. Ne rendez rien au candidat sans parler à cette personne.`;
 
 export const PAGE_CHANGEE = 'Cette ligne a changé pendant que vous la lisiez. Rien n’est parti : rechargez la page.';
+/** Une autre remise, ou une autre date, posée pendant la lecture. Le renvoi d'un geste déjà écrit ne passe pas par là. */
+export const FRAIS_CHANGE =
+  'Ce frais a changé depuis que vous l’avez ouvert : quelqu’un y a peut-être déjà fait ce geste. Rien n’est parti. Rechargez, et regardez « Déjà fait » et « À approuver ».';
+export const direDateChangee = (date: string | null): string =>
+  `La date de départ a changé : c’est maintenant le ${jour(date)}. Rien n’est confirmé. Rechargez, et relisez la part due.`;
 export const REPONSE_PERDUE =
   'Le serveur n’a pas confirmé : le geste est peut-être fait. Rechargez la page avant de recommencer.';
 
@@ -249,7 +256,7 @@ const REVIENT: Record<string, string> = {
 const REFUS: [RegExp, string][] = [
   [/^Seul le role|compte Director avant paiement/i, 'La direction doit d’abord approuver.'],
   [/^Seul un remboursement en attente/i, 'Cette demande n’attend plus d’accord. Rechargez la page.'],
-  [/^Un remboursement annule ne peut pas/i, 'Cette demande est annulée. Rechargez la page.'],
+  [/^Un remboursement annule ne peut pas/i, 'Cette demande vient d’être annulée.'],
   [/^Qui a demande ou paye/i, 'Vous l’avez demandé ou payé : une autre personne de la direction autorise le retour.'],
   [
     /reste au compte de l'etudiant/i,
@@ -270,7 +277,7 @@ function phrase(raison: string): string {
 const MANQUE = 'Votre compte n’a pas le droit de faire cela.';
 
 /** Un refus du serveur → la phrase de l'écran, et ce qu'il faut faire si l'argent est déjà dehors. */
-export function direRefusAjustement(e: RefusServeur, geste: string): RefusDit {
+export function direRefusAjustement(e: RefusServeur, geste: string, mode = ''): RefusDit {
   const { type, raison, status } = e;
   const dit = (error: string, plus: Partial<RefusDit> = {}): RefusDit => ({ error, type, ...plus });
   if (/a déjà servi pour un autre geste/.test(raison))
@@ -282,11 +289,13 @@ export function direRefusAjustement(e: RefusServeur, geste: string): RefusDit {
   const phraseDite = deRole ? `Ce geste revient ${REVIENT[geste] ?? 'à la finance'}.` : phrase(raison);
   const erreur = phraseDite || 'Le serveur a refusé, sans dire pourquoi. Rien n’a été fait.';
   if (geste !== 'payer_rendu') return dit(erreur);
+  // En espèces, la somme sort de la caisse de qui note : elle revient à qui a donné ses billets.
+  const note = especes(mode) ? 'elle note, et vous rend cette somme de sa caisse' : 'elle note, sans rien envoyer';
   // La personne a peut-être déjà les billets en main : c'est la première chose à lire.
   const suite = /est close/.test(raison)
-    ? 'Une autre personne, dont la caisse est ouverte, paie ; ou vous demain. Déjà remis ? Dites-le-lui : elle note, sans remettre.'
+    ? `Une autre personne, dont la caisse est ouverte, paie ; ou vous demain. Déjà remis ? Dites-le-lui : ${note}.`
     : status === 403
-      ? 'Déjà remis ? Dites-le à la personne qui paiera : elle note, sans remettre.'
+      ? `Déjà remis ? Dites-le à la personne qui paiera : ${note}.`
       : 'Déjà remis ? Dites-le tout de suite à votre responsable : cet argent n’est noté nulle part.';
   return dit(`Ne remettez pas d’argent. ${erreur} ${suite}`);
 }

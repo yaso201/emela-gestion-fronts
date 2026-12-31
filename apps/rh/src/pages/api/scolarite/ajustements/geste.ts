@@ -1,8 +1,10 @@
 import type { APIRoute } from 'astro';
 import { RefusServeur, repondre } from '@emela/shared/rh-data';
 import {
+  cleConnue,
   DEJA_PAYE,
   DEJA_REVENU,
+  direDateChangee,
   direDejaAnnule,
   direDemandesTombees,
   direFaitAjustement,
@@ -10,20 +12,24 @@ import {
   direRefusAjustement,
   direSansReponse,
   faireGesteAjustement,
+  FRAIS_CHANGE,
   gesteAjustementComplet,
+  lireCompteAjuste,
+  lireDemandes,
   lireMoi,
   lireRemboursements,
   PAGE_CHANGEE,
   relirePaiementCandidat,
   relireRemboursement,
   REPONSE_PERDUE,
+  vuDuFrais,
 } from '@emela/shared/ajustements';
 import type { CorpsAjustement, Remboursement } from '@emela/shared/ajustements';
 
 export const prerender = false;
 
 const TEXTES = [
-  'frais', 'genre', 'montant', 'motif', 'piece', 'cle', 'date', 'bourse', 'demande', 'lu', 'avoir', 'mode', 'remboursement',
+  'frais', 'genre', 'montant', 'motif', 'piece', 'cle', 'date', 'bourse', 'demande', 'lu', 'vu', 'avoir', 'mode', 'remboursement',
   'reference', 'preuve', 'paiement', 'cause', 'matricule',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -33,7 +39,6 @@ const ATTENDU: Record<string, string[]> = {
   approuver_rendu: ['Pending Approval'],
   annuler_rendu: ['Pending Approval', 'Approved'],
   autoriser_retour: ['Paid'],
-  payer_rendu: ['Approved'],
   recevoir_retour: ['Paid'],
 };
 
@@ -63,10 +68,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         return repondre({ dit: 'Déjà annulé', suite: direDejaAnnule(paiement, moi) });
       corps.mode = paiement.payment_mode;
     }
+    const change = await changeDepuis(geste, corps);
+    if (change) return repondre({ error: change, recharger: true }, 400);
+    if (geste === 'payer_rendu') {
+      // Tombée, ou pas encore approuvée : le serveur refuse, et l'écran demande si l'argent est déjà remis.
+      const { status, payment_mode } = await relireRemboursement(corps.remboursement!);
+      if (status === 'Paid') return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
+      corps.mode = payment_mode;
+    }
     if (ATTENDU[geste]) {
       const { status } = await relireRemboursement(corps.remboursement!);
       if (!ATTENDU[geste].includes(status)) {
-        if (geste === 'payer_rendu' && status === 'Paid') return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
         if (geste === 'recevoir_retour' && status === 'Cancelled')
           return repondre({ dit: 'Déjà noté', suite: DEJA_REVENU });
         return repondre({ error: PAGE_CHANGEE, recharger: true }, 400);
@@ -82,8 +94,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const rep = await faireGesteAjustement(geste, corps);
     // Deux personnes au même instant : le serveur rend le paiement de l'autre, sans erreur.
     if (geste === 'payer_rendu' && rep.paid_by !== moi) return repondre({ dit: 'Déjà noté payé', suite: DEJA_PAYE });
-    if (geste === 'recevoir_retour' && (await relireRemboursement(corps.remboursement!)).cancelled_by !== moi)
-      return repondre({ dit: 'Déjà noté', suite: DEJA_REVENU });
+    if (geste === 'recevoir_retour') {
+      const { cancelled_by, credit_note } = await relireRemboursement(corps.remboursement!);
+      if (cancelled_by !== moi) return repondre({ dit: 'Déjà noté', suite: DEJA_REVENU });
+      // Il est revenu entre-temps : son frais a pu reprendre cet argent.
+      rep.a_rendre = (await lireRemboursements()).to_request.some((a) => a.name === credit_note);
+    }
     if (geste === 'annuler_candidat') {
       const paiement = await relirePaiementCandidat(corps.paiement!);
       if (paiement.cancelled_by !== moi) return repondre({ dit: 'Déjà annulé', suite: direDejaAnnule(paiement, moi) });
@@ -114,18 +130,37 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     return repondre(fait);
   } catch (e) {
-    return refuser(e, geste, REPONSE_PERDUE);
+    return refuser(e, geste, REPONSE_PERDUE, corps.mode);
   }
 };
 
+/** Deux personnes, chacune sur sa page : ce que celle-ci montrait n'est plus vrai. `null` : rien n'a bougé. */
+async function changeDepuis(geste: string, corps: CorpsAjustement): Promise<string | null> {
+  if (['ajuster', 'bourse', 'arreter', 'utiliser'].includes(geste)) {
+    if (await cleConnue('Fee Adjustment', corps.cle!)) return null;
+    const frais = (await lireCompteAjuste(corps.matricule!)).fees.find((f) => f.name === corps.frais);
+    return frais && vuDuFrais(frais) === corps.vu ? null : FRAIS_CHANGE;
+  }
+  if (geste === 'demander_rendu') {
+    if (await cleConnue('Fee Refund', corps.cle!)) return null;
+    const avoir = (await lireRemboursements()).to_request.find((a) => a.name === corps.avoir);
+    return String(avoir?.free) === corps.vu ? null : PAGE_CHANGEE;
+  }
+  if (geste === 'approuver') {
+    const d = (await lireDemandes({ matricule: corps.matricule })).find((x) => x.name === corps.demande);
+    return d?.kind === 'Arrêt' && d.stop_date !== corps.vu ? direDateChangee(d.stop_date) : null;
+  }
+  return null;
+}
+
 /** Le journal ne reçoit que le geste et le code : ni nom, ni montant. */
-function refuser(e: unknown, geste: string, panne: string): Response {
+function refuser(e: unknown, geste: string, panne: string, mode?: string): Response {
   const connu = e instanceof RefusServeur && e.status < 500;
   console.error(
     '[api/scolarite/ajustements]',
     geste,
     e instanceof RefusServeur ? `${e.status} ${e.type}` : 'sans réponse',
   );
-  if (connu) return repondre(direRefusAjustement(e, geste), e.status === 403 ? 403 : 400);
+  if (connu) return repondre(direRefusAjustement(e, geste, mode), e.status === 403 ? 403 : 400);
   return repondre({ error: panne, recharger: true, incertain: true }, 502);
 }

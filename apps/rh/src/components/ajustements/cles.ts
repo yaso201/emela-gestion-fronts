@@ -1,5 +1,5 @@
 /* La clé d'un geste d'argent, dans le navigateur. Elle naît à l'ouverture du tiroir, et ne change qu'après une réponse :
-   le même envoi, deux fois, fait un seul geste. Elle reste dans l'onglet, avec ce qui était écrit, si la réponse se perd. */
+   le même envoi, deux fois, fait un seul geste. Elle reste dans l'onglet, avec ce qui était écrit, si la réponse se perd. Pas le motif : un poste se partage. */
 import '../paiement/navigateur';
 
 type Champ = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
@@ -61,7 +61,8 @@ document.querySelectorAll<HTMLInputElement>('.rh-drawer input[name="cle"]').forE
     if ((e.target as Element).closest('[data-envoyer]') !== envoi || envoi.dataset.envoi !== 'en-cours') return;
     const champs: Record<string, string> = {};
     for (const c of libres())
-      if (!(c instanceof HTMLInputElement && c.type === 'radio') || c.checked) champs[c.name] = c.value;
+      if (c.name !== 'motif' && (!(c instanceof HTMLInputElement && c.type === 'radio') || c.checked))
+        champs[c.name] = c.value;
     garder({ cle: champ.value, champs });
   });
   envoi.addEventListener('repondu', (e) => {

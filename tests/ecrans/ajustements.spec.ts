@@ -9,12 +9,12 @@ test.describe.configure({ mode: 'serial', timeout: 60_000 });
 const ROUTE = '/api/scolarite/ajustements/geste';
 const API = 'university_finance.api';
 const ANNEE = '2026-2027';
-const DEMANDEUR: Compte = 'compta';
-const COLLEGUE: Compte = 'chefcompta';
+const DEMANDEUR: Compte = 'ajuste';
+const COLLEGUE: Compte = 'ajuste2';
 
 let base: Base;
 test.beforeAll(async () => {
-  base = await Base.ouvrir('compta');
+  base = await Base.ouvrir('ajuste');
   const lus = await base.liste('Student Fee', { student_id: ['like', 'RF-G17-%'] });
   expect(lus.length, 'lancez d’abord tests/ecrans/banc/ajustements.py').toBeGreaterThan(9);
 });
@@ -212,14 +212,19 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   await expect(demandeur.getByRole('button', { name: /^Payer/ })).toHaveCount(0);
   await expect(demandeur.locator('[data-bloc="a-payer"]')).toContainText('une autre personne de la finance paie');
   const [r] = await remboursements('E');
-  const force = await forcer(demandeur, ROUTE, { geste: 'payer_rendu', remboursement: r.name });
+  const force = await forcer(demandeur, ROUTE, { geste: 'payer_rendu', remboursement: r.name, reference: 'RECU-0' });
   expect(force.code).toBe(403);
   expect(JSON.parse(force.texte).error).toMatch(/^Ne remettez pas d’argent\./);
 
   const collegue = await page(browser, COLLEGUE, '/scolarite/rembourser?matricule=RF-G17-E');
   await collegue.getByRole('button', { name: /^Payer/ }).click();
   await expect(dansTiroir(collegue)).toContainText(/De votre caisse, à Essai Rf-g Ajuste E : 100\s000\sF/);
+  // Sans le numéro du reçu signé, rien ne se note.
   await envoyer(collegue, 'Noter payé');
+  await attendreRefus(collegue, /À remplir : Numéro du reçu/);
+  await dansTiroir(collegue).getByLabel('Numéro du reçu').fill('RECU-0');
+  await envoyer(collegue, 'Noter payé');
+  await expect(collegue.locator('[data-bloc="payes"]')).toContainText('Reçu ou référence : RECU-0');
   await suite(collegue, /sortis de votre caisse, dans les comptes\. Remettez-les maintenant, une seule fois/);
   expect((await remboursements('E'))[0]).toMatchObject({
     status: 'Paid',
@@ -228,7 +233,7 @@ test('[E] rembourser : trois signatures, puis une erreur reprise en deux temps, 
   });
 
   // Un second envoi du même paiement n'écrit rien, et le dit sans faire remettre l'argent deux fois.
-  const encore = await forcer(collegue, ROUTE, { geste: 'payer_rendu', remboursement: r.name });
+  const encore = await forcer(collegue, ROUTE, { geste: 'payer_rendu', remboursement: r.name, reference: 'RECU-0' });
   expect(JSON.parse(encore.texte).suite).toMatch(/ce clic n’a rien écrit.*Ne remettez pas d’argent/s);
 
   // Payé par erreur, premier temps : l'argent est dehors, et aucun écran ne dit le contraire.
@@ -305,11 +310,16 @@ test('[H] il revient : la page nomme l’argent déjà rendu, sa date, et les de
   const collegue = await page(browser, COLLEGUE, '/scolarite/rembourser?matricule=RF-G17-H');
   await expect(collegue.locator('[data-bloc="a-payer"] [data-depuis]')).toContainText('Demandé aujourd’hui');
   await collegue.getByRole('button', { name: /^Payer/ }).click();
+  await dansTiroir(collegue).getByLabel('Numéro du reçu').fill('RECU-H');
   await envoyer(collegue, 'Noter payé');
   await suite(collegue, /30\s000\sF sont sortis/);
   await demander(demandeur, 'H', '20 000');
   await expect(demandeur.locator('[data-suite]')).toBeVisible();
 
+  // Un troisième a remis ces 20 000 F, et ne l'a pas encore noté.
+  const ancienne = await page(browser, 'compta2', '/scolarite/rembourser?matricule=RF-G17-H');
+  await ancienne.getByRole('button', { name: /^Payer/ }).click();
+  await dansTiroir(ancienne).getByLabel('Numéro du reçu').fill('RECU-H2');
   await collegue.goto(`${RH}/scolarite/arrets?matricule=RF-G17-H`);
   await collegue.getByRole('button', { name: /^Il revient/ }).click();
   const jour = jourDans(0).split('-').reverse().join('/');
@@ -317,7 +327,12 @@ test('[H] il revient : la page nomme l’argent déjà rendu, sa date, et les de
   await expect(dansTiroir(collegue)).toContainText(/tomberont.*20\s000\sF/s);
   await dansTiroir(collegue).getByLabel('Pourquoi ?').fill('Il est revenu');
   await envoyer(collegue, 'Défaire');
-  await suite(collegue, /Demandes de remboursement annulées : .*20\s000\sF\. Ne les payez pas/);
+  await suite(collegue, /Demandes de remboursement annulées : .*20\s000\sF\. Ne les payez pas.*déjà remise/);
+  await envoyer(ancienne, 'Noter payé');
+  await attendreRefus(
+    ancienne,
+    /Ne remettez pas d’argent\. Cette demande vient d’être annulée\. Déjà remis \? Dites-le tout de suite/,
+  );
   const lus = await remboursements('H');
   expect(lus.map((r) => [r.refund_amount, r.status]).sort()).toEqual([
     [20_000, 'Cancelled'],
@@ -325,7 +340,7 @@ test('[H] il revient : la page nomme l’argent déjà rendu, sa date, et les de
   ]);
   expect((await etat('H'))[0]).toBe(600_000);
   expect((await etat('H'))[2]).toBe(230_000); // 400 000 F versés, 30 000 F repartis
-  for (const p of [direction, demandeur, collegue]) await p.context().close();
+  for (const p of [direction, demandeur, collegue, ancienne]) await p.context().close();
 });
 
 // ------------------------------------------------------------------ G2 : deux clics, une réponse perdue, deux personnes
@@ -357,6 +372,9 @@ test('[G] réponse perdue : la page rechargée garde la clé, et le même envoi 
   await p.getByRole('button', { name: /^Réduire/ }).click();
   await expect(dansTiroir(p).locator('[data-attente]')).toBeVisible();
   await expect(dansTiroir(p).getByLabel('Montant à retirer')).toHaveValue('6000');
+  // Un poste se partage : le motif n'est pas resté dans l'onglet.
+  expect(await p.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toMatch(/motif/);
+  await dansTiroir(p).getByLabel('Pourquoi ?').fill('Geste commercial, redit');
   await envoyer(p, 'Réduire le frais');
   await expect(p.locator('[data-suite]')).toBeVisible();
   expect(await siennes()).toHaveLength(1);
@@ -392,6 +410,62 @@ test('[G] deux personnes sur la même demande : la seconde n’applique rien deu
   expect((await etat('G'))[0]).toBe(avant);
   await p.context().close();
   await direction.context().close();
+});
+
+test('[G] la même remise posée par deux personnes, chacune sur sa page : la seconde relit', async ({ browser }) => {
+  const [une, deux] = await Promise.all(
+    ([DEMANDEUR, COLLEGUE] as const).map((c) => page(browser, c, '/scolarite/ajuster?matricule=RF-G17-G')),
+  );
+  await reduire(une, '70000', 'PIECE-CROISEE');
+  await reduire(deux, '70000', 'PIECE-CROISEE');
+  await envoyer(une, 'Réduire le frais');
+  await suite(une, /la direction doit approuver/);
+  await envoyer(deux, 'Réduire le frais');
+  await attendreRefus(deux, /quelqu’un y a peut-être déjà fait ce geste\. Rien n’est parti/);
+  expect((await demandes('G')).filter((d: any) => d.document === 'PIECE-CROISEE')).toHaveLength(1);
+  await une.context().close();
+  await deux.context().close();
+});
+
+test('[G] la date de départ a changé depuis la lecture : qui confirme la relit', async ({ browser }) => {
+  const proposer = async (jours: number) => {
+    const p = await page(browser, DEMANDEUR, '/scolarite/arrets?matricule=RF-G17-B');
+    await p.getByRole('button', { name: /^(Il s’en va|Corriger la date)/ }).click();
+    await dansTiroir(p).getByLabel('Son dernier jour').fill(jourDans(jours));
+    await dansTiroir(p).getByLabel('Pourquoi ?').fill('Il part');
+    await dansTiroir(p).getByLabel('Pièce').fill('LETTRE-3');
+    await envoyer(p, 'Proposer l’arrêt');
+    await suite(p, /une autre personne confirme/);
+    await p.context().close();
+  };
+  await proposer(-2);
+  const direction = await page(browser, 'direction', '/scolarite/arrets?matricule=RF-G17-B');
+  await direction.getByRole('button', { name: /^Confirmer/ }).click();
+  await proposer(-1); // même période, même montant : seule la date change
+  await envoyer(direction, 'Approuver');
+  await attendreRefus(direction, /La date de départ a changé : c’est maintenant le .*Rien n’est confirmé/);
+  expect((await demandes('B', 'À approuver'))[0]).toMatchObject({ kind: 'Arrêt', stop_date: jourDans(-1) });
+  await direction.context().close();
+});
+
+test('[L8] la direction lit ce qui s’est fait sans elle, avec un total par personne', async ({ browser }) => {
+  const p = await page(browser, 'direction', '/scolarite/a-approuver');
+  const bloc = p.locator('[data-bloc="sans-vous"]');
+  const siennes = (await base.lire(`${API}.fee_adjustments.list_adjustments`, { status: 'Appliqué' })).filter(
+    (d: any) => d.kind === 'Remise' && !d.approved_by && d.requested_by === adresse(DEMANDEUR),
+  );
+  const total = siennes.reduce((t: number, d: any) => t + d.amount, 0);
+  expect(total).toBeGreaterThan(0);
+  const sien = bloc.locator(`[data-personne="${adresse(DEMANDEUR)}"]`);
+  await expect(sien.locator('[data-sorte="Remise"]')).toContainText(franc(total));
+  await expect(sien.locator('[data-sorte="Remboursement"]')).toContainText(franc(30_000));
+  await expect(bloc.locator(`[data-personne="${adresse(COLLEGUE)}"]`)).toContainText('Arrêt, défait');
+  await sien.getByText('Voir chaque geste').click();
+  await expect(sien.locator('details')).toContainText('Essai Rf-g Ajuste');
+  await p.context().close();
+  const finance = await page(browser, DEMANDEUR, '/scolarite/a-approuver');
+  await expect(finance.locator('[data-bloc="sans-vous"]')).toHaveCount(0);
+  await finance.context().close();
 });
 
 test('[G] le montant a changé depuis la lecture : rien ne s’applique, la page se relit', async ({ browser }) => {
@@ -489,7 +563,7 @@ test('[L7] un paiement de candidat s’annule, par une autre personne que celle 
   await dansTiroir(ancienne).getByLabel('Le candidat reprend son argent').check();
   await dansTiroir(ancienne).getByLabel('Précisez').fill('Il se retire');
   await envoyer(ancienne, 'Annuler le paiement');
-  await suite(ancienne, /déjà annulé par rf-g-compta.*Ne rendez rien au candidat sans parler/s);
+  await suite(ancienne, /déjà annulé par rf-g-ajuste.*Ne rendez rien au candidat sans parler/s);
   await expect(ancienne.locator('[data-suite]')).not.toContainText('Rendez-lui');
   await ancienne.context().close();
 });

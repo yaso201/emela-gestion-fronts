@@ -225,7 +225,7 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
                         data-ouvre="demander_rendu"
-                        data-valeurs={json({ avoir: a.name })}
+                        data-valeurs={json({ avoir: a.name, vu: String(a.free) })}
                         data-remplis={json({ montant: String(a.free) })}
                         data-sujet={`${qui(a)} : ${francs(a.free)} à rendre`}
                         aria-label={`Demander le remboursement : ${qui(a)}, ${francs(a.free)}`}
@@ -265,6 +265,9 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
                         <li>
                           {MODE[r.payment_mode]?.nom ?? r.payment_mode}, le{' '}
                           {suivre(jour(r.paid_at), r.paid_by && `par ${r.paid_by}`)}
+                        </li>
+                        <li class={r.refund_reference ? undefined : 'dehors'} data-recu-signe>
+                          {r.refund_reference ? `Reçu ou référence : ${r.refund_reference}` : 'Sans reçu'}
                         </li>
                       </ul>
                     </span>
@@ -330,9 +333,15 @@ const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
       La somme sort de votre caisse d’aujourd’hui, et se comptera ce soir. Faites signer un reçu.
     </p>
     <p class="tiroir-texte">
-      <b>Déjà remis à l’étudiant ?</b> Notez-le ici, sans remettre d’argent une seconde fois.
+      <b>Déjà remis à l’étudiant ?</b> Notez-le ici, sans rien lui remettre de plus. <span data-si="especes"
+        >Un collègue l’a remis ? Rendez-lui cette somme de votre caisse.</span
+      >
     </p>
-    <Champ nom="reference" libelle="Numéro du reçu, du chèque ou du virement" facultatif />
+    <Champ
+      nom="reference"
+      libelle="Numéro du reçu, du chèque ou du virement"
+      aide="En espèces : le numéro du reçu que l’étudiant signe."
+    />
   </Tiroir>
   <AnnulerRendu />
   <Tiroir

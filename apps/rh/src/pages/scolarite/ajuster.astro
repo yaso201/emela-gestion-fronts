@@ -27,6 +27,7 @@ import {
   lireSeuil,
   matriculeDuFrais,
   nomSorte,
+  vuDuFrais,
 } from '@emela/shared/ajustements';
 import type { Bourse, CompteAjuste, Demande, FraisAjuste, Moi } from '@emela/shared/ajustements';
 import { cursus, ETAT_FRAIS, jour, nomFrais, nommer } from '@emela/shared/scolarite';
@@ -162,7 +163,7 @@ const boursables = frais.filter(
                     <button
                       class="em-btn em-btn--primary"
                       data-ouvre="reduire"
-                      data-valeurs={json({ frais: f.name })}
+                      data-valeurs={json({ frais: f.name, matricule, vu: vuDuFrais(f) })}
                       data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
                       aria-label={`Réduire : ${nom(f)}`}
                     >
@@ -173,7 +174,7 @@ const boursables = frais.filter(
                     <button
                       class="em-btn em-btn--secondary"
                       data-ouvre={`bourse-${f.name}`}
-                      data-valeurs={json({ frais: f.name })}
+                      data-valeurs={json({ frais: f.name, matricule, vu: vuDuFrais(f) })}
                       data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
                       aria-label={`Ajouter une bourse : ${nom(f)}`}
                     >
@@ -183,7 +184,7 @@ const boursables = frais.filter(
                   <button
                     class="em-btn em-btn--secondary"
                     data-ouvre="penalite"
-                    data-valeurs={json({ frais: f.name, genre: 'Pénalité' })}
+                    data-valeurs={json({ frais: f.name, genre: 'Pénalité', matricule, vu: vuDuFrais(f) })}
                     data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
                     aria-label={`Ajouter une pénalité : ${nom(f)}`}
                   >

@@ -7,24 +7,36 @@ import Vide from '../../components/Vide.astro';
 import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Decision from '../../components/ajustements/Decision.astro';
 import TiroirsDecision from '../../components/ajustements/TiroirsDecision.astro';
+import SansVous from '../../components/ajustements/SansVous.astro';
 import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
-import { ROUTE } from '../../components/ajustements/lire';
+import { ilYaJours, ROUTE } from '../../components/ajustements/lire';
+import { jourCourant } from '../../components/paiement/jour';
 import { francs } from '@emela/shared/rh-data';
-import { lireDemandes, lireMoi, lireRemboursements, parMode, pourquoiPasApprouver } from '@emela/shared/ajustements';
-import type { Demande, Moi, Remboursement } from '@emela/shared/ajustements';
+import {
+  lireDemandes,
+  lireFaitSansMoi,
+  lireMoi,
+  lireRemboursements,
+  parMode,
+  pourquoiPasApprouver,
+} from '@emela/shared/ajustements';
+import type { Demande, FaitSeul, Moi, Remboursement } from '@emela/shared/ajustements';
 import { jour, nommer } from '@emela/shared/scolarite';
 
 let moi: Moi | null = null;
 let demandes: Demande[] = [];
 let rendus: Remboursement[] = [];
+const DEPUIS = 30;
+let faits: FaitSeul[] | null = null;
 let refus = '';
 try {
   const [m, d, r] = await Promise.all([lireMoi(), lireDemandes(), lireRemboursements()]);
   moi = m;
   demandes = d;
   rendus = r.refunds.filter((x) => x.status === 'Pending Approval');
+  if (m.direction) faits = await lireFaitSansMoi(ilYaJours(jourCourant(), DEPUIS), m.compte);
 } catch (e) {
   refus = direPanne(e, 'a-approuver');
 }
@@ -127,6 +139,7 @@ const sujet = (r: Remboursement) =>
         </section>
       )
     }
+    {faits && <SansVous faits={faits} jours={DEPUIS} />}
   </main>
   <TiroirsDecision />
   <Tiroir

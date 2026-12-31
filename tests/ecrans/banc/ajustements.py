@@ -26,7 +26,7 @@ from university_finance.api.student_fees import create_student_fee  # noqa: E402
 
 fee_lifecycle._enqueue_fee_sync = lambda *a, **k: None  # le campus n'est pas de ces parcours
 PROGRAMME, ANNEE, SUIVANTE = "RFG17", "2026-2027", "2027-2028"
-CAISSIER, COLLEGUE = "rf-g-compta@exemple.test", "rf-g-chefcompta@exemple.test"
+CAISSIER, COLLEGUE = "rf-g-ajuste@exemple.test", "rf-g-ajuste2@exemple.test"
 
 
 def creer(doctype, **champs):

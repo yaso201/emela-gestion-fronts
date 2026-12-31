@@ -14,7 +14,7 @@ import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
 import { matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
 import { francs } from '@emela/shared/rh-data';
-import { lireCompteAjuste, lireDemandes, lireMoi } from '@emela/shared/ajustements';
+import { lireCompteAjuste, lireDemandes, lireMoi, vuDuFrais } from '@emela/shared/ajustements';
 import type { CompteAjuste, Demande, FraisAjuste, Moi } from '@emela/shared/ajustements';
 import { jour, nomFrais, nommer } from '@emela/shared/scolarite';
 
@@ -113,7 +113,7 @@ const payables = (source: FraisAjuste) =>
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
                         data-ouvre="utiliser"
-                        data-valeurs={json({ avoir: a.name, frais: cible.name })}
+                        data-valeurs={json({ avoir: a.name, frais: cible.name, matricule, vu: vuDuFrais(cible) })}
                         data-sujet={`${qui} : payer ${nom(cible)}`}
                         data-textes={json({
                           avoir: `Il reste ${francs(a.available)} sur l’avoir ${a.name}.`,
