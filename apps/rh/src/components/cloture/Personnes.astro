@@ -31,8 +31,7 @@ const jours = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigit
                   <b>{l.employee_name}</b>
                   {l.last_day < lu.closing_date && <small>Dernier jour : {quand(l.last_day)}</small>}
                   <small>
-                    Congés : {jours(l.acquired)} acquis
-                    {l.carried > 0 && `, ${jours(l.carried)} reportés`}, {jours(l.taken)} pris, reste {jours(l.balance)}
+                    {`Congés : ${jours(l.acquired)} acquis${l.carried > 0 ? `, ${jours(l.carried)} reportés` : ''}, ${jours(l.taken)} pris, reste ${jours(l.balance)}`}
                   </small>
                   {l.monthly === null ? (
                     <small>Aucun mois de paie connu : rien ne se calcule.</small>
