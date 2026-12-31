@@ -22,7 +22,10 @@ const somme = (l: FaitSeul[]) => l.reduce((t, f) => t + f.montant, 0);
   <div class="bloc-tete">
     <div>
       <h2 id="t-sans-vous">Fait sans vous, depuis {jours} jours</h2>
-      <p>Sous le seuil, la finance agit seule, ou à deux. Rien ici n’attend votre accord.</p>
+      <p>
+        Sous le seuil, la finance agit seule, ou à deux. Rien ici n’attend votre accord. Chaque somme est le total des
+        lignes ci-dessous.
+      </p>
     </div>
   </div>
   {faits.length === 0 && <p class="bloc-note">Rien.</p>}

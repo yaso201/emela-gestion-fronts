@@ -131,7 +131,8 @@ export const direSuite = (geste: string, r: ReponsePaiement, c: CorpsPaiement): 
 
 /** « Une autre personne la paie » : dit à qui a déjà donné l'argent, ce refus ferait payer deux fois. */
 const DEJA_DONNE: Record<string, string> = {
-  remettre_note: 'Déjà remis ? Dites-le à la personne qui paiera : elle note, sans remettre.',
+  remettre_note:
+    'Déjà remis ? Dites-le à la personne qui paiera, et d’où venait l’argent : elle note, sans remettre.',
   payer_ordre:
     'La banque l’a déjà exécuté ? Donnez-lui la date du relevé : elle le note payé. D’ici là, n’annulez pas l’ordre et ne payez personne autrement.',
   enregistrer_cheques:
