@@ -86,7 +86,7 @@ test('le prix d’un jour de congé se change à deux : demandé, accordé par l
     // Rien n'a changé, et qui demande ne s'accorde pas.
     await expect(prix(admin).locator('[data-demande]')).toContainText('Le mois divisé par 26, à partir du 31/08/2026');
     await expect(prix(admin).getByRole('button', { name: /^Accorder/ })).toHaveCount(0);
-    expect((await exercice()).charges).toBe(365500);
+    expect((await exercice()).charges).toBe(360500);
 
     const direction = await ouvrir(browser, RH, 'direction', '/parametres');
     await expect(direction.getByRole('button', { name: 'Enregistrer' })).toBeHidden(); // les taux ne sont pas à elle
@@ -101,9 +101,9 @@ test('le prix d’un jour de congé se change à deux : demandé, accordé par l
     );
     await expect(direction.locator('[data-fin-exercice]')).toContainText('À confirmer par l’expert');
 
-    // 24 jours x 250 000 / 26 = 230 769. CNSS 17,4 % : 40 154. Versement patronal 4 % : 9 231. Avec le gardien, 62 000 : 342 154.
+    // 24 jours x 250 000 / 26 = 230 769. CNSS 17,4 % : 40 154. Versement patronal 2 % : 4 615. Avec le gardien, 62 000 : 337 538.
     const page = await ouvrir(browser, RH, 'compta', PAGE);
-    await expect(page.locator('.totaux-exercice')).toContainText(/342\s154\sF/);
+    await expect(page.locator('.totaux-exercice')).toContainText(/337\s538\sF/);
     await expect(page.locator('[data-avis="DAY_VALUE"]')).toContainText(/à confirmer par l.expert/);
   } finally {
     await rendreLePrix();
@@ -115,23 +115,23 @@ test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne 
 }) => {
   test.setTimeout(150_000);
   // Une seule personne a des congés dus au 31 août 2026 : 24 jours acquis en 2026, aucun pris, et un mois payé, à 250 000 F.
-  // 24 x 250 000 / 24 = 250 000. Part patronale : 6,4 % + 9 % + 2 % = 17,4 %, soit 43 500 de CNSS ; 4 % de versement, 10 000.
+  // 24 x 250 000 / 24 = 250 000. Part patronale : 6,4 % + 9 % + 2 % = 17,4 %, soit 43 500 de CNSS ; 2 % de versement patronal, 5 000.
   const gestpaie = await ouvrir(browser, RH, 'gestpaie', PAGE);
   await gestpaie.locator('[data-personnes] summary').click();
   const sienne = gestpaie.locator('[data-personnes] li').filter({ hasText: 'Rf-g Salarie' });
   await expect(sienne).toContainText('24 j acquis, 0 j pris, reste 24 j');
-  await expect(sienne).toContainText(/250\s000\sF, plus 53\s500\sF de charges/);
+  await expect(sienne).toContainText(/250\s000\sF, plus 48\s500\sF de charges/);
 
   const avant = await exercice();
   expect(avant.piece).toBeNull();
-  // Les congés et leurs charges, 303 500 ; le gardien, 62 000.
-  expect(avant.charges).toBe(365500);
+  // Les congés et leurs charges, 298 500 ; le gardien, 62 000.
+  expect(avant.charges).toBe(360500);
   const gardien = avant.lines.find((l: any) => l.key.startsWith('due:'));
   expect(gardien.amount).toBe(62000); // 62 jours sur 92, comptés à la main
 
   const page = await ouvrir(browser, RH, 'compta', PAGE);
   await expect(page.locator(GARDIEN)).toContainText('Rf-g Gardiennage');
-  await expect(page.locator('.totaux-exercice')).toContainText(/365\s500\sF/);
+  await expect(page.locator('.totaux-exercice')).toContainText(/360\s500\sF/);
   const montant = page.locator(GARDIEN).getByLabel(/^Montant/);
   await expect(montant).toHaveValue('62000');
   await expect(page.locator(GARDIEN).getByLabel(/^Pourquoi/)).toBeHidden();
@@ -155,7 +155,7 @@ test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne 
   await expect(page.locator('[data-ou-en-est-on]')).toContainText('Préparée par vous');
   await expect(page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(0);
   const prepare = await exercice();
-  expect(prepare.charges).toBe(513500); // 365 500, moins 2 000 au gardien, plus 150 000 d'électricité
+  expect(prepare.charges).toBe(508500); // 360 500, moins 2 000 au gardien, plus 150 000 d'électricité
   expect(prepare.piece.closing_entry).toBeNull(); // rien n'est écrit
 
   const chef = await ouvrir(browser, RH, 'chefcompta', PAGE);
@@ -170,8 +170,8 @@ test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne 
     const e = await base.document('Journal Entry', nom);
     return { jour: e.posting_date, etat: e.docstatus, total: e.total_debit };
   };
-  expect(await lire(fin)).toEqual({ jour: '2026-08-31', etat: 1, total: 513500 });
-  expect(await lire(retour)).toEqual({ jour: '2026-09-01', etat: 1, total: 513500 });
+  expect(await lire(fin)).toEqual({ jour: '2026-08-31', etat: 1, total: 508500 });
+  expect(await lire(retour)).toEqual({ jour: '2026-09-01', etat: 1, total: 508500 });
 
   await expect(chef.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0); // qui valide n'annule pas
 
@@ -185,7 +185,7 @@ test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne 
   await autre.locator('[data-avant] summary').click();
   await expect(autre.locator('[data-avant]')).toContainText('Essai fictif terminé');
   expect([(await lire(fin)).etat, (await lire(retour)).etat]).toEqual([2, 2]);
-  expect((await exercice()).charges).toBe(365500);
+  expect((await exercice()).charges).toBe(360500);
 });
 
 test('la finance n’y lit aucun nom, et la direction ne prépare rien', async ({ browser }) => {

@@ -58,10 +58,8 @@ async function rendreLeTaux(): Promise<void> {
   for (const { name } of ajoutees) await admin.supprimer('Payroll Parameter', name);
   await admin.fermer();
 }
-async function nettoyer(): Promise<void> {
-  for (const p of [AOUT, OCTOBRE, PASSE]) await libererMois(p);
-  await rendreLeDepart();
-  await rendreLeTaux();
+/** La prime que `P11` affecte après l'accord. */
+async function rendreLaPrime(): Promise<void> {
   const admin = await Base.ouvrir('admin'); // la paie ne supprime rien
   for (const { name } of await admin.liste('Prime Assignment', {
     target_employee: fiches.paye,
@@ -69,6 +67,12 @@ async function nettoyer(): Promise<void> {
   }))
     await admin.supprimer('Prime Assignment', name);
   await admin.fermer();
+}
+async function nettoyer(): Promise<void> {
+  for (const p of [AOUT, OCTOBRE, PASSE]) await libererMois(p);
+  await rendreLeDepart();
+  await rendreLeTaux();
+  await rendreLaPrime();
 }
 
 test.beforeAll(async () => {
@@ -142,7 +146,7 @@ test('[P08 montants] août : le mois passe par quatre comptes, et le bulletin d�
 
   // Le mois plein, lu par la personne. 300 000 x 3,6 % = 10 800 ; imposable 289 200 ;
   // impôt 9 000 + 15 000 + 19 % de 39 200 = 7 448, soit 31 448. Net 300 000 - 10 800 - 31 448 = 257 752.
-  // L'employeur : vieillesse 6,4 % 19 200, famille 9 % 27 000, risques 2 % 6 000, versement patronal 4 % 12 000. Coût 364 200.
+  // L'employeur : vieillesse 6,4 % 19 200, famille 9 % 27 000, risques 2 % 6 000, versement patronal 2 % 6 000 : 58 200. Coût 358 200.
   const { payroll_run } = await mois(AOUT);
   const { gains, retenues, recap } = await monBulletin(browser, 'paye', payroll_run);
   expect(gains['Salaire brut'].at(-1)).toBe('300 000');
@@ -150,10 +154,10 @@ test('[P08 montants] août : le mois passe par quatre comptes, et le bulletin d�
   expect(retenues['CNSS vieillesse'].slice(2)).toEqual(['10 800', '19 200']);
   expect(retenues['Prestations familiales'].at(-1)).toBe('27 000');
   expect(retenues['Risques professionnels'].at(-1)).toBe('6 000');
-  expect(retenues['VPS (versement patronal sur salaires)'].at(-1)).toBe('12 000');
+  expect(retenues['VPS (versement patronal sur salaires)'].at(-1)).toBe('6 000');
   expect(retenues['ITS'][2]).toBe('31 448');
-  expect(retenues['Totaux'].slice(2)).toEqual(['42 248', '64 200']);
-  expect(recap).toEqual(['300 000 F', '−42 248 F', '257 752 F', '364 200 F']);
+  expect(retenues['Totaux'].slice(2)).toEqual(['42 248', '58 200']);
+  expect(recap).toEqual(['300 000 F', '−42 248 F', '257 752 F', '358 200 F']);
 });
 
 // Le même mois d'août, déjà émis : ce que la paie voit, et ce que la personne lit chez elle, sont le même calcul.
@@ -248,9 +252,9 @@ test('[P12] octobre annulé puis refait : le nouveau bulletin paie la prime, et 
   expect((await mois(OCTOBRE)).payroll_run).not.toBe(ancienne);
 
   // L'ancien reste lisible, avec ses montants d'alors.
-  await ecran.getByText(/^Paies annulées/).click();
+  await ecran.locator('summary').filter({ hasText: 'Paies annulées' }).click();
   await ecran.locator(`a[href="/paie?campagne=${encodeURIComponent(ancienne)}"]`).click();
-  await expect(ecran.locator('[data-mois-paie]')).toContainText('Annulée');
+  await expect(ecran.locator('[data-mois-paie]')).toContainText('Cette paie a été annulée');
   expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(PLEIN);
 });
 
@@ -258,6 +262,7 @@ test('[P18] un départ le 20 août : congés, préavis, indemnité, trois montan
   browser,
 }) => {
   test.setTimeout(180_000);
+  await libererMois(AOUT); // payé en entier plus haut : un mois payé au-delà du dernier jour demanderait d'abord un rappel
   const piece = (name: string) => ({ name, mimeType: 'application/pdf', buffer: PDF });
   const lu = async () =>
     (await rh.lire(`${DEPARTS}.list_departures`)).departures.find(
@@ -300,9 +305,9 @@ test('[P18] un départ le 20 août : congés, préavis, indemnité, trois montan
       await somme.getByRole('checkbox', { name: /Imposé/ }).check();
       await somme.getByRole('checkbox', { name: /Soumis à la CNSS/ }).check();
     }
-    await somme.getByLabel(/D’après quoi/).fill(MOTIF);
-    await somme.getByLabel('Votre calcul').setInputFiles(piece('calcul.pdf'));
   }
+  await tiroir.getByLabel(/D’après quoi/).fill(MOTIF);
+  await tiroir.getByLabel('Votre calcul').setInputFiles(piece('calcul.pdf'));
   await tiroir.getByRole('button', { name: 'Saisir ce solde' }).click();
   await expect.poll(async () => (await lu())?.settlement_status).toBe('Demande');
 
@@ -364,6 +369,8 @@ test('[P01] un taux changé aujourd’hui : août 2026 refait garde l’ancien, 
 
   // La suite : 4 % de 300 000 = 12 000 ; imposable 288 000 ; impôt 9 000 + 15 000 + 19 % de 38 000 = 7 220, soit 31 220.
   // Net 300 000 - 12 000 - 31 220 = 256 780.
+  await libererMois(OCTOBRE); // ouvert par les parcours d'au-dessus, avec sa prime
+  await rendreLaPrime();
   await generer(ecran, OCTOBRE);
   await ecran.reload();
   expect(await ligneDe(ecran, 'Rf-g Paye')).toEqual(['30 sur 30', '300 000 F', '256 780 F']);

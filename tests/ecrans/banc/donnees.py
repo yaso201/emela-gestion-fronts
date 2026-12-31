@@ -307,8 +307,8 @@ for cle, base, fin in (("paye", 300000, None), ("collegue", 420000, None), ("fin
         contrat.save(ignore_permissions=True)
 # Payés en août 2027 seulement, calcul.spec.ts : arrivée le 12, partie le 20, trois jours sans solde,
 # et une personne dont le départ se demande à l'écran. Tous à 300 000 F.
-for cle, nom, rang, debut, fin in (("entree", "Entree", 40, "2027-08-12", "2027-08-31"), ("sortie", "Sortie", 41, "2027-08-01", "2027-08-20"),
-                                   ("absente", "Absente", 42, "2027-08-01", "2027-08-31"), ("partante", "Partante", 43, "2027-08-01", "2027-08-31")):
+for cle, nom, rang, debut, fin in (("entree", "Entree", 70, "2027-08-12", "2027-08-31"), ("sortie", "Sortie", 71, "2027-08-01", "2027-08-20"),
+                                   ("absente", "Absente", 72, "2027-08-01", "2027-08-31"), ("partante", "Partante", 73, "2027-08-01", "2027-08-31")):
     fiche = salarie(cle, nom, rang, responsable=direction)
     frappe.db.set_value("Employee", fiche, "date_of_joining", debut)
     if not frappe.db.exists("Localized Contract", {"employee": fiche}):
