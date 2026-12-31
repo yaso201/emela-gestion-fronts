@@ -62,6 +62,12 @@ const REFUS = {
       'La demande de congé rétrodatée est restreinte. Veuillez définir {} dans {}',
     ],
   ],
+  'La paie de cette période est déjà faite : adressez-vous aux RH.': [
+    [
+      'Salary already processed for period between {0} and {1}, Leave application period cannot be between this date range.',
+      'Salaire déjà traité pour la période entre {0} et {1}, La période de demande de congé ne peut pas être entre cette plage de dates.',
+    ],
+  ],
   'Le calendrier des jours fériés n’est pas réglé pour votre dossier : adressez-vous aux RH.': [
     [
       'Optional Holiday List not set for leave period {0}',

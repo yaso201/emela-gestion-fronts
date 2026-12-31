@@ -70,7 +70,7 @@ const TRADUCTIONS: [RegExp, string][] = [
   [/incorrect password/i, 'Le mot de passe actuel est inexact.'],
   [/password size exceeded/i, 'Le nouveau mot de passe est trop long.'],
   [
-    /easy to guess|commonly used password|very common password|top-\d+ common|better add a few more|repeated words|recent years|associated with you|uncommon words|don't help very much|keyboard pattern|facile à deviner|faciles à deviner|difficiles à deviner|mot de passe (très )?commun|mot de passe couramment|évite[zr] les (dates et les )?années|quelques lettres ou un autre mot|mots et les caractères répétés|phrases courantes|n.aident pas beaucoup|ne contribue pas beaucoup|(modèles|motif) de clavier/i,
+    /easy to guess|commonly used password|very common password|top-\d+ common|better add a few more|repeated words|recent years|associated with you|uncommon words|harder to guess|common phrases|do(es)?n't help very much|keyboard pattern|facile à deviner|faciles à deviner|difficiles à deviner|mot de passe (très )?commun|mot de passe couramment|évite[zr] les (dates et les )?années|quelques lettres ou un autre mot|mots et les caractères répétés|phrases courantes|n.aident pas beaucoup|ne contribue pas beaucoup|(modèles|motif) de clavier/i,
     'Le nouveau mot de passe est trop facile à deviner : allongez-le, évitez les mots courants, les suites et les dates.',
   ],
   // Droits
