@@ -17,7 +17,7 @@ async function bulletins(mois: string[]): Promise<Record<string, number>> {
     period_month: ['in', mois],
     status: 'Generee',
   });
-  const champs = ['gross_salary', 'cnss_employee', 'its_amount', 'employee'];
+  const champs = ['gross_salary', 'cnss_employee', 'its_amount', 'vps_employer', 'employee'];
   const lignes = await base.liste('Payroll Slip', { payroll_run: ['in', campagnes.map((c) => c.name)] }, champs);
   const somme = (c: string) => lignes.reduce((n, l) => n + Number(l[c]), 0);
   return {
@@ -25,6 +25,7 @@ async function bulletins(mois: string[]): Promise<Record<string, number>> {
     brut: somme('gross_salary'),
     cnss: somme('cnss_employee'),
     its: somme('its_amount'),
+    vps: somme('vps_employer'),
   };
 }
 const nombre = async (page: Page, carte: string, champ: string) =>
@@ -42,6 +43,7 @@ const CAS = [
     mois: ['07', '08', '09'],
     champ: 'totaux.total_cnss_salarie',
     attendu: 'cnss',
+    brut: 'totaux.masse_salariale_brute',
   },
   {
     nom: 'ITS',
@@ -54,6 +56,20 @@ const CAS = [
     mois: ['11'],
     champ: 'totaux.total_its_retenu',
     attendu: 'its',
+    brut: 'totaux.masse_salariale_brute',
+  },
+  {
+    nom: 'ITS et VPS',
+    etape: 'P16',
+    carte: '#etat-ivp',
+    bouton: 'PDF',
+    periode: 'month',
+    pleine: '11',
+    vide: '02',
+    mois: ['11'],
+    champ: 'total_vps',
+    attendu: 'vps',
+    brut: 'total_brut',
   },
 ];
 
@@ -67,14 +83,15 @@ for (const c of CAS) {
     await carte.locator('[data-param="year"]').selectOption('2026');
     const [fichier] = await Promise.all([
       page.waitForEvent('download'),
-      carte.getByRole('button', { name: c.bouton }).click(),
+      carte.getByRole('button', { name: c.bouton, exact: true }).click(),
     ]);
     expect((await readFile(await fichier.path())).subarray(0, 5).toString()).toBe('%PDF-');
     await expect(page.locator('.rh-toast.ok')).toContainText('Fichier téléchargé');
     const reel = await bulletins(c.mois);
     expect(reel.salaries).toBeGreaterThan(0);
     expect(await nombre(page, c.carte, 'nb')).toBe(reel.salaries);
-    expect(await nombre(page, c.carte, 'totaux.masse_salariale_brute')).toBe(reel.brut);
+    expect(await nombre(page, c.carte, c.brut)).toBe(reel.brut);
+    expect(reel[c.attendu]).toBeGreaterThan(0);
     expect(await nombre(page, c.carte, c.champ)).toBe(reel[c.attendu]);
   });
 
@@ -87,7 +104,7 @@ for (const c of CAS) {
     const carte = page.locator(c.carte);
     await carte.locator(`[data-param="${c.periode}"]`).selectOption(c.vide);
     await carte.locator('[data-param="year"]').selectOption('2026');
-    await carte.getByRole('button', { name: c.bouton }).click();
+    await carte.getByRole('button', { name: c.bouton, exact: true }).click();
     await attendreRefus(page, /Aucune campagne « Générée »/);
     expect(fichiers).toBe(0);
   });
