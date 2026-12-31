@@ -50,7 +50,8 @@ export type Compte =
   | 'entree'
   | 'sortie'
   | 'absente'
-  | 'partante';
+  | 'partante'
+  | 'campus';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');

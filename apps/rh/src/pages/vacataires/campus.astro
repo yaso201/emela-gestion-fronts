@@ -19,6 +19,7 @@ import {
   jourFr,
   moisCourant,
   moisDemande,
+  nomDuMois,
   RefusServeur,
   seances,
 } from '@emela/shared/rh-data';
@@ -191,7 +192,7 @@ for (const s of attente) {
 
           <section class="rh-card bloc" aria-labelledby="recu-titre" data-recu>
             <div class="bloc-tete">
-              <h2 id="recu-titre">Ce que le campus a envoyé {deMois(mois)}</h2>
+              <h2 id="recu-titre">Ce que le campus a envoyé pour {nomDuMois(mois)}</h2>
               {recues.length > 0 && <p>{seances(recues.length)}.</p>}
             </div>
             <div class="entete">
