@@ -119,6 +119,11 @@ export class Base {
     return (await r.json()).message;
   }
 
+  /** Le code que rend le serveur à un appel direct, sans page ni bouton. */
+  async essayer(methode: string, data: Record<string, unknown>): Promise<number> {
+    return (await this.api.post(`/api/method/${methode}`, { data })).status();
+  }
+
   async lire(methode: string, params: Record<string, string> = {}): Promise<any> {
     const r = await this.api.get(`/api/method/${methode}`, { params });
     expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();

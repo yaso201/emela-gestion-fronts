@@ -83,7 +83,7 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                       <b>Le risque.</b> {TACHE[t.kind].risque}
                     </p>
                     <p>
-                      <b>Que faire.</b> {TACHE[t.kind].geste}
+                      <b>Que faire.</b> {TACHE[t.kind].geste(t)}
                     </p>
                     <div class="actions">
                       {t.can_act && seule(t) && (

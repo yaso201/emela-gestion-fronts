@@ -132,7 +132,14 @@ const recus = comptes.flatMap((f) => f.payments);
           data-references={json(
             f.payments
               .filter((v) => v.payment_status !== 'Cancelled')
-              .map((v) => ({ reference: v.reference, name: v.name })),
+              .map((v) => ({
+                reference: v.reference,
+                name: v.name,
+                montant: v.amount,
+                mode: v.payment_mode,
+                recu: v.receipt_number,
+                jour: String(v.received_on).slice(0, 10),
+              })),
           )}
           aria-label={`${nomFrais(f.fee_category)} ${f.academic_year}`}
         >
@@ -194,7 +201,12 @@ const recus = comptes.flatMap((f) => f.payments);
               <button
                 class="em-btn em-btn--primary"
                 data-ouvre="encaisser"
-                data-valeurs={json({ frais: f.name, matricule, lu: String(f.outstanding_amount) })}
+                data-valeurs={json({
+                  frais: f.name,
+                  matricule,
+                  lu: String(f.outstanding_amount),
+                  caissier: compte!.cashier,
+                })}
                 data-textes={json({
                   qui,
                   pour: `${POUR[f.fee_category] ?? `pour ${nomFrais(f.fee_category).toLowerCase()}`} ${f.academic_year}`,
@@ -290,9 +302,14 @@ const recus = comptes.flatMap((f) => f.payments);
                     <button
                       class="em-btn em-btn--ghost em-btn--sm"
                       data-ouvre="annuler_versement"
-                      data-valeurs={json({ versement: v.name })}
-                      data-textes={json({ par: v.confirmed_by ?? 'de qui l’a encaissé' })}
-                      data-traits={[!v.credit_used && 'annulable', v.can_be_unpaid && 'impayable']
+                      data-valeurs={json({ versement: v.name, mode: v.payment_mode })}
+                      data-textes={json({ par: v.confirmed_by ?? 'celle de qui l’a encaissé' })}
+                      data-traits={[
+                        !v.credit_used && 'annulable',
+                        !v.credit_used && v.payment_mode === 'Especes' && 'especes',
+                        !v.credit_used && v.payment_mode === 'Cheque' && 'cheque',
+                        v.can_be_unpaid && 'impayable',
+                      ]
                         .filter(Boolean)
                         .join(' ')}
                       data-sujet={sujet(v)}
@@ -304,6 +321,11 @@ const recus = comptes.flatMap((f) => f.payments);
                 </span>
                 {v.credit_used && !v.can_cancel && !v.cancel_by_other && !lit && v.payment_status === 'Confirmed' && (
                   <small class="autre">Son trop-versé a déjà été rendu ou utilisé : il ne s’annule plus.</small>
+                )}
+                {v.from_admission && !lit && v.payment_status === 'Confirmed' && (
+                  <small class="autre">
+                    Il vient de l’admission : il s’annule sur le dossier du candidat, pas ici.
+                  </small>
                 )}
                 {v.cancel_by_other && !lit && (
                   <small class="autre">C’est vous qui l’avez encaissé : un collègue peut l’annuler.</small>
@@ -365,6 +387,22 @@ const recus = comptes.flatMap((f) => f.payments);
                   <small>{f.name}</small>
                 </span>
                 <span class="combien num">{francs(f.grand_total)}</span>
+                {f.payments.map((v) => (
+                  <small class="autre" data-versement={v.name}>
+                    {jour(v.received_on)}, {nomMode(v.payment_mode)}, {francs(v.amount)} : {etatVersement(v).label}
+                    {v.receipt_number && (
+                      <a
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        href={lienRecu(v)}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`Reçu ${v.receipt_number}, à imprimer (nouvel onglet)`}
+                      >
+                        Reçu {v.receipt_number}
+                      </a>
+                    )}
+                  </small>
+                ))}
               </li>
             ))}
           </ul>
@@ -394,9 +432,11 @@ const recus = comptes.flatMap((f) => f.payments);
               <input type="radio" name="cause" value="erreur" />
               <span>
                 <b>Saisi par erreur, ou deux fois</b>
-                <small>Aucun argent de plus n’est entré : n’en rendez pas.</small>
+                <small>N’en rendez pas : aucun argent de plus n’est entré, ou il est à encaisser ailleurs.</small>
               </span>
             </label>
+          </div>
+          <div data-si="especes">
             <label class="choix">
               <input type="radio" name="cause" value="rendu" />
               <span>
@@ -404,6 +444,15 @@ const recus = comptes.flatMap((f) => f.payments);
                 <small>
                   Il sort de la caisse où il est entré : <span data-dit="par" />.
                 </small>
+              </span>
+            </label>
+          </div>
+          <div data-si="cheque">
+            <label class="choix">
+              <input type="radio" name="cause" value="rendu" />
+              <span>
+                <b>L’étudiant reprend son chèque</b>
+                <small>Rendez-lui le chèque lui-même, jamais des espèces.</small>
               </span>
             </label>
           </div>

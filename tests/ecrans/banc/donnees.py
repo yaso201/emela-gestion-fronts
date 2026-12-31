@@ -513,6 +513,13 @@ frappe.set_user(adresse("compta2"))
 hier = record_payment(
     frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-12", "fee_category": "Scolarite"}), 120000, "Especes", "RFG-HIER-1"
 )["payment_name"]
+inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
+frappe.set_user(adresse("chefcompta"))
+for sorte, somme in (("Droits d'inscription", 50000), ("Scolarite", 80000)):
+    paye = record_payment(
+        frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-13", "fee_category": sorte}), somme, "Especes", f"RFG-AVANT-{somme}"
+    )["payment_name"]
+    frappe.db.set_value("Student Fee Payment", paye, {"received_on": "2026-12-29 11:00:00", "confirmed_on": "2026-12-29 11:00:00"})
 frappe.set_user("Administrator")
 # Reçu avant-hier, jamais compté, et son écriture a échoué : une caisse restée ouverte, et une ligne à repasser.
 frappe.db.set_value("Student Fee Payment", hier, {

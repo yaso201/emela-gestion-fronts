@@ -3,6 +3,7 @@ import { francs, RefusServeur, repondre } from '@emela/shared/rh-data';
 import {
   ARGENT_INCERTAIN,
   CAISSE_CHANGEE,
+  CAISSIER_CHANGE,
   COMPTE_CHANGE,
   cursus,
   direFaitScolarite,
@@ -25,6 +26,8 @@ const TEXTES = [
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+const DEPASSEE = { compte: COMPTE_CHANGE, caisse: CAISSE_CHANGEE, caissier: CAISSIER_CHANGE };
+
 /** Un geste de la scolarité. Le serveur décide de tout ; ici, on traduit. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
@@ -34,9 +37,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   corps.sans_droits = lu?.sans_droits === true;
   corps.liste = Array.isArray(lu?.liste) ? lu.liste.map(texte).filter(Boolean) : undefined;
   // « 100 000 » : on ôte les espaces, on refuse le reste. Une virgule deviendrait cent fois la somme.
+  // Seule une caisse se compte en moins : un jour où il en sort plus qu'il n'en entre.
+  const forme = lu?.geste === 'compter' ? /^-?\d{1,9}$/ : /^\d{1,9}$/;
   for (const cle of ['montant', 'droits', 'scolarite'] as const) {
-    corps[cle] = corps[cle]?.replace(/\s/g, '');
-    if (corps[cle] && !/^\d{1,9}$/.test(corps[cle]))
+    corps[cle] = corps[cle]?.replace(/\s/g, '').replace(/^[−–]/, '-');
+    if (corps[cle] && !forme.test(corps[cle]))
       return repondre({ error: 'Écrivez le montant en francs entiers, en chiffres seulement. Rien n’est parti.' }, 400);
   }
   const { geste } = lu ?? {};
@@ -50,8 +55,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     if (!gesteScolariteComplet(geste, corps))
       return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
-    if (await pageDepassee(geste, corps))
-      return repondre({ error: geste === 'clore' ? CAISSE_CHANGEE : COMPTE_CHANGE, recharger: true }, 400);
+    const depassee = await pageDepassee(geste, corps);
+    if (depassee) return repondre({ error: DEPASSEE[depassee], recharger: true }, 400);
   } catch (e) {
     return refuser(e, geste, 'Le serveur ne répond pas. Rien n’est parti.');
   }
@@ -81,9 +86,19 @@ function refuser(e: unknown, geste: string, panne: string): Response {
 async function droitsDe(matricule: string, annee?: string): Promise<{ frais: string; lu: string } | { error: string }> {
   const { fees, student_name } = await lireCompte(matricule);
   if (!fees.length) return { error: `Aucun compte pour le matricule ${matricule}. Rien n’est parti.` };
-  const droits = fees.filter(
-    (f) => f.fee_category === "Droits d'inscription" && f.can_pay && (!annee || f.academic_year === annee),
+  const siens = fees.filter(
+    (f) =>
+      f.fee_category === "Droits d'inscription" &&
+      f.financial_status !== 'ANN' &&
+      (!annee || f.academic_year === annee),
   );
+  const dus = siens.filter((f) => f.can_pay);
+  const droits = dus.length ? dus : siens;
+  if (droits.length === 1 && !dus.length)
+    return {
+      frais: droits[0].name,
+      lu: `Ce paiement irait à ${nommer(student_name, matricule)} : ${cursus(droits[0])}. Ses droits d’inscription sont déjà payés : toute la somme sera gardée à son compte, en avoir. Vérifiez, cochez, puis rattachez.`,
+    };
   if (droits.length === 1)
     return {
       frais: droits[0].name,
@@ -91,7 +106,7 @@ async function droitsDe(matricule: string, annee?: string): Promise<{ frais: str
     };
   return {
     error: droits.length
-      ? `Cet étudiant doit des droits d’inscription pour plusieurs années (${droits.map((f) => f.academic_year).join(', ')}) : précisez l’année. Rien n’est parti.`
-      : 'Cet étudiant ne doit plus de droits d’inscription. Rien n’est parti.',
+      ? `Cet étudiant a des droits d’inscription pour plusieurs années (${droits.map((f) => f.academic_year).join(', ')}) : précisez l’année. Rien n’est parti.`
+      : 'Cet étudiant n’a pas de droits d’inscription. Rien n’est parti.',
   };
 }
