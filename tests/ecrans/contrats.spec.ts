@@ -81,8 +81,11 @@ test('[P02 contrat] création puis renouvellement : deux brouillons en base, le 
     base_salary: 200000,
   });
 
-  // L'activation se fait dans le bureau, par le même compte : l'écran le dit, la base l'admet.
-  await rh.modifier('Localized Contract', premier.name, { status: 'Actif' });
+  // L'activation se fait dans le bureau, par une autre personne : qui a écrit le contrat est refusé.
+  expect(await rh.tenter('Localized Contract', premier.name, { status: 'Actif' })).toBe(403);
+  const autre = await Base.ouvrir('rh');
+  await autre.modifier('Localized Contract', premier.name, { status: 'Actif' });
+  await autre.fermer();
   await page.goto(`${RH}/contrats`);
   await page.getByRole('button', { name: `Voir le contrat ${premier.name}` }).click();
   await page.getByRole('button', { name: 'Renouveler' }).click();

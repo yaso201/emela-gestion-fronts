@@ -304,6 +304,21 @@ for cle, base, fin in (("paye", 300000, None), ("collegue", 420000, None), ("fin
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# Payé à partir de décembre 2027 seulement : paie-retenues.spec.ts lui retient une pension et un prêt.
+retenu = salarie("retenu", "Retenu", 35, responsable=direction)
+frappe.db.set_value("Employee", retenu, "salary_mode", "Cash")
+if not frappe.db.exists("Localized Contract", {"employee": retenu}):
+    contrat = creer(
+        "Localized Contract",
+        employee=retenu,
+        contract_type="CDI",
+        start_date="2027-12-01",
+        base_salary=200000,
+        payroll_profile="Administratif",
+        status="Brouillon",
+    )
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
 if not frappe.db.exists("Prime Group", "Rf-g Encadrement"):
     creer("Prime Group", group_name="Rf-g Encadrement", members=[{"employee": payes["collegue"]}])
 # Les primes posées par paie-primes.spec.ts : une par passage, elles s'empileraient.

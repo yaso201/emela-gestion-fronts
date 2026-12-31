@@ -719,17 +719,6 @@ export const decideOnboardingRequest = (
 ): Promise<{ name: string; status: string }> =>
   writeMethod(`${ONB}.validate_onboarding_request`, { name, approve, rejection_reason });
 
-/** Le gestionnaire RH crée le dossier depuis une demande validée (≠ validateur — gardé au back). */
-export const createEmployeeFromRequest = (input: {
-  name: string;
-  person_id: string;
-  gender: string;
-  date_of_birth: string;
-  date_of_joining?: string;
-  company?: string;
-}): Promise<{ name: string; status: string; employee: string }> =>
-  writeMethod(`${ONB}.create_employee_from_request`, input);
-
 // ---- Étape 4 : gouvernance des accès privilégiés (journal + revue, G4) ----
 const AG = 'benin_hr.api.access_governance';
 

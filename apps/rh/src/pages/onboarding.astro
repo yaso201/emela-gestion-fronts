@@ -3,81 +3,137 @@ import Layout from '../layouts/RhLayout.astro';
 import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
+import Embauches from '../components/onboarding/Embauches.astro';
+import Tiroirs from '../components/onboarding/Tiroirs.astro';
+import { getEmbauches, nomMetier } from '@emela/shared/rh-data';
+import type { ContexteEmbauche } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 
-// Provisioning contraint : la liste blanche réelle est imposée côté back
-// (Gestion-SM : Employee/HR User/Payroll User ; Director réservé à l'Admin SI).
-const ROLES = [
-  { value: 'Employee', label: 'Salarié (espace personnel)' },
-  { value: 'HR User', label: 'Gestionnaire RH' },
-  { value: 'Payroll User', label: 'Responsable paie' },
+// Deux gestes, deux métiers : les ressources humaines embauchent, l'administrateur ouvre les comptes. Chacun voit le sien.
+const [embauche, comptes] = [
+  ['gest_rh', 'dir', 'admin'],
+  ['admin', 'gestion_sm'],
+].map((admis) => admis.some((p) => getProfiles().includes(p)));
+let lu: ContexteEmbauche | null = null;
+let refus = '';
+if (embauche)
+  try {
+    lu = await getEmbauches();
+  } catch (e) {
+    refus =
+      (e as { status?: number }).status === 403
+        ? 'Votre compte n’a pas le droit de lire les embauches. Demandez-le à l’administrateur.'
+        : 'Le serveur n’a pas rendu les embauches. Rechargez la page dans un instant.';
+  }
+
+// Le serveur tient la vraie liste (`provisioning.py`) : la RH donne les trois premiers, l'administrateur tous.
+const METIERS = [
+  { role: 'Employee', permet: 'Son espace personnel : ses bulletins, ses congés, ses demandes.' },
+  { role: 'HR User', permet: 'Les dossiers, les contrats, les congés. Ne voit pas les bulletins.' },
+  { role: 'Payroll User', permet: 'Ouvre le mois, génère, émet, envoie en comptabilité. Ne valide pas.' },
+  {
+    role: 'HR Manager',
+    admin: true,
+    permet: 'Lit les contrats et les bulletins de tous, et valide les avenants pour la RH.',
+  },
+  { role: 'Accounts User', admin: true, permet: 'Tient les comptes. Voit les totaux de la paie, jamais un bulletin.' },
+  {
+    role: 'Accounts Manager',
+    admin: true,
+    permet: 'Comme le comptable, et décide ce qu’il ne peut pas : un écart, une contre-passation.',
+  },
+  {
+    role: 'Payment User',
+    admin: true,
+    permet: 'Comme « Prépare la paie », et saisit les acomptes. Pas la même personne que « Valide et paie ».',
+  },
+  {
+    role: 'Payment Manager',
+    admin: true,
+    permet:
+      'Valide la paie pour la finance, prépare les ordres et note les paiements. Pas la même personne que « Prépare et émet la paie ».',
+  },
+  { role: 'Director', admin: true, permet: 'Lit tout, et valide la paie en second.' },
 ];
 ---
 
-<Layout title="Onboarding & accès — emela RH" page="onboarding">
-  <main class="rh-page" style="max-width:880px">
+<Layout title="Embauches et accès — emela RH" page="onboarding">
+  <main class="rh-page">
     <PageHead
-      title="Onboarding & accès"
-      sub="Créer un compte et attribuer des rôles. La personne choisit son mot de passe en répondant à l'invitation."
+      title="Embauches et accès"
+      sub="D’une demande acceptée au contrat actif. Une personne crée le dossier, une autre approuve le contrat."
     />
+    {embauche && <Embauches lu={lu} refus={refus} />}
 
-    <Card title="Créer un compte" icon="i-users">
-      <div class="ob-form">
-        <div class="em-field">
-          <label class="em-field-label" for="ob-name">Nom complet</label>
-          <input class="em-input" id="ob-name" placeholder="Prénom Nom" />
-        </div>
-        <div class="em-field">
-          <label class="em-field-label" for="ob-email">E-mail (identifiant)</label>
-          <input class="em-input" id="ob-email" type="email" placeholder="prenom.nom@lanem.bj" />
-        </div>
-        <div class="em-field">
-          <label class="em-field-label" for="ob-emp"
-            >Matricule à relier <span class="em-field-label-opt">(optionnel — PERS-…)</span></label
-          >
-          <input class="em-input" id="ob-emp" placeholder="PERS-90001" />
-          <span class="em-field-help">Le rôle « Salarié » est activé automatiquement quand un matricule est relié.</span
-          >
-        </div>
+    {
+      comptes && (
+        <Card title="Créer un compte" icon="i-users">
+          <p class="ob-intro">La personne choisit son mot de passe en répondant à l’invitation.</p>
+          <div class="ob-form">
+            <div class="em-field">
+              <label class="em-field-label" for="ob-name">
+                Nom complet
+              </label>
+              <input class="em-input" id="ob-name" placeholder="Prénom Nom" />
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="ob-email">
+                E-mail (identifiant)
+              </label>
+              <input class="em-input" id="ob-email" type="email" placeholder="prenom.nom@lanem.bj" />
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="ob-emp">
+                Son matricule <span class="em-field-label-opt">(obligatoire pour tout métier autre que salarié)</span>
+              </label>
+              <input class="em-input" id="ob-emp" placeholder="M-001" />
+              <span class="em-field-help">
+                Il relie le compte au dossier, dont l’adresse doit être celle écrite au-dessus.
+              </span>
+            </div>
 
-        <div class="em-field">
-          <label class="em-field-label">Rôles à attribuer</label>
-          <div class="ob-roles">
-            {
-              ROLES.map((r) => (
-                <label class="em-check">
-                  <>
-                    <input type="checkbox" class="em-check-input ob-role" value={r.value} />
-                    <span>{r.label}</span>
-                  </>
-                </label>
-              ))
-            }
-            <label class="em-check" data-roles="admin"
-              ><input type="checkbox" class="em-check-input ob-role" value="Director" /><span
-                >Direction <span class="em-field-label-opt">(Admin SI uniquement)</span></span
-              ></label
-            >
+            <div class="em-field">
+              <label class="em-field-label">Ses métiers</label>
+              <div class="ob-roles">
+                {METIERS.map(({ role, permet, admin }) => (
+                  <label class="em-check ob-metier" data-roles={admin && 'admin'}>
+                    <>
+                      <input type="checkbox" class="em-check-input ob-role" value={role} />
+                      <span>
+                        {nomMetier(role)}
+                        <span class="ob-permet">{permet}</span>
+                      </span>
+                    </>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div class="em-alert em-alert--info">
+              <span class="em-alert-icon">
+                <Icon name="i-lock" cls="ico-sm" />
+              </span>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  Personne ne s’ouvre un métier à soi-même : demandez-le à une autre personne qui tient les comptes.
+                </span>
+              </div>
+            </div>
+
+            <div class="ob-actions">
+              <button class="em-btn em-btn--primary" id="ob-submit">
+                <Icon name="i-plus" cls="ico-sm" />
+                Créer le compte
+              </button>
+            </div>
           </div>
-        </div>
-
-        <div class="em-alert em-alert--info">
-          <span class="em-alert-icon"><Icon name="i-lock" cls="ico-sm" /></span>
-          <div class="em-alert-body">
-            <span class="em-alert-text"
-              >Vous ne pouvez pas attribuer de rôle que vous ne gérez pas, ni en attribuer à vous-même. Le compte est
-              créé sans mot de passe ; l'utilisateur l'initialise par invitation.</span
-            >
-          </div>
-        </div>
-
-        <div class="ob-actions">
-          <button class="em-btn em-btn--primary" id="ob-submit"
-            ><Icon name="i-plus" cls="ico-sm" />Créer le compte</button
-          >
-        </div>
-      </div>
-    </Card>
+        </Card>
+      )
+    }
   </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {/* Hors de la page : le voile passerait devant un tiroir resté dedans. */}
+  {lu && <Tiroirs genres={lu.genders} fonctions={lu.affiliation_types} />}
 
   <style>
     .ob-form {
@@ -86,9 +142,23 @@ const ROLES = [
       gap: var(--space-6);
       padding: var(--space-7);
     }
+    .ob-intro {
+      margin: 0;
+      padding: var(--space-6) var(--space-7) 0;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
+    }
     .ob-roles {
       display: flex;
       flex-direction: column;
+    }
+    .ob-metier {
+      align-items: flex-start;
+    }
+    .ob-permet {
+      display: block;
+      color: var(--text-secondary);
+      font-size: var(--text-sm);
     }
     .ob-actions {
       display: flex;
@@ -114,7 +184,7 @@ const ROLES = [
         });
         var body = { email: v('ob-email'), full_name: v('ob-name'), roles: roles, employee: v('ob-emp') || undefined };
         if (!body.email || !body.full_name || roles.length === 0) {
-          rhToast('Nom, e-mail et au moins un rôle requis.', false);
+          rhToast('Il manque le nom, l’adresse, ou un métier.', false);
           return;
         }
         btn.disabled = true;

@@ -1,10 +1,35 @@
 import type { APIRoute } from 'astro';
-import { affecterPrime, RefusServeur, repondre, repondreRefus, SANS_CONFIRMATION } from '@emela/shared/rh-data';
-import type { NouvellePrime } from '@emela/shared/rh-data';
+import {
+  affecterPrime,
+  getEffetPrime,
+  RefusServeur,
+  repondre,
+  repondreRefus,
+  SANS_CONFIRMATION,
+  valeurPrime,
+} from '@emela/shared/rh-data';
+import type { EffetPrime, NouvellePrime } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
 const MOIS = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Une personne ne touche qu'une prime de chaque type : on dit laquelle s'arrête, avant de l'écrire. */
+function direEffet(effets: EffetPrime[], groupe: boolean): string {
+  const phrases = [true, false].flatMap((remplacee) => {
+    const gens = effets.filter((e) => e.replaced === remplacee);
+    if (!gens.length) return [];
+    const noms = gens
+      .slice(0, 5)
+      .map((e) => `${e.employee_name} (${valeurPrime(e.current)})`)
+      .join(', ');
+    const tous = gens.length > 5 ? `${noms}, et ${gens.length - 5} autres` : noms;
+    return remplacee
+      ? `Cette prime prendrait la place d’une autre du même type, elle ne s’y ajouterait pas : ${tous}.`
+      : `${groupe ? 'Ces personnes ne la toucheraient' : 'Elle ne serait'} pas ${groupe ? '' : 'versée '}: une autre du même type passe avant. ${tous}.`;
+  });
+  return `${phrases.join(' ')} Pour verser une somme en plus, choisissez « Gratification ». Rien n’est enregistré.`;
+}
 
 /** Affecte une prime à un salarié ou à un groupe. Le mois devient son premier jour : le serveur ne paie une
  *  prime que si elle est en vigueur le premier jour payé du mois. */
@@ -26,6 +51,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       },
       400,
     );
+  const entiere = lu.entiere === true;
+  const motif = String(lu.motif ?? '').trim();
+  if (entiere && !motif)
+    return repondre({ error: 'Dites pourquoi elle est versée entière : le motif reste au dossier.' }, 400);
   const prime: NouvellePrime = {
     prime_type: String(lu.prime),
     effective_from: `${lu.depuis}-01`,
@@ -35,8 +64,19 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     ...(part
       ? { amount_type: 'Pourcentage' as const, percent: valeur }
       : { amount_type: 'Fixe' as const, amount: valeur }),
+    ...(entiere ? { paid_whole: 1 as const, whole_reason: motif } : {}),
   };
   try {
+    const effets = lu.vu === true ? [] : await getEffetPrime(prime);
+    // La même, pour le même premier mois : le serveur la refuse, et dit de retirer l'autre.
+    const double = effets.some(
+      ({ current: c }) =>
+        c.effective_from === prime.effective_from &&
+        c.target_type === prime.target_type &&
+        (c.target_group ?? '') === (prime.target_group ?? ''),
+    );
+    if (effets.length && !double)
+      return repondre({ type: 'PrimeEnPlace', error: direEffet(effets, Boolean(lu.groupe)) }, 409);
     const { name } = await affecterPrime(prime);
     return repondre({ prime: name }, 201);
   } catch (e) {
