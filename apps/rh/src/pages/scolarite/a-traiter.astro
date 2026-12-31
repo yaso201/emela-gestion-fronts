@@ -22,7 +22,7 @@ try {
 }
 const lit = lectureSeule();
 const json = JSON.stringify;
-const qui = (t: Tache) => nommer(t.student_name, t.student_id);
+const qui = (t: Tache) => (t.transfer ? `${t.student_name}, pour ses étudiants` : nommer(t.student_name, t.student_id));
 /** Une écriture d'une autre sorte se repasse avec toutes les autres : elle n'a pas de geste à elle. */
 const seule = (t: Tache) => t.kind === 'ecriture' && t.doctype === 'Student Fee Payment';
 const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_act));
@@ -125,8 +125,8 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                       {t.can_act && t.kind === 'banque' && (
                         <button
                           class="em-btn em-btn--primary em-btn--sm"
-                          data-ouvre="vu_au_releve"
-                          data-valeurs={json({ versement: t.name })}
+                          data-ouvre={t.transfer ? 'voir_virement' : 'vu_au_releve'}
+                          data-valeurs={json(t.transfer ? { virement: t.transfer } : { versement: t.name })}
                           data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}, n° ${t.reference}`}
                           aria-label={`Je l’ai vu au relevé : ${qui(t)}, n° ${t.reference}`}
                         >
@@ -153,7 +153,16 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                           Je l’ai retrouvé
                         </button>
                       )}
-                      {t.student_id && t.kind !== 'inscription' && (
+                      {t.transfer && (
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={`/scolarite/payeur?payeur=${encodeURIComponent(t.student_id!)}`}
+                          aria-label={`Ouvrir le payeur : ${t.student_name}`}
+                        >
+                          Ouvrir le payeur
+                        </a>
+                      )}
+                      {t.student_id && !t.transfer && t.kind !== 'inscription' && (
                         <a
                           class="em-btn em-btn--secondary em-btn--sm"
                           href={`/scolarite/etudiant?matricule=${encodeURIComponent(t.student_id)}`}
@@ -212,6 +221,16 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
             aide="La date et le numéro de la ligne, sur le relevé de la banque ou de l’opérateur."
           />
           <p class="tiroir-texte">Le numéro et le montant sont les mêmes que ci-dessus. Sinon, ne validez pas.</p>
+        </Tiroir>
+        <Tiroir geste="voir_virement" titre="Vu au relevé" bouton="Je l’ai vu" route={ROUTE}>
+          <Champ
+            nom="piece"
+            libelle="Où l’avez-vous lu ?"
+            aide="La date et le numéro de la ligne, sur le relevé de la banque ou de l’opérateur."
+          />
+          <p class="tiroir-texte">
+            Le relevé montre une seule ligne, du montant entier ci-dessus. Un autre montant ? Ne validez pas.
+          </p>
         </Tiroir>
         <Tiroir geste="rejouer_inscription" titre="Rejouer une inscription" bouton="Rejouer la demande" route={ROUTE}>
           <Champ

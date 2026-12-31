@@ -60,6 +60,13 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/rembourser': SCOLARITE,
   '/scolarite/avoirs': SCOLARITE,
   '/scolarite/candidats': SCOLARITE,
+  '/scolarite/payeurs': SCOLARITE,
+  '/scolarite/payeur': SCOLARITE,
+  '/scolarite/virement': SCOLARITE,
+  '/scolarite/changer': SCOLARITE,
+  '/scolarite/tiers': SCOLARITE,
+  '/scolarite/relances': SCOLARITE,
+  '/scolarite/grille-suivante': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -114,6 +121,8 @@ const API_PROFILES: Record<string, string[]> = {
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': ['finance', 'dir'],
   '/api/scolarite/recu': SCOLARITE,
+  '/api/scolarite/document': SCOLARITE,
+  '/api/scolarite/repartition': SCOLARITE,
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair

@@ -1,0 +1,153 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import Colonnes from '../../components/scolarite/Colonnes.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { jourCourant } from '../../components/paiement/jour';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { cursus, filiere, lireCompte, lireDestinations, nommer, voirChangement } from '@emela/shared/scolarite';
+import type { Compte, Destination, DeuxColonnes, Frais } from '@emela/shared/scolarite';
+
+const { searchParams } = Astro.url;
+const matricule = (searchParams.get('matricule') ?? '').trim();
+const nomFrais = searchParams.get('frais') ?? '';
+const [programme = '', niveau = ''] = (searchParams.get('vers') ?? '').split('|');
+const le = /^\d{4}-\d{2}-\d{2}$/.test(searchParams.get('le') ?? '') ? searchParams.get('le')! : jourCourant();
+let compte: Compte | null = null;
+let frais: Frais | undefined;
+let ou: Destination[] = [];
+let vue: DeuxColonnes | null = null;
+let refus = '';
+try {
+  compte = await lireCompte(matricule);
+  frais = compte.fees.find((f) => f.name === nomFrais);
+  if (frais) {
+    ou = await lireDestinations(frais.name);
+    if (programme) vue = await voirChangement(frais.name, programme, niveau, le);
+  }
+} catch (e) {
+  refus = direPanne(e, 'changer');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+const qui = nommer(compte?.student_name ?? null, matricule);
+const retour = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
+const cle = (d: Destination) => `${d.program}|${d.academic_level ?? ''}`;
+---
+
+<Layout title="Changer de filière" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Changer de filière</h1>
+        <p class="sub">{qui}{frais && ` · ${matricule} · ${cursus(frais)}`}</p>
+      </div>
+      <a class="em-btn em-btn--secondary" href={retour}>Revenir à son compte</a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      !refus && !frais && (
+        <div class="rh-card">
+          <Vide title="Scolarité introuvable" icon="i-search">
+            Repartez du <a href={retour}>compte de l’étudiant</a>.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      frais && (
+        <>
+          <form class="rh-card bloc recherche" method="GET">
+            <input type="hidden" name="matricule" value={matricule} />
+            <input type="hidden" name="frais" value={frais.name} />
+            <div class="em-field">
+              <label class="em-field-label" for="vers">
+                Où va-t-il ?
+              </label>
+              <select class="em-select" id="vers" name="vers" required>
+                <option value="">Choisir</option>
+                {ou.map((d) => (
+                  <option value={cle(d)} selected={cle(d) === `${programme}|${niveau}`}>
+                    {`${filiere(d.program_name, d.academic_level)} : ${francs(d.tuition_fee)} l’année`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="le">
+                Depuis le
+              </label>
+              <input class="em-input" type="date" id="le" name="le" value={le} max={jourCourant()} required />
+            </div>
+            <button class="em-btn em-btn--secondary">Voir ce que cela change</button>
+          </form>
+          {ou.length === 0 && (
+            <p class="bloc-note">
+              Aucune autre filière n’a de prix en {frais.academic_year}. Complétez d’abord{' '}
+              <a href="/scolarite/grille">la grille</a>.
+            </p>
+          )}
+          {vue?.refusal && (
+            <div class="em-alert em-alert--warning" data-impossible>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  <b>Pas encore possible.</b> {vue.refusal}
+                </span>
+              </div>
+            </div>
+          )}
+          {vue && !vue.refusal && (
+            <section class="rh-card bloc" aria-label="Ce que cela change">
+              <h2>Ce que cela change</h2>
+              <Colonnes vue={vue} />
+              {!lit && (
+                <div class="actions">
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="demander_changement"
+                    data-valeurs={json({ frais: frais.name, programme, niveau: niveau || undefined, debut: le })}
+                    data-sujet={`${qui} : ${filiere(vue.program, vue.academic_level)} vers ${filiere(vue.new_program, vue.new_level)}`}
+                  >
+                    Demander ce changement
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    vue && !vue.refusal && !lit && (
+      <div data-vers={retour}>
+        <Tiroir
+          geste="demander_changement"
+          titre="Demander le changement"
+          sous="Un collègue de la finance confirme ensuite. D’ici là, rien ne change."
+          bouton="Demander"
+          route={ROUTE}
+        >
+          <Cle compte={compte!.cashier} />
+          <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+          <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, ou de la lettre du campus." />
+        </Tiroir>
+      </div>
+    )
+  }
+</Layout>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0;
+  }
+</style>

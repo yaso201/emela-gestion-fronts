@@ -1,0 +1,158 @@
+---
+import '../ajustements/ajustements.css';
+import Colonnes from './Colonnes.astro';
+import { francs } from '@emela/shared/rh-data';
+import { direChangement, jour, nommer, voirChangement } from '@emela/shared/scolarite';
+import type { Changement, DeuxColonnes, PriseEnCharge } from '@emela/shared/scolarite';
+
+// Les changements de filière et les prises en charge qui attendent une seconde personne : elle lit les deux comptes avant de dire oui.
+interface Props {
+  changements: Changement[];
+  prises: PriseEnCharge[];
+}
+const { changements, prises } = Astro.props;
+const json = JSON.stringify;
+const vues = new Map<string, DeuxColonnes>();
+// L'une après l'autre : deux lectures sous verrou à la fois se renvoient.
+for (const c of changements)
+  if (c.status === 'À approuver')
+    vues.set(c.name, await voirChangement(c.student_fee, c.new_program, c.new_level, c.stop_date));
+const retour = (d: Changement | PriseEnCharge) => d.status === 'Retrait à approuver';
+const auteur = (d: Changement | PriseEnCharge) =>
+  retour(d) ? d.undo_requested_by_name : `${d.requested_by_name}, le ${jour(d.requested_on)}`;
+const qui = (d: Changement | PriseEnCharge) => nommer(d.student_name, d.student_id);
+const quoiPrise = (p: PriseEnCharge) =>
+  retour(p)
+    ? `${p.payer_name} ne prend plus sa scolarité en charge`
+    : `${p.payer_name} prend en charge ${francs(p.amount)}`;
+---
+
+{
+  changements.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="t-changements">
+      <div class="bloc-tete">
+        <h2 id="t-changements">Changer de filière</h2>
+      </div>
+      <ul class="lignes">
+        {changements.map((c) => {
+          const vue = vues.get(c.name);
+          const titre = retour(c) ? `Revenir en arrière : ${direChangement(c)}` : direChangement(c);
+          return (
+            <li class="demande" data-changement={c.name}>
+              <span class="qui">
+                <b>{qui(c)}</b>
+                <small>
+                  <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(c.student_id)}`}>{c.student_id}</a>,{' '}
+                  {c.academic_year}
+                </small>
+                <ul class="faits">
+                  <li>{titre}</li>
+                  <li>
+                    Motif : « {retour(c) ? c.undo_reason : c.reason} »{c.document && `, pièce ${c.document}`}
+                  </li>
+                  <li>Demandé par {auteur(c)}</li>
+                </ul>
+              </span>
+              <span class="etat">
+                {c.can_decide && !vue?.refusal && (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="confirmer_changement"
+                    data-valeurs={json({ demande: c.name, lu: vue ? String(vue.amount) : undefined })}
+                    data-traits={retour(c) ? 'retour' : 'aller'}
+                    data-sujet={`${qui(c)} : ${titre}`}
+                    aria-label={`Confirmer : ${qui(c)}, ${titre}`}
+                  >
+                    Confirmer
+                  </button>
+                )}
+                {(c.can_decide || c.is_mine) && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="refuser_demande"
+                    data-valeurs={json({ demande: c.name })}
+                    data-sujet={`${qui(c)} : ${titre}`}
+                    aria-label={`${c.is_mine ? 'Retirer ma demande' : 'Refuser'} : ${qui(c)}, ${titre}`}
+                  >
+                    {c.is_mine ? 'Retirer ma demande' : 'Refuser'}
+                  </button>
+                )}
+              </span>
+              {vue?.refusal && <small class="pourquoi">Impossible aujourd’hui. {vue.refusal}</small>}
+              {vue && !vue.refusal && (
+                <div class="large">
+                  <Colonnes vue={vue} />
+                </div>
+              )}
+              {c.is_mine && (
+                <small class="pourquoi">C’est votre demande : un collègue de la finance la confirme.</small>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )
+}
+{
+  prises.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="t-prises">
+      <div class="bloc-tete">
+        <h2 id="t-prises">Un tiers paie</h2>
+      </div>
+      <ul class="lignes">
+        {prises.map((p) => (
+          <li class="demande" data-prise={p.name}>
+            <span class="qui">
+              <b>{qui(p)}</b>
+              <small>
+                <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`}>{p.student_id}</a>,{' '}
+                {p.academic_year}
+              </small>
+              <ul class="faits">
+                <li>{quoiPrise(p)}</li>
+                <li>
+                  Motif : « {retour(p) ? p.undo_reason : p.reason} »{p.document && `, pièce ${p.document}`}
+                </li>
+                <li>Demandé par {auteur(p)}</li>
+              </ul>
+            </span>
+            <span class="combien num">{francs(p.amount)}</span>
+            <span class="etat">
+              {p.can_decide && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="confirmer_prise"
+                  data-valeurs={json({ demande: p.name })}
+                  data-textes={json({ payeur: p.payer_name, somme: francs(p.amount) })}
+                  data-traits={retour(p) ? 'retour' : 'aller'}
+                  data-sujet={`${qui(p)} : ${quoiPrise(p)}`}
+                  aria-label={`Confirmer : ${qui(p)}, ${quoiPrise(p)}`}
+                >
+                  Confirmer
+                </button>
+              )}
+              {(p.can_decide || p.is_mine) && (
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="refuser_demande"
+                  data-valeurs={json({ demande: p.name })}
+                  data-sujet={`${qui(p)} : ${quoiPrise(p)}`}
+                  aria-label={`${p.is_mine ? 'Retirer ma demande' : 'Refuser'} : ${qui(p)}, ${quoiPrise(p)}`}
+                >
+                  {p.is_mine ? 'Retirer ma demande' : 'Refuser'}
+                </button>
+              )}
+            </span>
+            {p.is_mine && <small class="pourquoi">C’est votre demande : un collègue de la finance la confirme.</small>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+<style>
+  .large {
+    flex: 1 1 100%;
+  }
+</style>

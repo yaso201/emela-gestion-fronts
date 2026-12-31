@@ -1,0 +1,185 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireAppels, nommer } from '@emela/shared/scolarite';
+import type { Appel, ListeAppels } from '@emela/shared/scolarite';
+
+const programme = Astro.url.searchParams.get('programme') ?? '';
+let appels: ListeAppels | null = null;
+let refus = '';
+try {
+  appels = await lireAppels(programme);
+} catch (e) {
+  refus = direPanne(e, 'relances');
+}
+const json = JSON.stringify;
+const s = (n: number) => (n > 1 ? 's' : '');
+const qui = (a: Appel) => nommer(a.student_name, a.student_id);
+---
+
+<Layout title="Liste d’appels" page="scolarite-retards">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Liste d’appels</h1>
+        <p class="sub">
+          Les étudiants en retard, le plus ancien d’abord. Un appel par jour et par étudiant ; sa réponse se note ici.
+        </p>
+      </div>
+      <div class="actions">
+        {
+          appels && appels.count > 0 && (
+            <button class="em-btn em-btn--secondary" data-imprimer-page>
+              Imprimer
+            </button>
+          )
+        }
+        <a class="em-btn em-btn--secondary" href="/scolarite/retards">Retards</a>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      appels && (
+        <>
+          <form class="rh-card bloc recherche" method="GET">
+            <div class="em-field">
+              <label class="em-field-label" for="programme">
+                Programme
+              </label>
+              <select class="em-select" id="programme" name="programme">
+                <option value="">Tous</option>
+                {appels.programs.map((p) => (
+                  <option value={p.program} selected={p.program === programme}>
+                    {p.program_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button class="em-btn em-btn--secondary">Filtrer</button>
+          </form>
+          <section class="rh-card bloc" aria-label="Qui appeler">
+            {appels.count === 0 ? (
+              <Vide title="Personne à appeler" icon="i-check">
+                Chaque échéance passée est payée. Ce que doit un tiers payeur ne se réclame pas à l’étudiant.
+              </Vide>
+            ) : (
+              <>
+                <p class="bloc-note seul">
+                  {jour(appels.day)} : {appels.count} étudiant{s(appels.count)},{' '}
+                  <b class="num">{francs(appels.late_total)}</b> en retard.
+                  {appels.without_phone > 0 &&
+                    ` ${appels.without_phone} sans numéro : écrivez-le sur leur compte, avec leur nom.`}
+                </p>
+                <ul class="lignes">
+                  {appels.rows.map((a) => (
+                    <li data-appel={a.student_id}>
+                      <span class="qui">
+                        <b>
+                          <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(a.student_id)}`}>{qui(a)}</a>
+                        </b>
+                        <small>
+                          {a.student_id} · {a.program} · en retard depuis {a.days} jour{s(a.days)}
+                        </small>
+                        <small data-dernier>
+                          {a.last
+                            ? `Dernière fois le ${jour(a.last.sent_on)}, par ${a.last.sent_by_name ?? 'la gestion'}${a.last.answer ? ` : « ${a.last.answer} »` : ''}`
+                            : 'Jamais appelé'}
+                        </small>
+                      </span>
+                      <span class="telephone num">
+                        {a.phone ? <a href={`tel:${a.phone.replace(/[^\d+]/g, '')}`}>{a.phone}</a> : 'Pas de numéro'}
+                      </span>
+                      <span class="combien num">{francs(a.late_amount)}</span>
+                      <span class="etat">
+                        {a.done_today ? (
+                          <StatusBadge variant="success" sm>
+                            Appelé aujourd’hui
+                          </StatusBadge>
+                        ) : (
+                          appels!.can_write && (
+                            <button
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              data-ouvre="noter_appel"
+                              data-valeurs={json({ matricule: a.student_id })}
+                              data-sujet={`${qui(a)}, ${a.phone ?? 'sans numéro'}, ${francs(a.late_amount)} en retard`}
+                              aria-label={`Noter l’appel : ${qui(a)}`}
+                            >
+                              Appelé
+                            </button>
+                          )
+                        )}
+                      </span>
+                      <span class="papier" aria-hidden="true">
+                        Réponse :
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    appels?.can_write && (
+      <Tiroir geste="noter_appel" titre="Il a été appelé" bouton="Noter la réponse" route={ROUTE}>
+        <Champ
+          nom="motif"
+          libelle="Ce qu’il a répondu"
+          sorte="long"
+          aide="« Paiera lundi », « ne répond pas ». Pas de vie privée ni de santé : chacun à la finance le lit."
+        />
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+  document.querySelector('[data-imprimer-page]')?.addEventListener('click', () => window.print());
+</script>
+
+<style>
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .telephone {
+    white-space: nowrap;
+  }
+  .telephone a,
+  .qui a {
+    text-decoration: underline;
+  }
+  .papier {
+    display: none;
+  }
+  @media print {
+    .papier {
+      display: block;
+      flex: 1 1 100%;
+      min-height: 22px;
+      border-bottom: 1px dotted var(--border-default, currentColor);
+      color: var(--text-secondary);
+    }
+    .actions,
+    .recherche,
+    .etat button {
+      display: none;
+    }
+    .lignes > li {
+      break-inside: avoid;
+    }
+  }
+</style>

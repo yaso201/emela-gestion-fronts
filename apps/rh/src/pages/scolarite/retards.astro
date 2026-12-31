@@ -29,6 +29,12 @@ try {
         <h1>Retards</h1>
         <p class="sub">Qui doit quoi, et depuis quand. Cette page n’envoie rien aux étudiants.</p>
       </div>
+      <a
+        class="em-btn em-btn--secondary"
+        href={`/scolarite/relances${programme ? `?programme=${encodeURIComponent(programme)}` : ''}`}
+      >
+        Liste d’appels
+      </a>
     </div>
     {refus && <Panne refus={refus} />}
     {

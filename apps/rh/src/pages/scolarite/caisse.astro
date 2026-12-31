@@ -145,6 +145,12 @@ const etat = (m: ModeCaisse) =>
                     : 'L’écart n’a pas de motif : la caisse ne peut pas se clore. Au caissier de recompter, puis de l’écrire.'}
                 </p>
               )}
+              {m.closing?.absence_reason && (
+                <p class="bloc-note" data-absence>
+                  Comptée par un responsable, à la place de{' '}
+                  {caisse!.is_mine ? 'son caissier, vous' : caisse!.cashier_name} : « {m.closing.absence_reason} »
+                </p>
+              )}
               {m.closing?.is_stale && (
                 <p class="bloc-note">Un versement a bougé depuis le compte. À recompter avant de clore.</p>
               )}
@@ -157,7 +163,7 @@ const etat = (m: ModeCaisse) =>
               {m.closing?.status === 'Clos' && m.closing.closed_by && (
                 <p class="bloc-note">Close par {m.closing.closed_by}. Plus rien n’y entre.</p>
               )}
-              {(m.can_count || m.can_close) && (
+              {(m.can_count || m.can_close || m.can_count_absent) && (
                 <div class="actions">
                   {m.can_count && (
                     <button
@@ -173,6 +179,17 @@ const etat = (m: ModeCaisse) =>
                       aria-label={`${m.closing?.is_counted ? 'Recompter' : 'Compter'} : ${nomMode(m.payment_mode)}`}
                     >
                       {m.closing?.is_counted ? 'Recompter' : 'Compter'}
+                    </button>
+                  )}
+                  {m.can_count_absent && (
+                    <button
+                      class="em-btn em-btn--secondary"
+                      data-ouvre="compter_absent"
+                      data-valeurs={json({ mode: m.payment_mode, jour: caisse!.day, caissier: caisse!.cashier })}
+                      data-sujet={`${nomMode(m.payment_mode)}, ${caisse!.cashier_name}, ${jour(caisse!.day)}`}
+                      aria-label={`Compter à sa place : ${nomMode(m.payment_mode)}`}
+                    >
+                      {m.closing?.is_counted ? 'Recompter à sa place' : 'Compter à sa place'}
                     </button>
                   )}
                   {m.can_close && (
@@ -316,6 +333,34 @@ const etat = (m: ModeCaisse) =>
           aide="La page dit l’écart après. Vous pourrez recompter et l’expliquer."
         />
         <p class="tiroir-texte" data-dit="avant" />
+      </Tiroir>
+    )
+  }
+  {
+    caisse?.modes.some((m) => m.can_count_absent) && (
+      <Tiroir
+        geste="compter_absent"
+        titre="Compter à sa place"
+        sous="Seulement si cette personne ne peut pas venir."
+        bouton="Enregistrer le compte"
+        route={ROUTE}
+      >
+        <Champ
+          nom="absence"
+          libelle="Pourquoi n’est-elle pas là ?"
+          sorte="long"
+          aide="Cette phrase reste au dossier."
+        />
+        <Champ
+          nom="montant"
+          libelle="Ce que vous comptez dans son tiroir, en francs"
+          chiffres={!caisse.modes.some(sortDuJour)}
+          aide="Seulement l’argent de ce jour, sans son fonds de caisse."
+        />
+        <Champ nom="motif" libelle="S’il y a un écart, ce que vous en savez" sorte="long" facultatif />
+        <p class="tiroir-texte">
+          Une troisième personne la clôt : ni vous, ni elle. À son retour, elle lit ici ce que vous avez écrit.
+        </p>
       </Tiroir>
     )
   }

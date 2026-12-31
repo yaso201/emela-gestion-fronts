@@ -5,6 +5,8 @@
    Aucun montant n'est refait ici : ce qui s'affiche est ce que le serveur rend.
    ============================================================ */
 import { fiche, method, resourceCreate, resourceUpdate, writeMethod } from '../rh/client/frappe';
+import { GESTES_ANNEE } from './annee';
+import type { Couvert } from './annee';
 import { CAISSE_CHANGEE, CAISSIER_CHANGE, COMPTE_CHANGE, dejaAnnule, DEJA_CONFIRME, PRIX_CHANGE } from './textes';
 
 const API = 'university_finance.api';
@@ -108,6 +110,11 @@ export type Frais = {
   financial_status: StatutFrais;
   can_pay: boolean;
   is_taken_over: 0 | 1;
+  /** Il a changé de filière : ce frais-là est remplacé, ou en remplace un autre. */
+  replaced_by: string | null;
+  replaces: string | null;
+  /** Ce qu'un tiers paie à côté, sur la même scolarité. */
+  covered_by: Couvert | null;
   instalments: Echeance[];
   payments: Versement[];
   credit_notes: Avoir[];
@@ -170,6 +177,8 @@ export type Arrete = {
   difference_reason: string | null;
   counted_by: string | null;
   closed_by: string | null;
+  /** Comptée par un responsable, parce que son caissier n'est pas là. */
+  absence_reason: string | null;
   /** Un versement est passé depuis le compte. */
   is_stale: boolean;
 };
@@ -180,6 +189,8 @@ export type ModeCaisse = {
   closing: Arrete | null;
   lines: LigneCaisse[];
   can_count: boolean;
+  /** La caisse d'un autre, qui n'est pas là pour la compter. */
+  can_count_absent: boolean;
   can_close: boolean;
   close_by_other: boolean;
   /** Un écart sans motif : personne ne peut la clore. */
@@ -285,7 +296,15 @@ export type FinReprise = {
   is_mine: boolean;
   can_change: boolean;
 };
-type Reprise = { left: number; open: number; total: number; can_check: boolean; end: FinReprise };
+type Reprise = {
+  left: number;
+  /** Ni relus, ou pas encore annoncés au campus : ce que « Terminée » laisserait derrière elle. */
+  unfinished: number;
+  open: number;
+  total: number;
+  can_check: boolean;
+  end: FinReprise;
+};
 export type ListeRepris = Page<Repris> & Reprise;
 const PAR_PAGE = 20;
 /** Les étudiants repris de l'ancien suivi ; seulement ceux qui attendent quelqu'un, sauf `tous`. */
@@ -364,6 +383,8 @@ export type Tache = {
   academic_year?: string | null;
   payment_mode?: string;
   reference?: string;
+  /** Le virement d'un tiers, réparti sur plusieurs étudiants : il se pointe en une fois. */
+  transfer?: string | null;
   written_by?: string;
   days?: number;
   /** Une remise : à porter, à voir à la banque, ou un écart à expliquer. */
@@ -446,7 +467,7 @@ export type FraisMalPrice = {
   grid_price: number | null;
   grid_error: string | null;
   deposit: number;
-  blocked: 'payment' | 'paid' | 'no_price' | 'no_fee' | null;
+  blocked: 'changed' | 'payment' | 'paid' | 'no_price' | 'no_fee' | null;
 };
 export const lireMauvaisPrix = (
   academic_year: string,
@@ -504,6 +525,22 @@ export type CorpsScolarite = {
   telephone?: string;
   /** La pièce d'identité lue au guichet : son genre, jamais son numéro. */
   papier?: string;
+  /** La clé d'un geste d'argent : le même envoi, deux fois, n'en fait qu'un. */
+  cle?: string;
+  /** Un payeur, sa fiche, son virement et comment il se répartit : la part de chacun. */
+  payeur?: string;
+  genre?: string;
+  contact?: string;
+  courriel?: string;
+  ifu?: string;
+  adresse?: string;
+  sans_suite?: boolean;
+  virement?: string;
+  parts?: Record<string, string>;
+  absence?: string;
+  hausse?: string;
+  hausse_droits?: string;
+  dates?: string;
 };
 /** Ce qui s'est passé, écrit en tête du motif. */
 export const CAUSES: Record<string, string> = {
@@ -520,6 +557,7 @@ const retrait = (c: CorpsScolarite, step: string) =>
   writeMethod(`${API}.takeover_exit.remove_from_takeover`, { student_id: c.matricule, step, reason: c.motif });
 
 const GESTES: Record<string, Geste> = {
+  ...GESTES_ANNEE,
   encaisser: {
     exige: ['frais', 'montant', 'mode', 'reference'],
     faire: (c) =>
@@ -709,7 +747,8 @@ const prix = (c: CorpsScolarite) => ({
   tuition_fee: Number(c.scolarite),
 });
 
-const rempli = (v: unknown): boolean => (Array.isArray(v) ? v.length > 0 : Boolean(v));
+const rempli = (v: unknown): boolean =>
+  Array.isArray(v) ? v.length > 0 : v && typeof v === 'object' ? Object.keys(v).length > 0 : Boolean(v);
 export const gesteScolariteComplet = (geste: unknown, corps: CorpsScolarite): geste is string =>
   typeof geste === 'string' &&
   Object.hasOwn(GESTES, geste) &&
