@@ -1,0 +1,75 @@
+---
+/* Une fiche du jour : chaque frais qui justifie l'écriture. Elle nomme les étudiants ; le grand livre, non. */
+import { jour, nomFrais, nommer } from '@emela/shared/scolarite';
+import type { FicheCreances } from '@emela/shared/scolarite';
+import { signe } from './dire';
+
+interface Props {
+  fiche: FicheCreances;
+}
+const { fiche } = Astro.props;
+---
+
+<section class="rh-card bloc" aria-label="La fiche" data-fiche={fiche.name}>
+  <div class="bloc-tete">
+    <div>
+      <h2>{fiche.kind === 'Ouverture' ? 'L’ouverture' : 'L’écriture'} du {jour(fiche.posting_date)}</h2>
+      <p>
+        {fiche.journal_entry && `Écriture ${fiche.journal_entry}. `}Le grand livre ne nomme personne : les noms sont
+        ici.
+      </p>
+    </div>
+    <a class="em-btn em-btn--ghost em-btn--sm" href="/scolarite/creances">Fermer la fiche</a>
+  </div>
+  <dl class="sommes">
+    <div>
+      <dt>Créances, 4111</dt>
+      <dd class="num" data-somme="creance">{signe(fiche.receivable)}</dd>
+    </div>
+    <div>
+      <dt>Produits</dt>
+      <dd class="num" data-somme="produit">{signe(fiche.product)}</dd>
+    </div>
+    <div>
+      <dt>Avoirs, 4191</dt>
+      <dd class="num" data-somme="avoir">{signe(fiche.credit)}</dd>
+    </div>
+  </dl>
+  {
+    fiche.past_year !== 0 && (
+      <p class="bloc-note" data-annee-passee>
+        Dont <b>{signe(fiche.past_year)}</b> sur des frais d’années passées : l’année en cours les porte.
+      </p>
+    )
+  }
+  <ul class="lignes">
+    {
+      fiche.lines.map((l) => (
+        <li data-frais={l.student_fee}>
+          <span class="qui">
+            <b>{nommer(l.student_name, l.student_id)}</b>
+            <small>
+              {l.student_id} · {nomFrais(l.fee_category)}
+              {l.payer && ' · un tiers en paie une part'}
+            </small>
+          </span>
+          <span class="combien num">
+            {signe(l.receivable)}
+            <small>
+              {[l.product && `produit ${signe(l.product)}`, l.credit && `avoirs ${signe(l.credit)}`]
+                .filter(Boolean)
+                .join(', ')}
+            </small>
+          </span>
+          <a
+            class="em-btn em-btn--secondary em-btn--sm"
+            href={`/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`}
+            aria-label={`Ouvrir le compte : ${nommer(l.student_name, l.student_id)}`}
+          >
+            Ouvrir le compte
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>

@@ -1,0 +1,172 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Ecarts from '../../components/scolarite/creances/Ecarts.astro';
+import Fiche from '../../components/scolarite/creances/Fiche.astro';
+import { ficheDemandee, signe } from '../../components/scolarite/creances/dire';
+import { direPanne } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireCreances, lireFicheCreances } from '@emela/shared/scolarite';
+import type { Creances, FicheCreances } from '@emela/shared/scolarite';
+
+const demandee = ficheDemandee(Astro.url);
+let creances: Creances | null = null;
+let fiche: FicheCreances | null = null;
+let refus = '';
+try {
+  creances = await lireCreances();
+  if (demandee && creances.on) fiche = await lireFicheCreances(demandee);
+} catch (e) {
+  refus = direPanne(e, 'creances');
+}
+const preuve = creances?.proof;
+const ecarts = !!preuve && preuve.gaps.length + preuve.foreign.length > 0;
+---
+
+<Layout title="Créances" page="scolarite-creances">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Créances</h1>
+        <p class="sub">Ce que les étudiants doivent, et ce que le grand livre en dit.</p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      creances && !creances.on && (
+        <section class="rh-card bloc" aria-label="La méthode" data-methode="eteinte">
+          <div class="bloc-tete">
+            <div>
+              <h2>Le grand livre ne porte pas les créances</h2>
+              <p>Un frais n’y entre que le jour où il est payé.</p>
+            </div>
+          </div>
+          <dl class="sommes">
+            <div>
+              <dt>Les étudiants doivent</dt>
+              <dd class="num" data-somme="du">
+                {francs(creances.owed)}
+              </dd>
+            </div>
+          </dl>
+          {creances.start ? (
+            <p class="bloc-note" data-depart={creances.start}>
+              Décidé à deux : dès le <b>{jour(creances.start)}</b>, un frais entre aux comptes le jour où il est
+              facturé.
+            </p>
+          ) : creances.proposed ? (
+            <p class="bloc-note" data-propose={creances.proposed}>
+              Proposé pour le <b>{jour(creances.proposed)}</b>. Rien ne change tant qu’une autre personne ne l’a pas
+              activé.
+            </p>
+          ) : (
+            <p class="bloc-note" data-a-decider>
+              Pour qu’il les porte, il faut l’avis de l’expert-comptable, deux personnes, et le premier jour d’un
+              exercice.
+            </p>
+          )}
+        </section>
+      )
+    }
+    {
+      preuve && (
+        <section class="rh-card bloc" aria-label="La preuve" data-methode="allumee">
+          <div class="bloc-tete">
+            <div>
+              <h2>
+                {preuve.gap === 0 && !ecarts
+                  ? 'La scolarité et le grand livre disent la même chose'
+                  : 'La scolarité et le grand livre diffèrent'}
+              </h2>
+              <p data-attente={preuve.waiting_count}>
+                {preuve.waiting_count > 0
+                  ? `${preuve.waiting_count} frais ont bougé depuis la dernière écriture. La suivante passe seule, ce soir.`
+                  : 'Tout est écrit.'}
+              </p>
+            </div>
+          </div>
+          <dl class="sommes">
+            <div>
+              <dt>Les étudiants doivent</dt>
+              <dd class="num" data-somme="du">
+                {francs(preuve.owed)}
+              </dd>
+            </div>
+            <div>
+              <dt>Au compte 4111{preuve.waiting !== 0 && ', ce soir'}</dt>
+              <dd class="num" data-somme="livre">
+                {francs(preuve.ledger + preuve.waiting)}
+              </dd>
+            </div>
+            <div>
+              <dt>Écart</dt>
+              <dd class="num" data-somme="ecart">
+                {signe(preuve.gap)}
+              </dd>
+            </div>
+          </dl>
+          {preuve.credits_gap !== 0 && (
+            <p class="bloc-note" data-ecart-avoirs>
+              Aux avoirs, la scolarité et le compte 4191 diffèrent de <b>{signe(preuve.credits_gap)}</b>.
+            </p>
+          )}
+          {creances?.can_write && preuve.waiting_count > 0 && (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-ecrire data-route="/api/scolarite/creances/geste">
+                Passer l’écriture maintenant
+              </button>
+            </div>
+          )}
+        </section>
+      )
+    }
+    {preuve && ecarts && <Ecarts preuve={preuve} />}
+    {fiche && <Fiche fiche={fiche} />}
+    {
+      creances?.on && (
+        <section class="rh-card bloc" aria-label="Les écritures">
+          <h2>Les dernières écritures</h2>
+          {creances.sheets.length === 0 ? (
+            <Vide title="Aucune écriture encore" icon="i-doc">
+              L’ouverture se passe seule, la première nuit.
+            </Vide>
+          ) : (
+            <ul class="lignes">
+              {creances.sheets.map((s) => (
+                <li data-ecriture={s.name}>
+                  <span class="qui">
+                    <b>{s.kind === 'Ouverture' ? `Ouverture du ${jour(s.posting_date)}` : jour(s.posting_date)}</b>
+                    <small>Produits {signe(s.product)}</small>
+                  </span>
+                  <span class="combien num">{signe(s.receivable)}</span>
+                  <a
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    href={`/scolarite/creances?fiche=${encodeURIComponent(s.name)}`}
+                    aria-label={`Ouvrir la fiche du ${jour(s.posting_date)}, ${s.name}`}
+                  >
+                    Ouvrir la fiche
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )
+    }
+  </main>
+</Layout>
+
+<script>
+  import '../../components/scolarite/creances/ecrire';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>
