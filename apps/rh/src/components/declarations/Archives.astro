@@ -38,7 +38,9 @@ const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${e
                   return (
                     <li data-archive={`${l.kind}:${l.month}`}>
                       <span class="qui">
-                        <b>{mois(l.month)}</b> · {SORTE[l.kind]}
+                        <b>
+                          {mois(l.month)}, {SORTE[l.kind]}
+                        </b>
                         <small>
                           {l.is_running
                             ? 'Elle se prépare. Rechargez la page dans quelques minutes.'
