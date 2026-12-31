@@ -25,7 +25,7 @@ const json = JSON.stringify;
 const qui = (t: Tache) => nommer(t.student_name, t.student_id);
 /** Une écriture d'une autre sorte se repasse avec toutes les autres : elle n'a pas de geste à elle. */
 const seule = (t: Tache) => t.kind === 'ecriture' && t.doctype === 'Student Fee Payment';
-const agit = Boolean(taches?.rows.some((t) => t.can_act));
+const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_act));
 ---
 
 <Layout title="À traiter" page="scolarite-a-traiter">
@@ -36,7 +36,7 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
         <p class="sub">Ce qui demande quelqu’un, du plus urgent au moins urgent.</p>
       </div>
       {
-        agit && taches!.counts.ecriture > 1 && (
+        taches?.can_replay_all && (
           <button class="em-btn em-btn--secondary" data-ouvre="rejouer_ecritures">
             Repasser toutes les écritures
           </button>

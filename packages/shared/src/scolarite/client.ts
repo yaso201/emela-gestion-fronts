@@ -58,6 +58,9 @@ export type Versement = {
   can_cancel: boolean;
   /** Il s'annule, mais par un autre compte que celui-ci. */
   cancel_by_other: boolean;
+  /** L'avoir né de ce versement a servi. */
+  credit_used: boolean;
+  can_be_unpaid: boolean;
 };
 export type Avoir = {
   name: string;
@@ -100,6 +103,8 @@ export type Compte = {
   student_name: string | null;
   phone: string | null;
   payment_modes: string[];
+  /** Les caisses de ce compte closes aujourd'hui : plus rien n'y entre. */
+  closed_modes: string[];
   fees: Frais[];
 };
 export const lireCompte = (student_id: string): Promise<Compte> => method(`${LIRE}.read_account`, { student_id });
@@ -142,6 +147,8 @@ export type ModeCaisse = {
   can_count: boolean;
   can_close: boolean;
   close_by_other: boolean;
+  /** Un écart sans motif : personne ne peut la clore. */
+  needs_reason: boolean;
 };
 export type Caisse = {
   cashier: string;
@@ -184,7 +191,9 @@ export type Tache = {
   needs_manager?: boolean;
   can_act: boolean;
 };
-export const lireTaches = (page = 1): Promise<Page<Tache> & { counts: Record<SorteTache, number> }> =>
+export const lireTaches = (
+  page = 1,
+): Promise<Page<Tache> & { counts: Record<SorteTache, number>; can_replay_all: boolean }> =>
   method(`${LIRE}.list_to_do`, propre({ page }));
 
 export type Retard = {

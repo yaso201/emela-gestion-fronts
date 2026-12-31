@@ -92,7 +92,7 @@ if (tiroir) {
     fort.textContent = somme;
     recap.replaceChildren(
       fort,
-      `${mode.dataset.en}${mode.dataset.piece ? `, n° ${piece.value.trim()}` : ''}, de ${textes.qui}, ${textes.pour}.`,
+      ` ${mode.dataset.en}${mode.dataset.piece ? `, n° ${piece.value.trim()}` : ''}, de ${textes.qui}, ${textes.pour}.`,
     );
     un('[data-surplus]').hidden = Number(francs) <= Number(textes.reste_exact);
     envoi.textContent = `Encaisser ${somme}`;

@@ -73,6 +73,9 @@ export const cursus = (e: { program: string; academic_level: string | null; acad
 
 // ------------------------------------------------------------------ à traiter
 
+/** La cause écrite au journal, sans le code que son message porte pour les développeurs. */
+const cause = (t: Tache): string => (t.cause ? ` La cause : ${t.cause.replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '')}` : '');
+
 /** Ce qui s'est passé, ce qu'on risque, le geste. */
 export const TACHE: Record<SorteTache, { titre: string; passe: (t: Tache) => string; risque: string; geste: string }> =
   {
@@ -84,9 +87,13 @@ export const TACHE: Record<SorteTache, { titre: string; passe: (t: Tache) => str
     },
     ecriture: {
       titre: 'Écriture manquante',
-      passe: (t) => `L’argent est compté à l’étudiant, pas en comptabilité.${t.cause ? ` La cause : ${t.cause}` : ''}`,
-      risque: 'Les comptes montrent moins que ce qu’on a reçu.',
-      geste: 'Corrigez la cause, puis repassez l’écriture. La nuit l’essaie aussi.',
+      passe: (t) =>
+        t.doctype === 'Student Fee Payment'
+          ? `L’argent est compté à l’étudiant, pas en comptabilité.${cause(t)}`
+          : `Ce remboursement, ou cet avoir, est fait pour l’étudiant, pas en comptabilité.${cause(t)}`,
+      risque: 'Les comptes ne disent pas l’argent qu’on a vraiment.',
+      geste:
+        'Corrigez la cause, puis repassez l’écriture, ou toutes d’un coup en haut de page. La nuit les essaie aussi.',
     },
     non_impute: {
       titre: 'Paiement d’inscription à rattacher',
@@ -99,8 +106,7 @@ export const TACHE: Record<SorteTache, { titre: string; passe: (t: Tache) => str
     },
     inscription: {
       titre: 'Inscription refusée',
-      passe: (t) =>
-        `Le campus a inscrit cet étudiant, et rien n’a pu être facturé.${t.cause ? ` La cause : ${t.cause}` : ''}`,
+      passe: (t) => `Le campus a inscrit cet étudiant, et rien n’a pu être facturé.${cause(t)}`,
       risque: 'Il n’a pas de compte : il ne peut pas payer, et personne ne lui demande rien.',
       geste: 'Complétez la grille, puis rejouez la demande.',
     },

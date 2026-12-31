@@ -23,6 +23,7 @@ export type Compte =
   | 'gestrh'
   | 'finance'
   | 'compta'
+  | 'compta2'
   | 'paye'
   | 'collegue'
   | 'drh'

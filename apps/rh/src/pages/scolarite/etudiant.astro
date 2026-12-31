@@ -50,7 +50,7 @@ const page = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
 const lienRecu = (v: Versement) => `/api/scolarite/recu?versement=${encodeURIComponent(v.name)}`;
 const sujet = (v: Versement) =>
   `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, le ${jour(v.received_on)}${v.receipt_number ? `, reçu ${v.receipt_number}` : ''}`;
-const avecPiece = (v: Versement) => Boolean(MODE[v.payment_mode]?.piece);
+const closes = compte?.closed_modes ?? [];
 const recus = comptes.flatMap((f) => f.payments);
 ---
 
@@ -80,6 +80,15 @@ const recus = comptes.flatMap((f) => f.payments);
       compte && !compte.student_name && comptes.length > 0 && (
         <p class="bloc-note entete">
           La gestion n’a pas encore son nom. Vérifiez le matricule sur sa carte avant d’encaisser.
+        </p>
+      )
+    }
+    {
+      closes.length > 0 && vivants.some((f) => f.can_pay) && (
+        <p class="bloc-note entete" data-closes>
+          <b>Votre caisse du jour est close : {closes.map((m) => nomMode(m).toLowerCase()).join(', ')}.</b> N’en
+          acceptez plus aujourd’hui : vous ne pourriez pas faire le reçu. Un collègue dont la caisse est ouverte le
+          peut.
         </p>
       )
     }
@@ -279,7 +288,9 @@ const recus = comptes.flatMap((f) => f.payments);
                       data-ouvre="annuler_versement"
                       data-valeurs={json({ versement: v.name })}
                       data-textes={json({ par: v.confirmed_by ?? 'de qui l’a encaissé' })}
-                      data-traits={avecPiece(v) ? 'impayable' : ''}
+                      data-traits={[!v.credit_used && 'annulable', v.can_be_unpaid && 'impayable']
+                        .filter(Boolean)
+                        .join(' ')}
                       data-sujet={sujet(v)}
                       aria-label={`Annuler le versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
                     >
@@ -287,6 +298,9 @@ const recus = comptes.flatMap((f) => f.payments);
                     </button>
                   )}
                 </span>
+                {v.credit_used && !v.can_cancel && !v.cancel_by_other && !lit && v.payment_status === 'Confirmed' && (
+                  <small class="autre">Son trop-versé a déjà été rendu ou utilisé : il ne s’annule plus.</small>
+                )}
                 {v.cancel_by_other && !lit && (
                   <small class="autre">C’est vous qui l’avez encaissé : un collègue peut l’annuler.</small>
                 )}
@@ -371,22 +385,24 @@ const recus = comptes.flatMap((f) => f.payments);
       <Tiroir geste="annuler_versement" titre="Annuler un versement" bouton="Annuler le versement" route={ROUTE} defait>
         <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qui s’est passé">
           <legend>Que s’est-il passé ?</legend>
-          <label class="choix">
-            <input type="radio" name="cause" value="erreur" />
-            <span>
-              <b>Saisi par erreur, ou deux fois</b>
-              <small>Aucun argent n’est entré : n’en rendez pas.</small>
-            </span>
-          </label>
-          <label class="choix">
-            <input type="radio" name="cause" value="rendu" />
-            <span>
-              <b>L’étudiant reprend son argent</b>
-              <small>
-                Il sort de la caisse où il est entré : <span data-dit="par" />.
-              </small>
-            </span>
-          </label>
+          <div data-si="annulable" class="les-choix">
+            <label class="choix">
+              <input type="radio" name="cause" value="erreur" />
+              <span>
+                <b>Saisi par erreur, ou deux fois</b>
+                <small>Aucun argent n’est entré : n’en rendez pas.</small>
+              </span>
+            </label>
+            <label class="choix">
+              <input type="radio" name="cause" value="rendu" />
+              <span>
+                <b>L’étudiant reprend son argent</b>
+                <small>
+                  Il sort de la caisse où il est entré : <span data-dit="par" />.
+                </small>
+              </span>
+            </label>
+          </div>
           <div data-si="impayable">
             <label class="choix">
               <input type="radio" name="cause" value="impaye" />
