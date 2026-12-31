@@ -374,7 +374,12 @@ const ROUTE = '/api/vacataires/personne';
           bouton="Réengager"
           route={ROUTE}
         >
-          <ChampDate nom="debut" libelle="Début du nouveau contrat" valeur={jour} />
+          <Champ
+            nom="debut"
+            libelle="Début du nouveau contrat"
+            sorte="date"
+            aide="Il commence plus tard ? Réengagez-le ce jour-là : son accès s’ouvre aussitôt."
+          />
           <ChampDate nom="fin" libelle="Dernier jour du nouveau contrat" />
           <p class="tiroir-texte">
             Son compte se rouvre avec le même mot de passe. Ses heures et ses notes d’avant restent les siennes.

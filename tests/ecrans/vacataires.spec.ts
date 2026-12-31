@@ -867,7 +867,6 @@ test('[A-183] un contrat fini : « Réengager », et jamais un second dossier', 
   const bouton = rh.getByRole('button', { name: 'Réengager : Rf-g Vac Fini' });
   await geste(rh, bouton, async (t) => {
     await expect(t).toContainText('elle aurait deux dossiers');
-    await t.getByLabel('Début du nouveau contrat').fill('2027-01-04');
     await t.getByLabel('Dernier jour du nouveau contrat').fill('2027-07-31');
   });
   await attendreRefus(rh, /Attendez : ne créez pas un second dossier/);
