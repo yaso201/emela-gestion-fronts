@@ -137,6 +137,9 @@ if refait["refused"]:
     sys.exit(f"M : {refait['refused']}")
 frappe.set_user("Administrator")
 
+# Ces prix ont servi. Laissés, ils s’ajouteraient à la grille que lit le parcours de la scolarité.
+frappe.db.delete("Fee Tariff", {"program": PROGRAMME})
+
 # --- Deux candidats qui ont payé ---
 for cle in ("K1", "K2"):
     du = creer(
