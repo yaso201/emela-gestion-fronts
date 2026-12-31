@@ -54,8 +54,8 @@ export type RevisionLue = Revision & {
   lines: (LigneRevision & {
     own: boolean;
     granted_on: string | null;
-    /** `stopped` : signé pour un contrat qui a fini depuis, il ne s'appliquera pas. */
-    amendments: { name: string; status: string; amendment_type: string; stopped: boolean }[];
+    /** `stopped` : signé pour un contrat qui a fini depuis. `moved` : le salaire, la catégorie ou le poste a changé depuis l'accord. Aucun des deux ne s'appliquera. */
+    amendments: { name: string; status: string; amendment_type: string; stopped: boolean; moved: boolean }[];
   })[];
   months: string[];
   allowed_actions: 'decide'[];

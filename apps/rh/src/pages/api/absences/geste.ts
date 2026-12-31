@@ -111,12 +111,20 @@ export const POST: APIRoute = async ({ request, cookies }) => {
             : 'Versement saisi : une autre personne le confirme',
       });
     }
-    if (geste === 'versement_accorder') {
+    if (geste === 'versement_accorder' || geste === 'mois_accorder') {
       await deciderVersement({ ...vu, receipt: t('ligne'), decision: 'approve' });
-      return repondre({ dit: 'Confirmé : l’écriture est passée' });
+      return repondre(
+        geste === 'mois_accorder'
+          ? { dit: 'Confirmé : l’avance peut partir', suite: 'Une paie en préparation est à générer de nouveau.' }
+          : { dit: 'Confirmé : l’écriture est passée' },
+      );
     }
 
     if (!vu.reason) return manque('Dites pourquoi : le motif reste au dossier.');
+    if (geste === 'mois_regle') {
+      await saisirVersement({ ...vu, kind: 'Mois regle', amount: '0', received_on: t('recu_le') });
+      return repondre({ dit: 'C’est noté : une autre personne le confirme', suite: 'D’ici là, l’avance ne part pas.' });
+    }
     if (geste === 'refuser') {
       await deciderAbsence({ ...vu, decision: 'reject' });
       return repondre({ dit: 'Absence refusée : rien ne change' });
@@ -131,10 +139,22 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       await deciderCorrection({ ...vu, decision: 'reject' });
       return repondre({ dit: 'Correction refusée : les dates tiennent' });
     }
-    if (geste === 'versement_refuser' || geste === 'versement_annuler') {
-      const annule = geste === 'versement_annuler';
-      await deciderVersement({ ...vu, receipt: t('ligne'), decision: annule ? 'cancel' : 'reject' });
-      return repondre({ dit: annule ? 'Ligne annulée : son écriture est contre-passée' : 'Ligne refusée' });
+    if (geste === 'versement_refuser' || geste === 'versement_annuler' || geste === 'mois_annuler') {
+      const annule = geste !== 'versement_refuser';
+      await deciderVersement({
+        ...vu,
+        receipt: t('ligne'),
+        decision: annule ? 'cancel' : 'reject',
+        on_statement: coche('releve'),
+      });
+      return repondre({
+        dit:
+          geste === 'versement_annuler'
+            ? 'Ligne annulée : son écriture est contre-passée'
+            : annule
+              ? 'Ligne annulée : l’avance de ce mois attend de nouveau'
+              : 'Ligne refusée',
+      });
     }
     return manque('Requête invalide.');
   } catch (e) {

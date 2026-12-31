@@ -7,6 +7,7 @@ import {
   direMoisAbsence,
   direParts,
   direSuiteAbsence,
+  direVersement,
   etatAbsence,
   etatVersement,
   francs,
@@ -27,6 +28,8 @@ const peut = (g: GesteAbsence) => a.allowed_actions.includes(g);
 const vu = json({ absence: a.name, vu: a.modified });
 const lien = (sorte: string) => `/api/absences/piece?${new URLSearchParams({ absence: a.name, sorte })}`;
 const etat = etatAbsence(a);
+const sujet = (v: AbsenceLue['receipts'][number]) =>
+  v.kind === 'Mois regle' ? `${nom}, ${direMois(v.received_on)}` : v.amount != null ? francs(v.amount) : '';
 const total = (c: 'value' | 'employer' | 'cnss' | 'lost') => a.months.reduce((s, m) => s + (m[c] ?? 0), 0);
 const perd = a.sees_amounts && a.months.some((m) => m.lost);
 const corrige = a.new_cancelled
@@ -37,7 +40,7 @@ const moisLus =
   a.status === 'Annulee'
     ? a.months.filter((m) => m.arrears || m.arrears_reason || m.advanced_too_much || m.advanced)
     : a.months;
-const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled_by);
+const attendUnVersement = a.receipts.some((v) => v.kind !== 'Mois regle' && !v.confirmed_on && !v.cancelled_by);
 ---
 
 <section class="rh-card bloc" aria-labelledby="l-absence">
@@ -49,7 +52,16 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
   <dl class="fiche-absence">
     <div><dt>Durée</dt><dd>{a.days} jours, du premier au dernier</dd></div>
     <div><dt>Qui paie</dt><dd>{direParts(a)} {direAvance(a)}</dd></div>
-    <div><dt>Motif</dt><dd>{a.reason}</dd></div>
+    {
+      a.reason && (
+        <div>
+          <>
+            <dt>Motif</dt>
+            <dd>{a.reason}</dd>
+          </>
+        </div>
+      )
+    }
     <div><dt>Demandé par</dt><dd>{qui(a.requested_by)}</dd></div>
     {
       a.decided_by && (
@@ -67,7 +79,8 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
         <div>
           <dt>Correction</dt>
           <dd>
-            {corrige} : « {a.new_reason} », demandé par {qui(a.change_requested_by)}
+            {corrige}
+            {a.new_reason && ` : « ${a.new_reason} »`}, demandé par {qui(a.change_requested_by)}
           </dd>
         </div>
       )
@@ -174,6 +187,16 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
                   <a href="/paie/rappels">Aller aux rappels</a>
                 </small>
               )}
+              {m.can_settle && (
+                <button
+                  class="em-btn em-btn--secondary em-btn--sm"
+                  data-ouvre="mois_regle"
+                  data-valeurs={json({ ...JSON.parse(vu), recu_le: `${m.month}-01` })}
+                  data-sujet={`${nom}, ${direMois(m.month)}`}
+                >
+                  Dire ce mois réglé
+                </button>
+              )}
             </div>
             {a.sees_amounts && (
               <dl class="parts">
@@ -229,7 +252,7 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
           {a.receipts.map((v) => (
             <li data-ligne={v.name}>
               <div class="qui">
-                <b>{v.kind === 'Ecart' ? 'Écart que l’on ne réclame plus' : `Versement du ${jourFr(v.received_on)}`}</b>
+                <b>{direVersement(v)}</b>
                 <small>
                   {[
                     v.reference,
@@ -257,7 +280,7 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
                   </small>
                 )}
               </div>
-              {v.amount != null && <span class="combien num">{francs(v.amount)}</span>}
+              {v.amount != null && v.kind !== 'Mois regle' && <span class="combien num">{francs(v.amount)}</span>}
               <div class="etat">
                 <span class={`em-badge em-badge--${etatVersement(v).variant} em-badge--sm`}>
                   {etatVersement(v).label}
@@ -266,9 +289,9 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
                   (v.confirmed_on ? (
                     <button
                       class="em-btn em-btn--secondary em-btn--sm"
-                      data-ouvre="versement_annuler"
+                      data-ouvre={v.kind === 'Mois regle' ? 'mois_annuler' : 'versement_annuler'}
                       data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
-                      data-sujet={v.amount != null ? francs(v.amount) : ''}
+                      data-sujet={sujet(v)}
                     >
                       Annuler
                     </button>
@@ -276,9 +299,9 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
                     <>
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
-                        data-ouvre="versement_accorder"
+                        data-ouvre={v.kind === 'Mois regle' ? 'mois_accorder' : 'versement_accorder'}
                         data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
-                        data-sujet={v.amount != null ? francs(v.amount) : ''}
+                        data-sujet={sujet(v)}
                       >
                         Confirmer
                       </button>
@@ -286,7 +309,7 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
                         class="em-btn em-btn--secondary em-btn--sm"
                         data-ouvre="versement_refuser"
                         data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
-                        data-sujet={v.amount != null ? francs(v.amount) : ''}
+                        data-sujet={sujet(v)}
                       >
                         Refuser
                       </button>

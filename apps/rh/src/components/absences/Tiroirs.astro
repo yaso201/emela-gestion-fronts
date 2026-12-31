@@ -200,6 +200,47 @@ const route = '/api/absences/geste';
       <Tiroir geste="versement_annuler" titre="Annuler cette ligne" bouton="Annuler cette ligne" route={route} defait>
         <p class="tiroir-texte">Son écriture se contre-passe, et la CNSS doit de nouveau ce montant.</p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
+          <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+          <span>
+            <b>Ce versement est mal saisi, ou la ligne du relevé est celle d’un autre.</b>
+            J’ai vu que sa référence est au relevé : l’argent est arrivé. La comptabilité expliquera cette ligne.
+          </span>
+        </label>
+      </Tiroir>
+      <Tiroir
+        geste="mois_regle"
+        titre="Dire ce mois réglé"
+        sous="Une autre personne le confirmera."
+        bouton="Dire ce mois réglé"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          La personne a touché son salaire entier, ces jours compris. Si rien n’a été repris, l’avance de la CNSS les
+          paierait une seconde fois : demandez d’abord un rappel négatif.
+        </p>
+        <input type="hidden" name="recu_le" />
+        <Champ
+          nom="motif"
+          libelle="Comment ce mois a-t-il été réglé ?"
+          sorte="long"
+          aide="Le rappel, le reçu ou la décision. La personne qui confirme le lit."
+        />
+      </Tiroir>
+      <Tiroir
+        geste="mois_accorder"
+        titre="Confirmer que ce mois est réglé"
+        bouton="Confirmer, l’avance peut partir"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          Vérifiez que ce que la personne a touché en trop ce mois-là a été repris. L’avance de la CNSS part ensuite au
+          prochain bulletin.
+        </p>
+      </Tiroir>
+      <Tiroir geste="mois_annuler" titre="Annuler cette ligne" bouton="Annuler cette ligne" route={route} defait>
+        <p class="tiroir-texte">Ce mois n’est plus dit réglé : son avance attend de nouveau.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
       </Tiroir>
     </>
   )

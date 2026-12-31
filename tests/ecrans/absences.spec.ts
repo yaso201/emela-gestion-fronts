@@ -31,9 +31,10 @@ const page = (nom: string) => `/absences?absence=${nom}`;
 async function nettoyer(): Promise<void> {
   const a = await vivante();
   const [finance, direction] = [await Base.ouvrir('finance'), await Base.ouvrir('direction')];
+  // Qui a confirmé une ligne ne l'annule pas : la direction défait ce que la finance a confirmé.
   for (const v of a ? (await lu(a.name)).receipts : [])
     if (!v.cancelled_by)
-      await finance.appeler(`${API}.decide_receipt`, {
+      await direction.appeler(`${API}.decide_receipt`, {
         absence: a.name,
         receipt: v.name,
         decision: v.confirmed_on ? 'cancel' : 'reject',
@@ -158,13 +159,16 @@ test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembo
   await expect.poll(async () => (await lu(nom)).owed).toBe(0);
   await expect(finance.locator('main')).toContainText('La CNSS ne doit plus rien.');
 
-  // Chacun lit ses pièces : la paie, les parts et les versements ; jamais le certificat.
+  // Chacun lit ses pièces : la paie, les versements ; jamais le certificat, ni la pièce des parts, ni le motif.
+  await expect(finance.locator('.fiche-absence')).not.toContainText('Motif');
+  await expect(finance.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0); // elle a tout confirmé
   const [{ name: ligne }] = (await lu(nom)).receipts;
   for (const [ecran, sorte, status] of [
     [gestrh, 'document', 200],
     [direction, 'document', 200],
     [gestpaie, 'document', 403],
-    [gestpaie, 'share_document', 200],
+    [gestpaie, 'share_document', 403],
+    [direction, 'share_document', 200],
     [finance, ligne, 200],
   ] as const) {
     const r = await ecran.evaluate(async (adresse) => {
@@ -173,6 +177,64 @@ test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembo
     }, `/api/absences/piece?absence=${nom}&sorte=${sorte}`);
     expect(r.status, sorte).toBe(status);
     if (status === 200) expect(r.debut).toBe('%PDF-');
+  }
+});
+
+test('un mois payé que le système ne chiffre plus se dit réglé, à deux, avant que l’avance parte', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const admin = await Base.ouvrir('admin');
+  const prime = await admin.creer('Prime Assignment', {
+    prime_type: 'LOGEMENT',
+    calculation_mode: 'Montant fixe',
+    amount: 20000,
+    target_type: 'Salarié',
+    target_employee: absent,
+    effective_from: `${JOUR.slice(0, 7)}-01`,
+    is_active: 1,
+    reference: MOTIF,
+  });
+  await amenerMois(MOIS, 'Generee'); // payé entier : l'absence s'apprend après
+  await rh.appeler(`${API}.request_absence`, {
+    employee: absent,
+    kind: 'Maladie',
+    first_day: DEBUT,
+    last_day: FIN,
+    reason: MOTIF,
+    document: await rh.deposer('certificat-regle.pdf'),
+    employer_percent: 50,
+    cnss_percent: 50,
+    share_document: await rh.deposer('parts-regle.pdf'),
+    advance: 1,
+  });
+  const { name: nom, modified: seen } = await vivante();
+  const directeur = await Base.ouvrir('direction');
+  await directeur.appeler(`${API}.decide_absence`, { absence: nom, decision: 'approve', seen });
+  await directeur.fermer();
+  // Une prime changée à la main, sans date : le système ne sait plus ce que ce mois devait.
+  await admin.modifier('Prime Assignment', prime, { amount: 30000 });
+  try {
+    const gestpaie = await ouvrir(browser, RH, 'gestpaie', page(nom));
+    await expect(gestpaie.locator('main')).toContainText('Aucun rappel n’a encore rien repris pour ce mois.');
+    let tiroir = await agir(gestpaie, 'Dire ce mois réglé', 'Dire ce mois réglé');
+    await tiroir.getByRole('button', { name: 'Dire ce mois réglé' }).click();
+    await attendreRefus(gestpaie, /[Pp]ourquoi|réglé/);
+    await tiroir.getByLabel('Comment ce mois a-t-il été réglé ?').fill('Repris en espèces, reçu 12');
+    await tiroir.getByRole('button', { name: 'Dire ce mois réglé' }).dblclick();
+    await expect.poll(async () => (await lu(nom)).months[0].settled).toBe('Demande');
+    expect((await lu(nom)).receipts).toHaveLength(1);
+    await gestpaie.reload();
+    await expect(gestpaie.getByRole('button', { name: 'Confirmer' })).toHaveCount(0);
+    const finance = await ouvrir(browser, RH, 'finance', page(nom));
+    await expect(finance.locator('main')).toContainText('Repris en espèces, reçu 12');
+    tiroir = await agir(finance, 'Confirmer', 'Confirmer que ce mois est réglé');
+    await tiroir.getByRole('button', { name: /Confirmer/ }).click();
+    await expect.poll(async () => (await lu(nom)).months[0].settled).toBe('Confirme');
+    await expect(finance.locator('main')).toContainText('l’avance de la CNSS passe au prochain bulletin');
+  } finally {
+    await admin.modifier('Prime Assignment', prime, { is_active: 0 });
+    await admin.fermer();
   }
 });
 
