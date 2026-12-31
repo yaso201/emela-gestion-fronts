@@ -129,6 +129,7 @@ export const fixerFin = (dossier: string, fin: string, lu: string): Promise<unkn
 /** Le même dossier, un nouveau contrat : jamais un second dossier. */
 export const reengagerVacataire = (dossier: string, debut: string, fin: string): Promise<{ status: string }> =>
   writeMethod(`${ENGAGER}.reengage_vacataire`, { employee: dossier, start_date: debut, contract_end_date: fin });
+const COORDONNEES = ['bank_name', 'bank_ac_no', 'iban', 'mobile_money_operator', 'mobile_money_number'];
 /** Une fiche se corrige telle qu'on l'a lue : `lu` part avec elle, et seuls les champs changés partent. Sans quoi une page
  *  ouverte ce matin remettrait l'ancien compte bancaire, sans rien dire. */
 export async function ecrireFiche(
@@ -138,7 +139,12 @@ export async function ecrireFiche(
 ): Promise<{ name: string }> {
   if (!nom) return resourceCreate(FICHE, { type_beneficiaire: 'Vacataire', ...champs });
   const avant = await fiche<Record<string, unknown>>(FICHE, nom);
-  const changes = Object.entries(champs).filter(([cle, v]) => (avant[cle] ?? '') !== (v ?? ''));
+  // Un autre mode : le compte d'avant ne sert plus, il se vide. Le même mode : ce que la page ne montre pas reste.
+  const vides =
+    'payment_mode' in champs && (avant.payment_mode ?? '') !== (champs.payment_mode ?? '')
+      ? Object.fromEntries(COORDONNEES.map((cle) => [cle, null]))
+      : {};
+  const changes = Object.entries({ ...vides, ...champs }).filter(([cle, v]) => (avant[cle] ?? '') !== (v ?? ''));
   return resourceUpdate(FICHE, nom, { ...Object.fromEntries(changes), modified: lu });
 }
 
@@ -257,15 +263,26 @@ export type Piece = {
   reason: string | null;
   notices: Avis[];
 };
-/** Les écritures qui paient une note : au carnet, elles seules disent qu'un chèque paie un vacataire. */
-export const getNotesPayees = async (): Promise<Map<string, string>> =>
-  new Map(
-    (await method<Note[]>(`${NOTES}.list_fee_notes`))
-      .filter((n) => n.payment_journal_entry)
-      .map((n) => [n.payment_journal_entry!, n.name]),
-  );
-/** Les avis d'une note à payer, et le compte qu'une autre personne donne aussi. */
-export const avisDeNote = (l: NoteAPayer, partages: string[]): Avis[] => [
+/** Le serveur rend cinq cents notes au plus, les dernières. */
+const PLEINE = 500;
+/** Les écritures qui paient une note : au carnet, elles seules disent qu'un chèque paie un vacataire. `entiere` : la liste
+ *  du serveur l'est ; sinon, une écriture absente ne prouve rien. */
+export const getNotesPayees = async (): Promise<{ notes: Map<string, string>; entiere: boolean }> => {
+  const lues = await method<Note[]>(`${NOTES}.list_fee_notes`);
+  return {
+    notes: new Map(lues.filter((n) => n.payment_journal_entry).map((n) => [n.payment_journal_entry!, n.name])),
+    entiere: lues.length < PLEINE,
+  };
+};
+/** Les avis d'une note à payer, le motif si elle est déjà revenue, et le compte qu'une autre personne donne aussi. */
+export const avisDeNote = (l: NoteAPayer, partages: string[], notes: Note[]): Avis[] => [
+  ...notes
+    .filter((n) => n.name === l.note && n.reason)
+    .map((n) => ({
+      code: 'CAME_BACK',
+      // Le serveur garde le motif, sans dire lequel des deux gestes l'a écrit.
+      text: `Paiement annulé, ou note renvoyée par la finance : « ${n.reason} ». Avant de payer, demandez si l’argent est déjà parti.`,
+    })),
   ...l.notices,
   ...(partages.includes(l.note)
     ? [
@@ -279,6 +296,12 @@ export const avisDeNote = (l: NoteAPayer, partages: string[]): Avis[] => [
 /** Les notes nées d'heures certifiées. Les factures des prestataires ont leur page. */
 export const getNotes = async (): Promise<Note[]> =>
   (await method<Note[]>(`${NOTES}.list_fee_notes`)).filter((n) => n.service_fait);
+/** Les mêmes, pour une page que lit aussi un rôle sans droit sur elles. `null` : ce compte ne les lit pas. */
+export const getNotesSiPermis = (): Promise<Note[] | null> =>
+  getNotes().catch((e) => {
+    if (e instanceof RefusServeur && e.status === 403) return null;
+    throw e;
+  });
 export const getPieces = (note: string): Promise<Piece[]> => method(`${NOTES}.list_note_pieces`, { note });
 /** Les factures que la finance a validées, parmi celles-ci. `null` : ce compte ne lit pas la comptabilité. */
 export async function getFacturesValidees(factures: string[]): Promise<Set<string> | null> {
@@ -396,17 +419,41 @@ export type Tarif = {
   grade: string;
   hourly_rate: number;
   effective_from: string;
+  modified: string;
 };
-export type Mandat = { name: string; department: string; person: string; from_date: string; to_date: string | null };
+export type Mandat = {
+  name: string;
+  department: string;
+  person: string;
+  from_date: string;
+  to_date: string | null;
+  modified: string;
+};
+export type TypeSeance = { course_type: string; session_kind: string; modified: string };
 export const getTarifs = (): Promise<Tarif[]> =>
   resource(
     'Vacation Rate',
-    ['name', 'session_kind', 'grade', 'hourly_rate', 'effective_from'],
+    ['name', 'session_kind', 'grade', 'hourly_rate', 'effective_from', 'modified'],
     {},
     'session_kind asc, grade asc, effective_from desc',
   );
 export const getMandats = (): Promise<Mandat[]> =>
-  resource('Vacation Certifier', ['name', 'department', 'person', 'from_date', 'to_date'], {}, 'department asc');
+  resource(
+    'Vacation Certifier',
+    ['name', 'department', 'person', 'from_date', 'to_date', 'modified'],
+    {},
+    'department asc',
+  );
+/** Les types de séance tels que la direction RH les règle : avec l'état lu, que `getTypesSeance` ne donne pas. */
+export const getReglagesTypes = async (): Promise<TypeSeance[]> =>
+  (
+    await resource<{ name: string; session_kind: string | null; modified: string }[]>(
+      'Vacation Course Type',
+      ['name', 'session_kind', 'modified'],
+      {},
+      'name asc',
+    )
+  ).map((t) => ({ course_type: t.name, session_kind: t.session_kind ?? '', modified: t.modified }));
 /** Les filières, par leur fiche : c'est elle que portent les heures et les mandats. */
 export const getFilieres = (): Promise<{ name: string; department_name: string }[]> =>
   resource('Department', ['name', 'department_name'], { is_group: 0, disabled: 0 }, 'department_name asc');
@@ -441,6 +488,12 @@ export type CorpsVacataire = {
 };
 export type ReponseVacataire = { status?: string; statut?: string; notices?: Avis[] } | null | undefined | void;
 
+/** Un tarif retiré puis reposé garde le même nom, avec un autre prix : supprimer par le nom ôterait celui qu'on n'a pas lu. */
+async function retirerTarif(nom: string, lu: string): Promise<void> {
+  const { modified } = await fiche<Tarif>('Vacation Rate', nom);
+  if (modified !== lu) throw new RefusServeur('Vacation Rate', 417, '', 'TimestampMismatchError');
+  await resourceDelete('Vacation Rate', nom);
+}
 /** Un geste de l'écran → l'appel au serveur, et ce qu'il doit porter pour partir. */
 const GESTES: Record<string, [(keyof CorpsVacataire)[], (c: CorpsVacataire) => Promise<any>]> = {
   rouvrir: [
@@ -487,10 +540,14 @@ const GESTES: Record<string, [(keyof CorpsVacataire)[], (c: CorpsVacataire) => P
         effective_from: c.debut,
       }),
   ],
-  retirer_tarif: [['nom'], (c) => resourceDelete('Vacation Rate', c.nom!)],
+  retirer_tarif: [['nom', 'lu'], (c) => retirerTarif(c.nom!, c.lu!)],
   regler_type: [
-    ['type', 'nature'],
-    (c) => resourceUpdate('Vacation Course Type', c.type!, { session_kind: c.nature === 'aucun' ? '' : c.nature }),
+    ['type', 'nature', 'lu'],
+    (c) =>
+      resourceUpdate('Vacation Course Type', c.type!, {
+        session_kind: c.nature === 'aucun' ? '' : c.nature,
+        modified: c.lu,
+      }),
   ],
   nommer: [
     ['filiere', 'compte', 'debut'],
@@ -502,7 +559,10 @@ const GESTES: Record<string, [(keyof CorpsVacataire)[], (c: CorpsVacataire) => P
         to_date: c.fin || null,
       }),
   ],
-  finir_mandat: [['nom', 'fin'], (c) => resourceUpdate('Vacation Certifier', c.nom!, { to_date: c.fin })],
+  finir_mandat: [
+    ['nom', 'fin', 'lu'],
+    (c) => resourceUpdate('Vacation Certifier', c.nom!, { to_date: c.fin, modified: c.lu }),
+  ],
 };
 export const gesteVacataireComplet = (geste: unknown, corps: CorpsVacataire): geste is string =>
   typeof geste === 'string' && Object.hasOwn(GESTES, geste) && GESTES[geste][0].every((cle) => Boolean(corps[cle]));
@@ -529,6 +589,8 @@ export type MesHeures = Omit<EtatComplet, 'reason' | 'seen' | 'notices'>;
 export type MaNote = Omit<Note, 'beneficiaire' | 'beneficiaire_nom' | 'purchase_invoice' | 'transmis_le'>;
 
 export const getACertifier = (): Promise<EtatACertifier[]> => method(`${HEURES}.get_services_to_certify`);
+/** Le compte de cette session : une pièce déposée par quelqu'un d'autre ne s'ouvre pas dans l'espace personnel. */
+export const getMonCompte = (): Promise<string> => method('frappe.auth.get_logged_user');
 /** `null` : ce compte n'est celui d'aucun vacataire. */
 export async function getMesVacations(): Promise<{ heures: MesHeures[]; notes: MaNote[] } | null> {
   try {

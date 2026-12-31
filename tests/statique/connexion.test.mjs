@@ -10,7 +10,9 @@ const source = readFileSync(new URL('../../packages/shared/src/session.ts', impo
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });
-const { lireConnexion, seConnecter } = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
+const { authHeaders, avecAdresse, avecSession, lireConnexion, seConnecter } = await import(
+  `data:text/javascript,${encodeURIComponent(outputText)}`
+);
 
 const reponse = (status, corps) => () => Promise.resolve(new Response(JSON.stringify(corps), { status }));
 /** Où le formulaire conduit, quand le serveur répond ainsi ; puis la phrase que la page montre. */
@@ -28,10 +30,10 @@ async function dit(repondre, champs = { usr: 'rf-g-essai@exemple.test', pwd: 'x'
   }
 }
 
-test('connexion : un compte bloqué se dit bloqué, au mot de passe comme au code', async () => {
+test('connexion : trop d’essais se dit, au mot de passe comme au code', async () => {
   const bloque = reponse(500, { exc_type: 'SecurityException' });
-  assert.match(await dit(bloque), /bloqué quelques minutes/);
-  assert.match(await dit(bloque, { code: '123456' }, 'clef'), /bloqué quelques minutes/);
+  assert.match(await dit(bloque), /sur ce compte ou un autre/);
+  assert.match(await dit(bloque, { code: '123456' }, 'clef'), /sur ce compte ou un autre/);
 });
 
 test('connexion : un courriel qui ne part pas n’invite pas à réessayer', async () => {
@@ -48,4 +50,42 @@ test('connexion : une vraie panne reste une panne', async () => {
   assert.match(await dit(reponse(500, { exc_type: 'OperationalError' })), panne);
   assert.match(await dit(() => Promise.resolve(new Response('<html>', { status: 502 }))), panne);
   assert.match(await dit(() => Promise.reject(new Error('coupé'))), panne);
+});
+
+test('connexion : la clé d’attente passe avant le témoin que le serveur pose après un code faux', async () => {
+  const vrai = globalThis.fetch;
+  globalThis.fetch = () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ tmp_id: 'clef', verification: { method: 'OTP App' } }), {
+        headers: { 'set-cookie': 'sid=Administrator; Max-Age=612' },
+      }),
+    );
+  try {
+    const form = new FormData();
+    form.set('usr', 'rf-g-essai@exemple.test');
+    form.set('pwd', 'x');
+    assert.deepEqual(await seConnecter(form, undefined), { vers: '/connexion?par=appli', attente: 'clef' });
+  } finally {
+    globalThis.fetch = vrai;
+  }
+});
+
+test('connexion : l’adresse du navigateur suit chaque appel, avec ou sans session', () => {
+  avecAdresse({ clientAddress: '192.0.2.7' }, () => {
+    assert.deepEqual(authHeaders(), { 'X-Forwarded-For': '192.0.2.7' });
+    avecSession({ sid: 'essai' }, () =>
+      assert.deepEqual(authHeaders(), { 'X-Forwarded-For': '192.0.2.7', Cookie: 'sid=essai' }),
+    );
+  });
+  const sans = {
+    get clientAddress() {
+      throw new Error('page construite d’avance');
+    },
+  };
+  avecAdresse(sans, () => assert.deepEqual(authHeaders(), {}));
+  avecAdresse({ clientAddress: '2001:db8::7' }, () =>
+    assert.deepEqual(authHeaders(), { 'X-Forwarded-For': '2001:db8::7' }),
+  );
+  for (const clientAddress of ['', 'inconnue', '192.0.2.7, 198.51.100.1', '192.0.2.999', 'a:b', '192.0.2.7\r\nX: 1'])
+    avecAdresse({ clientAddress }, () => assert.deepEqual(authHeaders(), {}, clientAddress));
 });

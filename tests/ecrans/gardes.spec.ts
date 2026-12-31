@@ -121,7 +121,8 @@ for (const [nom, application, compte, chemin] of [
     const rep = await ecran.goto(application + chemin);
     expect(rep!.headers()['cache-control']).toContain('no-store');
     await expect(ecran.locator('h1')).toBeVisible();
-    await ecran.getByRole('button', { name: 'Se déconnecter' }).click();
+    // Sur un téléphone, celui de la barre est le premier ; l'autre attend dans le menu replié.
+    await ecran.getByRole('button', { name: 'Se déconnecter' }).first().click();
     await ecran.waitForURL(/\/connexion/);
     expect(await sessionVivante(sid)).toBe(false);
     await ecran.goBack();

@@ -15,6 +15,8 @@ export interface SessionCtx {
   profiles?: string[];
   /** Nom affichable de l'utilisateur connecté (app RH). */
   fullName?: string;
+  /** L'adresse du navigateur, donnée par l'hébergeur et non par la requête. */
+  adresse?: string;
 }
 
 /** Contexte de session scopé à la requête SSR courante. */
@@ -29,11 +31,37 @@ export const getProfiles = (): string[] => sessionStore.getStore()?.profiles ?? 
 /** Nom affichable de l'utilisateur courant (app RH). */
 export const getFullName = (): string => sessionStore.getStore()?.fullName ?? '';
 
-/** En-têtes d'auth pour un appel back : forwarde le cookie de session Frappe. */
-export const authHeaders = (): Record<string, string> => {
-  const sid = getSid();
-  return sid ? { Cookie: `sid=${sid}` } : {};
+/** L'adresse du navigateur. Sans elle, tout le monde arrive au serveur de la même adresse, la nôtre : il compte ensemble les
+ *  mots de passe faux de tous, et six suffisent à fermer la porte à chacun. */
+const provenance = (): Record<string, string> => {
+  const adresse = sessionStore.getStore()?.adresse;
+  return adresse ? { 'X-Forwarded-For': adresse } : {};
 };
+/** Rien d'autre qu'une adresse ne part au serveur : il la croit sur parole. */
+function estAdresse(texte: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(texte)) return texte.split('.').every((n) => Number(n) < 256);
+  return /^[\da-f:.]{2,45}$/i.test(texte) && URL.canParse(`http://[${texte}]/`);
+}
+/** Ouvre le contexte d'une requête. L'hébergeur ne donne pas d'adresse à une page construite d'avance. */
+export function avecAdresse<T>(context: { clientAddress: string }, suite: () => T): T {
+  let adresse: string | undefined;
+  try {
+    const donnee = context.clientAddress;
+    if (estAdresse(donnee)) adresse = donnee;
+  } catch {
+    /* pas d'adresse : le serveur verra la nôtre */
+  }
+  return sessionStore.run({ adresse }, suite);
+}
+/** Complète le contexte de la requête, sans perdre l'adresse. */
+export const avecSession = <T>(ctx: SessionCtx, suite: () => T): T =>
+  sessionStore.run({ ...sessionStore.getStore(), ...ctx }, suite);
+
+/** En-têtes d'un appel au serveur : la session, et d'où vient la personne. */
+export const authHeaders = (sid = getSid()): Record<string, string> => ({
+  ...provenance(),
+  ...(sid ? { Cookie: `sid=${sid}` } : {}),
+});
 
 const ROOT = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 
@@ -62,20 +90,21 @@ export async function frappeLogin(
   try {
     const res = await fetch(`${ROOT}/api/method/login`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', ...provenance() },
       body: new URLSearchParams(donnees),
     });
     // Une clé périmée et un code faux rendent tous deux 401 : le serveur ne dit pas lequel.
     if (res.status === 401) return { refus: parCode ? 'code' : 'auth' };
     if (res.status === 403) return { refus: 'bloque' };
     if (!res.ok) return { refus: panneNommee(await res.json().catch(() => null), res.status, parCode) };
-    const sid = sidDeReponse(res);
-    if (sid) return { sid };
     const lu = await res.json();
+    // La clé d'attente d'abord : après un code faux, le serveur pose à côté d'elle un témoin `sid` qui n'ouvre rien.
     if (lu.tmp_id) {
       const envoye = lu.verification?.method === 'OTP App' || lu.verification?.token_delivery;
       return { attente: String(lu.tmp_id), par: (envoye && VOIES[lu.verification.method]) || 'rien' };
     }
+    const sid = sidDeReponse(res);
+    if (sid) return { sid };
     return { refus: lu.redirect_to ? 'perime' : 'serveur' };
   } catch {
     return { refus: 'serveur' };
@@ -112,7 +141,7 @@ const REFUS_CONNEXION: Record<string, string> = {
   missing: 'Renseignez votre email et votre mot de passe.',
   code: 'Ce code n’est pas le bon, ou il a trop attendu. Recommencez : votre mot de passe, puis le code affiché à ce moment-là.',
   attente: 'Trop de temps a passé. Écrivez de nouveau votre mot de passe.',
-  bloque: 'Trop d’essais : ce compte est bloqué quelques minutes. Attendez, puis recommencez.',
+  bloque: 'Trop d’essais, sur ce compte ou un autre. Attendez une minute, puis recommencez.',
   perime: 'Votre mot de passe est trop ancien. Demandez à l’administrateur de le renouveler.',
   envoi:
     'Votre mot de passe est bon, mais le courriel n’a pas pu partir. Réessayer n’y changera rien : prévenez l’administrateur.',
@@ -141,14 +170,14 @@ export function sidDeReponse(res: Response): string | null {
   // robuste au multi-cookies.
   const candidates: string[] = (res.headers as any).getSetCookie?.() ?? [res.headers.get('set-cookie') ?? ''];
   const m = /(?:^|[;,]\s*)sid=([^;,]+)/.exec(candidates.join(', '));
-  return m && m[1] && m[1] !== 'Guest' ? m[1] : null;
+  return m && m[1] && !['Guest', 'Administrator'].includes(m[1]) ? m[1] : null;
 }
 
 /** Valide une session Frappe : get_logged_user → vrai si connecté (≠ Guest). */
 export async function frappeValidate(sid: string): Promise<boolean> {
   try {
     const res = await fetch(`${ROOT}/api/method/frappe.auth.get_logged_user`, {
-      headers: { Accept: 'application/json', Cookie: `sid=${sid}` },
+      headers: { Accept: 'application/json', ...authHeaders(sid) },
     });
     if (!res.ok) return false;
     const user = (await res.json()).message;
@@ -165,7 +194,7 @@ export async function frappeProfile(
 ): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
   try {
     const res = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_my_profile`, {
-      headers: { Accept: 'application/json', Cookie: `sid=${sid}` },
+      headers: { Accept: 'application/json', ...authHeaders(sid) },
     });
     if (!res.ok) return null; // 403 (Guest/sid invalide) ou autre
     const m = (await res.json()).message;
@@ -184,7 +213,7 @@ export async function frappeProfile(
 export async function frappeEmployeeContext(sid: string): Promise<{ isEmployee: boolean; fullName: string } | null> {
   try {
     const res = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_my_employee_context`, {
-      headers: { Accept: 'application/json', Cookie: `sid=${sid}` },
+      headers: { Accept: 'application/json', ...authHeaders(sid) },
     });
     if (!res.ok) return null; // 403 (Guest/sid invalide) ou autre
     const m = (await res.json()).message;
@@ -197,7 +226,7 @@ export async function frappeEmployeeContext(sid: string): Promise<{ isEmployee: 
 /** Logout Frappe (best-effort) ; le front efface ensuite son cookie `sid`. */
 export async function frappeLogout(sid?: string): Promise<void> {
   if (!sid) return;
-  const headers = { Accept: 'application/json', Cookie: `sid=${sid}` };
+  const headers = { Accept: 'application/json', ...authHeaders(sid) };
   try {
     // Dès la première écriture, la session a un jeton, et Frappe refuse un POST qui ne le porte pas.
     const lu = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_csrf_token`, { headers });
