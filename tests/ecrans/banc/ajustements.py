@@ -21,8 +21,8 @@ frappe.init(site=SITE)
 frappe.connect()
 frappe.flags.mute_emails = True
 
-from university_finance.api import applicant_fees, cash_desk, fee_lifecycle  # noqa: E402
-from university_finance.api.student_fees import create_student_fee  # noqa: E402
+from university_finance.api import applicant_fees, cash_desk, fee_adjustments, fee_lifecycle  # noqa: E402
+from university_finance.api.student_fees import create_student_fee, rebill_fees  # noqa: E402
 
 fee_lifecycle._enqueue_fee_sync = lambda *a, **k: None  # le campus n'est pas de ces parcours
 PROGRAMME, ANNEE, SUIVANTE = "RFG17", "2026-2027", "2027-2028"
@@ -57,6 +57,7 @@ frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais]})
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Credit Note", "Fee Adjustment"):
     frappe.db.delete(doctype, {"student_fee": ["in", frais]})
 frappe.db.delete("Student Fee", siens)
+frappe.db.delete("Integration Log", {"source_name": ["in", frais]})
 for motif in ("%RF-G17-%", "%PERS-970%", "%PERS-9790%"):
     frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Ajuste%"]})
@@ -108,8 +109,10 @@ def etudiant(cle, rang, verse=0, mode="Especes", **corps):
         sys.exit(f"{cle} : {rendu}")
     if verse:
         frappe.set_user(CAISSIER)
-        cash_desk.record_payment(rendu["fee_name"], verse, mode, f"RF-G17-{cle}-{frappe.generate_hash(length=6)}")
+        recu = cash_desk.record_payment(rendu["fee_name"], verse, mode, f"RF-G17-{cle}-{frappe.generate_hash(length=6)}")
         frappe.set_user("Administrator")
+        return recu["payment_name"]
+    return rendu["fee_name"]
 
 
 etudiant("A", 1, 600_000)
@@ -123,6 +126,16 @@ etudiant("F", 8, 650_000, "Virement")
 etudiant("F", 8, academic_year=SUIVANTE, trigger_type="repeat")
 etudiant("G", 9)  # double clic, réponse perdue
 etudiant("H", 10, 400_000)  # une petite somme rendue, puis reprise
+
+# --- Ce que la finance a fait sans la direction, et qu'aucun parcours ne refait ---
+versement, accorde = etudiant("L", 11, 45_000, "Virement"), etudiant("M", 12)
+frappe.set_user(COLLEGUE)
+cash_desk.cancel_payment(versement, "Posé au mauvais étudiant")
+fee_adjustments.request_adjustment(accorde, "Remise", 10_000, "Geste d’essai", "PIECE-M", frappe.generate_hash(length=20))
+refait = rebill_fees([accorde], "Prix corrigé", keep_deposit=0)
+if refait["refused"]:
+    sys.exit(f"M : {refait['refused']}")
+frappe.set_user("Administrator")
 
 # --- Deux candidats qui ont payé ---
 for cle in ("K1", "K2"):

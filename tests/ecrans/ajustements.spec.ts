@@ -462,6 +462,18 @@ test('[L8] la direction lit ce qui s’est fait sans elle, avec un total par per
   await expect(bloc.locator(`[data-personne="${adresse(COLLEGUE)}"]`)).toContainText('Arrêt, défait');
   await sien.getByText('Voir chaque geste').click();
   await expect(sien.locator('details')).toContainText('Essai Rf-g Ajuste');
+  // Un versement annulé, un frais refait et la remise qu'il emporte : la direction ne les a pas vus passer.
+  const collegue = bloc.locator(`[data-personne="${adresse(COLLEGUE)}"]`);
+  await expect(collegue.locator('[data-sorte="Versement annulé"]')).toContainText(franc(45_000));
+  await expect(collegue.locator('[data-sorte="Frais refait"]')).toContainText(franc(590_000));
+  await collegue.getByText('Voir chaque geste').click();
+  await expect(collegue.locator('details')).toContainText('Posé au mauvais étudiant');
+  await expect(collegue.locator('[data-precision]').filter({ hasText: 'perdu avec l’ancien frais' })).toContainText(
+    `accordée par ${adresse(COLLEGUE)}`,
+  );
+  // Rien de ce que la direction a approuvé, rien de ce qu'elle a fait, rien sans auteur.
+  await expect(bloc.locator('details li').filter({ hasText: adresse('direction') })).toHaveCount(0);
+  await expect(bloc.locator('[data-personne=""], [data-personne*="direction"]')).toHaveCount(0);
   await p.context().close();
   const finance = await page(browser, DEMANDEUR, '/scolarite/a-approuver');
   await expect(finance.locator('[data-bloc="sans-vous"]')).toHaveCount(0);

@@ -4,8 +4,9 @@
    Contrat : corpus, gestion/G10/CONTRAT-API-AJUSTEMENTS.md. Aucun montant ne se calcule ici : ce que vaudra un frais
    après un geste ne se dit qu'une fois le geste fait.
    ============================================================ */
-import { fiche, method, resource, writeMethod } from '../rh/client/frappe';
+import { fiche, getAccessReview, method, resource, writeMethod } from '../rh/client/frappe';
 import { getMesRoles } from '../rh/client/paie';
+import { francs } from '../rh/paiement-textes';
 import { RefusServeur } from '../erreurs';
 
 const API = 'university_finance.api';
@@ -325,8 +326,32 @@ export type FaitSeul = {
   jour: string;
   etudiant: string;
   motif: string | null;
+  /** Ce que la ligne défait, et qui l'avait accordé. */
+  precision?: string | null;
 };
-/** Tout ce qui s'est fait depuis ce jour sans l'accord de `moi`, le plus récent d'abord. */
+/** Qui compte comme « la direction » : la personne connectée, et les autres qui portent ce métier. */
+async function lireDirection(moi: string): Promise<Set<string>> {
+  const { holders } = await getAccessReview();
+  return new Set([moi, ...holders.filter((h) => h.roles.includes('Director')).map((h) => h.user)]);
+}
+/** Les fiches de frais nommées, par lots : la liste voyage dans l'adresse. */
+async function lireFrais(noms: string[]): Promise<Map<string, FraisNomme>> {
+  const uniques = [...new Set(noms.filter(Boolean))];
+  const lus: Omit<FraisNomme, 'etudiant'>[] = [];
+  for (let i = 0; i < uniques.length; i += 60)
+    lus.push(
+      ...(await resource<Omit<FraisNomme, 'etudiant'>[]>(
+        'Student Fee',
+        ['name', 'student_id', 'person_id', 'grand_total'],
+        { name: ['in', uniques.slice(i, i + 60)] },
+      )),
+    );
+  const personnes = await nomsDes(lus.map((f) => f.person_id));
+  return new Map(lus.map((f) => [f.name, { ...f, etudiant: personnes.get(f.person_id) || f.student_id }]));
+}
+type FraisNomme = { name: string; student_id: string; person_id: string; grand_total: number; etudiant: string };
+/** Tout ce qui s'est fait depuis ce jour sans l'accord de la direction, le plus récent d'abord. Ni ce qu'un de ses membres a
+ *  approuvé, ni ce que `moi` a fait, ni ce que la reprise a écrit sans auteur. */
 export async function lireFaitSansMoi(depuis: string, moi: string): Promise<FaitSeul[]> {
   type Annule = {
     amount_paid: number;
@@ -335,7 +360,14 @@ export async function lireFaitSansMoi(depuis: string, moi: string): Promise<Fait
     cancellation_reason: string | null;
     applicant_fee: string;
   };
-  const [appliques, defaits, payes, annules] = await Promise.all([
+  type VersementAnnule = Omit<Annule, 'amount_paid' | 'applicant_fee'> & {
+    student_fee: string;
+    amount: number;
+    is_unpaid: 0 | 1;
+  };
+  type Trace = { source_name: string; pivot_ids: string; creation: string; owner: string };
+  const [direction, appliques, defaits, payes, annules, versements, traces] = await Promise.all([
+    lireDirection(moi),
     lireDemandes({ statut: 'Appliqué' }),
     lireDemandes({ statut: 'Défait' }),
     lirePayes({ depuis }),
@@ -344,22 +376,37 @@ export async function lireFaitSansMoi(depuis: string, moi: string): Promise<Fait
       ['amount_paid', 'cancelled_by', 'cancelled_on', 'cancellation_reason', 'applicant_fee'],
       { payment_status: 'Annulé', cancelled_on: ['>=', depuis] },
     ),
+    resource<VersementAnnule[]>(
+      'Student Fee Payment',
+      ['student_fee', 'amount', 'is_unpaid', 'cancelled_by', 'cancelled_on', 'cancellation_reason'],
+      { payment_status: 'Cancelled', cancelled_on: ['>=', depuis] },
+    ),
+    resource<Trace[]>('Integration Log', ['source_name', 'pivot_ids', 'creation', 'owner'], {
+      object_type: 'fee_cancellation',
+      creation: ['>=', depuis],
+    }),
   ]);
+  const frais = await lireFrais([...versements.map((v) => v.student_fee), ...traces.map((t) => t.source_name)]);
   const nom = (d: Demande) => d.student_name || d.student_id;
-  return [
+  const accordePar = (d: Demande) => {
+    const qui = d.approved_by ?? d.requested_by;
+    return qui ? `${d.kind === 'Pénalité' ? 'posée' : 'accordée'} par ${qui}` : null;
+  };
+  const faits: FaitSeul[] = [
     ...appliques
-      .filter((d) => (d.applied_on ?? '') >= depuis && d.approved_by !== moi)
+      .filter((d) => (d.applied_on ?? '') >= depuis)
       .map((d) => ({
         quoi: d.kind as string,
         montant: d.amount,
-        qui: d.requested_by ?? '',
-        second: d.approved_by,
+        // Un départ annoncé par le campus n'a pas de demandeur ; une ligne de la reprise n'a personne.
+        qui: d.requested_by ?? d.approved_by ?? '',
+        second: d.requested_by ? d.approved_by : null,
         jour: d.applied_on!,
         etudiant: nom(d),
         motif: d.reason,
       })),
     ...defaits
-      .filter((d) => (d.undone_on ?? '') >= depuis && d.undone_by !== moi)
+      .filter((d) => (d.undone_on ?? '') >= depuis)
       .map((d) => ({
         quoi: `${d.kind}, défait`,
         montant: d.amount,
@@ -368,18 +415,17 @@ export async function lireFaitSansMoi(depuis: string, moi: string): Promise<Fait
         jour: d.undone_on!,
         etudiant: nom(d),
         motif: d.undo_reason,
+        precision: ['Remise', 'Exonération', 'Bourse', 'Pénalité'].includes(d.kind) ? accordePar(d) : null,
       })),
-    ...payes
-      .filter((r) => r.approved_by !== moi)
-      .map((r) => ({
-        quoi: 'Remboursement',
-        montant: r.refund_amount,
-        qui: r.created_by_user,
-        second: r.approved_by ?? r.paid_by,
-        jour: r.paid_at!,
-        etudiant: r.student_name || r.student_id || r.person_id,
-        motif: null,
-      })),
+    ...payes.map((r) => ({
+      quoi: 'Remboursement',
+      montant: r.refund_amount,
+      qui: r.created_by_user,
+      second: r.approved_by ?? r.paid_by,
+      jour: r.paid_at!,
+      etudiant: r.student_name || r.student_id || r.person_id,
+      motif: null,
+    })),
     ...annules.map((p) => ({
       quoi: 'Paiement de candidat, annulé',
       montant: p.amount_paid,
@@ -389,7 +435,42 @@ export async function lireFaitSansMoi(depuis: string, moi: string): Promise<Fait
       etudiant: p.applicant_fee,
       motif: p.cancellation_reason,
     })),
-  ].sort((a, b) => b.jour.localeCompare(a.jour));
+    ...versements.map((v) => ({
+      quoi: v.is_unpaid ? 'Versement revenu impayé' : 'Versement annulé',
+      montant: v.amount,
+      qui: v.cancelled_by,
+      second: null,
+      jour: v.cancelled_on,
+      etudiant: frais.get(v.student_fee)?.etudiant ?? v.student_fee,
+      motif: v.cancellation_reason,
+    })),
+    ...traces.map((t) => {
+      const perdues = appliques.filter((d) => d.student_fee === t.source_name);
+      const lu = lireTrace(t.pivot_ids);
+      return {
+        quoi: 'Frais refait',
+        montant: frais.get(t.source_name)?.grand_total ?? 0,
+        qui: lu.actor || t.owner,
+        second: null,
+        jour: t.creation,
+        etudiant: frais.get(t.source_name)?.etudiant ?? t.source_name,
+        motif: lu.reason || null,
+        precision: perdues.length
+          ? `perdu avec l’ancien frais : ${perdues.map((d) => [`${d.kind} de ${francs(d.amount)}`, accordePar(d)].filter(Boolean).join(', ')).join(' ; ')}`
+          : null,
+      };
+    }),
+  ];
+  return faits
+    .filter((f) => f.qui && f.qui !== moi && !direction.has(f.second ?? ''))
+    .sort((a, b) => b.jour.localeCompare(a.jour));
+}
+function lireTrace(texte: string): { reason?: string; actor?: string } {
+  try {
+    return JSON.parse(texte) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 // ------------------------------------------------------------------ les gestes

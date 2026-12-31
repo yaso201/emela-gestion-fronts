@@ -23,8 +23,8 @@ const somme = (l: FaitSeul[]) => l.reduce((t, f) => t + f.montant, 0);
     <div>
       <h2 id="t-sans-vous">Fait sans vous, depuis {jours} jours</h2>
       <p>
-        Sous le seuil, la finance agit seule, ou à deux. Rien ici n’attend votre accord. Chaque somme est le total des
-        lignes ci-dessous.
+        Sans votre accord : sous le seuil, ou parce que la règle n’en demande pas. Ce qu’une personne de la direction a
+        approuvé n’y est pas. Chaque somme est le total des lignes ci-dessous.
       </p>
     </div>
   </div>
@@ -49,6 +49,7 @@ const somme = (l: FaitSeul[]) => l.reduce((t, f) => t + f.montant, 0);
                   <li>
                     {suivre(jour(f.jour), f.quoi, francs(f.montant), f.etudiant, f.second && `avec ${f.second}`)}
                     {f.motif && ` : « ${f.motif} »`}
+                    {f.precision && <span data-precision> ({f.precision})</span>}
                   </li>
                 ))}
               </ul>
