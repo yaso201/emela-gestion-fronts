@@ -1,9 +1,16 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import { getPayrollRuns } from '@emela/shared/rh-data';
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Archives from '../components/declarations/Archives.astro';
+import Organismes from '../components/declarations/Organismes.astro';
+import { getArchives, getObligations } from '@emela/shared/rh-data';
 
-// Les états se calculent à la demande, sur la période choisie : aucun suivi des
-// dépôts n'existe au back, la page n'en affiche donc pas.
+// Les états se calculent à la demande, sur la période choisie. Ce qui est à payer, et ce qui l'est, se lit au-dessus.
+// Chacune de ces deux lectures a ses rôles : qui ne l'a pas voit la page sans elle.
+const siPermis = <T,>(lecture: Promise<T>) =>
+  lecture.catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const)));
+const [obligations, archives] = await Promise.all([siPermis(getObligations()), siPermis(getArchives())]);
 const now = new Date();
 const moisPasse = new Date(now.getFullYear(), now.getMonth() - 1, 1);
 const triPasse = new Date(now.getFullYear(), now.getMonth() - 3, 1);
@@ -32,17 +39,6 @@ const mois = String(moisPasse.getMonth() + 1).padStart(2, '0');
 const anneeMois = String(moisPasse.getFullYear());
 const trimestre = `T${Math.floor(triPasse.getMonth() / 3) + 1}`;
 const anneeTri = String(triPasse.getFullYear());
-
-// Le back ne compte que les campagnes « Générée ». Une paie déjà transmise à la comptabilité
-// n'y est donc plus : la page le dit, au lieu de laisser croire que rien n'est dû.
-let transmises: string[] = [];
-try {
-  transmises = (await getPayrollRuns())
-    .filter((r) => r.status === 'Transmise ERPNext')
-    .map((r) => `${r.periodYear}-${String(r.periodMonth).padStart(2, '0')}`);
-} catch {
-  /* profil sans droit sur les campagnes : la phrase générale suffit */
-}
 
 // Une carte par état : `champ` = chemin de la valeur dans la réponse du serveur.
 const CARTES = [
@@ -222,6 +218,13 @@ const REGISTRES = [
       gap: var(--space-3);
       flex-wrap: wrap;
     }
+    .etats {
+      font-size: var(--text-lg);
+      margin: var(--space-8) 0 var(--space-2);
+    }
+    .sous-etats {
+      margin: 0 0 var(--space-5);
+    }
     .decl-periode {
       display: flex;
       gap: var(--space-3);
@@ -237,12 +240,17 @@ const REGISTRES = [
     <div class="rh-pagehead">
       <div>
         <h1>Déclarations &amp; états sociaux</h1><p class="sub">
-          États calculés sur les campagnes de paie au statut « Générée ». Une campagne déjà transmise à la comptabilité
-          n'y est pas comptée.
+          Ce qui est à payer à la CNSS et aux impôts, puis les états à déposer, puis le mois à garder.
         </p>
       </div>
     </div>
 
+    <Organismes lu={obligations} />
+
+    <h2 class="etats">Les états à déposer</h2>
+    <p class="bloc-note sous-etats">
+      Calculés sur les paies générées, transmises à la comptabilité ou non. Un état produit ne se dépose pas tout seul.
+    </p>
     <div class="rh-rolebar readonly" data-roles="gest_rh">
       <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
       <span>La production des états relève du responsable paie.</span>
@@ -393,9 +401,12 @@ const REGISTRES = [
         }
       </div>
     </section>
-  </main>
 
-  <script is:inline define:vars={{ transmises }}>
+    <Archives lu={archives} />
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+
+  <script is:inline>
     // États à la demande : POST /api/declarations/generate (le back garde les droits).
     // Un fichier n'est annoncé qu'une fois reçu ; une période vide n'en produit pas.
     (function () {
@@ -439,42 +450,16 @@ const REGISTRES = [
         }
       }
 
-      /** Mois de la période dont la paie est déjà transmise, donc absente du calcul. */
-      function moisTransmis(p) {
-        var tri = p.quarter ? Number(p.quarter.slice(1)) : 0;
-        return transmises
-          .filter(function (t) {
-            var mois = t.slice(5);
-            if (t.slice(0, 4) !== p.year) return false;
-            if (p.month) return mois === p.month;
-            return !tri || Math.ceil(Number(mois) / 3) === tri;
-          })
-          .map(function (t) {
-            return t.slice(5) + '/' + t.slice(0, 4);
-          });
-      }
-
       /** Calcule l'état, puis produit le fichier demandé. */
       async function produire(bouton, methode, params, format, montrer) {
         var rep = await EmelaEnvoi.envoyer(bouton, '/api/declarations/generate', { method: methode, params: params });
         if (!rep.ok) return;
         if (montrer) montrer(rep.data);
-        var absents = moisTransmis(params);
-        var manque = absents.length
-          ? ' La paie de ' + absents.join(', ') + ' est déjà transmise à la comptabilité : elle n’est pas comptée ici.'
-          : '';
         if (nombre(rep.data) === 0) {
-          EmelaEnvoi.afficherRefus(
-            bouton,
-            'Aucune campagne « Générée » sur cette période : aucun état produit.' + manque,
-          );
+          EmelaEnvoi.afficherRefus(bouton, 'Aucune paie générée sur cette période : aucun état produit.');
           return;
         }
-        if (manque) manque = 'État incomplet.' + manque;
-        if (format === 'json') {
-          if (manque) EmelaEnvoi.afficherRefus(bouton, manque);
-          return;
-        }
+        if (format === 'json') return;
         var fichier = await EmelaEnvoi.envoyer(bouton, '/api/declarations/generate', {
           method: methode,
           params: Object.assign({ output_format: format }, params),
@@ -482,7 +467,6 @@ const REGISTRES = [
         if (!fichier.ok) return;
         var recu = await telecharger(bouton, fichier.data.download_url);
         if (!recu.ok) return;
-        if (manque) EmelaEnvoi.afficherRefus(bouton, manque);
         rhToast('Fichier téléchargé', true);
       }
 
@@ -532,5 +516,9 @@ const REGISTRES = [
         });
       });
     })();
+  </script>
+
+  <script>
+    import '../components/paiement/navigateur';
   </script>
 </Layout>

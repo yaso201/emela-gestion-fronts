@@ -1,0 +1,125 @@
+---
+import Tiroir from '../paiement/Tiroir.astro';
+import { nomDuMois, quand } from '@emela/shared/rh-data';
+import type { Archives } from '@emela/shared/rh-data';
+
+// Garder le mois dix ans : ses bulletins, ses écritures et leurs pièces, en un fichier, avec une empreinte pour chacun.
+interface Props {
+  lu: Archives | 'panne' | null;
+}
+const { lu } = Astro.props;
+/** Les trois derniers mois ; les autres se déplient. */
+const MONTRES = 3;
+const route = '/api/declarations/geste';
+const json = JSON.stringify;
+const mois = (m: string) => nomDuMois({ annee: m.slice(0, 4), mois: m.slice(5, 7) });
+const taille = (octets: number) => `${Math.max(1, Math.round(octets / 1024)).toLocaleString('fr-FR')} Ko`;
+const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${encodeURIComponent(nom)}`;
+---
+
+{
+  lu !== null && (
+    <section class="rh-card bloc" aria-labelledby="archives-titre" data-archives>
+      <h2 id="archives-titre">Garder le mois dix ans</h2>
+      <p class="bloc-note seul">
+        Un mois fermé s’archive seul : bulletins, écritures, pièces. Téléchargez l’archive, et gardez-la ailleurs
+        qu’ici.
+      </p>
+      {lu === 'panne' ? (
+        <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
+      ) : (
+        [lu.rows.slice(0, MONTRES), lu.rows.slice(MONTRES)].map((rangs, avant) => {
+          const liste = (
+            <ul class="lignes">
+              {rangs.map((l) => {
+                const derniere = l.archives[0];
+                return (
+                  <li data-archive={l.month}>
+                    <span class="qui">
+                      <b>{mois(l.month)}</b>
+                      <small>
+                        {l.is_running
+                          ? 'Elle se prépare. Rechargez la page dans quelques minutes.'
+                          : derniere
+                            ? `Faite le ${quand(derniere.made_on.slice(0, 10))}, ${taille(derniere.size)}${l.archives.length > 1 ? `. ${l.archives.length} archives gardées` : ''}`
+                            : 'Pas encore d’archive'}
+                      </small>
+                    </span>
+                    {derniere && (
+                      <>
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={fichier(derniere.name)}
+                          aria-label={`Télécharger l’archive : ${mois(l.month)}`}
+                        >
+                          Télécharger
+                        </a>
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="verifier_archive"
+                          data-valeurs={json({ archive: derniere.name })}
+                          data-sujet={mois(l.month)}
+                          aria-label={`Vérifier l’archive : ${mois(l.month)}`}
+                        >
+                          Vérifier
+                        </button>
+                      </>
+                    )}
+                    {lu.can_make && !l.is_running && (
+                      <button
+                        class={`em-btn em-btn--${derniere ? 'ghost' : 'secondary'} em-btn--sm`}
+                        data-ouvre="archiver_mois"
+                        data-valeurs={json({ mois: l.month })}
+                        data-sujet={mois(l.month)}
+                        aria-label={`Préparer l’archive : ${mois(l.month)}`}
+                      >
+                        {derniere ? 'Refaire' : 'Préparer'}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          );
+          return avant ? (
+            <details class="groupe">
+              <summary>Les mois d’avant ({rangs.length})</summary>
+              {liste}
+            </details>
+          ) : (
+            liste
+          );
+        })
+      )}
+      <Tiroir geste="verifier_archive" titre="Vérifier l’archive" bouton="Vérifier" route={route}>
+        <p class="tiroir-texte">
+          Chaque fichier est relu et comparé au logiciel. Rien ne change. Cinquante bulletins : une minute au plus.
+        </p>
+      </Tiroir>
+      {lu !== 'panne' && lu.can_make && (
+        <Tiroir geste="archiver_mois" titre="Préparer l’archive du mois" bouton="Préparer" route={route}>
+          <p class="tiroir-texte">
+            Elle porte les salaires de tous : elle ne s’envoie pas par courriel. Celle d’avant, s’il y en a une, se
+            garde.
+          </p>
+        </Tiroir>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .qui b::first-letter {
+    text-transform: uppercase;
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>

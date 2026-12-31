@@ -1,0 +1,277 @@
+---
+import StatusBadge from '../StatusBadge.astro';
+import Vide from '../Vide.astro';
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Piece from '../retenues/Piece.astro';
+import { direObligation, ETAT_OBLIGATION, francs, quand } from '@emela/shared/rh-data';
+import type { Obligation, Obligations } from '@emela/shared/rh-data';
+
+// Ce que la paie et les factures ont retenu pour la CNSS et les impôts : le montant vient de la déclaration, jamais d'une saisie.
+interface Props {
+  /** `null` : ce compte ne lit pas les paiements. */
+  lu: Obligations | 'panne' | null;
+}
+const { lu } = Astro.props;
+const route = '/api/declarations/geste';
+const json = JSON.stringify;
+const lignes = lu && lu !== 'panne' ? lu.rows : [];
+const enCours = lignes.filter((o) => o.state !== 'SETTLED');
+const finies = lignes.filter((o) => o.state === 'SETTLED');
+const banques = lu && lu !== 'panne' ? lu.accounts : [];
+const paie = lu && lu !== 'panne' && lu.can_pay;
+const sujet = (o: Obligation) => `${o.label}, ${o.period_label}`;
+const quittance = (nom: string) => `/api/declarations/fichier?quoi=quittance&nom=${encodeURIComponent(nom)}`;
+/** Le montant qui compte pour cette ligne : ce qui part, ce qui reste, sinon ce qui est payé. */
+const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.paid || o.declared);
+---
+
+{
+  lu !== null && (
+    <section class="rh-card bloc" aria-labelledby="organismes-titre" data-organismes>
+      <h2 id="organismes-titre">À payer à la CNSS et aux impôts</h2>
+      <p class="bloc-note seul">
+        Le montant vient de la déclaration. L’un prépare le virement, un autre le valide. La page n’envoie rien à la
+        banque.
+      </p>
+      {lu === 'panne' && <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>}
+      {lu !== 'panne' && enCours.length === 0 && (
+        <Vide title="Tout est payé" icon="i-check">
+          Rien n’est dû, et chaque quittance est jointe.
+        </Vide>
+      )}
+      <ul class="lignes">
+        {enCours.map((o) => (
+          <li data-obligation={`${o.obligation}:${o.period}`} data-etat-obligation={o.state}>
+            <span class="qui">
+              <b>
+                {o.label}, {o.period_label}
+              </b>
+              <small>{direObligation(o)}</small>
+              {o.prepared && (
+                <small>
+                  Virement {o.prepared.reference} du {quand(o.prepared.payment_date)}, préparé par{' '}
+                  {o.prepared.is_mine ? 'vous : un autre le valide' : o.prepared.prepared_by_name}
+                  {o.prepared.stale && '. La déclaration a changé depuis : retirez-le, puis préparez-en un autre'}
+                </small>
+              )}
+              {o.carried !== 0 && <small>Un trop-payé d’avant y est déduit : {francs(-o.carried)}.</small>}
+              {o.payments.map((p) => (
+                <small data-paye={p.name}>
+                  Payé le {quand(p.payment_date)} : {francs(p.amount)}, virement {p.reference}
+                </small>
+              ))}
+            </span>
+            {somme(o) !== 0 && <span class="combien num">{francs(somme(o))}</span>}
+            <span class="etat">
+              <StatusBadge {...ETAT_OBLIGATION[o.state]} sm>
+                {ETAT_OBLIGATION[o.state].label}
+              </StatusBadge>
+              {o.can_prepare && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="preparer_organisme"
+                  data-valeurs={json({ obligation: o.obligation, periode: o.period, lu: String(o.due) })}
+                  data-textes={json({
+                    somme: francs(Math.abs(o.due)),
+                    comptes: o.accounts
+                      .filter((c) => c.due)
+                      .map((c) => `${c.name} : ${francs(c.due)}`)
+                      .join(' · '),
+                  })}
+                  data-traits={o.due < 0 ? 'recu' : 'payer'}
+                  data-sujet={sujet(o)}
+                  aria-label={`${o.due < 0 ? 'Noter le remboursement' : 'Préparer le virement'} : ${sujet(o)}`}
+                >
+                  {o.due < 0 ? 'Noter le remboursement' : 'Préparer le virement'}
+                </button>
+              )}
+              {o.can_confirm && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="valider_organisme"
+                  data-valeurs={json({ paiement: o.prepared!.name, lu: String(o.prepared!.amount) })}
+                  data-textes={json({
+                    somme: francs(Math.abs(o.prepared!.amount)),
+                    reference: o.prepared!.reference,
+                    date: quand(o.prepared!.payment_date),
+                    comptes: o.accounts
+                      .filter((c) => c.due)
+                      .map((c) => `${c.name} : ${francs(c.due)}`)
+                      .join(' · '),
+                  })}
+                  data-sujet={sujet(o)}
+                  aria-label={`Valider : ${sujet(o)}`}
+                >
+                  Valider
+                </button>
+              )}
+              {paie && o.prepared && (
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="retirer_organisme"
+                  data-valeurs={json({ paiement: o.prepared.name })}
+                  data-sujet={sujet(o)}
+                  aria-label={`Retirer le virement préparé : ${sujet(o)}`}
+                >
+                  Retirer
+                </button>
+              )}
+              {paie &&
+                o.payments
+                  .filter((p) => !p.has_receipt)
+                  .map((p) => (
+                    <>
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="joindre_quittance"
+                        data-valeurs={json({ paiement: p.name })}
+                        data-sujet={`${sujet(o)}, virement ${p.reference}`}
+                        aria-label={`Joindre la quittance : ${sujet(o)}`}
+                      >
+                        Joindre la quittance
+                      </button>
+                      {p.can_cancel && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="annuler_organisme"
+                          data-valeurs={json({ paiement: p.name })}
+                          data-sujet={`${sujet(o)}, ${francs(p.amount)}`}
+                          aria-label={`La banque l’a rejeté : ${sujet(o)}`}
+                        >
+                          La banque l’a rejeté
+                        </button>
+                      )}
+                    </>
+                  ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {finies.length > 0 && (
+        <details class="groupe" data-finies>
+          <summary>Payé, quittance jointe ({finies.length})</summary>
+          <ul class="lignes">
+            {finies.map((o) => (
+              <li>
+                <span class="qui">
+                  <b>
+                    {o.label}, {o.period_label}
+                  </b>
+                  {o.payments.map((p) => (
+                    <small>
+                      Le {quand(p.payment_date)}, quittance {p.receipt_number}{' '}
+                      <a href={quittance(p.name)} aria-label={`Lire la quittance ${p.receipt_number}`}>
+                        Lire
+                      </a>
+                    </small>
+                  ))}
+                </span>
+                <span class="combien num">{francs(o.paid)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+{
+  paie && (
+    <>
+      <Tiroir
+        geste="preparer_organisme"
+        titre="Préparer le virement"
+        sous="Un autre le validera."
+        bouton="Préparer"
+        route={route}
+      >
+        <dl class="chiffres">
+          <div>
+            <dt data-si="payer">À payer</dt>
+            <dt data-si="recu">À recevoir</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="comptes" />
+        <div class="em-field">
+          <label class="em-field-label" for="banque-organisme">
+            Compte de banque
+          </label>
+          <select
+            class="em-select"
+            id="banque-organisme"
+            name="banque"
+            data-obligatoire
+            data-libelle="le compte de banque"
+          >
+            {banques.length !== 1 && <option value="">Choisir un compte</option>}
+            {banques.map((b) => (
+              <option value={b.name}>{b.label}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="reference" libelle="Référence du virement" aide="Celle de l’ordre, ou de l’avis de la banque." />
+        <Champ nom="date" libelle="Date du virement" sorte="date" />
+      </Tiroir>
+      <Tiroir geste="valider_organisme" titre="Valider ce paiement" bouton="Valider" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Montant</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+          <div>
+            <dt>Virement</dt>
+            <dd data-dit="reference" />
+          </div>
+          <div>
+            <dt>Daté du</dt>
+            <dd class="num" data-dit="date" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="comptes" />
+        <p class="tiroir-texte">Comparez avec l’ordre de virement : même somme, même référence.</p>
+      </Tiroir>
+      <Tiroir geste="retirer_organisme" titre="Retirer le virement préparé" bouton="Retirer" route={route} defait>
+        <p class="tiroir-texte">Rien n’est écrit. La somme redevient à payer.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+      <Tiroir geste="joindre_quittance" titre="Joindre la quittance" bouton="Joindre" route={route}>
+        <Champ nom="numero" libelle="Numéro de la quittance" />
+        <Champ nom="montant" libelle="Montant écrit dessus, en francs" chiffres />
+        <Piece
+          libelle="La quittance"
+          aide="PDF ou photo, 5 Mo au plus. Elle se garde dix ans, et ne se remplace pas."
+        />
+      </Tiroir>
+      <Tiroir
+        geste="annuler_organisme"
+        titre="La banque a rejeté ce virement"
+        bouton="Annuler ce paiement"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Seulement si l’argent n’est pas parti. L’écriture s’inverse, et la somme redevient à payer.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+    </>
+  )
+}
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+  .lignes .etat {
+    flex-basis: 300px;
+  }
+</style>
