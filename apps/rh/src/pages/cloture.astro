@@ -115,7 +115,7 @@ const json = JSON.stringify;
             )}
             <div>
               <dt>{piece ? 'Effet' : 'Effet, tel que proposé'}</dt>
-              <dd>{direResultat(exercice)}</dd>
+              <dd class="effet">{direResultat(exercice)}</dd>
             </div>
           </dl>
           {exercice.lines.length === 0 && !ouvert && <p class="bloc-note">Rien n’est à porter à cette date.</p>}
@@ -211,6 +211,10 @@ const json = JSON.stringify;
   }
   .totaux-exercice {
     margin-bottom: var(--space-5);
+  }
+  .totaux-exercice .effet {
+    white-space: normal;
+    text-align: right;
   }
   .choisir {
     display: flex;

@@ -23,7 +23,7 @@ frappe.flags.mute_emails = True
 SOCIETE = frappe.defaults.get_global_default("company")
 SAISIE = "rf-g-compta@exemple.test"
 CENTRE = frappe.db.get_value("Company", SOCIETE, "cost_center")
-MARQUE = "RFG20"
+MARQUE, EXERCICE = "RFG20", "2025-2026"
 MOIS = get_first_day(add_months(today(), -1))
 
 
@@ -32,17 +32,23 @@ def compte(numero):
 
 
 # --- Ce que le passage précédent a laissé ---
+def effacer(doctype, nom):
+    for ligne in ("GL Entry", "Payment Ledger Entry"):
+        frappe.db.delete(ligne, {"voucher_no": nom})
+    for enfant in frappe.get_meta(doctype).get_table_fields():
+        frappe.db.delete(enfant.options, {"parent": nom})
+    frappe.db.delete(doctype, {"name": nom})
+
+
 for doctype, champ in (("Purchase Invoice", "bill_no"), ("Journal Entry", "cheque_no")):
     for nom in frappe.get_all(doctype, {champ: ["like", f"{MARQUE}%"]}, pluck="name"):
-        for ligne in ("GL Entry", "Payment Ledger Entry"):
-            frappe.db.delete(ligne, {"voucher_no": nom})
-        for enfant in frappe.get_meta(doctype).get_table_fields():
-            frappe.db.delete(enfant.options, {"parent": nom})
-        frappe.db.delete(doctype, {"name": nom})
-siennes = frappe.get_all("Regularisation Exercice Ligne", {"label": ["like", f"%{MARQUE}%"]}, pluck="parent")
-for nom in set(siennes):
-    frappe.db.delete("Regularisation Exercice Ligne", {"parent": nom})
-    frappe.db.delete("Regularisation Exercice", {"name": nom})
+        effacer(doctype, nom)
+if not frappe.db.exists("Fiscal Year", EXERCICE):
+    frappe.get_doc({"doctype": "Fiscal Year", "year": EXERCICE, "year_start_date": "2025-09-01", "year_end_date": "2026-08-31"}).insert(ignore_permissions=True)
+for fiche in frappe.get_all("Regularisation Exercice", {"fiscal_year": EXERCICE}, ["name", "closing_entry", "opening_entry"]):
+    for ecriture in filter(None, (fiche.closing_entry, fiche.opening_entry)):
+        effacer("Journal Entry", ecriture)
+    effacer("Regularisation Exercice", fiche.name)
 
 
 def fournisseur(nom, ifu=None):

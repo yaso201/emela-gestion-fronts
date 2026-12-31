@@ -22,6 +22,7 @@ export function direExercice(e: Exercice): string {
   if (e.closed) return 'Le dernier mois de cet exercice est fermé, sans régularisation. Rouvrez-le pour en écrire une.';
   if (!e.over)
     return `L’exercice finit le ${jour(e.closing_date)}. Ces montants sont ceux d’aujourd’hui : rien ne s’écrit encore.`;
+  if (!e.can_prepare) return 'Rien n’est encore préparé : la finance relit ces lignes, puis prépare.';
   return 'Relisez chaque ligne. Un montant que vous changez dit pourquoi.';
 }
 
