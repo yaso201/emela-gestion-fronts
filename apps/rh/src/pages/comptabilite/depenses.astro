@@ -52,10 +52,13 @@ const suivi = (p: PaiementFait) =>
     `${nomMoyen(p.way)}${p.reference && p.way !== 'especes' ? ` ${p.reference}` : ''}, le ${dateFr(p.date)}`,
     p.by && `par ${p.by}`,
     p.on_statement && `vu au relevé le ${dateFr(p.on_statement)}`,
+    p.others > 0 && `avec ${ligne(p.others, 'autre dépense', 'autres dépenses')}`,
     p.returned_on && `revenu le ${dateFr(p.returned_on)} : ${p.return_reason}`,
   ]
     .filter(Boolean)
     .join(', ');
+const annule = ({ undone: a }: PaiementFait) =>
+  a && `Annulé le ${dateFr(a.on)} par ${a.by}${a.reason ? ` : ${a.reason}` : ', au bureau'}`;
 ---
 
 <Layout title="Dépenses" page="comptabilite-depenses">
@@ -95,7 +98,7 @@ const suivi = (p: PaiementFait) =>
     {refus && <Panne refus={refus} />}
     {
       liste && (liste.count > 0 || cherche) && (
-        <form class="rh-card bloc recherche" method="POST" role="search">
+        <form class="rh-card bloc recherche" method="POST" role="search" data-cherche={cherche ? '' : undefined}>
           <div class="em-field">
             <label class="em-field-label" for="q">
               Fournisseur ou numéro de facture
@@ -115,6 +118,7 @@ const suivi = (p: PaiementFait) =>
               <p>
                 {ligne(liste.count, 'dépense')}
                 {cherche && ` pour « ${cherche} »`}
+                {cherche && liste.pages > 1 && `. Les ${liste.rows.length} premières sont ici : précisez la recherche.`}
               </p>
             </div>
             {cle === 'a-payer' && liste.count > 0 && (
@@ -190,27 +194,38 @@ const suivi = (p: PaiementFait) =>
                     </button>
                   )}
                 </div>
-                {cle === 'a-payer' && !d.can_pay && !lit && (
-                  <small class="autre">
-                    {d.is_mine ? 'Vous l’avez saisie' : 'Vous avez défait ou changé son paiement'} : une autre personne
-                    la paie. {d.who_can_pay}
+                {d.blocked && (
+                  <small class="autre" data-bloquee>
+                    {d.blocked}
                   </small>
                 )}
-                {cle === 'a-payer' && lit && <small class="autre">{d.who_can_pay}</small>}
+                {cle === 'a-payer' && !d.can_pay && !d.blocked && !lit && (
+                  <small class="autre">
+                    {d.is_mine ? 'Vous l’avez saisie' : 'Vous l’avez changée, ou vous avez défait son paiement'} : une
+                    autre personne la paie. {d.who_can_pay}
+                  </small>
+                )}
+                {cle === 'a-payer' && lit && !d.blocked && <small class="autre">{d.who_can_pay}</small>}
+                {cle === 'payees' && d.payments.every((p) => p.undone) && (
+                  <small class="autre">
+                    Soldée au bureau, sans paiement : par un avoir du fournisseur, par exemple.
+                  </small>
+                )}
                 {d.payments.length > 0 && (
                   <ul class="suivi" aria-label={`Paiements : ${d.supplier_name}`}>
                     {d.payments.map((p) => (
                       <li data-paiement={p.name}>
                         <small>
                           <span class="num">{francs(p.amount)}</span> · {suivi(p)}
+                          {p.undone && <b data-annule>{annule(p)}</b>}
                         </small>
                         {(p.can_undo || p.can_return) && (
                           <button
                             class="em-btn em-btn--ghost em-btn--sm"
                             data-ouvre="defaire_paiement"
                             data-valeurs={json({ paiement: p.name, sorte: p.way })}
-                            data-sujet={`${d.supplier_name} : ${francs(p.amount)}, ${suivi(p)}`}
-                            aria-label={`Défaire le paiement de ${francs(p.amount)} : ${d.supplier_name}`}
+                            data-sujet={`${d.supplier_name} : ${francs(p.total)}, ${suivi(p)}`}
+                            aria-label={`Défaire le paiement de ${francs(p.total)} : ${d.supplier_name}`}
                           >
                             Défaire
                           </button>
@@ -222,7 +237,7 @@ const suivi = (p: PaiementFait) =>
               </li>
             ))}
           </ul>
-          <Pages page={liste.page} pages={liste.pages} count={liste.count} de="dépenses" />
+          {!cherche && <Pages page={liste.page} pages={liste.pages} count={liste.count} de="dépenses" />}
         </section>
       )
     }
@@ -339,7 +354,7 @@ const suivi = (p: PaiementFait) =>
             </select>
           </div>
           <Champ nom="montant" libelle="Montant de la facture, en francs" chiffres />
-          <Champ nom="jour" libelle="Date de la facture" sorte="date" />
+          <Champ nom="jour" libelle="Date de la facture" sorte="date" aEcrire />
           <Champ
             nom="numero"
             libelle="Numéro de la facture"
@@ -369,6 +384,7 @@ const suivi = (p: PaiementFait) =>
               />
               <span>J’ai vérifié : ce sont deux dépenses différentes.</span>
             </label>
+            <input type="hidden" name="vues" value="0" disabled />
           </div>
         </Tiroir>
         {formulaire.can_add_supplier && (
@@ -429,7 +445,7 @@ const suivi = (p: PaiementFait) =>
             </p>
             <Champ nom="jour" libelle="Jour où il est revenu" sorte="date" />
           </div>
-          <div data-si="revenu">
+          <div data-si="revenu-banque">
             <Champ nom="reference" libelle="Référence du retour" aide="Comme la banque l’écrit sur le relevé." />
           </div>
           {formulaire.drawers && (
@@ -452,7 +468,12 @@ const suivi = (p: PaiementFait) =>
               </select>
             </div>
           )}
-          <Champ nom="motif" libelle="Pourquoi" sorte="long" />
+          <Champ
+            nom="motif"
+            libelle="Pourquoi"
+            sorte="long"
+            aide="Cette phrase reste sous la dépense : qui la paiera la lira."
+          />
         </Tiroir>
         {notes.length > 0 && (
           <Tiroir geste="payer_note" titre="Payer une note de frais" bouton="J’ai payé" route={ROUTE}>

@@ -39,8 +39,13 @@ export type PaiementFait = {
   way: Moyen | 'banque' | 'bureau';
   reference: string | null;
   date: string;
+  /** La part de cette dépense ; `total` : ce que le paiement a sorti ; `others` : les autres dépenses qu'il règle. */
   amount: number;
+  total: number;
+  others: number;
   by: string | null;
+  /** Annulé : il ne compte plus, et sa trace reste. */
+  undone: { on: string; by: string; reason: string | null } | null;
   /** Le jour où il est rapproché du relevé. */
   on_statement: string | null;
   returned_on: string | null;
@@ -66,6 +71,8 @@ export type Depense = {
   pieces: { name: string; file_name: string }[];
   payments: PaiementFait[];
   reason: { text: string; by: string } | null;
+  /** Pourquoi personne ne la paie ici, et où cela se règle. */
+  blocked: string | null;
   can_pay: boolean;
   can_drop: boolean;
   who_can_pay: string;
@@ -178,6 +185,8 @@ export type CorpsCompta = {
   precision?: string;
   avant?: string;
   confirme?: boolean;
+  /** Combien de dépenses qui se ressemblent la personne a vues, et écartées. */
+  vues?: string;
   depense?: string;
   reste?: string;
   moyen?: string;
@@ -216,7 +225,7 @@ const GESTES: Record<string, Geste> = {
         detail: c.precision,
         due_date: c.avant,
         content: c.contenu,
-        confirmed: c.confirme ? 1 : 0,
+        confirmed: c.confirme ? Math.max(Number(c.vues) || 0, 1) : 0,
       }),
   },
   payer_depense: {

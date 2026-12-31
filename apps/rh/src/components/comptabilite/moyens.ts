@@ -13,11 +13,12 @@ document.querySelectorAll<HTMLElement>('.rh-drawer').forEach((tiroir) => {
   const choix = [...tiroir.querySelectorAll<HTMLInputElement>('input[name="moyen"], input[name="devenu"]')];
   if (!choix.length) return;
   // `sorte` : ce que l'on défait était en espèces, et l'argent rentre dans un tiroir.
-  const montrer = () =>
-    montrerTraits(tiroir, [
-      TRAITS[choix.find((c) => c.checked)?.value ?? ''] ?? '',
-      JSON.parse(tiroir.dataset.valeurs ?? '{}').sorte ?? '',
-    ]);
+  const montrer = () => {
+    const trait = TRAITS[choix.find((c) => c.checked)?.value ?? ''] ?? '';
+    const sorte = JSON.parse(tiroir.dataset.valeurs ?? '{}').sorte ?? '';
+    // Des billets rapportés n'ont pas de référence.
+    montrerTraits(tiroir, [trait, sorte, trait === 'revenu' && sorte !== 'especes' ? 'revenu-banque' : '']);
+  };
   tiroir.addEventListener('ouvert', montrer);
   choix.forEach((c) => c.addEventListener('change', montrer));
 });

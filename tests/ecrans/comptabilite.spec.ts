@@ -173,6 +173,39 @@ test('[C03] qui saisit ne paie pas, ni par l’écran ni par un appel direct ; u
   await expect(comptable.getByLabel('J’ai vérifié : ce sont deux dépenses différentes.')).toBeVisible();
   expect(await solde('6052')).toBe(85_400); // E4, une seule fois
 
+  // Elle coche. Le serveur enregistre, mais la réponse se perd : elle renvoie, et la page lui montre celle qui vient de naître.
+  const tiroir = comptable.getByRole('dialog', { name: 'Saisir une dépense' });
+  const deuxieme = tiroir.getByRole('checkbox', { name: /ce sont deux dépenses différentes/ });
+  await deuxieme.check();
+  await comptable.route('**/api/comptabilite/geste', async (route) => {
+    await route.fetch();
+    await route.fulfill({ status: 502, json: { error: 'Le serveur n’a pas répondu.' } });
+  });
+  await tiroir.getByRole('button', { name: 'Enregistrer la dépense' }).click();
+  await attendreRefus(comptable, /n’a pas répondu/);
+  await comptable.unroute('**/api/comptabilite/geste');
+  await tiroir.getByRole('button', { name: 'Enregistrer la dépense' }).click();
+  await attendreRefus(comptable, /85 400 F, le 12\/06\/2026/);
+  await expect(deuxieme).not.toBeChecked();
+  expect(await solde('6052')).toBe(170_800); // deux fois 85 400, pas trois
+  // C'était bien la même : elle reprend la seconde, qui reste au dossier avec son motif.
+  await comptable.goto(`${RH}/comptabilite/depenses`);
+  await comptable.getByLabel('Fournisseur ou numéro de facture').fill('électricité');
+  await comptable.getByRole('button', { name: 'Chercher' }).click();
+  await expect(depense(comptable, 'RF-G24-')).toHaveCount(2);
+  await depense(comptable, 'Le 12/06/2026')
+    .getByRole('button', { name: /^Reprendre/ })
+    .click();
+  const annuler = comptable.getByRole('dialog', { name: 'Annuler cette dépense' });
+  await annuler.getByLabel('Pourquoi').fill('RF-G24 saisie deux fois');
+  await annuler.getByRole('button', { name: 'Annuler la dépense' }).click();
+  await attendreFait(comptable, /Dépense annulée : 85.400.F/);
+  await comptable.goto(`${RH}/comptabilite/depenses?vue=annulees`);
+  await expect(depense(comptable, 'RF-G24-Électricité').first()).toContainText(
+    'Annulée par Rf-g Comptable : RF-G24 saisie deux fois',
+  );
+  expect(await soldes('6052', '4011')).toEqual({ '6052': 85_400, '4011': -85_400 });
+
   const [{ name }] = await base.liste('Purchase Invoice', { supplier: 'RF-G24-Électricité', docstatus: 1 });
   const [{ name: banque }] = await base.liste('Account', { account_number: '5211' });
   const paiement = {
@@ -258,24 +291,32 @@ test('[C03] un fournisseur neuf, et une dépense payée en deux fois ; un chèqu
   await attendreFait(chef, /Paiement annulé : 20.000.F/);
   expect(await soldes('4011', '5211')).toEqual({ '4011': -42_500, '5211': 814_600 });
 
-  // Payée par virement, que la banque rend deux jours après : l'argent rentre, la dépense est de nouveau à payer.
-  await payer(chef, {
-    fournisseur: 'RF-G24-Papeterie',
-    moyen: 'Par virement',
-    jour: '2026-06-20',
-    reference: 'RF-G24-VE-2001',
-  });
-  await attendreFait(chef, /Dépense payée : 42.500.F/);
+  // Qui la paiera lit qu'elle a déjà été payée une fois, et pourquoi cela ne compte plus.
+  await comptable.reload();
+  await expect(depense(comptable, 'RF-G24-Papeterie').locator('[data-annule]')).toContainText(
+    /^Annulé le .* par Rf-g Chef comptable : RF-G24 chèque resté au tiroir$/,
+  );
+
+  // Deux onglets la paient au même instant : un seul virement part.
+  const [papier] = await base.liste('Purchase Invoice', { supplier: 'RF-G24-Papeterie', docstatus: 1 });
+  const [{ name: banque }] = await base.liste('Account', { account_number: '5211' });
+  const virement = {
+    geste: 'payer_depense', depense: papier.name, reste: '42500', montant: '42500', moyen: 'virement', banque, reference: 'RF-G24-VE-2001', jour: '2026-06-20',
+  }; // prettier-ignore
+  const deux = await Promise.all([1, 2].map(() => demander(chef, '/api/comptabilite/geste', virement)));
+  expect(deux.map((d) => d.status).sort()).toEqual([200, 400]);
+  expect(deux.find((d) => d.status === 400)!.corps).toContain("n'est plus à payer");
   expect(await soldes('4011', '5211')).toEqual({ '4011': 0, '5211': 772_100 }); // 814 600 − 42 500
+  // La banque rend le virement deux jours après : l'argent rentre, la dépense est de nouveau à payer.
   // Qui écrit le retour ne paie plus la dépense : celle qui l'a saisie l'écrit, et le chef la paiera de nouveau.
   await comptable.goto(`${RH}/comptabilite/depenses?vue=payees`);
   await defaire(comptable, 'Il est revenu', 'RF-G24 compte clos', ['2026-06-22', 'RF-G24-RET-1']);
   await attendreFait(comptable, /Retour écrit au 22\/06\/2026 : 42.500.F/);
   expect(await soldes('4011', '5211')).toEqual({ '4011': -42_500, '5211': 814_600 });
   await chef.goto(`${RH}/comptabilite/depenses`);
-  await expect(depense(chef, 'RF-G24-Papeterie').locator('[data-paiement]')).toContainText(
-    'revenu le 22/06/2026 : RF-G24 compte clos',
-  );
+  await expect(
+    depense(chef, 'RF-G24-Papeterie').locator('[data-paiement]').filter({ hasText: 'Virement' }),
+  ).toContainText('revenu le 22/06/2026 : RF-G24 compte clos');
 });
 
 test('[C10] un mois se ferme dans l’ordre, par le chef comptable, et une autre personne le rouvre avec un motif', async ({

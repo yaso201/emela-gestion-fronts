@@ -11,6 +11,21 @@ if (objet && nature) {
   objet.addEventListener('change', montrer);
   document.getElementById('t-saisir_depense')!.addEventListener('ouvert', montrer);
 }
+// Chaque refus montre une dépense de plus qui ressemble : la case ne vaut que pour celles que l'on a vues.
+const saisie = document.getElementById('t-saisir_depense');
+const vues = saisie?.querySelector<HTMLInputElement>('[name="vues"]');
+if (saisie && vues) {
+  const recompter = () => (vues.value = '0');
+  saisie.addEventListener('ouvert', recompter);
+  saisie.addEventListener('repondu', (e) => {
+    if ((e as CustomEvent).detail?.data?.type !== 'LookAlikeError') return;
+    vues.value = String(Number(vues.value) + 1);
+    saisie.querySelector<HTMLInputElement>('[name="confirme"]')!.checked = false;
+  });
+  saisie.addEventListener('input', (e) => {
+    if ('redemande' in (e.target as HTMLElement).dataset) recompter();
+  });
+}
 // Une autre somme, un autre numéro, un autre jour : ce n'est plus la même ressemblance, elle se redemande.
 for (const nom of ['montant', 'numero', 'jour'])
   document.querySelector<HTMLElement>(`#t-saisir_depense [name="${nom}"]`)?.setAttribute('data-redemande', '');
@@ -21,3 +36,5 @@ if (new URLSearchParams(location.search).has('saisir')) {
     once: true,
   });
 }
+// Arrivée par une recherche : la page se recharge après un geste sans demander « renvoyer le formulaire ? ».
+if (document.querySelector('[data-cherche]')) history.replaceState(null, '', location.href);
