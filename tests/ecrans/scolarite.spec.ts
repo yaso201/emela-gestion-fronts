@@ -993,6 +993,17 @@ test('un étudiant a un nom : écrit d’après sa carte, sans la copier, et ses
   await expect(page.locator('[data-homonymes]')).toContainText(/3 personnes portent ce nom.*ETU-RFG-14.*05\/03\/2004/s);
   expect(await identite('16')).toMatchObject({ is_named: true, is_confirmed: false, date_of_birth: '2005-07-01' });
 
+  // À la recherche, la date de naissance ne paraît qu'entre homonymes.
+  await page.goto(`${RH}/scolarite`);
+  await page.getByLabel('Matricule, nom ou téléphone').fill('Rf-g Homonyme');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-etudiant="ETU-RFG-15"]')).toContainText('naissance le 20/11/2006');
+  await expect(page.locator('[data-meme-nom]')).toBeVisible();
+  await page.getByLabel('Matricule, nom ou téléphone').fill('Rf-g Repris');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-etudiant="ETU-RFG-18"]')).toBeVisible();
+  await expect(page.locator('[data-etudiant]').filter({ hasText: 'naissance' })).toHaveCount(0);
+
   // Ce que le campus a dit ne se corrige pas d'ici.
   await page.goto(RH + compteDe('01'));
   await expect(page.getByRole('button', { name: /son nom$/ })).toHaveCount(0);
