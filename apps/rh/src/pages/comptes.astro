@@ -36,8 +36,11 @@ if (repere)
 const ROUTE = '/api/comptes/geste';
 const json = JSON.stringify;
 const reste = (sans: string) => direReste(compte!.roles.map((m) => m.role).filter((r) => r !== sans));
+/** Le serveur écrit l’apostrophe droite. */
+const ecrire = (t: string) => t.replace(/'/g, '’');
+const enTete = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const enSuspens = compte?.remains.length
-  ? `Il lui reste : ${compte.remains.map((r) => `${r.count} ${r.what}`).join(' ; ')}. Rien n’est donné à un autre : voyez qui prend la suite.`
+  ? `Il lui reste : ${compte.remains.map((r) => `${ecrire(r.what)} (${r.count})`).join(' ; ')}. Rien n’est donné à un autre : voyez qui prend la suite.`
   : '';
 const base = compte && { compte: compte.user };
 ---
@@ -150,7 +153,7 @@ const base = compte && { compte: compte.user };
                     <li data-reste>
                       <span class="qui">
                         <b>
-                          {r.count} {r.what}
+                          {enTete(ecrire(r.what))} : {r.count}
                         </b>
                         <small>
                           {r.others
@@ -279,6 +282,9 @@ const base = compte && { compte: compte.user };
   .chercher .em-field {
     flex: 1 1 240px;
     margin: 0;
+  }
+  [data-compte] > .bloc-note {
+    margin-bottom: var(--space-4);
   }
   .dit-fort {
     font-weight: 600;
