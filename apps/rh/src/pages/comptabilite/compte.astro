@@ -1,0 +1,166 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import ChoixPeriode from '../../components/comptabilite/ChoixPeriode.astro';
+import Emporter from '../../components/comptabilite/Emporter.astro';
+import Lectures from '../../components/comptabilite/Lectures.astro';
+import { direPanne } from '../../components/comptabilite/lire';
+import { lirePeriode } from '../../components/comptabilite/periode';
+import type { Periode } from '../../components/comptabilite/periode';
+import { pageDemandee } from '../../components/scolarite/lire';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import { ligne, lireExercices, lireGrandLivre } from '@emela/shared/comptabilite';
+import type { Exercice, GrandLivre } from '@emela/shared/comptabilite';
+
+const compte = (Astro.url.searchParams.get('compte') ?? '').trim().slice(0, 140);
+const page = pageDemandee(Astro.url);
+let exercices: Exercice[] = [];
+let periode: Periode | null = null;
+let livre: GrandLivre | null = null;
+let refus = '';
+try {
+  exercices = await lireExercices();
+  periode = lirePeriode(Astro.url, exercices);
+  if (periode && compte) livre = await lireGrandLivre(compte, periode, page);
+} catch (e) {
+  refus = direPanne(e, 'compte');
+}
+const montant = (n: number) => (n ? francs(n) : '');
+---
+
+<Layout title="Un compte" page="comptabilite-etats">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Un compte, écriture par écriture</h1>
+        <p class="sub">
+          Ce qui est entré dans un compte et ce qui en est sorti, dans l’ordre. Un solde négatif est du côté du crédit.
+        </p>
+      </div>
+    </div>
+    <Lectures ici="compte" periode={periode} />
+    {
+      periode && (
+        <ChoixPeriode exercices={exercices} periode={periode}>
+          <div class="em-field">
+            <label class="em-field-label" for="compte">
+              Numéro du compte
+            </label>
+            <input class="em-input" id="compte" name="compte" value={compte} autocomplete="off" required />
+          </div>
+        </ChoixPeriode>
+      )
+    }
+    {refus && <Panne refus={refus} />}
+    {
+      periode && !compte && (
+        <section class="rh-card bloc">
+          <Vide title="Quel compte ?" icon="i-search">
+            Écrivez son numéro : 5211 pour la banque, 5711 pour la caisse.{' '}
+            <a href="/comptabilite/plan">Chercher un numéro dans le plan comptable</a>
+          </Vide>
+        </section>
+      )
+    }
+    {
+      livre && (
+        <section class="rh-card bloc" aria-labelledby="livre-titre" data-livre={livre.number}>
+          <div class="bloc-tete">
+            <div>
+              <h2 id="livre-titre">
+                {livre.number} {livre.name}
+              </h2>
+              <p>
+                {livre.company}. Du {dateFr(livre.from_date)} au {dateFr(livre.to_date)},{' '}
+                {ligne(livre.count, 'écriture')}.
+              </p>
+            </div>
+          </div>
+          <dl class="sommes compta-soldes">
+            <div>
+              <dt>Solde au début</dt>
+              <dd class="num" data-somme="debut">
+                {francs(livre.opening)}
+              </dd>
+            </div>
+            <div>
+              <dt>Entré au débit</dt>
+              <dd class="num" data-somme="debit">
+                {francs(livre.debit)}
+              </dd>
+            </div>
+            <div>
+              <dt>Sorti au crédit</dt>
+              <dd class="num" data-somme="credit">
+                {francs(livre.credit)}
+              </dd>
+            </div>
+            <div>
+              <dt>Solde à la fin</dt>
+              <dd class="num" data-somme="fin">
+                {francs(livre.closing)}
+              </dd>
+            </div>
+          </dl>
+          {livre.count > 0 ? (
+            <div class="compta-tableau" tabindex="0" role="region" aria-label="Tableau : les écritures">
+              <table class="em-table em-table--dense">
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Quoi</th>
+                    <th scope="col">En face</th>
+                    <th scope="col" class="em-cell-num">
+                      Débit
+                    </th>
+                    <th scope="col" class="em-cell-num">
+                      Crédit
+                    </th>
+                    <th scope="col" class="em-cell-num">
+                      Solde
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {livre.rows.map((r) => (
+                    <tr data-ecriture={r.piece}>
+                      <td>{dateFr(r.day)}</td>
+                      <td>
+                        {r.text || r.kind}
+                        <small>
+                          {r.text ? `${r.kind} ` : ''}
+                          {r.piece}
+                        </small>
+                      </td>
+                      <td>{r.against}</td>
+                      <td class="em-cell-num">{montant(r.debit)}</td>
+                      <td class="em-cell-num">{montant(r.credit)}</td>
+                      <td class="em-cell-num">{francs(r.balance)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="tiroir-texte">Aucune écriture sur cette période.</p>
+          )}
+          <Pages page={livre.page} pages={livre.pages} count={livre.count} de="écritures" />
+          <Emporter
+            document={{ etat: 'grand-livre', compte: livre.number || compte, du: periode!.du, au: periode!.au }}
+          />
+          {livre.pages > 1 && (
+            <p class="bloc-note">
+              Le tableur contient toutes les écritures ; la page imprimée, les cent que vous voyez.
+            </p>
+          )}
+        </section>
+      )
+    }
+  </main>
+</Layout>

@@ -82,10 +82,15 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
               <p>
                 {banque.received > 0 && `${francs(banque.received)} reçus. `}
                 {banque.spent > 0 && `${francs(banque.spent)} sortis. `}
+                {banque.waiting > 0 &&
+                  `${ligne(banque.waiting, 'est expliquée et attend', 'sont expliquées et attendent')} une autre personne. `}
                 {banque.last_day
                   ? `Dernière ligne lue : le ${dateFr(banque.last_day)}.`
                   : 'Aucun relevé n’a encore été lu.'}
               </p>
+              <a class="em-btn em-btn--secondary em-btn--sm" href="/comptabilite/banque">
+                {lit ? 'Voir la banque' : banque.count ? 'Leur donner une explication' : 'Lire un relevé'}
+              </a>
             </section>
             <section class="rh-card bloc" aria-labelledby="a-mois" data-attente="mois">
               <h2 id="a-mois">Mois à fermer</h2>
@@ -119,6 +124,9 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
                   </li>
                 ))}
               </ul>
+              <a class="em-btn em-btn--secondary em-btn--sm" href="/comptabilite/echeances">
+                Toutes les échéances
+              </a>
             </section>
           </div>
         </>

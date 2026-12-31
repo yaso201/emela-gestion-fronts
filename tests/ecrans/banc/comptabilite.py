@@ -4,8 +4,8 @@ Depuis le dossier `sites` du bench, après `donnees.py` :
     ../env/bin/python <dépôt>/tests/ecrans/banc/comptabilite.py gestion-dev
 
 Le mois est juin 2026, dans un exercice que rien d'autre n'emploie (2025-2026) : les montants des parcours sont ceux du
-corpus, gestion/G24/MOIS-FICTIF.md, comptés à la main. Relancé, le script efface ce qui porte « RF-G24- » et refait le matin
-du 1er juin. Tout est fictif.
+corpus, gestion/G24/MOIS-FICTIF.md, comptés à la main. Un étudiant à part verse au guichet, aujourd'hui. Relancé, le script efface ce
+qui porte « RF-G24- » et refait le matin du 1er juin. Tout est fictif.
 """
 
 import sys
@@ -60,6 +60,14 @@ for periode in noms("Accounting Period", company=SOCIETE, start_date=["between",
     frappe.db.delete("Closed Document", {"parent": periode})
     frappe.db.delete("Accounting Period", {"name": periode})
 frappe.db.delete("Cloture Mensuelle", {"company": SOCIETE, "period": ["in", MOIS]})
+frais = noms("Student Fee", student_id=["like", SIEN]) or ["—"]
+versements = noms("Student Fee Payment", student_fee=["in", frais])
+effacer("Journal Entry", [e for v in versements for e in noms("Journal Entry", cheque_no=["like", f"%{v}%"])], "Journal Entry Account")
+frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais]})
+frappe.db.delete("Student Fee Payment", {"name": ["in", versements or ["—"]]})
+frappe.db.delete("Student Fee", {"name": ["in", frais]})
+frappe.db.delete("Integration Log", {"source_name": ["in", [*frais, *versements]]})
+frappe.db.delete("Integration Log", {"pivot_ids": ["like", "%RF-G24-%"]})
 
 # --- L'exercice et le matin du 1er juin ---
 if not frappe.db.exists("Fiscal Year", EXERCICE):
@@ -70,7 +78,7 @@ def compte(numero):
     return frappe.db.get_value("Account", {"company": SOCIETE, "account_number": numero, "is_group": 0})
 
 
-def ecrire(jour, libelle, reference=None, **montants):
+def ecrire(jour, libelle, reference=None, ouverture=False, **montants):
     from university_finance.api.expense_payment import server_pays
 
     doc = frappe.get_doc({
@@ -78,15 +86,15 @@ def ecrire(jour, libelle, reference=None, **montants):
         "cheque_no": reference, "cheque_date": jour if reference else None, "accounts": [
             {"account": compte(numero.strip("c")), "debit_in_account_currency": max(montant, 0), "credit_in_account_currency": max(-montant, 0)}
             for numero, montant in montants.items()]})
-    if doc.meta.has_field("cash_drawer"):   # la caisse d'ouverture n'est pas celle d'une personne
-        doc.is_opening = "Yes"
+    doc.is_opening = "Yes" if ouverture else "No"   # un solde d'ouverture est d'avant le premier relevé
     doc.insert(ignore_permissions=True)
     with server_pays():
         doc.submit()
 
 
-ecrire("2026-05-31", "Ouverture", c5211=4000000, c5711=20000, c1013=-4020000)
+ecrire("2026-05-31", "Ouverture", ouverture=True, c5211=4000000, c5711=20000, c1013=-4020000)
 ecrire("2026-06-03", "E1 Scolarités reçues par virement", "RF-G24-VR-0301", c5211=1500000, c7066=-1500000)
+ecrire("2026-06-18", "E6 Retrait mis dans la caisse", "RF-G24-RG-1802", c5711=50000, c5211=-50000)
 
 # Deux fournisseurs que la maison connaît ; le troisième s'ajoute à l'écran.
 for nom in ("RF-G24-Bailleur", "RF-G24-Électricité"):
@@ -94,5 +102,24 @@ for nom in ("RF-G24-Bailleur", "RF-G24-Électricité"):
                     "supplier_group": frappe.db.get_value("Supplier Group", {"is_group": 0})}).insert(ignore_permissions=True)
 if not frappe.db.exists("Bank Account", {"account": compte("5211"), "is_company_account": 1}):
     sys.exit("Il manque le compte de banque de l'université : passez d'abord donnees.py.")
+
+# --- Un étudiant, sa scolarité et ses droits d'inscription, dans une filière que rien d'autre n'emploie ---
+from university_finance.api import fee_lifecycle  # noqa: E402
+from university_finance.api.student_fees import create_student_fee  # noqa: E402
+
+fee_lifecycle._enqueue_fee_sync = lambda *a, **k: None  # le campus n'est pas de ces parcours
+FILIERE, ANNEE = "RFG24", "2026-2027"
+for doctype, cle, champs in (
+        ("UF Program Ref", {"program_code": FILIERE}, {"program_name": "Comptabilité, essai"}),
+        ("Finance Parameter", {"parameter_key": f"FINANCE.FEE.SCHEDULE.{ANNEE}"}, {
+            "parameter_value": "30@2027-01-31; 40@2027-03-31; 30@2027-05-31", "effective_from": "2026-01-01", "is_active": 1}),
+        ("Fee Tariff", {"program": FILIERE, "academic_year": ANNEE}, {
+            "effective_from": "2026-01-01", "registration_fee": 50_000, "tuition_fee": 600_000, "is_active": 1}),
+        ("UF Person", {"person_id": "PERS-98001"}, {"first_name": "Essai", "last_name": "Rf-g Comptabilité", "financial_person_status": "student"})):
+    if not frappe.db.exists(doctype, cle):
+        frappe.get_doc({"doctype": doctype, **cle, **champs}).insert(ignore_permissions=True)
+rendu = create_student_fee(student_id="RF-G24-ETU", person_id="PERS-98001", program=FILIERE, academic_year=ANNEE)
+if rendu.get("status") != "success":
+    sys.exit(f"L'étudiant : {rendu}")
 frappe.db.commit()
 print(f"{SITE} : le mois fictif est au matin du 1er juin 2026.")

@@ -32,7 +32,7 @@ type Reglage = { vers?: string; texte: string };
 const PAIE: Reglage = { vers: '/paie/controle', texte: 'Voir le contrôle de la paie' };
 const VACATAIRES: Reglage = { vers: '/paiement/vacataires', texte: 'Voir les notes de vacataires' };
 const A_TRAITER: Reglage = { vers: '/scolarite/a-traiter', texte: 'Voir ce que la scolarité doit traiter' };
-const BANQUE: Reglage = { texte: 'Le rapprochement se fait au bureau : demandez au chef comptable.' };
+const BANQUE: Reglage = { vers: '/comptabilite/banque', texte: 'Donner une explication à chaque ligne du relevé' };
 const REGLAGES: Record<string, Reglage> = {
   MONTH_NOT_OVER: { texte: 'Le mois se ferme à partir du premier jour du mois suivant.' },
   DRAFT: { texte: 'Ces pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.' },
@@ -47,10 +47,11 @@ const REGLAGES: Record<string, Reglage> = {
   DEPRECIATION_LATE: {
     texte: 'Le serveur passe les amortissements chaque nuit. S’ils manquent encore demain, prévenez l’administrateur.',
   },
-  STATEMENTS_WRONG: {
-    texte: 'Un état ne tombe pas juste : le chef comptable le lit au bureau, et corrige l’écriture.',
+  STATEMENTS_WRONG: { vers: '/comptabilite/etats?etat=balance', texte: 'Lire les états, et ce qu’ils disent dessous' },
+  BANK_ENTRY_NOT_CLEARED: {
+    vers: '/comptabilite/banque?vue=pas-encore-vues',
+    texte: 'Voir ce que la banque n’a pas encore montré',
   },
-  BANK_ENTRY_NOT_CLEARED: BANQUE,
   STATEMENT_LINE_UNEXPLAINED: BANQUE,
   ORDER_NOT_SETTLED: { vers: '/paiement', texte: 'Voir les ordres de virement' },
   ACOMPTE_NOT_WITHHELD: { vers: '/paiement/acomptes', texte: 'Voir les acomptes' },
@@ -73,6 +74,15 @@ export const reglageDe = (
 };
 
 // ------------------------------------------------------------------ ce que le serveur a fait, ce qu'il a refusé
+
+/** Le serveur nomme qui peut payer ; ici, ces personnes valident. */
+export const quiValide = (phrase: string): string => phrase.replace(/^Peuvent payer/, 'Peuvent la valider');
+/** Pourquoi la page propose cette écriture pour cette ligne. */
+export const POURQUOI = {
+  sure: { label: 'Même numéro', variant: 'success' },
+  likely: { label: 'Même montant, dates proches', variant: 'info' },
+  amount: { label: 'Même numéro, autre montant', variant: 'warning' },
+} as const;
 
 export type FaitDit = { dit: string; suite?: string };
 const jourDit = (c: CorpsCompta) => dateFr(c.jour);
@@ -108,6 +118,30 @@ export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta
       return { dit: `${rep.label} est fermé.` };
     case 'rouvrir_mois':
       return { dit: `${rep.label} est rouvert.` };
+    case 'ecrire_releve':
+      return {
+        dit: `${ligne(rep.written, 'ligne lue', 'lignes lues')}.`,
+        suite: rep.written ? 'Le relevé est lu. Donnez maintenant une explication à chaque ligne.' : undefined,
+      };
+    case 'rapprocher_ligne':
+      return {
+        dit:
+          rep.left > 0
+            ? `${francs(rep.matched)} rapprochés. Il reste ${francs(rep.left)} à expliquer sur cette ligne.`
+            : `Ligne rapprochée : ${francs(rep.matched)}.`,
+      };
+    case 'separer_ligne':
+    case 'reprendre_explication':
+      return { dit: `La ligne est de nouveau à expliquer : ${francs(rep.left)}.` };
+    case 'expliquer_ligne':
+      return rep.pending
+        ? {
+            dit: `Explication écrite : ${francs(rep.amount)}.`,
+            suite: `Explication écrite : ${francs(rep.amount)}, au ${dateFr(rep.day)}. De l’argent est sorti : une autre personne la valide. ${quiValide(rep.who_can)}`,
+          }
+        : { dit: `Ligne expliquée : ${francs(rep.amount)}, au ${dateFr(rep.day)}.` };
+    case 'valider_explication':
+      return { dit: `Explication validée : ${francs(rep.amount)}.` };
     default:
       return { dit: 'C’est fait.' };
   }

@@ -4,6 +4,7 @@
    Aucun montant n'est refait ici : ce qui s'affiche est ce que le serveur rend. Qui peut quoi, c'est le serveur aussi.
    ============================================================ */
 import { method, writeMethod } from '../rh/client/frappe';
+import { GESTES_BANQUE } from './banque';
 
 const API = 'university_finance.api';
 const BUREAU = `${API}.expense_desk`;
@@ -25,7 +26,15 @@ export type Accueil = {
   today: string;
   expenses: { count: number; total: number; mine: number; late: number; oldest: string | null };
   claims: { count: number; total: number };
-  bank: { count: number; received: number; spent: number; oldest: string | null; last_day: string | null };
+  /** `waiting` : les lignes expliquées qu'une autre personne doit valider. */
+  bank: {
+    waiting: number;
+    count: number;
+    received: number;
+    spent: number;
+    oldest: string | null;
+    last_day: string | null;
+  };
   month: { month: string; label: string; others: number } | null;
   deadlines: Echeance[];
 };
@@ -203,15 +212,21 @@ export type CorpsCompta = {
   note?: string;
   mois?: string;
   lu?: string;
+  /** Une ligne du relevé, et les écritures qu'on lui donne : `[{doctype, name}]`, en texte. */
+  ligne?: string;
+  pieces?: string;
+  /** L'empreinte du relevé que la personne a vu. */
+  empreinte?: string;
   /** Le fichier, en base64. */
   contenu?: string;
 };
 export type ReponseCompta = Record<string, any>;
-type Geste = { exige: (keyof CorpsCompta)[]; faire: (c: CorpsCompta) => Promise<ReponseCompta> };
+export type Geste = { exige: (keyof CorpsCompta)[]; faire: (c: CorpsCompta) => Promise<ReponseCompta> };
 /** Le compte d'où part l'argent : une caisse pour des espèces, une banque sinon. */
 const compteDe = (c: CorpsCompta) => (c.moyen === 'especes' ? c.caisse : c.banque);
 
 const GESTES: Record<string, Geste> = {
+  ...GESTES_BANQUE,
   saisir_depense: {
     exige: ['fournisseur', 'objet', 'montant', 'jour', 'contenu'],
     faire: (c) =>

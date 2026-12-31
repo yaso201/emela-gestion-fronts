@@ -74,6 +74,11 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/comptabilite': COMPTABILITE,
   '/comptabilite/depenses': COMPTABILITE,
   '/comptabilite/mois': COMPTABILITE,
+  '/comptabilite/banque': COMPTABILITE,
+  '/comptabilite/etats': COMPTABILITE,
+  '/comptabilite/compte': COMPTABILITE,
+  '/comptabilite/plan': COMPTABILITE,
+  '/comptabilite/echeances': COMPTABILITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -134,6 +139,9 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/scolarite/geste': ['finance', 'dir'],
   '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
   '/api/comptabilite/piece': COMPTABILITE,
+  '/api/comptabilite/releve': ['finance'],
+  '/api/comptabilite/classeur': COMPTABILITE,
+  '/api/comptabilite/ecritures': COMPTABILITE,
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
