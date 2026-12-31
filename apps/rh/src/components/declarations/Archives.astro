@@ -1,14 +1,16 @@
 ---
 import { nomDuMois, quand } from '@emela/shared/rh-data';
-import type { Archives } from '@emela/shared/rh-data';
+import type { Archives, SorteArchive } from '@emela/shared/rh-data';
 
 // Garder le mois dix ans : ses bulletins, ses écritures et leurs pièces, en un fichier, avec une empreinte pour chacun.
 interface Props {
   lu: Archives | 'panne' | null;
 }
 const { lu } = Astro.props;
+const SORTE: Record<SorteArchive, string> = { paie: 'la paie', comptabilite: 'la comptabilité' };
+const rangees = lu && lu !== 'panne' ? lu.rows : [];
 /** Les trois derniers mois ; les autres se déplient. */
-const MONTRES = 3;
+const montres = [...new Set(rangees.map((l) => l.month))].slice(0, 3);
 const json = JSON.stringify;
 const mois = (m: string) => nomDuMois({ annee: m.slice(0, 4), mois: m.slice(5, 7) });
 const taille = (octets: number) => `${Math.max(1, Math.round(octets / 1024)).toLocaleString('fr-FR')} Ko`;
@@ -20,74 +22,76 @@ const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${e
     <section class="rh-card bloc" aria-labelledby="archives-titre" data-archives>
       <h2 id="archives-titre">Garder le mois dix ans</h2>
       <p class="bloc-note seul">
-        Un mois fermé s’archive seul : bulletins, écritures, pièces. Téléchargez l’archive, et gardez-la ailleurs
-        qu’ici.
+        Un mois fermé s’archive seul, en deux fichiers : la paie, et la comptabilité. Vous voyez ici ceux que vous
+        pouvez lire. Téléchargez, et gardez la copie ailleurs qu’ici. Chaque téléchargement se note.
       </p>
       {lu === 'panne' ? (
         <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
       ) : (
-        [lu.rows.slice(0, MONTRES), lu.rows.slice(MONTRES)].map((rangs, avant) => {
-          const liste = (
-            <ul class="lignes">
-              {rangs.map((l) => {
-                const derniere = l.archives[0];
-                return (
-                  <li data-archive={l.month}>
-                    <span class="qui">
-                      <b>{mois(l.month)}</b>
-                      <small>
-                        {l.is_running
-                          ? 'Elle se prépare. Rechargez la page dans quelques minutes.'
-                          : derniere
-                            ? `Faite le ${quand(derniere.made_on.slice(0, 10))}, ${taille(derniere.size)}${l.archives.length > 1 ? `. ${l.archives.length} archives gardées` : ''}`
-                            : 'Pas encore d’archive'}
-                      </small>
-                    </span>
-                    {derniere && (
-                      <>
-                        <a
-                          class="em-btn em-btn--secondary em-btn--sm"
-                          href={fichier(derniere.name)}
-                          aria-label={`Télécharger l’archive : ${mois(l.month)}`}
-                        >
-                          Télécharger
-                        </a>
+        [true, false]
+          .map((avant) => rangees.filter((l) => montres.includes(l.month) === avant))
+          .map((rangs, avant) => {
+            const liste = (
+              <ul class="lignes">
+                {rangs.map((l) => {
+                  const derniere = l.archives[0];
+                  return (
+                    <li data-archive={`${l.kind}:${l.month}`}>
+                      <span class="qui">
+                        <b>{mois(l.month)}</b> · {SORTE[l.kind]}
+                        <small>
+                          {l.is_running
+                            ? 'Elle se prépare. Rechargez la page dans quelques minutes.'
+                            : derniere
+                              ? `Faite le ${quand(derniere.made_on.slice(0, 10))}, ${taille(derniere.size)}${l.archives.length > 1 ? `. ${l.archives.length} archives gardées` : ''}`
+                              : 'Pas encore d’archive'}
+                        </small>
+                      </span>
+                      {derniere && (
+                        <>
+                          <a
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            href={fichier(derniere.name)}
+                            aria-label={`Télécharger l’archive : ${mois(l.month)}, ${SORTE[l.kind]}`}
+                          >
+                            Télécharger
+                          </a>
+                          <button
+                            class="em-btn em-btn--ghost em-btn--sm"
+                            data-ouvre="verifier_archive"
+                            data-valeurs={json({ archive: derniere.name })}
+                            data-sujet={`${mois(l.month)}, ${SORTE[l.kind]}`}
+                            aria-label={`Vérifier l’archive : ${mois(l.month)}, ${SORTE[l.kind]}`}
+                          >
+                            Vérifier
+                          </button>
+                        </>
+                      )}
+                      {l.can_make && !l.is_running && (
                         <button
-                          class="em-btn em-btn--ghost em-btn--sm"
-                          data-ouvre="verifier_archive"
-                          data-valeurs={json({ archive: derniere.name })}
-                          data-sujet={mois(l.month)}
-                          aria-label={`Vérifier l’archive : ${mois(l.month)}`}
+                          class={`em-btn em-btn--${derniere ? 'ghost' : 'secondary'} em-btn--sm`}
+                          data-ouvre="archiver_mois"
+                          data-valeurs={json({ mois: l.month, sorte: l.kind })}
+                          data-sujet={`${mois(l.month)}, ${SORTE[l.kind]}`}
+                          aria-label={`Préparer l’archive : ${mois(l.month)}, ${SORTE[l.kind]}`}
                         >
-                          Vérifier
+                          {derniere ? 'Refaire' : 'Préparer'}
                         </button>
-                      </>
-                    )}
-                    {lu.can_make && !l.is_running && (
-                      <button
-                        class={`em-btn em-btn--${derniere ? 'ghost' : 'secondary'} em-btn--sm`}
-                        data-ouvre="archiver_mois"
-                        data-valeurs={json({ mois: l.month })}
-                        data-sujet={mois(l.month)}
-                        aria-label={`Préparer l’archive : ${mois(l.month)}`}
-                      >
-                        {derniere ? 'Refaire' : 'Préparer'}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          );
-          return avant ? (
-            <details class="groupe">
-              <summary>Les mois d’avant ({rangs.length})</summary>
-              {liste}
-            </details>
-          ) : (
-            liste
-          );
-        })
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            );
+            return avant ? (
+              <details class="groupe">
+                <summary>Les mois d’avant</summary>
+                {liste}
+              </details>
+            ) : (
+              liste
+            );
+          })
       )}
     </section>
   )
