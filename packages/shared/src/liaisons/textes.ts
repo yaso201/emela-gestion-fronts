@@ -7,6 +7,7 @@ export const COTE: Record<Cote, string> = { campus: 'Le campus', admission: 'L�
 export const APPORT: Record<string, string> = {
   inscriptions: 'Inscriptions',
   abandons: 'Abandons',
+  heures: 'Heures des vacataires',
   paiements: 'Paiements des candidats',
   droits: 'Droits à payer',
   dossiers: 'Dossiers admis',
@@ -18,6 +19,7 @@ export const APPORT: Record<string, string> = {
 const UN: Record<string, string> = {
   inscriptions: 'Inscription refusée',
   abandons: 'Abandon refusé',
+  heures: 'Heures des vacataires refusées',
   paiements: 'Paiement d’un candidat refusé',
   droits: 'Droits à payer refusés',
   dossiers: 'Dossier admis refusé',

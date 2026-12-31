@@ -78,6 +78,16 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
               </div>
             </div>
           )}
+          {vu.has_campus_account === false && (
+            <div class="em-alert em-alert--warning" data-compte-non-nomme>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  Le compte du campus n’est pas nommé : les heures des vacataires qu’il envoie n’entrent pas. C’est à
+                  l’administrateur de le nommer. En attendant, elles se tapent à la main.
+                </span>
+              </div>
+            </div>
+          )}
           <section class="rh-card bloc" aria-label="Refusé" data-refuses={vu.refused_count}>
             <h2>Refusé, à régler{vu.refused_count > 0 && ` : ${vu.refused_count}`}</h2>
             {vu.refused_count === 0 && <p class="bloc-note">Rien n’est refusé, ni dans un sens, ni dans l’autre.</p>}

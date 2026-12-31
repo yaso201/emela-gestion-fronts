@@ -511,6 +511,7 @@ def vacataire(cle, nom, rang, filiere="filiere", **coordonnees):
 
 
 compte("campus", "Campus", "Integration Service")  # une machine : elle dépose des heures, et n'ouvre aucun écran
+update_site_config("campus_hours_account", adresse("campus"))
 vacataire("vacataire", "Vac Cheque", 45, payment_mode="Cheque")
 vacataire("vacvirement", "Vac Virement", 46, payment_mode="Bank", bank_name="Banque d’essai A", bank_ac_no="ESSAI-V-0001")
 vacataire("vacmobile", "Vac Mobile", 47, payment_mode="Mobile Money", mobile_money_operator="MTN", mobile_money_number="0197000009")
