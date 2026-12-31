@@ -397,7 +397,7 @@ const CHAMPS = [
   </Drawer>
 
   {ecrit && <TiroirsSuspension />}
-  {ecrit && <TiroirsAvenant />}
+  <TiroirsAvenant ecrit={ecrit} />
 
   <script is:inline>
     (function () {

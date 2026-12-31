@@ -19,6 +19,12 @@ async function nettoyer(): Promise<void> {
   for (const r of await direction.lire(`${API}.list_rappels`, { employee: paye }))
     if (['Demande', 'Approuve'].includes(r.status))
       await direction.appeler(`${API}.reject_rappel`, { rappel: r.name, reason: 'Parcours d’écran' });
+  // Un parcours coupé laisse sa correction en attente : la page en montrerait deux.
+  for (const { name } of await direction.liste('Avenant', {
+    contract: contrat,
+    status: ['in', ['Brouillon', 'Valide RH', 'Valide Direction']],
+  }))
+    await direction.modifier('Avenant', name, { status: 'Rejete' });
   await direction.fermer();
   const admin = await Base.ouvrir('admin');
   for (const doctype of ['Prime Assignment', 'Heures Supplementaires'])

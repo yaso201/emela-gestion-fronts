@@ -138,7 +138,7 @@ test('[P02 contrat] un contrat signé se corrige par un avenant : proposé, appr
 
   // Qui propose n'approuve pas ; approuvé, il reste à l'appliquer.
   const ligne = (e: Page) => e.locator(`[data-avenant="${avenant}"]`);
-  await page.reload();
+  await expect(page.locator('.rh-toast.ok')).toContainText('Correction proposée');
   await expect(ligne(page)).toContainText(/Corrigé : .*31\/07\/2027/);
   await expect(ligne(page).getByRole('button', { name: /^Approuver/ })).toHaveCount(0);
   const direction = await ouvrir(browser, RH, 'direction', '/contrats');

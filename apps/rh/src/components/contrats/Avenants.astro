@@ -1,6 +1,4 @@
 ---
-import Champ from '../paiement/Champ.astro';
-import Tiroir from '../paiement/Tiroir.astro';
 import { CONTRACT_TYPE, getContratSuspendable, getCorrections, getNomsComptes, jourFr } from '@emela/shared/rh-data';
 import type { Avenant, Contract } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -157,41 +155,6 @@ const ETAT: Record<string, { variant: string; label: string }> = {
       </ul>
     </section>
   )
-}
-
-{
-  [
-    [
-      'approuver_avenant',
-      'Approuver cette correction',
-      'Comparez à la pièce. Une autre personne que celle qui l’a proposée approuve.',
-    ],
-    [
-      'appliquer_avenant',
-      'Appliquer cette correction',
-      'Le contrat change maintenant. Un mois déjà validé ne se refait pas : la paie dit l’écart, et le règle par un rappel.',
-    ],
-    ['envoyer_avenant', 'Envoyer cette correction', 'La direction la lira, avec sa pièce.'],
-    ['refuser_avenant', 'Refuser cette correction', 'Le contrat ne change pas.'],
-  ].map(([geste, titre, dit]) => (
-    <Tiroir geste={geste} titre={titre} bouton={titre} route={ROUTE} defait={geste === 'refuser_avenant'}>
-      <dl class="fiche">
-        <div>
-          <dt>Aujourd’hui</dt>
-          <dd data-dit="avant" />
-        </div>
-        <div>
-          <dt>Corrigé</dt>
-          <dd data-dit="apres" />
-        </div>
-        <div>
-          <dt>Motif</dt>
-          <dd data-dit="motif" />
-        </div>
-      </dl>
-      <p class="tiroir-texte">{dit}</p>
-    </Tiroir>
-  ))
 }
 
 <style is:global>
