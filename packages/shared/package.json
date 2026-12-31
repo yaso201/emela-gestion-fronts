@@ -11,6 +11,9 @@
     "./rh-data": "./src/rh/data/index.ts",
     "./scolarite": "./src/scolarite/index.ts",
     "./ajustements": "./src/ajustements/index.ts",
+    "./en-ligne": "./src/en-ligne/index.ts",
+    "./liaisons": "./src/liaisons/index.ts",
+    "./reprise": "./src/reprise/index.ts",
     "./session": "./src/session.ts"
   },
   "files": [

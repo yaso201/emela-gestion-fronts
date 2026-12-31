@@ -1,0 +1,118 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Vide from '../../components/Vide.astro';
+import Classeur from '../../components/reprise/Classeur.astro';
+import { RefusServeur } from '@emela/shared/rh-data';
+import { heure, jour } from '@emela/shared/scolarite';
+import { etatReprise, lireReprises, titreReprise } from '@emela/shared/reprise';
+import type { LigneReprise } from '@emela/shared/reprise';
+
+let reprises: LigneReprise[] = [];
+let refus = '';
+try {
+  reprises = await lireReprises();
+} catch (e) {
+  const code = e instanceof RefusServeur ? e.status : 0;
+  console.error('[reprise]', code || 'sans réponse');
+  refus =
+    code === 403
+      ? 'Votre compte ne lit pas cette page. Elle revient à l’administrateur.'
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const VIDES = [
+  { vide: 'salaries', nom: 'Salariés', dit: 'Contrats, primes, congés, acomptes, paiement.' },
+  { vide: 'vacataires', nom: 'Vacataires', dit: 'Les enseignants payés à l’heure, sur facture.' },
+];
+---
+
+<Layout title="Reprise" page="reprise">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Reprise des données</h1>
+        <p class="sub">Vos salariés et vos vacataires, depuis un classeur : lu, corrigé, puis écrit en une fois.</p>
+      </div>
+      {
+        !refus && (
+          <button class="em-btn em-btn--primary" data-ouvre="deposer">
+            Joindre un classeur rempli
+          </button>
+        )
+      }
+    </div>
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Rien à lire pour l’instant" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          <section class="rh-card bloc" aria-label="Classeurs vides">
+            <h2>Le classeur à remplir</h2>
+            <ul class="lignes">
+              {VIDES.map(({ vide, nom, dit }) => (
+                <li>
+                  <span class="qui">
+                    <b>{nom}</b>
+                    <small>{dit}</small>
+                  </span>
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-document={JSON.stringify({ vide })}
+                    data-route="/api/reprise/document"
+                    aria-label={`Télécharger le classeur vide : ${nom}`}
+                  >
+                    Télécharger
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p class="bloc-note">
+              Les étudiants se reprennent au bureau, avec la finance : leurs vingt premiers se relisent un à un.
+            </p>
+          </section>
+
+          <section class="rh-card bloc" aria-label="Reprises">
+            <h2>Reprises</h2>
+            {reprises.length === 0 ? (
+              <p class="bloc-note">Aucune encore. Téléchargez un classeur, remplissez-le, puis joignez-le ici.</p>
+            ) : (
+              <ul class="lignes">
+                {reprises.map((r) => (
+                  <li data-reprise={r.name}>
+                    <span class="qui">
+                      <b>
+                        <a href={`/reprise/fiche?nom=${encodeURIComponent(r.name)}`}>{titreReprise(r)}</a>
+                      </b>
+                      <small>
+                        {r.name}, le {jour(r.creation)} à {heure(r.creation)}
+                      </small>
+                    </span>
+                    <StatusBadge variant={etatReprise(r.status).variant}>{etatReprise(r.status).label}</StatusBadge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+  {!refus && <Classeur titre="Joindre un classeur rempli" bouton="Lire ce classeur" />}
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>
