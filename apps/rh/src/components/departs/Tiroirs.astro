@@ -4,7 +4,7 @@ import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 import Piece from '../retenues/Piece.astro';
 import PieceEnPlus from './PieceEnPlus.astro';
-import { direTropVerse, SORTES_DEPART, SORTES_SOLDE } from '@emela/shared/rh-data';
+import { direJoursEnTrop, direTropVerse, SORTES_DEPART, SORTES_SOLDE } from '@emela/shared/rh-data';
 import type { DepartLu } from '@emela/shared/rh-data';
 
 // Les gestes d'un départ. `d` : le départ ouvert ; sans lui, la liste, où l'on ne fait que demander.
@@ -126,7 +126,13 @@ const trop = d ? direTropVerse(d) : '';
               {sorte === 'Autre' && (
                 <Champ nom="Autre_libelle" libelle="Son nom" aide="Il s’imprime au bulletin et au reçu." />
               )}
-              {sorte === 'Conges' && <Champ nom="Conges_jours" libelle="Nombre de jours payés" facultatif />}
+              {sorte === 'Conges' && (
+                <Champ
+                  nom="Conges_jours"
+                  libelle="Nombre de jours payés"
+                  aide="Le compteur les retire : sans eux, les mêmes jours se reprendraient."
+                />
+              )}
               <label class="choix">
                 <input type="checkbox" name={`${sorte}_impose`} data-impose />
                 <span>
@@ -187,6 +193,11 @@ const trop = d ? direTropVerse(d) : '';
         {deces && (
           <p class="tiroir-texte">
             <b>Vérifiez le bénéficiaire sur sa pièce</b> : l’argent ira à {d.payee_name}.
+          </p>
+        )}
+        {direJoursEnTrop(d) && (
+          <p class="tiroir-texte">
+            <b>{direJoursEnTrop(d)}</b> Vérifiez-le avant d’approuver.
           </p>
         )}
         {trop && (

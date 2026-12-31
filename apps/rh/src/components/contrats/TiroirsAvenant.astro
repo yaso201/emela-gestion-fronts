@@ -1,0 +1,89 @@
+---
+/* Corriger un contrat signé, ou sa suspension (MANDAT-G19, L9). Ces tiroirs s'ouvrent depuis la fiche du contrat :
+   ils viennent après elle dans la page, sinon elle les couvre. */
+import { CONTRACT_TYPE } from '@emela/shared/rh-data';
+import Champ from '../paiement/Champ.astro';
+import Piece from '../retenues/Piece.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+
+const ROUTE = '/api/contrats/avenant';
+---
+
+<Tiroir
+  geste="corriger_contrat"
+  titre="Corriger un contrat signé"
+  sous="La direction approuvera cette correction."
+  bouton="Proposer cette correction"
+  route={ROUTE}
+>
+  <p class="tiroir-texte">
+    Pour une erreur : une date, ou le type. Un salaire se change autrement, et une fin de contrat s’enregistre à la page
+    « Départs ».
+  </p>
+  <div class="em-field">
+    <label class="em-field-label" for="av-type"> Type de contrat </label>
+    <select class="em-select" id="av-type" name="type" data-libelle="type de contrat" data-obligatoire>
+      <option value="">Choisir…</option>
+      {Object.entries(CONTRACT_TYPE).map(([v, l]) => <option value={v}>{l}</option>)}
+    </select>
+  </div>
+  <Champ nom="debut" libelle="Premier jour" sorte="date" aEcrire futur />
+  <Champ nom="fin" libelle="Dernier jour" sorte="date" aEcrire futur facultatif aide="Vide : sans date de fin." />
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+  <Piece libelle="Le contrat signé" />
+</Tiroir>
+<Tiroir
+  geste="corriger_suspension"
+  titre="Corriger une suspension"
+  sous="La direction approuvera cette correction."
+  bouton="Proposer cette correction"
+  route={ROUTE}
+>
+  <label class="choix">
+    <input type="checkbox" name="retiree" />
+    <span>
+      <b>Cette suspension n’a pas eu lieu</b>
+      Ces jours seront payés comme les autres.
+    </span>
+  </label>
+  <div id="av-dates" class="suite">
+    <Champ nom="debut" libelle="Premier jour suspendu" sorte="date" aEcrire futur />
+    <Champ
+      nom="fin"
+      libelle="Dernier jour suspendu"
+      sorte="date"
+      aEcrire
+      futur
+      facultatif
+      aide="Vide : elle dure jusqu’à ce que vous repreniez le contrat."
+    />
+    <Champ nom="part" libelle="Part du salaire maintenue, en %" facultatif aide="Vide : ces jours ne sont pas payés." />
+  </div>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+  <Piece libelle="La décision écrite" />
+</Tiroir>
+<script>
+  import '../paiement/navigateur';
+
+  const tiroir = document.getElementById('t-corriger_suspension');
+  if (tiroir) {
+    const retiree = tiroir.querySelector<HTMLInputElement>('[name="retiree"]')!;
+    const dates = tiroir.querySelector<HTMLElement>('#av-dates')!;
+    const regler = () => {
+      dates.hidden = retiree.checked;
+      dates.querySelectorAll('input').forEach((c) => (c.disabled = retiree.checked));
+    };
+    retiree.addEventListener('change', regler);
+    tiroir.addEventListener('ouvert', regler);
+  }
+</script>
+
+<style is:global>
+  .suite {
+    display: grid;
+    gap: var(--space-5);
+  }
+  .suite[hidden] {
+    display: none;
+  }
+</style>

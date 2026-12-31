@@ -100,8 +100,8 @@ export type Attentes = {
   leaves: { after: Conge[]; across: Conge[]; asked: Conge[] } | null;
   waiting: { what: string; count: number }[];
   team: { employee: string; employee_name: string }[];
-  /** `amount` : négatif, ce qui a été payé en trop. */
-  paid_beyond: { month: string; payroll_run: string; status: string; amount?: number }[];
+  /** `amount` : négatif, ce qui a été payé en trop. Zéro avec un de ces `code` : le serveur ne sait pas le chiffrer. */
+  paid_beyond: { month: string; payroll_run: string; status: string; amount?: number; code?: string }[];
 };
 export type DepartLu = Depart &
   Attentes & {
@@ -125,6 +125,10 @@ export type DepartLu = Depart &
       net: number;
       date_paiement: string;
     }[];
+    /** Les mois payés en trop que personne ne reprend ; `null`, un montant que le serveur ne sait pas établir. */
+    unclaimed?: { month: string; amount: number | null }[];
+    /** Plus de jours de congés payés qu’il n’en reste au compteur. */
+    days_over: { paid: number; left: number } | null;
     owed?: { what: string; piece: string; amount: number }[];
     /** Arrêtés : la personne les rend autrement, et la paie ne sait pas ce qui l'est déjà. */
     stopped_loans?: { piece: string; amount: number }[];

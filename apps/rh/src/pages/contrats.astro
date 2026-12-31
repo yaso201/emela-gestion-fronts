@@ -6,6 +6,7 @@ import StatusBadge from '../components/StatusBadge.astro';
 import Vide from '../components/Vide.astro';
 import Avenants from '../components/contrats/Avenants.astro';
 import Suspensions from '../components/contrats/Suspensions.astro';
+import TiroirsAvenant from '../components/contrats/TiroirsAvenant.astro';
 import TiroirsSuspension from '../components/contrats/TiroirsSuspension.astro';
 import { getContracts, getDirectory, CONTRACT_STATUS, CONTRACT_TYPE, fcfa } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -396,6 +397,7 @@ const CHAMPS = [
   </Drawer>
 
   {ecrit && <TiroirsSuspension />}
+  {ecrit && <TiroirsAvenant />}
 
   <script is:inline>
     (function () {

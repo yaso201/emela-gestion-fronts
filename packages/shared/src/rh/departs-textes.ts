@@ -74,6 +74,8 @@ export const direProtection = (p: string | null): string =>
 
 const jours = (n: number): string => `${n.toLocaleString('fr-FR')} jour${n >= 2 ? 's' : ''}`;
 const periode = (c: { from_date: string; to_date: string }) => `du ${jourFr(c.from_date)} au ${jourFr(c.to_date)}`;
+/** Le serveur rend zéro, faute de savoir. */
+const NON_CHIFFRE = ['NOT_CALCULABLE', 'UNDATED_CHANGE'];
 /** Ce qui attend cette personne, une phrase par chose à régler. */
 export function direAttentes(a: Attentes): string[] {
   const { after = [], across = [], asked = [] } = a.leaves ?? {};
@@ -95,7 +97,9 @@ export function direAttentes(a: Attentes): string[] {
     ...a.paid_beyond.map(
       (p) =>
         `La paie ${direDeMois(p.month)} est déjà validée, et paie des jours d’après son départ${p.amount ? ` : ${francs(-p.amount)} de trop` : ''}. ${
-          p.amount === 0 ? 'Sa reprise est déjà demandée.' : 'Demandez-en la reprise à la page « Rappels ».'
+          p.amount === 0 && !NON_CHIFFRE.includes(p.code ?? '')
+            ? 'Sa reprise est déjà demandée.'
+            : 'Demandez-en la reprise à la page « Rappels ».'
         }`,
     ),
   ].filter(Boolean);
@@ -118,11 +122,15 @@ export function direAvant(a: AvantDepart): string[] {
   ].filter(Boolean);
 }
 
+export const direJoursEnTrop = (d: DepartLu): string =>
+  d.days_over
+    ? `Ce solde paie ${jours(d.days_over.paid)} de congés, et il n’en reste que ${jours(d.days_over.left)} au compteur.`
+    : '';
+
 /** Des jours payés après le départ, et que personne ne reprend : l'accord du solde demande pourquoi. */
-export const direTropVerse = (a: Attentes): string =>
-  a.paid_beyond
-    .filter((p) => (p.amount ?? 0) < 0)
-    .map((p) => `${francs(-p.amount!)} en ${direMois(p.month)}`)
+export const direTropVerse = (d: DepartLu): string =>
+  (d.unclaimed ?? [])
+    .map((p) => `${p.amount === null ? 'une somme à établir' : francs(p.amount)} en ${direMois(p.month)}`)
     .join(', ');
 
 /** L'impôt du solde, avec le dernier mois ou à part : l'expert n'a pas encore tranché. */

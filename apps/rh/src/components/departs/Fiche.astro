@@ -4,6 +4,7 @@ import {
   direAttentes,
   direConges,
   direImpot,
+  direJoursEnTrop,
   direMois,
   direProtection,
   direSuiteDepart,
@@ -245,6 +246,7 @@ const documents = DOCUMENTS.filter((x) => x.fait || (d.status === 'Approuve' && 
             : 'Rien ne s’ajoute au dernier salaire.'}
         </p>
       )}
+      {direJoursEnTrop(d) && <p class="mois-suite">{direJoursEnTrop(d)}</p>}
       {d.overpaid_reason && <p class="mois-suite">Payé en trop, et laissé : « {d.overpaid_reason} »</p>}
       {d.payee_name && <p class="mois-suite">À verser à {d.payee_name}.</p>}
       {d.new_payee_by && (

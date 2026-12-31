@@ -32,11 +32,12 @@ test.afterAll(async () => {
 
 async function remplir(page: Page, fin: string): Promise<string> {
   await page.getByRole('button', { name: 'Créer un contrat' }).click();
-  const salarie = page.getByLabel('Salarié', { exact: true });
+  const tiroir = page.getByRole('dialog', { name: 'Créer un contrat' });
+  const salarie = tiroir.getByLabel('Salarié', { exact: true });
   const option = salarie.locator('option', { hasText: 'Salarie' });
   const id = (await option.getAttribute('value')) ?? '';
   await salarie.selectOption(id);
-  await page.getByLabel('Type de contrat').selectOption('CDD');
+  await tiroir.getByLabel('Type de contrat').selectOption('CDD');
   await page.getByLabel('Date de début').fill('2027-01-04');
   if (fin) await page.getByLabel('Date de fin').fill(fin);
   await page.getByLabel('Profil de paie').fill(PROFIL);
@@ -126,7 +127,7 @@ test('[P02 contrat] un contrat signé se corrige par un avenant : proposé, appr
   await tiroir.getByLabel('Dernier jour').fill('2027-07-31');
   await tiroir.getByLabel('Pourquoi ?').fill('Parcours d’écran');
   await tiroir.getByRole('button', { name: 'Proposer cette correction' }).click();
-  await attendreRefus(page, /[Pp]ièce/);
+  await attendreRefus(page, /contrat signé/i);
   await tiroir
     .getByLabel('Le contrat signé')
     .setInputFiles({ name: 'contrat.pdf', mimeType: 'application/pdf', buffer: PDF });
