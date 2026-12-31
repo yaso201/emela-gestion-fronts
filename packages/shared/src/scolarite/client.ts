@@ -159,7 +159,11 @@ export type LigneCaisse = {
   name: string;
   at: string;
   kind: 'Reçu' | 'Annulé' | 'Reçu d’un autre jour, annulé' | 'Remboursé' | 'Remboursement revenu' | string;
-  student_id: string;
+  /** Rien : l'argent est passé hors guichet, `is_move`. La ligne dit la sorte, jamais un bénéficiaire. */
+  student_id: string | null;
+  is_move?: true;
+  /** Qui a écrit ce mouvement. */
+  by?: string;
   student_name: string | null;
   receipt_number: string | null;
   reference: string | null;

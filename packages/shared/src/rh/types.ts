@@ -134,33 +134,6 @@ export interface RhEvaluation {
   dueDate: string;
 }
 
-// ---- Séparations (processus P7) ----
-export type SeparationKind = 'demission' | 'fin_contrat' | 'licenciement' | 'retraite' | 'rupture';
-/** Étape courante dans le circuit de séparation. */
-export type SeparationStage =
-  | 'initiee'
-  | 'autorisation' // cas protégé : autorisation inspection du travail requise
-  | 'preavis'
-  | 'documents'
-  | 'solde' // solde de tout compte
-  | 'finalisation'
-  | 'cloturee';
-export interface Separation {
-  id: string;
-  employee: string;
-  employeeName: string;
-  matricule: string;
-  designation: string;
-  kind: SeparationKind;
-  /** Cas protégé (représentant du personnel, maternité…) — contrôle bloquant. */
-  protected: boolean;
-  protectionReason?: string;
-  stage: SeparationStage;
-  effectiveDate: string;
-  noticeDays: number;
-  severance: number | null;
-}
-
 // ---- Modèles de documents ----
 export interface DocumentTemplate {
   id: string;
@@ -202,7 +175,6 @@ export interface RhDataSource {
   getValidations(): Promise<ValidationItem[]>;
   getDeclarations(): Promise<Declaration[]>;
   getEvaluations(): Promise<RhEvaluation[]>;
-  getSeparations(): Promise<Separation[]>;
   getDocumentTemplates(): Promise<DocumentTemplate[]>;
   getPayrollParameters(): Promise<PayrollParameter[]>;
 }

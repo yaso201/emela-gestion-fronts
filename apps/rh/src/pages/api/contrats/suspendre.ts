@@ -46,7 +46,7 @@ async function direMoisPayes(du: string, au: string | null): Promise<string | un
 const lendemain = (jour: string): string =>
   new Date(Date.parse(`${jour}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** Suspend un contrat, le reprend, ou retire une période saisie par erreur. Les règles sont celles du serveur. */
+/** Suspend un contrat, ou le reprend. Corriger une période déjà écrite se fait à deux : `avenant.ts`. Les règles sont celles du serveur. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
   const lu = await request.json().catch(() => null);
@@ -55,8 +55,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     string
   >;
   const refuser = (error: string) => repondre({ error }, 400);
-  if (!['suspendre', 'reprendre', 'retirer'].includes(c.geste) || !c.contrat || !c.version)
-    return refuser('Requête invalide.');
+  if (!['suspendre', 'reprendre'].includes(c.geste) || !c.contrat || !c.version) return refuser('Requête invalide.');
   if (c.geste !== 'suspendre' && !c.ligne) return refuser('Requête invalide.');
   if (c.geste === 'suspendre' && !DATE.test(c.debut)) return refuser('Indiquez le premier jour suspendu.');
   if (c.geste === 'reprendre' && !DATE.test(c.fin)) return refuser('Indiquez le dernier jour suspendu.');
@@ -80,8 +79,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
     let periodes: Partial<Suspension>[] = actuel.suspensions;
     let status = actuel.status;
-    if (c.geste === 'retirer') periodes = periodes.filter((s) => s !== visee);
-    else if (c.geste === 'reprendre') {
+    if (c.geste === 'reprendre') {
       periodes = periodes.map((s) => (s === visee ? { ...s, end_date: c.fin } : s));
       if (status === 'Suspendu') status = 'Actif';
     } else {
@@ -106,11 +104,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const [du, au] =
       c.geste === 'suspendre'
         ? [c.debut, c.fin || null]
-        : c.geste === 'retirer'
-          ? [visee!.start_date, visee!.end_date]
-          : visee!.end_date && visee!.end_date < c.fin
-            ? [lendemain(visee!.end_date), c.fin]
-            : [lendemain(c.fin), visee!.end_date];
+        : visee!.end_date && visee!.end_date < c.fin
+          ? [lendemain(visee!.end_date), c.fin]
+          : [lendemain(c.fin), visee!.end_date];
     const suites = [au && au < du ? undefined : await direMoisPayes(du, au)];
     if (deposee)
       await rattacherPiece(deposee, 'Localized Contract', c.contrat).catch(() =>
@@ -123,11 +119,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       dit:
         c.geste === 'reprendre'
           ? `Dernier jour suspendu : ${dateFr(c.fin)}`
-          : c.geste === 'retirer'
-            ? 'Suspension retirée'
-            : status === 'Suspendu'
-              ? 'Suspension enregistrée : le contrat est suspendu'
-              : 'Suspension enregistrée',
+          : status === 'Suspendu'
+            ? 'Suspension enregistrée : le contrat est suspendu'
+            : 'Suspension enregistrée',
     });
   } catch (e) {
     // Sans réponse, la suspension est peut-être écrite, avec sa décision : on ne la retire que sur un refus.

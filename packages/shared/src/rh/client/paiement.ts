@@ -152,6 +152,8 @@ export type Motive = { number: string; reason: string };
 /** Ce que l'écran envoie. Chaque geste n'en prend que sa part. */
 export type CorpsPaiement = {
   geste?: string;
+  /** En espèces : la caisse dont l'argent sort, ou dans laquelle il revient. */
+  tiroir?: string;
   campagne?: string;
   acomptes?: string[];
   mode?: string;
@@ -336,5 +338,6 @@ export const faireGestePaiement = (geste: string, corps: CorpsPaiement): Promise
   const envoyes = Object.entries(arguments_(corps)).filter(
     ([cle, v]) => cle === 'expected_entry' || (v !== undefined && v !== ''),
   );
+  if (corps.tiroir) envoyes.push(['cash_drawer', corps.tiroir]);
   return writeMethod(fonction, Object.fromEntries(envoyes));
 };

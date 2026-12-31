@@ -31,6 +31,7 @@ const quoi = etape ? direEtape(etape) : direTermes(r);
 const sujet = `${nom}, ${SORTES_RETENUE[r.kind].toLowerCase()}`;
 const etapes = etape ? [] : r.steps.filter((e) => e.status === 'Approuve');
 const leCompte = etape?.action === 'Beneficiaire';
+const abandon = etape?.action === 'Renoncer';
 const pretApprouve = r.state === 'A verser';
 const vu = json({ nom: objet.name, vu: objet.modified, ...(leCompte ? { compte: 'oui' } : {}) });
 const [annee, mois] = r.first_open_month.split('-');
@@ -110,13 +111,15 @@ const LIEN = '/api/paie/retenue?piece=';
           data-traits={
             leCompte
               ? 'compte'
-              : etape
-                ? 'mois'
-                : r.kind !== 'Pret'
-                  ? 'tiers'
-                  : r.takeover_paid_on
-                    ? 'verse'
-                    : 'averser'
+              : abandon
+                ? 'abandon'
+                : etape
+                  ? 'mois'
+                  : r.kind !== 'Pret'
+                    ? 'tiers'
+                    : r.takeover_paid_on
+                      ? 'verse'
+                      : 'averser'
           }
           aria-label={`Approuver : ${sujet}, ${quoi}`}
         >
@@ -152,6 +155,20 @@ const LIEN = '/api/paie/retenue?piece=';
           aria-label={`Changer ou arrêter : ${sujet}`}
         >
           Changer ou arrêter
+        </button>
+      )
+    }
+    {
+      !etape && r.allowed_actions.includes('renounce') && (
+        <button
+          class="em-btn em-btn--secondary em-btn--sm"
+          data-ouvre="renoncer"
+          data-valeurs={json({ retenue: r.name })}
+          data-sujet={sujet}
+          data-textes={json({ retenu: francs(r.withheld) })}
+          aria-label={`Abandonner : ${sujet}`}
+        >
+          Abandonner ce prêt
         </button>
       )
     }

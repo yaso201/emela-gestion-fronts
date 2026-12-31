@@ -21,7 +21,7 @@ frappe.init(site=SITE)
 frappe.connect()
 frappe.flags.mute_emails = True
 
-from university_finance.api import applicant_fees, cash_desk, fee_adjustments, fee_lifecycle  # noqa: E402
+from university_finance.api import applicant_fees, cash_desk, cash_moves, fee_adjustments, fee_lifecycle  # noqa: E402
 from university_finance.api.student_fees import create_student_fee, rebill_fees  # noqa: E402
 
 fee_lifecycle._enqueue_fee_sync = lambda *a, **k: None  # le campus n'est pas de ces parcours
@@ -46,7 +46,7 @@ def parametre(cle, valeur):
 
 # --- Ce que le passage précédent a laissé ---
 siens = {"student_id": ["like", "RF-G17-%"]}
-frais = frappe.get_all("Student Fee", siens, pluck="name") or [""]
+frais = frappe.get_all("Student Fee", siens, pluck="name") or ["—"]
 pieces = []
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Adjustment"):
     pieces += frappe.get_all(doctype, {"student_fee": ["in", frais]}, pluck="name")
@@ -62,7 +62,7 @@ for motif in ("%RF-G17-%", "%PERS-970%", "%PERS-9790%"):
     frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Ajuste%"]})
 frappe.db.delete("Scholarship Rate", {"scholarship_name": ["like", "Rf-g %"]})
-candidatures = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "RF-G17-%"]}, pluck="name") or [""]
+candidatures = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "RF-G17-%"]}, pluck="name") or ["—"]
 frappe.db.delete("Applicant Fee Payment", {"applicant_fee": ["in", candidatures]})
 frappe.db.delete("Applicant Fee", {"name": ["in", candidatures]})
 for compte in (CAISSIER, COLLEGUE):
@@ -154,6 +154,15 @@ for cle in ("K1", "K2"):
     )  # fmt: skip
     frappe.set_user("Administrator")
     applicant_fees.mark_fee_amounts_from_payments(du.name)
+
+# --- La caisse du collègue qui rembourse : une caisse vide ne rend rien. Garnie par la banque, à deux ---
+manque = 500_000 - cash_desk.day_total(COLLEGUE, today(), "Especes")[1]
+if manque > 0:
+    frappe.set_user("rf-g-compta@exemple.test")
+    retrait = cash_moves.prepare_withdrawal(cash_moves._banks()[0].name, manque, "CHQ-FICTIF-COLLEGUE", COLLEGUE)
+    frappe.set_user("rf-g-compta2@exemple.test")
+    cash_moves.confirm_cash_move(retrait["name"], manque)
+    frappe.set_user("Administrator")
 
 frappe.db.commit()
 print("Les étudiants des ajustements sont prêts.")

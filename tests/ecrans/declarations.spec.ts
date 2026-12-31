@@ -105,7 +105,7 @@ for (const c of CAS) {
     await carte.locator(`[data-param="${c.periode}"]`).selectOption(c.vide);
     await carte.locator('[data-param="year"]').selectOption('2026');
     await carte.getByRole('button', { name: c.bouton, exact: true }).click();
-    await attendreRefus(page, /Aucune campagne « Générée »/);
+    await attendreRefus(page, /Aucune paie générée/);
     expect(fichiers).toBe(0);
   });
 }
