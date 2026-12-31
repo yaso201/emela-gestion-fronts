@@ -39,7 +39,14 @@ try {
 }
 const json = JSON.stringify;
 const qui = nommer(compte?.student_name ?? null, matricule);
-const nom = (f: FraisAjuste) => `${nomFrais(f.fee_category)} ${f.academic_year}`;
+/** Le frais d'un payeur est la part d'un étudiant : sans son nom, rien ne distingue deux boutons. */
+type Part = FraisAjuste & { covers?: { student_id: string; student_name: string | null } | null };
+const pour = (f: Part) => f.covers && nommer(f.covers.student_name, f.covers.student_id);
+const payeur = (compte?.fees ?? []).some((f) => pour(f));
+const nom = (f: Part) => [`${nomFrais(f.fee_category)} ${f.academic_year}`, pour(f)].filter(Boolean).join(', pour ');
+const sonCompte = payeur
+  ? `/scolarite/payeur?payeur=${encodeURIComponent(matricule)}`
+  : `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
 const nomDuFrais = (cle: string) => {
   const f = compte?.fees.find((x) => x.name === cle);
   return f ? nom(f) : cle;
@@ -64,7 +71,7 @@ const payables = (source: FraisAjuste) =>
       </div>
       {
         compte && (
-          <a class="em-btn em-btn--secondary" href={`/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`}>
+          <a class="em-btn em-btn--secondary" href={sonCompte}>
             Son compte
           </a>
         )
@@ -76,7 +83,7 @@ const payables = (source: FraisAjuste) =>
       compte && avoirs.length === 0 && (
         <div class="rh-card">
           <Vide title="Aucun avoir à utiliser" icon="i-wallet">
-            Vérifiez le matricule. Un avoir naît quand l’étudiant a payé plus que son dû.
+            Vérifiez le matricule. Un avoir naît quand on a payé plus que son dû.
           </Vide>
         </div>
       )
@@ -97,9 +104,9 @@ const payables = (source: FraisAjuste) =>
                   <b>{a.name}</b>
                   <ul class="faits">
                     <li>Né de : {nom(f)}</li>
-                    {a.credit_type === 'refund' && (
+                    {(payeur || a.credit_type === 'refund') && (
                       <li class="dehors">
-                        À rendre à l’étudiant : voyez{' '}
+                        {payeur ? 'Ou il se rend au payeur' : 'À rendre à l’étudiant'} : voyez{' '}
                         <a href={`/scolarite/rembourser?matricule=${encodeURIComponent(matricule)}`}>Rembourser</a>
                       </li>
                     )}
@@ -172,7 +179,12 @@ const payables = (source: FraisAjuste) =>
     <p class="tiroir-texte" data-dit="avoir"></p>
     <p class="tiroir-texte" data-dit="frais"></p>
     <Champ nom="montant" libelle="Montant à utiliser" chiffres aide="En francs entiers." />
-    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Par exemple : à la demande de l’étudiant." />
+    <Champ
+      nom="motif"
+      libelle="Pourquoi ?"
+      sorte="long"
+      aide={`Par exemple : à la demande ${payeur ? 'du payeur' : 'de l’étudiant'}.`}
+    />
     <p class="tiroir-texte">
       Rien n’entre en caisse, et il n’y a pas de reçu. Ne prenez pas d’argent pour cette somme.
     </p>

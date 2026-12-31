@@ -8,6 +8,8 @@ import Tiroir from '../../components/ajustements/Tiroir.astro';
 import Decision from '../../components/ajustements/Decision.astro';
 import TiroirsDecision from '../../components/ajustements/TiroirsDecision.astro';
 import SansVous from '../../components/ajustements/SansVous.astro';
+import Attentes from '../../components/scolarite/Attentes.astro';
+import TiroirsAttentes from '../../components/scolarite/TiroirsAttentes.astro';
 import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne } from '../../components/scolarite/lire';
@@ -23,11 +25,14 @@ import {
   pourquoiPasApprouver,
 } from '@emela/shared/ajustements';
 import type { Demande, FaitSeul, Moi, Remboursement } from '@emela/shared/ajustements';
-import { jour, nommer } from '@emela/shared/scolarite';
+import { jour, lireChangements, lirePrisesEnCharge, nommer } from '@emela/shared/scolarite';
+import type { Changement, PriseEnCharge } from '@emela/shared/scolarite';
 
 let moi: Moi | null = null;
 let demandes: Demande[] = [];
 let rendus: Remboursement[] = [];
+let changements: Changement[] = [];
+let prises: PriseEnCharge[] = [];
 const DEPUIS = 30;
 let faits: FaitSeul[] | null = null;
 let refus = '';
@@ -36,12 +41,15 @@ try {
   moi = m;
   demandes = d;
   rendus = r.refunds.filter((x) => x.status === 'Pending Approval');
+  [changements, prises] = await Promise.all([lireChangements(), lirePrisesEnCharge()]);
   if (m.direction) faits = await lireFaitSansMoi(ilYaJours(jourCourant(), DEPUIS), m.compte);
 } catch (e) {
   refus = direPanne(e, 'a-approuver');
 }
 const json = JSON.stringify;
-const total = demandes.length + rendus.length;
+/** Un départ, une bourse : la part de l'étudiant est dans la demande ; celle de son payeur baisse aussi. */
+const partDuTiers = (d: Demande): number => (d as { third_amount?: number }).third_amount ?? 0;
+const total = demandes.length + rendus.length + changements.length + prises.length;
 const sujet = (r: Remboursement) =>
   `Rendre ${francs(r.refund_amount)} à ${nommer(r.student_name ?? null, r.student_id)}`;
 ---
@@ -72,7 +80,18 @@ const sujet = (r: Remboursement) =>
           </div>
           <ul class="lignes">
             {demandes.map((d) => (
-              <Decision demande={d} moi={moi!} />
+              <>
+                <Decision demande={d} moi={moi!} />
+                {partDuTiers(d) > 0 && (
+                  <li data-part-du-tiers>
+                    <span class="bloc-note">
+                      Pour {nommer(d.student_name ?? null, d.student_id)}, son payeur devra aussi{' '}
+                      <b>{francs(partDuTiers(d))}</b> de moins : {francs(d.amount + partDuTiers(d))} de moins en tout
+                      pour l’université. Le seuil se juge sur ce total.
+                    </span>
+                  </li>
+                )}
+              </>
             ))}
           </ul>
         </section>
@@ -139,9 +158,12 @@ const sujet = (r: Remboursement) =>
         </section>
       )
     }
+    <Attentes changements={changements} prises={prises} />
     {faits && <SansVous faits={faits} jours={DEPUIS} />}
   </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
   <TiroirsDecision />
+  {changements.length + prises.length > 0 && <TiroirsAttentes />}
   <Tiroir
     geste="approuver_rendu"
     titre="Approuver ce remboursement ?"

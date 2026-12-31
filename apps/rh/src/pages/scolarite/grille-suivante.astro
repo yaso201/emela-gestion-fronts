@@ -1,0 +1,294 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChampsTarif from '../../components/scolarite/ChampsTarif.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { filiere, jour, lireGrilleSuivante } from '@emela/shared/scolarite';
+import type { GrilleSuivante, LigneSuivante } from '@emela/shared/scolarite';
+
+const lue = Astro.url.searchParams.get('annee') ?? '';
+const annee = /^\d{4}-\d{4}$/.test(lue) ? lue : '';
+let g: GrilleSuivante | null = null;
+let refus = '';
+try {
+  if (annee) g = await lireGrilleSuivante(annee);
+} catch (e) {
+  refus = direPanne(e, 'grille-suivante');
+}
+const json = JSON.stringify;
+const avant = annee.replace(/\d{4}/g, (a) => String(Number(a) - 1));
+const vide = g && g.lines.length === 0 && g.schedules.length === 0;
+const RANGS = [1, 2, 3, 4, 5, 6];
+const etat = (actif: 0 | 1) =>
+  actif ? { variant: 'success', label: 'Actif' } : { variant: 'warning', label: 'À activer' };
+const s = (n: number) => (n > 1 ? 's' : '');
+const mien = [...(g?.lines ?? []), ...(g?.schedules ?? [])].some((l) => !l.is_active && l.is_mine);
+const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
+  l.before[cle] != null && l.before[cle] !== l[cle] ? `${francs(l.before[cle]!)} en ${avant}` : `comme en ${avant}`;
+---
+
+<Layout title={`Préparer ${annee}`} page="scolarite-grille">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Préparer {annee || 'une année'}</h1>
+        <p class="sub">
+          Les prix et les échéances de {avant || 'l’année d’avant'}, repris et corrigés. Rien ne sert avant qu’une autre
+          personne n’active.
+        </p>
+      </div>
+      <a class="em-btn em-btn--secondary" href="/scolarite/grille">La grille en vigueur</a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      !annee && (
+        <div class="rh-card">
+          <Vide title="Quelle année ?" icon="i-list">
+            Partez de <a href="/scolarite/grille">la grille</a>, puis « Préparer » l’année suivante.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      vide && (
+        <div class="rh-card">
+          <Vide title={`Rien n’est préparé pour ${annee}`} icon="i-list">
+            {g!.can_edit
+              ? `La page reprend chaque prix de ${avant}, avec une hausse si vous le voulez.`
+              : 'La préparation revient au responsable de la finance.'}
+          </Vide>
+          {g!.can_edit && (
+            <div class="actions au-centre">
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="preparer_annee"
+                data-valeurs={json({ annee: avant })}
+                data-sujet={`${avant} vers ${annee}`}
+              >
+                Proposer {annee}
+              </button>
+            </div>
+          )}
+        </div>
+      )
+    }
+    {
+      g && g.waiting > 0 && (
+        <section class="rh-card bloc" aria-label="Activer" data-activer>
+          <h2>
+            {g.waiting} ligne{s(g.waiting)} à relire, puis à activer
+          </h2>
+          <p class="bloc-note">
+            {g.can_activate
+              ? 'Vous n’avez rien écrit de ce qui attend. Comparez chaque prix et chaque date à la décision de l’université.'
+              : mien
+                ? 'Vous en avez écrit une partie : un autre responsable de la finance active.'
+                : 'L’activation revient à un responsable de la finance.'}
+          </p>
+          {g.can_activate && (
+            <div class="actions">
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="activer_annee"
+                data-valeurs={json({ annee, lu: String(g.waiting) })}
+                data-sujet={`${annee} : ${g.waiting} ligne${s(g.waiting)}`}
+              >
+                Tout activer
+              </button>
+            </div>
+          )}
+        </section>
+      )
+    }
+    {
+      g && g.schedules.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-dates">
+          <div class="bloc-tete">
+            <h2 id="t-dates">Les échéances</h2>
+          </div>
+          <ul class="lignes">
+            {g.schedules.map((c) => (
+              <li data-dates={c.name}>
+                <span class="qui">
+                  <b>{c.program ?? 'Toutes les filières'}</b>
+                  <small>{c.dates.map((d) => `${d.share} % avant le ${jour(d.due_date)}`).join(' ; ')}</small>
+                  <small>Écrit par {c.written_by_name}</small>
+                </span>
+                <span class="etat">
+                  <StatusBadge {...etat(c.is_active)} sm>
+                    {etat(c.is_active).label}
+                  </StatusBadge>
+                  {g!.can_edit && !c.is_active && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="corriger_dates"
+                      data-valeurs={json({ demande: c.name })}
+                      data-echeances={json(c.dates)}
+                      data-sujet={`${c.program ?? 'Toutes les filières'}, ${annee}`}
+                      aria-label={`Corriger les échéances : ${c.program ?? 'toutes les filières'}`}
+                    >
+                      Corriger
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      g && g.lines.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-prix">
+          <div class="bloc-tete">
+            <h2 id="t-prix">Les prix</h2>
+          </div>
+          <ul class="lignes">
+            {g.lines.map((l) => (
+              <li data-prix={l.name}>
+                <span class="qui">
+                  <b>{filiere(l.program, l.academic_level || 'tous niveaux')}</b>
+                  <small>
+                    Écrit par {l.priced_by_name}, à partir du {jour(l.effective_from)}
+                  </small>
+                </span>
+                <span class="combien num">
+                  {francs(l.registration_fee)}
+                  <small>droits, {bouge(l, 'registration_fee')}</small>
+                </span>
+                <span class="combien num">
+                  {francs(l.tuition_fee)}
+                  <small>scolarité, {bouge(l, 'tuition_fee')}</small>
+                </span>
+                <span class="etat">
+                  <StatusBadge {...etat(l.is_active)} sm>
+                    {etat(l.is_active).label}
+                  </StatusBadge>
+                  {g!.can_edit && !l.is_active && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="corriger_tarif"
+                      data-valeurs={json({ tarif: l.name, lu: l.modified })}
+                      data-remplis={json({
+                        droits: l.registration_fee || '',
+                        scolarite: l.tuition_fee,
+                        debut: l.effective_from,
+                      })}
+                      data-coches={l.registration_fee ? '' : 'sans_droits'}
+                      data-sujet={`${filiere(l.program, l.academic_level)}, ${annee}`}
+                      aria-label={`Corriger : ${filiere(l.program, l.academic_level)}`}
+                    >
+                      Corriger
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    g?.can_edit && (
+      <>
+        <Tiroir geste="preparer_annee" titre={`Proposer ${annee}`} bouton="Proposer" route={ROUTE}>
+          <Champ
+            nom="hausse"
+            libelle="Hausse de la scolarité, en %"
+            facultatif
+            aide="Vide : les mêmes prix. 2,5 ou 5. Arrondi au millier."
+          />
+          <Champ nom="hausse_droits" libelle="Hausse des droits d’inscription, en %" facultatif />
+          <div class="em-field">
+            <label class="em-field-label" for="g-debut">
+              Ces prix valent à partir du
+            </label>
+            <input
+              class="em-input"
+              type="date"
+              id="g-debut"
+              name="debut"
+              data-libelle="la date de début"
+              data-obligatoire
+            />
+            <span class="em-field-help">Le jour où les inscriptions de {annee} s’ouvrent.</span>
+          </div>
+          <p class="tiroir-texte">Chaque ligne se corrige ensuite. Une autre personne active.</p>
+        </Tiroir>
+        <Tiroir geste="corriger_tarif" titre="Corriger un prix" bouton="Corriger le prix" route={ROUTE}>
+          <ChampsTarif id="c" />
+          <label class="choix" data-si-refus="PrixAVerifier" hidden>
+            <input type="checkbox" name="vu" />
+            <span>C’est bien le nouveau prix.</span>
+          </label>
+        </Tiroir>
+        <Tiroir geste="corriger_dates" titre="Corriger les échéances" bouton="Corriger les échéances" route={ROUTE}>
+          <input type="hidden" name="dates" />
+          <p class="tiroir-texte">Les parts font 100 %. Une ligne vide ne compte pas.</p>
+          {RANGS.map((n) => (
+            <fieldset class="echeance" data-echeance={n}>
+              <legend>Échéance {n}</legend>
+              <label>
+                Part, en %
+                <input class="em-input" inputmode="decimal" autocomplete="off" data-part />
+              </label>
+              <label>
+                Avant le
+                <input class="em-input" type="date" data-jour />
+              </label>
+            </fieldset>
+          ))}
+          <p class="tiroir-texte" role="status" data-somme-parts />
+        </Tiroir>
+      </>
+    )
+  }
+  {
+    g?.can_activate && (
+      <Tiroir geste="activer_annee" titre={`Activer ${annee}`} bouton="Tout activer" route={ROUTE}>
+        <p class="tiroir-texte">
+          Vous avez comparé chaque prix et chaque date à la décision de l’université. À partir de leur date, chaque
+          inscription de {annee} se facture à ces prix.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/echeances';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0;
+  }
+  .au-centre {
+    justify-content: center;
+    padding-bottom: var(--space-6);
+  }
+  .echeance {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    border: 0;
+    font-size: var(--text-sm);
+  }
+  .echeance legend {
+    font-weight: 600;
+    padding: 0 0 var(--space-2);
+  }
+</style>

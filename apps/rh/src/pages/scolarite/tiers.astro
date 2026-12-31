@@ -1,0 +1,213 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { francs, RefusServeur } from '@emela/shared/rh-data';
+import { cursus, lireCompte, lirePayeurs, nomFrais, nommer, voirPriseEnCharge } from '@emela/shared/scolarite';
+import type { Compte, DeuxComptes, Frais, Payeur } from '@emela/shared/scolarite';
+
+const { searchParams } = Astro.url;
+const matricule = (searchParams.get('matricule') ?? '').trim();
+const payeur = searchParams.get('payeur') ?? '';
+const montant = (searchParams.get('montant') ?? '').replace(/\s/g, '');
+let compte: Compte | null = null;
+let frais: Frais | undefined;
+let payeurs: Payeur[] = [];
+let vue: DeuxComptes | null = null;
+let impossible = '';
+let refus = '';
+try {
+  compte = await lireCompte(matricule);
+  frais = compte.fees.find((f) => f.name === searchParams.get('frais'));
+  payeurs = (await lirePayeurs()).filter((p) => p.is_active);
+} catch (e) {
+  refus = direPanne(e, 'tiers');
+}
+const choisi = payeurs.find((p) => p.payer === payeur);
+if (frais && choisi && montant)
+  try {
+    if (/^\d{1,9}$/.test(montant)) vue = await voirPriseEnCharge(frais.name, payeur, montant);
+    else impossible = 'Écrivez le montant en francs entiers, en chiffres seulement.';
+  } catch (e) {
+    if (e instanceof RefusServeur && e.status < 500 && e.raison) impossible = e.raison;
+    else refus = direPanne(e, 'tiers');
+  }
+const lit = lectureSeule();
+const json = JSON.stringify;
+const qui = nommer(compte?.student_name ?? null, matricule);
+const retour = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
+---
+
+<Layout title="Un tiers paie" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Un tiers paie</h1>
+        <p class="sub">{qui}{frais && ` · ${matricule} · ${cursus(frais)}`}</p>
+      </div>
+      <a class="em-btn em-btn--secondary" href={retour}>Revenir à son compte</a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      !refus && !frais && (
+        <div class="rh-card">
+          <Vide title="Frais introuvable" icon="i-search">
+            Repartez du <a href={retour}>compte de l’étudiant</a>.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      frais && payeurs.length === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun payeur encore" icon="i-users">
+            Ajoutez d’abord l’entreprise, l’État, l’ONG ou le parent, sur la page «{' '}
+            <a href="/scolarite/payeurs">Payeurs</a> ».
+          </Vide>
+        </div>
+      )
+    }
+    {
+      frais && payeurs.length > 0 && (
+        <>
+          <form class="rh-card bloc recherche" method="GET">
+            <input type="hidden" name="matricule" value={matricule} />
+            <input type="hidden" name="frais" value={frais.name} />
+            <div class="em-field">
+              <label class="em-field-label" for="payeur">
+                Qui paie ?
+              </label>
+              <select class="em-select" id="payeur" name="payeur" required>
+                <option value="">Choisir</option>
+                {payeurs.map((p) => (
+                  <option value={p.payer} selected={p.payer === payeur}>
+                    {p.payer_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="montant">
+                Combien, en francs ?
+              </label>
+              <input
+                class="em-input"
+                id="montant"
+                name="montant"
+                inputmode="numeric"
+                autocomplete="off"
+                value={montant}
+                aria-describedby="montant-aide"
+                required
+              />
+              <span class="em-field-help" id="montant-aide">
+                {nomFrais(frais.fee_category)} {frais.academic_year} : {francs(frais.grand_total)}.
+              </span>
+            </div>
+            <button class="em-btn em-btn--secondary">Voir ce que cela change</button>
+          </form>
+          {impossible && (
+            <div class="em-alert em-alert--warning" data-impossible>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  <b>Pas possible.</b> {impossible}
+                </span>
+              </div>
+            </div>
+          )}
+          {vue && (
+            <section class="rh-card bloc" aria-label="Ce que cela change">
+              <h2>Ce que cela change</h2>
+              <dl class="chiffres">
+                <div>
+                  <dt>{choisi!.payer_name} devra</dt>
+                  <dd class="num" data-somme="tiers">
+                    {francs(vue.third.due)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>L’étudiant devait</dt>
+                  <dd class="num">{francs(vue.before.due)}</dd>
+                </div>
+                <div>
+                  <dt>Il devra</dt>
+                  <dd class="num" data-somme="etudiant">
+                    {francs(vue.student.due)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Il a déjà payé, pour sa part</dt>
+                  <dd class="num">{francs(vue.student.paid)}</dd>
+                </div>
+                <div>
+                  <dt>Il lui restera</dt>
+                  <dd class="num" data-somme="reste">
+                    {francs(vue.student.outstanding)}
+                  </dd>
+                </div>
+              </dl>
+              {vue.student.credit > 0 && (
+                <p class="bloc-note">
+                  Il avait payé {francs(vue.student.credit)} de plus que sa part : cette somme reste à lui, en avoir.
+                </p>
+              )}
+              <p class="bloc-note">
+                Si son payeur ne paie pas, l’étudiant n’est pas en retard, et le campus ne le bloque pas. Rien ne
+                revient à l’étudiant sans qu’une personne le décide.
+              </p>
+              {!lit && (
+                <div class="actions">
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="demander_prise"
+                    data-valeurs={json({ frais: frais.name, payeur, montant })}
+                    data-sujet={`${choisi!.payer_name} paie ${francs(vue.third.due)} pour ${qui}`}
+                  >
+                    Demander la prise en charge
+                  </button>
+                </div>
+              )}
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    vue && !lit && (
+      <div data-vers={retour}>
+        <Tiroir
+          geste="demander_prise"
+          titre="Demander la prise en charge"
+          sous="Un collègue de la finance confirme ensuite. D’ici là, rien ne change."
+          bouton="Demander"
+          route={ROUTE}
+        >
+          <Cle compte={compte!.cashier} />
+          <Champ
+            nom="motif"
+            libelle="À quel titre ?"
+            sorte="long"
+            aide="Une convention, une bourse de l’État, un accord."
+          />
+          <Champ nom="piece" libelle="Pièce" aide="La référence de la convention, ou de la lettre qui l’engage." />
+        </Tiroir>
+      </div>
+    )
+  }
+</Layout>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>

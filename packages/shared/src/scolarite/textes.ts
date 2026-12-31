@@ -4,6 +4,7 @@
    ============================================================ */
 import { FICHE_CHANGEE } from '../erreurs';
 import type { RefusServeur } from '../erreurs';
+import { FAIT_ANNEE } from './annee-textes';
 import { francs } from '../rh/paiement-textes';
 import type { RefusDit } from '../rh/paie-textes';
 import type {
@@ -144,7 +145,9 @@ export const TACHE: Record<
   banque: {
     titre: 'Jamais vu à la banque',
     passe: (t) =>
-      `${t.written_by} l’a écrit au guichet il y a ${pluriel(t.days ?? 0, 'jour')}, n° ${t.reference}. Aucun relevé ne l’a encore montré.`,
+      t.transfer
+        ? `${t.written_by} l’a réparti sur les étudiants de ce payeur il y a ${pluriel(t.days ?? 0, 'jour')}, n° ${t.reference}. Aucun relevé ne l’a encore montré.`
+        : `${t.written_by} l’a écrit au guichet il y a ${pluriel(t.days ?? 0, 'jour')}, n° ${t.reference}. Aucun relevé ne l’a encore montré.`,
     risque:
       'Aucune caisse ne l’attend. Si l’étudiant a payé en espèces, ou si le numéro est faux, personne d’autre ne le verra.',
     geste: () =>
@@ -178,6 +181,8 @@ export const ETAT_TARIF: Record<Tarif['state'], Etat> = {
   inactive: { variant: 'warning', label: 'À activer' },
 };
 export const BLOQUE: Record<Exclude<FraisMalPrice['blocked'], null>, string> = {
+  changed:
+    'Il a changé de filière à un prix confirmé par deux personnes : il ne se refait pas ici. Défaites le changement, puis redemandez-le.',
   payment:
     'Un versement est déjà confirmé. Un autre que celui qui l’a reçu l’annule au guichet, sans rendre l’argent ; le frais se refait ; puis l’argent s’encaisse de nouveau, sur le nouveau frais.',
   paid: 'Il est entièrement payé : il ne se refacture pas. La différence se règle avec l’étudiant.',
@@ -199,6 +204,7 @@ const versCompte = (c: CorpsScolarite, frais: string, texte: string): Ligne => {
 type Ligne = { texte: string; vers: string };
 type Fait = { dit: string; suite?: string | { texte: string; lignes: Ligne[] } };
 const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> = {
+  ...FAIT_ANNEE,
   encaisser: (r) => ({
     dit:
       r.status === 'already_processed' ? 'Ce versement était déjà enregistré' : `Encaissé : reçu ${r.receipt_number}`,
@@ -412,6 +418,10 @@ const REVIENT: Record<string, string> = {
   corriger_tarif: 'au responsable de la finance',
   activer_tarif: 'au responsable de la finance',
   retirer_tarif: 'au responsable de la finance',
+  compter_absent: 'au responsable de la finance',
+  preparer_annee: 'au responsable de la finance',
+  corriger_dates: 'au responsable de la finance',
+  activer_annee: 'à un autre responsable de la finance que celui qui l’a proposée',
   refacturer: 'au responsable de la finance',
 };
 

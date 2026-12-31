@@ -1,0 +1,113 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChampsPayeur from '../../components/scolarite/ChampsPayeur.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lirePayeurs } from '@emela/shared/scolarite';
+import type { Payeur } from '@emela/shared/scolarite';
+
+let payeurs: Payeur[] | null = null;
+let refus = '';
+try {
+  payeurs = await lirePayeurs();
+} catch (e) {
+  refus = direPanne(e, 'payeurs');
+}
+const lit = lectureSeule();
+const reste = payeurs?.reduce((t, p) => t + p.outstanding, 0) ?? 0;
+const retard = payeurs?.reduce((t, p) => t + p.late_amount, 0) ?? 0;
+---
+
+<Layout title="Payeurs" page="scolarite-payeurs">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Payeurs</h1>
+        <p class="sub">L’État, une entreprise, une ONG, un parent : qui paie la scolarité d’un étudiant à sa place.</p>
+      </div>
+      {
+        payeurs && !lit && (
+          <button class="em-btn em-btn--secondary" data-ouvre="ajouter_payeur">
+            Ajouter un payeur
+          </button>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      payeurs?.length === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun payeur encore" icon="i-users">
+            Ajoutez-en un, puis ouvrez le compte de chaque étudiant qu’il prend en charge.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      payeurs && payeurs.length > 0 && (
+        <section class="rh-card bloc" aria-label="Les payeurs">
+          <p class="bloc-note seul">
+            Il leur reste <b class="num">{francs(reste)}</b>
+            {retard > 0 ? `à payer, dont ${francs(retard)} en retard.` : 'à payer.'}
+          </p>
+          <ul class="lignes">
+            {payeurs.map((p) => (
+              <li data-payeur={p.payer}>
+                <span class="qui">
+                  <b>{p.payer_name}</b>
+                  <small>
+                    {p.kind} · {p.students} étudiant{p.students > 1 && 's'}
+                    {p.late_since && ` · en retard depuis le ${jour(p.late_since)}`}
+                  </small>
+                </span>
+                <span class="combien num">
+                  {francs(p.outstanding)}
+                  <small>reste, sur {francs(p.due)}</small>
+                </span>
+                <span class="etat">
+                  {!p.is_active && (
+                    <StatusBadge variant="neutral" sm>
+                      Plus de nouvelle prise en charge
+                    </StatusBadge>
+                  )}
+                  <a
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    href={`/scolarite/payeur?payeur=${encodeURIComponent(p.payer)}`}
+                    aria-label={`Ouvrir : ${p.payer_name}`}
+                  >
+                    Ouvrir
+                  </a>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    payeurs && !lit && (
+      <Tiroir geste="ajouter_payeur" titre="Ajouter un payeur" bouton="Ajouter" route={ROUTE}>
+        <ChampsPayeur />
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+</style>
