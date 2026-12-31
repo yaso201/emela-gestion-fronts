@@ -11,6 +11,8 @@ const jour = (iso: string): string => iso.slice(0, 10).split('-').reverse().join
 /** Où l'on en est de cet exercice, en une phrase. */
 export function direExercice(e: Exercice): string {
   const p = e.piece;
+  if (p?.status === 'Validée' && p.changed)
+    return 'Validée, mais la paie ou une facture a changé depuis. Relisez ce qui suit ; s’il faut la refaire, un autre chef comptable l’annule d’abord.';
   if (p?.status === 'Validée')
     return `Validée par ${p.approved_by_me ? 'vous' : p.approved_by}. Le ${jour(e.opening_date)}, tout est repris : l’exercice suivant ne porte que le sien.${p.approved_by_me ? ' S’il faut l’annuler, un autre chef comptable le fait.' : ''}`;
   if (p?.changed)

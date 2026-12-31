@@ -95,6 +95,20 @@ const json = JSON.stringify;
           <p class="bloc-note seul" data-ou-en-est-on>
             {direExercice(exercice)}
           </p>
+          {piece?.changed && piece.changes.length > 0 && (
+            <ul class="lignes" data-change>
+              {piece.changes.map((c) => (
+                <li>
+                  <span class="qui">
+                    <b>{c.label}</b>
+                    <small>
+                      Proposé alors : {francs(c.was)}. Aujourd’hui : {francs(c.now)}.
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           {exercice.notices.map((n) => (
             <div class={`em-alert em-alert--${n.blocking ? 'error' : 'warning'} avis`} data-avis={n.code}>
               <div class="em-alert-body">

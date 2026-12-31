@@ -38,6 +38,8 @@ export type Exercice = {
     name: string;
     status: string;
     changed: boolean;
+    /** Ce qui serait proposé aujourd'hui, là où c'était autre chose. */
+    changes: { label: string; was: number; now: number }[];
     by: string;
     on: string;
     mine: boolean;

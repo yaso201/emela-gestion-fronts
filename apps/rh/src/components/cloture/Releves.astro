@@ -35,8 +35,6 @@ const { lu, annee, annees, exercice } = Astro.props;
       </div>
       {lu === 'panne' ? (
         <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
-      ) : lu.lines.length === 0 ? (
-        <p class="bloc-note">Personne n’a été payé en {annee}.</p>
       ) : (
         <>
           {lu.twice.length > 0 && (
@@ -50,39 +48,42 @@ const { lu, annee, annees, exercice } = Astro.props;
               </div>
             </div>
           )}
-          <details class="groupe" open={lu.lines.length <= 12}>
-            <summary>
-              {lu.lines.length} personne{lu.lines.length > 1 && 's'}
-            </summary>
-            <ul class="lignes">
-              {lu.lines.map((l) => (
-                <li data-releve={l.employee}>
-                  <span class="qui">
-                    <b>{l.employee_name}</b>
-                    <small>{direReleve(l)}</small>
-                    <small>
-                      Brut {francs(l.totals.gross)}, CNSS {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
-                    </small>
-                    {l.gap !== null && l.gap !== 0 && (
+          {lu.lines.length === 0 && lu.twice.length === 0 && <p class="bloc-note">Personne n’a été payé en {annee}.</p>}
+          {lu.lines.length > 0 && (
+            <details class="groupe" open={lu.lines.length <= 12}>
+              <summary>
+                {lu.lines.length} personne{lu.lines.length > 1 && 's'}
+              </summary>
+              <ul class="lignes">
+                {lu.lines.map((l) => (
+                  <li data-releve={l.employee}>
+                    <span class="qui">
+                      <b>{l.employee_name}</b>
+                      <small>{direReleve(l)}</small>
                       <small>
-                        Impôt refait sur l’année : {francs(Math.abs(l.gap))} de {l.gap > 0 ? 'plus' : 'moins'} que ce
-                        qui a été retenu. Rien n’est retenu ni rendu : à confirmer par l’expert.
+                        Brut {francs(l.totals.gross)}, CNSS {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
                       </small>
-                    )}
-                  </span>
-                  <span class="combien num">{francs(l.totals.net)}</span>
-                  <button
-                    class="em-btn em-btn--secondary em-btn--sm"
-                    data-route="/api/cloture/releve"
-                    data-document={JSON.stringify({ personne: l.employee, annee })}
-                    aria-label={`Télécharger le relevé ${annee} : ${l.employee_name}`}
-                  >
-                    Télécharger
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </details>
+                      {l.gap !== null && l.gap !== 0 && (
+                        <small>
+                          Impôt refait sur l’année : {francs(Math.abs(l.gap))} de {l.gap > 0 ? 'moins' : 'plus'} que ce
+                          qui a été retenu. Rien n’est retenu ni rendu : à confirmer par l’expert.
+                        </small>
+                      )}
+                    </span>
+                    <span class="combien num">{francs(l.totals.net)}</span>
+                    <button
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      data-route="/api/cloture/releve"
+                      data-document={JSON.stringify({ personne: l.employee, annee })}
+                      aria-label={`Télécharger le relevé ${annee} : ${l.employee_name}`}
+                    >
+                      Télécharger
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </>
       )}
     </section>
