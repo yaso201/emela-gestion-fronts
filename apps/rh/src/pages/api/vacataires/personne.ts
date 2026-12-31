@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import {
   direIdentite,
+  direRetour,
   direRefusVacataire,
   ecrireFiche,
   engagerVacataire,
@@ -122,10 +123,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (!t.dossier || ![t.debut, t.fin].every((j) => JOUR.test(j ?? '')))
         return refus('Donnez le début et le dernier jour du nouveau contrat. Rien n’est parti.');
       const { status } = await reengagerVacataire(t.dossier, t.debut, t.fin);
-      return repondre({
-        dit: `Réengagé jusqu’au ${jourFr(t.fin)} : même dossier, même fiche, même compte`,
-        suite: direIdentite(status).reste,
-      });
+      const { suite, refus: aRefaire } = direRetour(status);
+      // Le tiroir reste ouvert, avec ses dates : le même envoi, refait, ne renvoie que l'avis au campus.
+      if (aRefaire) return repondre({ error: aRefaire }, 502);
+      return repondre({ dit: `Réengagé jusqu’au ${jourFr(t.fin)} : même dossier, même fiche, même compte`, suite });
     }
     return refus('Requête invalide.');
   } catch (e) {

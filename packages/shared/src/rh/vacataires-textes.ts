@@ -86,6 +86,24 @@ export function direIdentite(statut: string): { dit: string; reste?: string } {
   };
 }
 
+/** Réengagé : le dossier est rouvert ici dans tous les cas. Seul `provisioned` dit que le badge du campus l'est aussi. */
+export function direRetour(statut: string): { suite?: string; refus?: string } {
+  if (statut === 'provisioned' || statut === 'already_provisioned') return {};
+  if (statut === 'review_queued')
+    return {
+      suite: 'Son contrat est rouvert ici. Le campus doit d’abord vérifier son identité avant de rouvrir son accès.',
+    };
+  if (statut === 'deferred_configuration')
+    return {
+      suite:
+        'Son contrat est rouvert ici. Son accès au campus attend : la liaison n’est pas réglée. Prévenez l’administrateur.',
+    };
+  return {
+    refus:
+      'Son contrat est rouvert ici, mais son accès au campus ne l’est pas : le campus a refusé, ou n’a pas répondu. Réessayez avec la même date de fin : seul l’avis au campus repartira.',
+  };
+}
+
 const FAIT: Record<string, string> = {
   rouvrir: 'Heures rouvertes : corrigez-les, puis elles se certifient de nouveau',
   annuler_heures: 'Heures annulées : ce mois est libre',
