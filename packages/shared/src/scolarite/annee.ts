@@ -141,6 +141,8 @@ export type Virement = {
   is_unpaid: 0 | 1;
   cancellation_reason: string | null;
   is_seen: boolean;
+  /** Un virement ou un mobile money que personne n'a encore retrouvé au relevé. Un chèque, lui, revient impayé ou pas. */
+  to_see: boolean;
   by_other: boolean;
 };
 export type FichePayeur = Payeur & {

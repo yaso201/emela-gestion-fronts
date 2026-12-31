@@ -32,9 +32,9 @@ const etat = (v: Virement) =>
     ? { variant: 'neutral', label: v.is_unpaid ? 'Revenu impayé' : 'Annulé' }
     : v.is_seen
       ? { variant: 'success', label: 'Vu au relevé' }
-      : v.payment_mode === 'Especes'
-        ? { variant: 'success', label: 'Encaissé' }
-        : { variant: 'warning', label: 'Pas encore vu à la banque' };
+      : v.to_see
+        ? { variant: 'warning', label: 'Pas encore vu à la banque' }
+        : { variant: 'success', label: 'Encaissé' };
 const attend = (v: Virement) => ecrit && !annule(v) && Boolean(v.transfer);
 const sujet = (v: Virement) => `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, n° ${v.reference}`;
 const coordonnees = [p?.contact_name, p?.phone, p?.email, p?.tax_id && `IFU ${p.tax_id}`].filter(Boolean).join(' · ');
@@ -208,7 +208,7 @@ const coordonnees = [p?.contact_name, p?.phone, p?.email, p?.tax_id && `IFU ${p.
                     <StatusBadge variant={etat(v).variant} sm>
                       {etat(v).label}
                     </StatusBadge>
-                    {attend(v) && v.by_other && !v.is_seen && v.payment_mode !== 'Especes' && (
+                    {attend(v) && v.by_other && v.to_see && (
                       <button
                         class="em-btn em-btn--primary em-btn--sm"
                         data-ouvre="voir_virement"

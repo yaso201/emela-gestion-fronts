@@ -533,10 +533,12 @@ avant = record_payment(
 frappe.db.set_value("Student Fee Payment", avant, {"received_on": "2026-12-29 12:00:00", "confirmed_on": "2026-12-29 12:00:00"})
 frappe.set_user("Administrator")
 for jour_clos, ecart in (("2026-12-27", -5000), ("2026-12-28", -5000)):  # « erreur de monnaie », deux soirs
+    frappe.set_user(adresse("compta"))  # chacun compte sa caisse
     clos = creer(
         "Cash Closing", cashier=adresse("compta"), closing_date=jour_clos, payment_mode="Especes", is_counted=1, counted_amount=0,
         difference_reason="Erreur de monnaie")  # fmt: skip
     frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {"difference": ecart, "status": "Clos"})
+frappe.set_user("Administrator")
 # Reçu avant-hier, jamais compté, et son écriture a échoué : une caisse restée ouverte, et une ligne à repasser.
 frappe.db.set_value("Student Fee Payment", hier, {
     "received_on": "2026-12-29 10:00:00", "confirmed_on": "2026-12-29 10:00:00",
@@ -545,11 +547,13 @@ frappe.db.set_value("Student Fee Payment", hier, {
 
 # Closes, jamais portées à la banque : deux soirs d'espèces, et les chèques d'un soir.
 for jour_clos, moyen, somme in (("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
+    frappe.set_user(adresse("compta2"))
     clos = creer(
         "Cash Closing", cashier=adresse("compta2"), closing_date=jour_clos, payment_mode=moyen, is_counted=1, counted_amount=somme,
         difference_reason="Essai")  # fmt: skip
     frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {
         "expected_amount": somme, "difference": 0, "difference_reason": None, "status": "Clos"})  # fmt: skip
+frappe.set_user("Administrator")
 # Deux du même nom : la date de naissance les distingue. Un troisième, dont personne n'a encore dit le nom.
 for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
     inscrire(rang, "Nadia")

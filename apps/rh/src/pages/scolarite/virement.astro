@@ -22,7 +22,7 @@ try {
 } catch (e) {
   refus = direPanne(e, 'virement');
 }
-const parts = p?.shares.filter((s) => s.outstanding_amount > 0 && !s.replaced_by) ?? [];
+const parts = p?.shares.filter((s) => s.outstanding_amount > 0) ?? [];
 const modes = ['Virement', 'Cheque', 'Especes', 'Mobile Money MTN', 'Mobile Money Moov'];
 const retour = `/scolarite/payeur?payeur=${encodeURIComponent(payeur)}`;
 ---

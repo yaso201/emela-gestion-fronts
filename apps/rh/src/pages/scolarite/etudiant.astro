@@ -341,7 +341,7 @@ const papier = (quoi: string, de: string) => ({
           {f.replaced_by && (
             <p class="bloc-note" data-remplace>
               Il a changé de filière : sa scolarité est maintenant <a href={`#${f.replaced_by}`}>{f.replaced_by}</a>.
-              Rien ne s’encaisse plus ici.
+              {f.can_pay ? 'Ce qu’il doit encore ici se paie ici.' : 'Rien d’autre ne s’encaisse ici.'}
             </p>
           )}
           {change(f) && (
@@ -423,7 +423,7 @@ const papier = (quoi: string, de: string) => ({
             </p>
           ))}
           <div class="actions">
-            {f.can_pay && !f.replaced_by && (
+            {f.can_pay && (
               <button
                 class="em-btn em-btn--primary"
                 data-ouvre="encaisser"
