@@ -457,6 +457,8 @@ test('[V04 V05 V06 V07 V08 V09 V10] un mois entier : quatre vacataires, un par m
         chef.getByRole('button', { name: new RegExp(`^Certifier ces heures : ${NOMS[qui]}, octobre 2026`) }),
       );
       await reussi(chef, /Heures certifiées/);
+      // L'annonce de la personne d'avant peut encore être là : seul l'état lu au serveur dit que celle-ci est certifiée.
+      await expect.poll(async () => (await etatDe(m, qui)).status).toBe('Certifie');
     }
     await chef.context().close();
   }
@@ -574,7 +576,9 @@ test('[V04 V05 V06 V07 V08 V09 V10] un mois entier : quatre vacataires, un par m
   }
   // Le vacataire l'apprend dans son espace.
   await lui.reload();
-  await expect(lui.locator('[data-etat]').filter({ hasText: 'Octobre 2026' })).toContainText(/Payée.*|payé le/);
+  await expect(lui.locator('[data-etat]').filter({ hasText: 'Octobre 2026', hasNotText: 'Annulé' })).toContainText(
+    /Payée.*|payé le/,
+  );
 
   // Un prestataire ordinaire : ni heures, ni pièces, et la même finance.
   const externe = await sous('rh', async (b) => {
