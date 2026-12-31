@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
+  direDejaRemis,
   direFaitPaiement,
   direRefusPaiement,
   estPayeur,
@@ -97,7 +98,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     const rep = await faireGestePaiement(lu.geste, corps);
     // Déjà payé : le serveur rend une liste. Une seule écriture : c'est elle qu'on annulerait.
     const ecriture = rep.journal_entry ?? (rep.journal_entries?.length === 1 ? rep.journal_entries[0] : undefined);
-    return repondre({ dit: direFaitPaiement(lu.geste, rep, corps), ecriture, statut: rep.status });
+    // L'annonce s'efface en trois secondes : ce qui décide de remettre des billets ou non reste en tête de la page.
+    const suite = direDejaRemis(rep, { ...corps, geste: lu.geste });
+    return repondre({
+      dit: suite ? undefined : direFaitPaiement(lu.geste, rep, corps),
+      suite,
+      ecriture,
+      statut: rep.status,
+    });
   } catch (e) {
     if (e instanceof RefusServeur && e.status < 500) {
       console.error('[api/paiement/geste]', lu.geste, e.message, e.type);

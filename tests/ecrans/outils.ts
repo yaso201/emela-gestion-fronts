@@ -32,7 +32,10 @@ export type Compte =
   | 'vacataire'
   | 'vacvirement'
   | 'vacmobile'
-  | 'vacespeces';
+  | 'vacespeces'
+  | 'rolepayment'
+  | 'rolepayroll'
+  | 'rolechef';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');

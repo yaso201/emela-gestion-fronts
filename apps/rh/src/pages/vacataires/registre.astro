@@ -27,7 +27,7 @@ try {
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
-      ? direRefusVacataire(e, 'registre').error
+      ? direRefusVacataire(e, 'lire_paiement').error
       : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
 const document_ = (sorte: string) => JSON.stringify({ quoi: 'registre', sorte, ...mois });

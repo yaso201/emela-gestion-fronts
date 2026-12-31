@@ -358,6 +358,11 @@ frappe.db.delete("Beneficiaire Externe", {"name": ["in", personnes]})
 frappe.db.delete("Employee", {"first_name": ["like", "Rf-g Vac%"]})
 frappe.db.delete("Payroll Transfer Order")
 
+# Un seul rôle chacun : un profil de l'écran en couvre plusieurs, et le serveur n'admet pas les mêmes partout.
+compte("rolepayment", "Payment User", "Payment User")
+compte("rolepayroll", "Payroll User", "Payroll User")
+compte("rolechef", "Accounts Manager", "Accounts Manager")
+
 # Cinq personnes tiennent cinq rôles, et personne n'en tient deux.
 compte("drh", "Direction RH", "HR Manager")
 compte("chefcompta", "Chef comptable", "Accounts User", "Accounts Manager")
@@ -410,6 +415,12 @@ vacataire("vacataire", "Vac Cheque", 45, payment_mode="Cheque")
 vacataire("vacvirement", "Vac Virement", 46, payment_mode="Bank", bank_name="Banque d’essai A", bank_ac_no="ESSAI-V-0001")
 vacataire("vacmobile", "Vac Mobile", 47, payment_mode="Mobile Money", mobile_money_operator="MTN", mobile_money_number="0197000009")
 vacataire("vacespeces", "Vac Especes", 48, filiere="filiere2", payment_mode="Cash")
+# Son contrat est fini : le même dossier se rouvre, il ne s'en crée pas un second.
+creer(
+    "Employee", custom_person_id="PERS-90050", custom_affiliation_type="instructor_vacataire", first_name="Rf-g Vac Fini", last_name="",
+    gender="Male", date_of_birth="1980-06-01", date_of_joining="2026-01-05", contract_end_date="2026-06-30", relieving_date="2026-06-30",
+    company=SOCIETE, status="Left", company_email="rf-g-vacfini@exemple.test",
+)  # fmt: skip
 # Une fiche d'avant, sans IFU : elle bloque ses heures, et la page le dit en tête.
 creer(
     "Beneficiaire Externe", type_beneficiaire="Vacataire", nom_complet="Rf-g Vac Ancien", composante=FILIERES["filiere"],

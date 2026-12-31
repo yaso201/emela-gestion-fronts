@@ -13,17 +13,19 @@ import {
   ETAT_CHEQUE,
   getCarnet,
   getNomsComptes,
+  getNotesPayees,
   quand,
   RefusServeur,
 } from '@emela/shared/rh-data';
-import type { Carnet } from '@emela/shared/rh-data';
+import type { Carnet, NumeroCheque } from '@emela/shared/rh-data';
 
 // Tous les numéros du compte, du premier au dernier. Le serveur ne donne ici aucun nom de salarié.
 let carnet: Carnet | null = null;
 let refus = '';
 let payeur = false;
+let notes: Map<string, string> | null = null; // écriture → note de vacataire
 try {
-  [carnet, payeur] = await Promise.all([getCarnet(), estPayeur()]);
+  [carnet, payeur, notes] = await Promise.all([getCarnet(), estPayeur(), getNotesPayees().catch(() => null)]);
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
@@ -34,6 +36,13 @@ const livres = [...(carnet?.books ?? [])].reverse();
 const trous = livres.flatMap((l) => l.holes);
 const noms = await getNomsComptes(livres.flatMap((l) => l.numbers.map((n) => n.by)));
 const json = JSON.stringify;
+/** Salaire ou vacataire ? Annuler le mauvais chèque laisse l'un sans paie et l'autre payé deux fois. */
+const paie = (n: NumeroCheque): string => {
+  if (n.status !== 'Servi' || !n.journal_entry) return '';
+  if (!notes) return 'on ne sait pas s’il paie un salaire ou un vacataire : vérifiez avant';
+  const note = notes.get(n.journal_entry);
+  return note ? `paie un vacataire, note ${note}` : 'paie un salaire ou un acompte';
+};
 ---
 
 <Layout title="Carnet de chèques — emela RH" page="paiement">
@@ -118,8 +127,9 @@ const json = JSON.stringify;
                       <span class="qui">
                         <b class="num">{n.number}</b>
                         <small>
-                          {n.journal_entry && `${n.journal_entry} · `}
                           {[
+                            n.journal_entry,
+                            paie(n),
                             n.at && `le ${quand(n.at)}${noms[n.by ?? ''] ? `, par ${noms[n.by!]}` : ''}`,
                             n.reason && `« ${n.reason} »`,
                           ]
@@ -145,9 +155,10 @@ const json = JSON.stringify;
                               cheque: n.cheque,
                               ecriture: n.journal_entry ?? '',
                               statut: n.status,
+                              ...(notes?.has(n.journal_entry ?? '') ? { pour: 'vacataires' } : {}),
                               ...(n.status === 'Servi' ? {} : { cas: 'numero' }),
                             })}
-                            data-sujet={`Chèque ${n.number}`}
+                            data-sujet={[`Chèque ${n.number}`, paie(n)].filter(Boolean).join(' : ')}
                             data-traits={n.status === 'Servi' ? 'servi' : 'erreur'}
                             aria-label={
                               n.status === 'Servi'

@@ -116,3 +116,28 @@ test('deux facteurs : un témoin perdu ou périmé le dit, un mauvais mot de pas
   await expect(page.getByRole('alert')).toContainText('Identifiants incorrects');
   expect(await temoins(page)).toHaveLength(0);
 });
+
+test('[A-183] poste partagé : commencer une connexion ferme la session d’avant, à l’écran et au serveur', async ({
+  browser,
+}) => {
+  const page = await motDePasseDonne(browser, ESS, 'paye');
+  await page.getByLabel('Votre code à six chiffres').fill(await codeFrais('paye'));
+  await page.getByRole('button', { name: 'Entrer' }).click();
+  await page.waitForURL((u) => !/connexion|api/.test(u.pathname));
+  const [ancien] = await temoins(page);
+  expect(ancien.name).toBe('sid');
+
+  // Une autre personne donne son mot de passe, puis renonce au code.
+  await page.goto(`${ESS}/connexion`);
+  await page.locator('#usr').fill(adresse('rh'));
+  await page.locator('#pwd').fill(motDePasse('rh'));
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await expect(page.getByLabel('Votre code à six chiffres')).toBeVisible();
+  expect((await temoins(page)).map((c) => c.name)).toEqual(['attente']);
+  await page.goto(`${ESS}/`);
+  await expect(page).toHaveURL(/\/connexion/);
+  // Remis à la main, l'ancien témoin n'ouvre plus rien.
+  await page.context().addCookies([ancien]);
+  await page.goto(`${ESS}/`);
+  await expect(page).toHaveURL(/\/connexion/);
+});

@@ -1,0 +1,51 @@
+/* Se connecter : ce que le serveur rend comme une panne, et qui n'en est pas une. Un serveur d'essai répond à sa place :
+   bloquer un vrai compte, ou couper le courriel du bench, gênerait les autres parcours. */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+// Node 20, celui des contrôles, ne lit pas le TypeScript : on le traduit ici.
+const source = readFileSync(new URL('../../packages/shared/src/session.ts', import.meta.url), 'utf8');
+const { outputText } = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+});
+const { lireConnexion, seConnecter } = await import(`data:text/javascript,${encodeURIComponent(outputText)}`);
+
+const reponse = (status, corps) => () => Promise.resolve(new Response(JSON.stringify(corps), { status }));
+/** Où le formulaire conduit, quand le serveur répond ainsi ; puis la phrase que la page montre. */
+async function dit(repondre, champs = { usr: 'rf-g-essai@exemple.test', pwd: 'x' }, attente) {
+  const vrai = globalThis.fetch;
+  globalThis.fetch = repondre;
+  try {
+    const form = new FormData();
+    for (const [cle, valeur] of Object.entries(champs)) form.set(cle, valeur);
+    const { vers, sid } = await seConnecter(form, attente);
+    assert.equal(sid, undefined);
+    return lireConnexion(new URL(vers, 'http://essai'), false).refus;
+  } finally {
+    globalThis.fetch = vrai;
+  }
+}
+
+test('connexion : un compte bloqué se dit bloqué, au mot de passe comme au code', async () => {
+  const bloque = reponse(500, { exc_type: 'SecurityException' });
+  assert.match(await dit(bloque), /bloqué quelques minutes/);
+  assert.match(await dit(bloque, { code: '123456' }, 'clef'), /bloqué quelques minutes/);
+});
+
+test('connexion : un courriel qui ne part pas n’invite pas à réessayer', async () => {
+  for (const [status, exc_type] of [
+    [501, 'OutgoingEmailError'],
+    [500, 'InvalidEmailCredentials'],
+    [417, 'ValidationError'],
+  ])
+    assert.match(await dit(reponse(status, { exc_type })), /prévenez l’administrateur/);
+});
+
+test('connexion : une vraie panne reste une panne', async () => {
+  const panne = /réessayez dans un instant/;
+  assert.match(await dit(reponse(500, { exc_type: 'OperationalError' })), panne);
+  assert.match(await dit(() => Promise.resolve(new Response('<html>', { status: 502 }))), panne);
+  assert.match(await dit(() => Promise.reject(new Error('coupé'))), panne);
+});

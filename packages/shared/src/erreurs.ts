@@ -132,6 +132,9 @@ const json = (data: unknown, status: number): Response =>
 /** Réponse JSON d'une route `/api/*` du front. */
 export const repondre = (data: unknown, status = 200): Response => json(data, status);
 
+export const FICHE_CHANGEE =
+  'Cette fiche a changé depuis que vous l’avez lue. Rien n’a été enregistré : rechargez la page, puis refaites votre correction.';
+
 /** Une erreur → `{ error }`, avec la raison du serveur, sinon la phrase de repli.
  *  Le journal du front ne reçoit que l'appel et le code : jamais le corps envoyé. */
 export function repondreRefus(e: unknown, route: string, repli: string): Response {
@@ -140,5 +143,6 @@ export function repondreRefus(e: unknown, route: string, repli: string): Respons
   const droit = e.status === 403 ? 'Votre compte n’a pas le droit de faire cela.' : '';
   // 401 est réservé au front (session expirée) ; un 5xx du serveur reste une panne.
   const status = e.status >= 500 ? 502 : e.status === 403 ? 403 : 400;
+  if (e.type === 'TimestampMismatchError') return json({ error: FICHE_CHANGEE, recharger: true }, status);
   return json({ error: e.raison || droit || repli }, status);
 }

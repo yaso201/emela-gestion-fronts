@@ -1,6 +1,7 @@
 /* ============================================================
    @emela/shared — Ce que les écrans des vacataires disent.
    ============================================================ */
+import { FICHE_CHANGEE } from '../erreurs';
 import type { RefusServeur } from '../erreurs';
 import type {
   Avis,
@@ -114,6 +115,7 @@ const REVIENT: Record<string, string> = {
   saisir: 'à la RH',
   engager: 'à la RH',
   fixer_fin: 'à la RH',
+  reengager: 'à la RH',
   fiche: 'à la RH',
   emettre: 'à la RH',
   transmettre: 'à la RH',
@@ -131,17 +133,32 @@ const REVIENT: Record<string, string> = {
   certifier: 'au responsable de la filière',
   rendre: 'au responsable de la filière',
 };
+/** Qui ouvre une page : un profil de cette application couvre plusieurs rôles, et le serveur n'admet pas les mêmes partout. */
+const LISENT: Record<string, string> = {
+  lire: 'à la RH, à la finance, à la personne qui paie et à la direction',
+  lire_paiement: 'à la personne qui paie, à la finance et à la direction',
+  lire_comptes: 'à la RH, à la personne qui paie et à la direction',
+};
 export function direRefusVacataire(e: RefusServeur, geste: string): RefusDit {
   const { type, raison } = e;
   if (type === 'PermissionError') {
     const deRole = !raison || /^Votre (rôle|compte)/.test(raison);
+    if (deRole && LISENT[geste])
+      return { type, error: `Votre compte n’ouvre pas cette page. Elle s’ouvre ${LISENT[geste]}.` };
     return { type, error: deRole ? `Ce geste revient ${REVIENT[geste] ?? 'à une autre personne'}.` : raison };
   }
   if (type === 'TimestampMismatchError')
     return {
       type,
       recharger: true,
-      error: raison || 'Cette fiche a changé depuis que vous l’avez lue. Rechargez la page.',
+      // Celle du modèle parle de « document » : la nôtre dit que rien n'est perdu ni écrasé.
+      error: ['fiche', 'fixer_fin'].includes(geste) || !raison ? FICHE_CHANGEE : raison,
+    };
+  if (geste === 'reengager' && /failed to get method/i.test(raison))
+    return {
+      type,
+      error:
+        'Réengager n’est pas encore ouvert sur ce serveur. Attendez : ne créez pas un second dossier avec une autre adresse. Rien n’a changé.',
     };
   if (type === 'DuplicateEntryError' && geste === 'poser_tarif')
     return { type, error: 'Ce tarif existe déjà pour ce type, ce grade et cette date.' };

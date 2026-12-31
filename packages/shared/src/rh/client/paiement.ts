@@ -151,6 +151,7 @@ export const getTableurNets = (campagne: string): Promise<Document> =>
 export type Motive = { number: string; reason: string };
 /** Ce que l'écran envoie. Chaque geste n'en prend que sa part. */
 export type CorpsPaiement = {
+  geste?: string;
   campagne?: string;
   acomptes?: string[];
   mode?: string;
@@ -191,6 +192,8 @@ export type ReponsePaiement = {
   count?: number;
   payroll_slips?: number;
   acomptes?: number;
+  /** Le bulletin, l'acompte ou la note que le chèque annulé payait. */
+  piece?: string;
 };
 
 /** Un geste de l'écran → la fonction du serveur, et ce qu'il doit porter pour partir. */

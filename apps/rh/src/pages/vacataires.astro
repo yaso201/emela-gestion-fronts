@@ -73,6 +73,7 @@ const aRegler: Point[] = [
 ].filter((p) => p.textes.length);
 
 const json = JSON.stringify;
+const cleDe = (f: FichePaiement | null) => json({ fiche: f?.name ?? '', lu: f?.modified ?? '' });
 const remplis = (d: DossierVacataire | null, f: FichePaiement | null) =>
   json({
     nom: f?.nom_complet ?? d?.employee_name,
@@ -89,7 +90,7 @@ const remplis = (d: DossierVacataire | null, f: FichePaiement | null) =>
   });
 const finDe = (d: DossierVacataire) => ({
   'data-ouvre': 'fixer_fin',
-  'data-valeurs': json({ dossier: d.name }),
+  'data-valeurs': json({ dossier: d.name, lu: d.modified }),
   'data-remplis': json({ fin: d.contract_end_date ?? jour }),
   'data-sujet': `${d.employee_name}, ${periodeContrat(d).toLowerCase()}`,
 });
@@ -153,7 +154,7 @@ const ROUTE = '/api/vacataires/personne';
                           <button
                             class="em-btn em-btn--secondary em-btn--sm"
                             data-ouvre="fiche"
-                            data-valeurs={json({ fiche: fiche?.name ?? '' })}
+                            data-valeurs={cleDe(fiche)}
                             data-remplis={remplis(dossier, fiche)}
                             data-sujet={nom}
                           >
@@ -222,7 +223,7 @@ const ROUTE = '/api/vacataires/personne';
                               <button
                                 class="em-btn em-btn--ghost em-btn--sm"
                                 data-ouvre="fiche"
-                                data-valeurs={json({ fiche: fiche?.name ?? '' })}
+                                data-valeurs={cleDe(fiche)}
                                 data-remplis={remplis(d, fiche)}
                                 data-sujet={d.employee_name}
                                 aria-label={`Fiche de paiement : ${d.employee_name}`}
@@ -237,6 +238,17 @@ const ROUTE = '/api/vacataires/personne';
                                 {d.contract_end_date ? 'Changer la fin' : 'Fixer la fin'}
                               </button>
                             </>
+                          )}
+                          {engage && d.status !== 'Active' && (
+                            <button
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              data-ouvre="reengager"
+                              data-valeurs={json({ dossier: d.name })}
+                              data-sujet={`${d.employee_name}, ${periodeContrat(d).toLowerCase()}`}
+                              aria-label={`Réengager : ${d.employee_name}`}
+                            >
+                              Réengager
+                            </button>
                           )}
                         </span>
                       </li>
@@ -352,6 +364,21 @@ const ROUTE = '/api/vacataires/personne';
           />
           <p class="tiroir-texte">
             Déjà payé une fois, un nom ou un compte changé attend qu’une autre personne le confirme.
+          </p>
+        </Tiroir>
+
+        <Tiroir
+          geste="reengager"
+          titre="Réengager un vacataire"
+          sous="Le même dossier, la même fiche, le même compte."
+          bouton="Réengager"
+          route={ROUTE}
+        >
+          <ChampDate nom="debut" libelle="Début du nouveau contrat" valeur={jour} />
+          <ChampDate nom="fin" libelle="Dernier jour du nouveau contrat" />
+          <p class="tiroir-texte">
+            Son compte se rouvre avec le même mot de passe. Ses heures et ses notes d’avant restent les siennes.
+            N’engagez jamais la même personne avec une autre adresse : elle aurait deux dossiers.
           </p>
         </Tiroir>
 

@@ -97,7 +97,7 @@ const ANNONCE = 'emela-annonce';
  *  La page ne répond plus jusqu'à son remplacement : aucun second envoi. */
 export function annoncerEtRecharger(texte: string): void {
   try {
-    sessionStorage.setItem(ANNONCE, texte);
+    if (texte) sessionStorage.setItem(ANNONCE, texte);
   } catch {
     /* stockage refusé par le navigateur : la page rechargée montre le résultat, sans l'annonce */
   }

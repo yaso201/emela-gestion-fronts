@@ -10,7 +10,8 @@ import Tiroir from '../../components/paiement/Tiroir.astro';
 import TiroirsOrdre from '../../components/paiement/TiroirsOrdre.astro';
 import Avis from '../../components/vacataires/Avis.astro';
 import {
-  direRefusPaiement,
+  avisDeNote,
+  direRefusVacataire,
   estPayeur,
   ETAT_ORDRE,
   francs,
@@ -31,6 +32,7 @@ let liste: NotesAPayer | null = null;
 let ordres: Ordre[] = [];
 let payees: Note[] = [];
 let payeur = false;
+let carnetLu = false;
 let cheques = new Map<string, string>(); // écriture → numéro du chèque
 let refus = '';
 try {
@@ -44,8 +46,9 @@ try {
   payees = notes
     .filter((n) => n.statut === 'Payee')
     .sort((a, b) => (b.paid_on ?? '').localeCompare(a.paid_on ?? '') || b.name.localeCompare(a.name));
-  // Le carnet ne s'ouvre pas à tous les rôles de cette page : sans lui, le chèque se lit sans son numéro.
+  // Le carnet ne s'ouvre pas à tous les rôles de cette page : sans lui, on ne sait pas quel paiement est un chèque.
   const carnet = await getCarnet().catch(() => null);
+  carnetLu = Boolean(carnet);
   cheques = new Map(
     carnet?.books
       .flatMap((b) => b.numbers)
@@ -56,7 +59,7 @@ try {
   liste = null;
   refus =
     e instanceof RefusServeur && e.status < 500
-      ? direRefusPaiement(e).error
+      ? direRefusVacataire(e, 'lire_paiement').error
       : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
 const json = JSON.stringify;
@@ -68,25 +71,14 @@ const totaux = liste
       ['Bloqué', francs(liste.total_blocked)],
     ]
   : [];
-const partages = new Set(liste?.shared_accounts);
 const toutes: NoteAPayer[] = liste
   ? [...liste.groups.flatMap((g) => g.lines), ...liste.under_order, ...liste.blocked]
   : [];
 const noms = Object.fromEntries([
-  ...toutes.map((l) => [l.note, l.employee_name]),
-  ...payees.map((n) => [n.name, n.beneficiaire_nom ?? n.name]),
+  ...toutes.map((l) => [l.note, `${l.employee_name}, ${mois(l.period)}`]),
+  ...payees.map((n) => [n.name, `${n.beneficiaire_nom ?? n.name}, ${mois(n.periode)}`]),
 ]);
-const avis = (l: NoteAPayer) => [
-  ...l.notices,
-  ...(partages.has(l.note)
-    ? [
-        {
-          code: 'SHARED_ACCOUNT',
-          text: `Une autre personne donne le même compte (${l.account}). Vérifiez avant de payer.`,
-        },
-      ]
-    : []),
-];
+const avis = (l: NoteAPayer) => avisDeNote(l, liste!.shared_accounts);
 const ordreDe = (ecriture: string | null) => ordres.find((o) => o.journal_entry === ecriture);
 /** Les chèques remis le même jour tiennent sur une feuille à signer. */
 const remis = new Map<string, string[]>();
@@ -240,7 +232,7 @@ const DOCUMENT = '/api/vacataires/document';
                             value={l.note}
                             checked
                             data-choisie
-                            aria-label={`Payer ${l.employee_name}`}
+                            aria-label={`Payer ${l.employee_name}, ${mois(l.period)}`}
                           />
                         )}
                         <span>
@@ -267,13 +259,13 @@ const DOCUMENT = '/api/vacataires/document';
                               empreinte: json({ [l.note]: liste!.fingerprint[l.note] }),
                               pour,
                             })}
-                            data-sujet={`Vacataire : ${l.employee_name}, ${francs(l.amount)}`}
+                            data-sujet={`Vacataire : ${l.employee_name}, ${mois(l.period)}, note ${l.note}, ${francs(l.amount)}`}
                             data-textes={json({
                               avis: avis(l)
                                 .map((a) => a.text)
                                 .join(' '),
                             })}
-                            aria-label={`Noter les espèces remises : ${l.employee_name}`}
+                            aria-label={`Noter les espèces remises : ${l.employee_name}, ${mois(l.period)}`}
                           >
                             Noter les espèces remises
                           </button>
@@ -332,6 +324,7 @@ const DOCUMENT = '/api/vacataires/document';
                       ))}
                     </span>
                     <span class="combien num">{francs(l.amount)}</span>
+                    <Avis avis={avis(l)} />
                   </li>
                 ))}
               </ul>
@@ -365,13 +358,13 @@ const DOCUMENT = '/api/vacataires/document';
                   {payees.map((n) => {
                     const ecriture = n.payment_journal_entry ?? '';
                     const [numero, ordre] = [cheques.get(ecriture), ordreDe(ecriture)];
-                    const sujet = `Vacataire : ${n.beneficiaire_nom}, ${francs(n.net_amount)}`;
+                    const sujet = `Vacataire : ${n.beneficiaire_nom}, ${mois(n.periode)}, note ${n.name}, ${francs(n.net_amount)}`;
                     return (
                       <li data-note={n.name}>
                         <span class="qui">
                           <b>{n.beneficiaire_nom}</b>
                           <small>
-                            {mois(n.periode)}, payé le {jourFr(n.paid_on)}, écriture {ecriture}
+                            {mois(n.periode)}, note {n.name}, payé le {jourFr(n.paid_on)}, écriture {ecriture}
                             {ordre && `, ordre ${ordre.transfer_order}`}
                           </small>
                         </span>
@@ -382,7 +375,12 @@ const DOCUMENT = '/api/vacataires/document';
                               Chèque {numero}
                             </a>
                           ) : (
-                            payeur && (
+                            payeur &&
+                            (!carnetLu && !ordre ? (
+                              <small>
+                                Le carnet ne s’ouvre pas : est-ce un chèque ? Rechargez la page pour annuler.
+                              </small>
+                            ) : (
                               <>
                                 {ordre && (
                                   <button
@@ -390,7 +388,7 @@ const DOCUMENT = '/api/vacataires/document';
                                     data-ouvre="rejeter_note"
                                     data-valeurs={json({ note: n.name, ecriture, pour })}
                                     data-sujet={sujet}
-                                    aria-label={`Noter un rejet : ${n.beneficiaire_nom}`}
+                                    aria-label={`Noter un rejet : ${n.beneficiaire_nom}, ${mois(n.periode)}`}
                                   >
                                     Noter un rejet
                                   </button>
@@ -405,12 +403,12 @@ const DOCUMENT = '/api/vacataires/document';
                                       : sujet
                                   }
                                   data-traits={ordre ? 'ordre' : ''}
-                                  aria-label={`Annuler ce paiement : ${n.beneficiaire_nom}`}
+                                  aria-label={`Annuler ce paiement : ${n.beneficiaire_nom}, ${mois(n.periode)}`}
                                 >
                                   Annuler ce paiement
                                 </button>
                               </>
-                            )
+                            ))
                           )}
                         </span>
                       </li>

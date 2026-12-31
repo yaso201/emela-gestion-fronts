@@ -48,7 +48,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     contact_tel: String(body.contact_tel ?? '').trim(),
     composante: String(body.composante ?? '').trim(),
     discipline: String(body.discipline ?? '').trim(),
+    modified: body.name ? String(body.modified ?? '') : undefined,
   };
+  if (input.name && !input.modified) return json({ error: 'Requête invalide.' }, 400);
 
   try {
     await saveBeneficiaire(input);

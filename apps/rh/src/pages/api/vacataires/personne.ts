@@ -9,6 +9,7 @@ import {
   getFichesPaiement,
   jourFr,
   lireIfu,
+  reengagerVacataire,
   RefusServeur,
   repondre,
   SANS_CONFIRMATION,
@@ -92,24 +93,39 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           { recharger: true, error: `Cette personne a déjà une fiche, ${deja}. Rechargez la page, puis ouvrez-la.` },
           400,
         );
-      await ecrireFiche(deja, {
-        nom_complet: t.nom,
-        contact_email: t.adresse,
-        composante: t.filiere,
-        ifu,
-        grade: t.grade || null,
-        ...paiement(t),
-      });
+      if (deja && !t.lu) return refus('Requête invalide.');
+      await ecrireFiche(
+        deja,
+        {
+          nom_complet: t.nom,
+          contact_email: t.adresse,
+          composante: t.filiere,
+          ifu,
+          grade: t.grade || null,
+          ...paiement(t),
+        },
+        t.lu,
+      );
       return repondre({ dit: 'Fiche de paiement enregistrée' });
     }
     if (t.geste === 'fixer_fin') {
-      if (!t.dossier || !JOUR.test(t.fin ?? '')) return refus('Donnez la date du dernier jour. Rien n’est parti.');
+      if (!t.dossier || !t.lu || !JOUR.test(t.fin ?? ''))
+        return refus('Donnez la date du dernier jour. Rien n’est parti.');
       const dossier = await getDossierVacataire(t.dossier);
       if (!dossier) return refus('Ce dossier n’est pas celui d’un vacataire. Rien n’a changé.');
       if (t.fin < (dossier.date_of_joining ?? ''))
         return refus(`La fin doit venir après le début, le ${jourFr(dossier.date_of_joining)}. Rien n’a changé.`);
-      await fixerFin(t.dossier, t.fin);
+      await fixerFin(t.dossier, t.fin, t.lu);
       return repondre({ dit: `Fin fixée au ${jourFr(t.fin)} : l’accès sera coupé dans la nuit qui suit` });
+    }
+    if (t.geste === 'reengager') {
+      if (!t.dossier || ![t.debut, t.fin].every((j) => JOUR.test(j ?? '')))
+        return refus('Donnez le début et le dernier jour du nouveau contrat. Rien n’est parti.');
+      const { status } = await reengagerVacataire(t.dossier, t.debut, t.fin);
+      return repondre({
+        dit: `Réengagé jusqu’au ${jourFr(t.fin)} : même dossier, même fiche, même compte`,
+        suite: direIdentite(status).reste,
+      });
     }
     return refus('Requête invalide.');
   } catch (e) {

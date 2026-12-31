@@ -4,20 +4,24 @@ import '../../components/paiement/paiement.css';
 import Layout from '../../layouts/RhLayout.astro';
 import Vide from '../../components/Vide.astro';
 import Champ from '../../components/paiement/Champ.astro';
+import Avis from '../../components/vacataires/Avis.astro';
 import {
+  avisDeNote,
   deMois,
   direRefusPaiement,
   estPayeur,
   francs,
   getCampagne,
   getCarnet,
+  getNotesAPayer,
   moisCourant,
   moisDemande,
+  nomDuMois,
   personnes,
   proposerCheques,
   RefusServeur,
 } from '@emela/shared/rh-data';
-import type { CibleCheques, PropositionCheques } from '@emela/shared/rh-data';
+import type { CibleCheques, NoteAPayer, PropositionCheques } from '@emela/shared/rh-data';
 
 // Un chèque, une personne, un numéro. Le serveur propose les numéros ; la personne les corrige d'après le papier.
 const vacataires = Astro.url.searchParams.get('pour') === 'vacataires';
@@ -35,6 +39,8 @@ let refusNumero = '';
 let campagne = '';
 let payeur = false;
 let connus: string[] = []; // les numéros que le carnet porte déjà : aucun chèque ne les reçoit
+const notes = new Map<string, NoteAPayer>(); // la même personne peut attendre deux chèques : le mois les distingue
+let partages: string[] = [];
 let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
 try {
   payeur = await estPayeur();
@@ -59,6 +65,11 @@ try {
       refusNumero = direRefusPaiement(e).error;
       p = await proposerCheques(cible);
     }
+  if (p && vacataires) {
+    const { groups, under_order, blocked, shared_accounts } = await getNotesAPayer();
+    for (const l of [...groups.flatMap((g) => g.lines), ...under_order, ...blocked]) notes.set(l.note, l);
+    partages = shared_accounts;
+  }
   if (p?.first_number && payeur)
     connus = (await getCarnet()).books.flatMap((b) =>
       b.numbers.filter((n) => n.status !== 'Rendu').map((n) => n.number),
@@ -75,6 +86,13 @@ const numerote = Boolean(p?.first_number) && pret;
 /** Un net à centimes ferait refuser tout le lot : pas de chèque pour lui, et les numéros du serveur vont aux autres. */
 const possibles = (p?.lines ?? []).filter((l) => !p!.with_centimes.includes(l.piece)).map((l) => l.piece);
 const numeroDe = (piece: string) => p?.lines[possibles.indexOf(piece)]?.number ?? '';
+const deNote = (piece: string) => {
+  const periode = notes.get(piece)?.period;
+  return periode ? nomDuMois({ annee: periode.slice(0, 4), mois: periode.slice(5, 7) }) : '';
+};
+/** Qui, et pour quel mois : ce que lit un lecteur d'écran sur chaque champ de la ligne. */
+const quiDe = (l: { piece: string; employee_name: string }) =>
+  [l.employee_name, deNote(l.piece)].filter(Boolean).join(', ');
 const titre = vacataires
   ? 'Chèques des vacataires'
   : acomptes.length
@@ -82,7 +100,7 @@ const titre = vacataires
     : `Chèques de la paie ${deMois(mois)}`;
 ---
 
-<Layout title="Chèques — emela RH" page="paiement">
+<Layout title={`${titre} — emela RH`} page={vacataires ? 'vacataires-payer' : 'paiement'}>
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
@@ -207,13 +225,13 @@ const titre = vacataires
                         checked={possibles.includes(l.piece)}
                         disabled={!possibles.includes(l.piece)}
                         data-rempli
-                        aria-label={`Chèque rempli pour ${l.employee_name}`}
+                        aria-label={`Chèque rempli pour ${quiDe(l)}`}
                       />
                     )}
                     <span>
                       <b>{l.employee_name}</b>
                       <small>
-                        {l.employee}
+                        {vacataires ? `${deNote(l.piece)}, note ${l.piece}` : l.employee}
                         {p!.with_centimes.includes(l.piece) &&
                           ' · net à centimes : un chèque les refuse, voyez avec l’administrateur ou payez en espèces'}
                       </small>
@@ -229,14 +247,14 @@ const titre = vacataires
                         data-numero
                         inputmode="numeric"
                         autocomplete="off"
-                        aria-label={`Numéro du chèque de ${l.employee_name}`}
+                        aria-label={`Numéro du chèque de ${quiDe(l)}`}
                         readonly={!payeur}
                       />
                       {payeur && possibles.includes(l.piece) && (
                         <button
                           class="em-btn em-btn--secondary em-btn--sm"
                           data-gache
-                          aria-label={`Chèque gâché en l’écrivant pour ${l.employee_name}`}
+                          aria-label={`Chèque gâché en l’écrivant pour ${quiDe(l)}`}
                         >
                           Gâché
                         </button>
@@ -245,13 +263,14 @@ const titre = vacataires
                         <button
                           class="em-btn em-btn--ghost em-btn--sm"
                           data-nouveau
-                          aria-label={`Nouveau carnet à partir d’ici : ${l.employee_name}`}
+                          aria-label={`Nouveau carnet à partir d’ici : ${quiDe(l)}`}
                         >
                           Nouveau carnet à partir d’ici
                         </button>
                       )}
                     </span>
                   )}
+                  {notes.has(l.piece) && <Avis avis={avisDeNote(notes.get(l.piece)!, partages)} />}
                 </li>
               ))}
             </ul>

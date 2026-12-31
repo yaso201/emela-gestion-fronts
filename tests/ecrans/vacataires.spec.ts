@@ -89,6 +89,14 @@ const RESPONSABLE: Record<Vacataire, Compte> = {
 const fiche = (b: Base, qui: Vacataire) =>
   b.liste('Beneficiaire Externe', { contact_email: adresse(qui) }).then((l) => l[0].name as string);
 
+/** Une autre personne confirme les coordonnées qu'un parcours a changées. */
+const confirmer = (qui: Vacataire) =>
+  sous('finance', async (b) => {
+    for (const c of await b.appeler(`${API}.vacation_payment.get_changed_coordinates`))
+      if (c.nom_complet === NOMS[qui])
+        await b.appeler(`${API}.vacation_payment.confirm_coordinates`, { beneficiary: c.name, seen: c.seen });
+  });
+
 /** Amène un vacataire à une étape, par le serveur : pour les parcours qui partent de là. Rend l'état, puis la note. */
 async function amener(
   m: Mois,
@@ -507,9 +515,22 @@ test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et 
     await payeur.getByLabel(/premier chèque, avec ses zéros/).fill('0045001');
     await payeur.getByRole('button', { name: 'Numéroter à partir de là' }).click();
   }
+  // La même personne peut attendre deux chèques : chaque ligne dit son mois et sa note.
+  await expect(payeur).toHaveTitle(/Chèques des vacataires/);
+  await expect(payeur.locator('[data-cheques] li').filter({ hasText: NOMS.vacataire })).toContainText(
+    `Octobre 2026, note ${(await noteDe(m, 'vacataire')).name}`,
+  );
   await payeur.locator('main [data-enregistrer], main [data-ouvre="enregistrer_cheques"]').first().click();
   if (await tiroir(payeur).isVisible()) await tiroir(payeur).locator('[data-envoyer]').click();
   await reussi(payeur, /./);
+
+  // Au carnet, ce chèque dit qu'il paie un vacataire, et par quelle note, avant qu'on l'annule.
+  const { name: noteCheque, payment_journal_entry: tire } = await noteDe(m, 'vacataire');
+  await payeur.goto(`${RH}/paiement/carnet`);
+  const auCarnet = payeur.locator('li').filter({ hasText: tire });
+  await expect(auCarnet).toContainText(`paie un vacataire, note ${noteCheque}`);
+  await auCarnet.getByRole('button', { name: /^Annuler le chèque/ }).click();
+  await expect(tiroir(payeur)).toContainText(`paie un vacataire, note ${noteCheque}`);
 
   // Au franc, et chacun par son mode.
   for (const qui of tous) {
@@ -737,8 +758,8 @@ test('[V08] un compte changé après un paiement attend une autre personne', asy
   const payeur = await ouvrir(browser, RH, 'finance', '/paiement/vacataires');
   await expect(payeur.locator(`[data-bloques] [data-note="${suivante.note}"]`)).toBeVisible();
   await payeur.goto(`${RH}/vacataires/comptes`);
-  const confirmer = payeur.getByRole('button', { name: `Confirmer les coordonnées : ${NOMS.vacespeces}` });
-  await geste(payeur, confirmer, (t) => expect(t).toContainText('Au numéro que vous connaissez'));
+  const aConfirmer = payeur.getByRole('button', { name: `Confirmer les coordonnées : ${NOMS.vacespeces}` });
+  await geste(payeur, aConfirmer, (t) => expect(t).toContainText('Au numéro que vous connaissez'));
   await attendreRefus(payeur, /À cocher d’abord/);
   await tiroir(payeur).getByRole('checkbox').check();
   await tiroir(payeur).locator('[data-envoyer]').click();
@@ -756,11 +777,7 @@ test('[V08] un compte changé après un paiement attend une autre personne', asy
       bank_ac_no: null,
     }),
   );
-  await sous('finance', async (b) => {
-    for (const c of await b.appeler(`${API}.vacation_payment.get_changed_coordinates`))
-      if (c.nom_complet === NOMS.vacespeces)
-        await b.appeler(`${API}.vacation_payment.confirm_coordinates`, { beneficiary: c.name, seen: c.seen });
-  });
+  await confirmer('vacespeces');
 });
 
 test('[V08] une note payée ailleurs, puis « en espèces » d’un second onglet : ne remettez pas d’argent', async ({
@@ -777,9 +794,16 @@ test('[V08] une note payée ailleurs, puis « en espèces » d’un second ongle
   await geste(payeur, payeur.getByRole('button', bouton));
   await reussi(payeur, /./);
   await geste(second, second.getByRole('button', bouton));
-  await attendreRefus(second, /^Ne remettez pas d’argent/);
+  // Ce clic n'a rien écrit : l'avis reste, nomme l'écriture, et dit les deux cas. Pas d'annonce verte.
   const entree = (await noteDe(m, 'vacespeces')).payment_journal_entry;
   expect(entree).toBeTruthy();
+  const reste = second.locator('[data-suite]');
+  await expect(reste).toContainText(entree);
+  await expect(reste).toContainText('Ne remettez pas d’argent');
+  await expect(reste).toContainText('la réponse s’était perdue');
+  await expect(second.locator('.rh-toast.ok')).toHaveCount(0);
+  await second.waitForTimeout(3500);
+  await expect(reste).toBeVisible();
 
   // Annulée, elle redevient à payer.
   await geste(payeur, payeur.getByRole('button', { name: `Annuler ce paiement : ${NOMS.vacespeces}` }).first(), (t) =>
@@ -787,7 +811,67 @@ test('[V08] une note payée ailleurs, puis « en espèces » d’un second ongle
   );
   await reussi(payeur, /./);
   expect(await noteDe(m, 'vacespeces')).toMatchObject({ name: note, statut: 'Transmise' });
+
+  // Elle change de mode pendant qu'une page ancienne propose encore les espèces : refusé, et les premiers mots le disent.
+  await second.reload();
+  await expect(second.getByRole('button', bouton)).toBeVisible();
+  const remettre = (champs: Record<string, unknown>) =>
+    sous('rh', async (b) => b.modifier('Beneficiaire Externe', await fiche(b, 'vacespeces'), champs));
+  await remettre({ payment_mode: 'Cheque' });
+  await geste(second, second.getByRole('button', bouton));
+  await attendreRefus(second, /^Ne remettez pas d’argent/);
+  expect(await noteDe(m, 'vacespeces')).toMatchObject({ statut: 'Transmise', payment_journal_entry: null });
+  await remettre({ payment_mode: 'Cash' });
+  await confirmer('vacespeces');
   await liberer(m);
+});
+
+test('[A-183] une page ancienne ne remet pas l’ancien compte : elle le dit, et rien ne part', async ({ browser }) => {
+  const lire = () => sous('rh', async (b) => b.document('Beneficiaire Externe', await fiche(b, 'vacvirement')));
+  const avant = await lire();
+  const bio = await ouvrir(browser, RH, 'rh', '/vacataires');
+  const elles = await ouvrir(browser, RH, 'rh', '/beneficiaires-externes');
+  await sous('rh', async (b) =>
+    b.modifier('Beneficiaire Externe', avant.name, { bank_ac_no: 'ESSAI-V-NEUF', bank_name: 'Banque d’essai B' }),
+  );
+  const bouton = bio.getByRole('button', { name: `Fiche de paiement : ${NOMS.vacvirement}` });
+  await geste(bio, bouton, (t) => t.getByLabel('Grade ou diplôme (facultatif)').fill('Rf-g Maître'));
+  await attendreRefus(bio, /Cette fiche a changé/);
+  expect(await lire()).toMatchObject({ bank_ac_no: 'ESSAI-V-NEUF', grade: avant.grade });
+
+  await elles.getByRole('button', { name: `Modifier : ${NOMS.vacvirement}` }).click();
+  await tiroir(elles).locator('[data-f="contact_tel"]').fill('+229 0100000001');
+  await tiroir(elles).getByRole('button', { name: 'Enregistrer' }).click();
+  await attendreRefus(elles, /Cette fiche a changé/);
+  expect((await lire()).contact_tel).toBe(avant.contact_tel);
+
+  // Relue, la page corrige le grade, et le nouveau compte reste.
+  await bio.getByRole('button', { name: 'Recharger la page' }).click();
+  await geste(bio, bouton, (t) => t.getByLabel('Grade ou diplôme (facultatif)').fill('Rf-g Maître'));
+  await reussi(bio, /Fiche de paiement enregistrée/);
+  expect(await lire()).toMatchObject({ bank_ac_no: 'ESSAI-V-NEUF', grade: 'Rf-g Maître' });
+  await sous('rh', (b) =>
+    b.modifier('Beneficiaire Externe', avant.name, {
+      bank_ac_no: avant.bank_ac_no,
+      bank_name: avant.bank_name,
+      grade: avant.grade,
+    }),
+  );
+  await confirmer('vacvirement');
+});
+
+test('[A-183] un contrat fini : « Réengager », et jamais un second dossier', async ({ browser }) => {
+  const rh = await ouvrir(browser, RH, 'rh', '/vacataires');
+  const email = 'rf-g-vacfini@exemple.test';
+  expect(await dossiers(email)).toMatchObject([{ status: 'Left' }]);
+  const bouton = rh.getByRole('button', { name: 'Réengager : Rf-g Vac Fini' });
+  await geste(rh, bouton, async (t) => {
+    await expect(t).toContainText('elle aurait deux dossiers');
+    await t.getByLabel('Début du nouveau contrat').fill('2027-01-04');
+    await t.getByLabel('Dernier jour du nouveau contrat').fill('2027-07-31');
+  });
+  await attendreRefus(rh, /Attendez : ne créez pas un second dossier/);
+  expect(await dossiers(email)).toMatchObject([{ status: 'Left' }]);
 });
 
 // ------------------------------------------------------------------------------------------------ qui voit quoi
@@ -843,6 +927,12 @@ test('la direction lit chaque page, montants compris, sans un bouton de plus', a
   const m = mois('2026', '01');
   await liberer(m);
   const { note } = await amener(m, 'vacataire', 'payable', [{ jour: 13 }]);
+  // Deux fiches au même compte : elle lit l'avis, elle aussi.
+  const { note: jumelle } = await amener(m, 'vacmobile', 'payable', [{ jour: 14 }]);
+  const sien = (champs: Record<string, unknown>) =>
+    sous('rh', async (b) => b.modifier('Beneficiaire Externe', await fiche(b, 'vacataire'), champs));
+  await sien({ payment_mode: 'Mobile Money', mobile_money_operator: 'MTN', mobile_money_number: '0197000009' });
+  await confirmer('vacataire');
   const elle = await ouvrir(browser, RH, 'direction');
   for (const page of PAGES) {
     await elle.goto(`${RH}${page}${page === '/vacataires/heures' ? `?mois=${cle(m)}` : ''}`);
@@ -854,6 +944,7 @@ test('la direction lit chaque page, montants compris, sans un bouton de plus', a
     await expect(gestes, page).toHaveCount(0);
   }
   await elle.goto(`${RH}/paiement/vacataires`);
+  await expect(elle.locator(`[data-note="${jumelle}"] [data-avis]`)).toContainText('même compte');
   await expect(elle.locator(`[data-note="${note}"]`).first()).toContainText(/20\s000\sF/);
   const force = await appeler(elle, '/api/paiement/geste', {
     geste: 'remettre_note',
@@ -863,7 +954,35 @@ test('la direction lit chaque page, montants compris, sans un bouton de plus', a
   });
   expect(force.status).toBeGreaterThanOrEqual(400);
   expect((await noteDe(m, 'vacataire')).statut).toBe('Transmise');
+  await sien({ payment_mode: 'Cheque', mobile_money_operator: null, mobile_money_number: null });
+  await confirmer('vacataire');
   await liberer(m);
+});
+
+// Un profil de l'écran couvre plusieurs rôles : la page s'ouvre, ou dit à qui elle s'ouvre. Jamais « réessayez ».
+const HEURES = ['/vacataires/heures', '/vacataires/notes'];
+const ARGENT = ['/paiement/vacataires', '/vacataires/registre'];
+const FERMEE = /Votre compte n’ouvre pas cette page\. Elle s’ouvre à la/;
+for (const [compte, role, lues, fermees] of [
+  ['rolepayment', 'Payment User', ARGENT, HEURES],
+  ['rolepayroll', 'Payroll User', [], [...HEURES, ...ARGENT]],
+] as const)
+  test(`[A-183] le rôle « ${role} » seul : chaque page s’ouvre, ou dit qui l’ouvre`, async ({ browser }) => {
+    const elle = await ouvrir(browser, RH, compte);
+    for (const page of lues) {
+      await elle.goto(`${RH}${page}`);
+      await expect(elle.locator('main'), page).not.toContainText(/indisponible|n’a pas répondu|n’ouvre pas/);
+      await expect(elle.locator('main [data-ouvre]:visible'), page).toHaveCount(0);
+    }
+    for (const page of fermees) {
+      await elle.goto(`${RH}${page}`);
+      await expect(elle.locator('main'), page).toContainText(FERMEE);
+    }
+  });
+test('[A-183] le rôle « Accounts Manager » seul n’a pas de profil : la porte le dit', async ({ browser }) => {
+  const elle = await ouvrir(browser, RH, 'rolechef', '/paiement/vacataires');
+  await expect(elle).toHaveURL(/acces-refuse/);
+  await expect(elle.locator('main')).toContainText(/accès/i);
 });
 
 test('serveur coupé, réponse perdue, session finie : jamais un faux succès', async ({ browser }) => {

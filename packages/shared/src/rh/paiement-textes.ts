@@ -85,6 +85,8 @@ const FAIT_VACATAIRES: Record<string, (r: ReponsePaiement, c: CorpsPaiement) => 
   preparer_notes: (r) => `Ordre de vacataires ${r.transfer_order} préparé`,
   payer_ordre: (r) => `Ordre de vacataires ${r.transfer_order} noté payé`,
   annuler_ordre: (r) => `Ordre de vacataires ${r.transfer_order} annulé`,
+  annuler_cheque: (r) =>
+    `Chèque de vacataire ${r.number} ${r.status === 'given_back' ? 'rendu : notez le même chèque avec son bon numéro, sans en refaire un' : 'annulé'}${r.piece ? `, note ${r.piece}` : ''}`,
   remettre_note: (r) => `Espèces du vacataire notées : écriture ${r.journal_entry}`,
   annuler_note: (_, c) =>
     c.ordre
@@ -93,8 +95,17 @@ const FAIT_VACATAIRES: Record<string, (r: ReponsePaiement, c: CorpsPaiement) => 
   rejeter_note: () => 'Rejet noté : ce vacataire est de nouveau à payer',
 };
 const DEJA_VACATAIRES: Record<string, string> = {
-  remettre_note: 'Ce vacataire était déjà payé en espèces. Ne remettez pas d’argent une seconde fois',
   already_paid: 'Ces vacataires étaient déjà payés : rien de plus n’a été écrit',
+};
+/** Des espèces déjà notées : ce clic n'a rien écrit, et lui seul ne dit pas si l'argent est sorti. L'avis reste à l'écran. */
+export const direDejaRemis = (r: ReponsePaiement, c: CorpsPaiement): string | undefined => {
+  if (r.status !== 'already_paid' || (c.geste !== 'remettre_note' && c.mode !== 'Cash')) return;
+  const ecriture = r.journal_entry ?? r.journal_entries?.join(', ');
+  return [
+    `Ces espèces étaient déjà notées${ecriture ? `, écriture ${ecriture}` : ''} : ce clic n’a rien écrit.`,
+    'Une autre personne les a notées, ou vous ne savez pas ? Ne remettez pas d’argent : il a déjà été remis.',
+    'Vous venez de les noter vous-même, et la réponse s’était perdue ? Remettez-les une seule fois, si ce n’est pas fait.',
+  ].join(' ');
 };
 /** Ce que le serveur a fait, y compris quand il n'a rien eu à faire. */
 export const direFaitPaiement = (geste: string, r: ReponsePaiement, c: CorpsPaiement): string =>

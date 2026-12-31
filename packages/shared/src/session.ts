@@ -39,10 +39,19 @@ const ROOT = (import.meta as any).env?.PUBLIC_FRAPPE_URL ?? '';
 
 /** Par où arrive le code de la seconde étape ; `rien` : le serveur n'a pas pu l'envoyer. */
 export type VoieDuCode = 'appli' | 'courriel' | 'sms' | 'rien';
-export type RefusConnexion = 'auth' | 'code' | 'bloque' | 'perime' | 'serveur';
+export type RefusConnexion = 'auth' | 'code' | 'bloque' | 'perime' | 'envoi' | 'serveur';
 export type Connexion = { sid: string } | { attente: string; par: VoieDuCode } | { refus: RefusConnexion };
 
 const VOIES: Record<string, VoieDuCode> = { 'OTP App': 'appli', Email: 'courriel', SMS: 'sms' };
+
+/** Deux empêchements que le serveur rend comme des pannes. « Réessayez » n'aiderait ni l'un ni l'autre. */
+function panneNommee(lu: any, status: number, parCode: boolean): RefusConnexion {
+  const type = String(lu?.exc_type ?? '');
+  if (type === 'SecurityException') return 'bloque';
+  // Le mot de passe est déjà reconnu quand le courriel part : à cette étape, un refus autre que 401 vient de lui.
+  if (!parCode && (/Email/.test(type) || status === 417)) return 'envoi';
+  return 'serveur';
+}
 
 /** Ouvre une session Frappe. Un rôle à deux facteurs ne l'obtient qu'avec son code : le serveur rend d'abord une clé
  *  d'attente, courte, à renvoyer avec lui. */
@@ -59,7 +68,7 @@ export async function frappeLogin(
     // Une clé périmée et un code faux rendent tous deux 401 : le serveur ne dit pas lequel.
     if (res.status === 401) return { refus: parCode ? 'code' : 'auth' };
     if (res.status === 403) return { refus: 'bloque' };
-    if (!res.ok) return { refus: 'serveur' };
+    if (!res.ok) return { refus: panneNommee(await res.json().catch(() => null), res.status, parCode) };
     const sid = sidDeReponse(res);
     if (sid) return { sid };
     const lu = await res.json();
@@ -105,14 +114,15 @@ const REFUS_CONNEXION: Record<string, string> = {
   attente: 'Trop de temps a passé. Écrivez de nouveau votre mot de passe.',
   bloque: 'Trop d’essais : ce compte est bloqué quelques minutes. Attendez, puis recommencez.',
   perime: 'Votre mot de passe est trop ancien. Demandez à l’administrateur de le renouveler.',
-  envoi: 'Le code n’a pas pu vous être envoyé. Prévenez l’administrateur.',
+  envoi:
+    'Votre mot de passe est bon, mais le courriel n’a pas pu partir. Réessayer n’y changera rien : prévenez l’administrateur.',
   serveur: 'Le serveur n’a pas répondu. Votre mot de passe n’est pas en cause : réessayez dans un instant.',
 };
 const OU_EST_LE_CODE: Record<string, string> = {
   appli: 'Ouvrez l’application à codes de votre téléphone. Écrivez le code affiché pour ce compte.',
   // La première fois, le serveur envoie de quoi installer l'application, pas un code : il ne dit pas lequel des deux.
   courriel:
-    'Un courriel vient de partir vers votre adresse. S’il porte un code, écrivez-le ici. S’il porte un lien, c’est votre première fois : suivez-le pour régler l’application à codes de votre téléphone, puis écrivez ici le code qu’elle affiche. Gardez cette page ouverte.',
+    'Application déjà réglée ? Écrivez son code. Sinon, un courriel vient de partir vers votre adresse. S’il porte un code, écrivez-le ici. S’il porte un lien, c’est votre première fois : suivez-le pour régler l’application à codes de votre téléphone, puis écrivez ici le code qu’elle affiche. Trop long ? Redonnez votre mot de passe : l’application, elle, reste réglée.',
   sms: 'Un SMS vient de partir vers votre téléphone. Écrivez le code qu’il porte.',
 };
 /** Ce que montre la page de connexion : le refus à dire, et où lire le code quand il est demandé. */

@@ -37,7 +37,7 @@ try {
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
-      ? direRefusVacataire(e, 'saisir').error
+      ? direRefusVacataire(e, 'lire').error
       : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
 const noteDe = (e: EtatHeures) => (e.fee_note ? notes[e.fee_note] : undefined);

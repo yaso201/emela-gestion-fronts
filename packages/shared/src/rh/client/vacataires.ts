@@ -32,6 +32,8 @@ export type DossierVacataire = {
   status: string;
   custom_identity_pending: 0 | 1;
   creation: string;
+  /** L'état lu : renvoyé avec chaque écriture, le serveur la refuse si la fiche a changé depuis. */
+  modified: string;
 };
 export type FichePaiement = {
   name: string;
@@ -49,6 +51,7 @@ export type FichePaiement = {
   mobile_money_number: string | null;
   employee: string | null;
   statut_beneficiaire: string;
+  modified: string;
 };
 export const getVacataires = (): Promise<DossierVacataire[]> =>
   resource(
@@ -62,6 +65,7 @@ export const getVacataires = (): Promise<DossierVacataire[]> =>
       'status',
       'custom_identity_pending',
       'creation',
+      'modified',
     ],
     { custom_affiliation_type: 'instructor_vacataire' },
     'employee_name asc',
@@ -85,6 +89,7 @@ export const getFichesPaiement = (): Promise<FichePaiement[]> =>
       'mobile_money_number',
       'employee',
       'statut_beneficiaire',
+      'modified',
     ],
     { type_beneficiaire: 'Vacataire', statut_beneficiaire: 'Actif' },
     'nom_complet asc',
@@ -119,11 +124,23 @@ export const getDossierVacataire = async (dossier: string): Promise<DossierVacat
   const lu = await fiche<DossierVacataire & { custom_affiliation_type?: string }>('Employee', dossier);
   return lu.custom_affiliation_type === 'instructor_vacataire' ? lu : null;
 };
-export const fixerFin = (dossier: string, fin: string): Promise<unknown> =>
-  resourceUpdate('Employee', dossier, { contract_end_date: fin });
-/** Les champs de paiement qui n'appartiennent pas au mode choisi se vident : un compte oublié ne reste pas sur la fiche. */
-export const ecrireFiche = (nom: string | null, champs: Record<string, string | null>): Promise<{ name: string }> =>
-  nom ? resourceUpdate(FICHE, nom, champs) : resourceCreate(FICHE, { type_beneficiaire: 'Vacataire', ...champs });
+export const fixerFin = (dossier: string, fin: string, lu: string): Promise<unknown> =>
+  resourceUpdate('Employee', dossier, { contract_end_date: fin, modified: lu });
+/** Le même dossier, un nouveau contrat : jamais un second dossier. */
+export const reengagerVacataire = (dossier: string, debut: string, fin: string): Promise<{ status: string }> =>
+  writeMethod(`${ENGAGER}.reengage_vacataire`, { employee: dossier, start_date: debut, contract_end_date: fin });
+/** Une fiche se corrige telle qu'on l'a lue : `lu` part avec elle, et seuls les champs changés partent. Sans quoi une page
+ *  ouverte ce matin remettrait l'ancien compte bancaire, sans rien dire. */
+export async function ecrireFiche(
+  nom: string | null,
+  champs: Record<string, string | null>,
+  lu = '',
+): Promise<{ name: string }> {
+  if (!nom) return resourceCreate(FICHE, { type_beneficiaire: 'Vacataire', ...champs });
+  const avant = await fiche<Record<string, unknown>>(FICHE, nom);
+  const changes = Object.entries(champs).filter(([cle, v]) => (avant[cle] ?? '') !== (v ?? ''));
+  return resourceUpdate(FICHE, nom, { ...Object.fromEntries(changes), modified: lu });
+}
 
 // --------------------------------------------------------------------- les heures
 
@@ -240,6 +257,25 @@ export type Piece = {
   reason: string | null;
   notices: Avis[];
 };
+/** Les écritures qui paient une note : au carnet, elles seules disent qu'un chèque paie un vacataire. */
+export const getNotesPayees = async (): Promise<Map<string, string>> =>
+  new Map(
+    (await method<Note[]>(`${NOTES}.list_fee_notes`))
+      .filter((n) => n.payment_journal_entry)
+      .map((n) => [n.payment_journal_entry!, n.name]),
+  );
+/** Les avis d'une note à payer, et le compte qu'une autre personne donne aussi. */
+export const avisDeNote = (l: NoteAPayer, partages: string[]): Avis[] => [
+  ...l.notices,
+  ...(partages.includes(l.note)
+    ? [
+        {
+          code: 'SHARED_ACCOUNT',
+          text: `Une autre personne donne le même compte (${l.account}). Vérifiez avant de payer.`,
+        },
+      ]
+    : []),
+];
 /** Les notes nées d'heures certifiées. Les factures des prestataires ont leur page. */
 export const getNotes = async (): Promise<Note[]> =>
   (await method<Note[]>(`${NOTES}.list_fee_notes`)).filter((n) => n.service_fait);
@@ -348,9 +384,9 @@ export type Registre = {
   warnings: string[];
 };
 export const getRegistre = ({ annee, mois }: Mois): Promise<Registre> =>
-  method(`${PAYER}.get_vacation_register`, { year: annee, month: mois });
+  writeMethod(`${PAYER}.get_vacation_register`, { year: annee, month: mois });
 export const getFichierRegistre = ({ annee, mois }: Mois, sorte: 'pdf' | 'xlsx'): Promise<Document> =>
-  method(`${PAYER}.get_vacation_register`, { year: annee, month: mois, output_format: sorte });
+  writeMethod(`${PAYER}.get_vacation_register`, { year: annee, month: mois, output_format: sorte });
 
 // -------------------------------------------------------------------- les réglages
 

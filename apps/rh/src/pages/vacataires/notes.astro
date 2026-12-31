@@ -41,7 +41,7 @@ try {
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
-      ? direRefusVacataire(e, 'deposer').error
+      ? direRefusVacataire(e, 'lire').error
       : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
 const depose = roles.some((r) => ['HR User', 'System Manager'].includes(r));
@@ -189,9 +189,9 @@ const ROUTE = '/api/vacataires/geste';
                           </button>
                         )}
                       </span>
+                      {p && <Avis avis={p.notices} />}
                       {p && controle && (
                         <div class="controle">
-                          <Avis avis={p.notices} />
                           {p.status === 'Deposee' && (
                             <button
                               class="em-btn em-btn--primary em-btn--sm"

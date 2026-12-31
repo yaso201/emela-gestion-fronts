@@ -341,6 +341,7 @@ const COMPOSANTES_EXISTANTES = [
   <div class="rh-scrim" id="rh-scrim"></div>
   <Drawer id="drawer-ben" title="Nouveau bénéficiaire" sub="La référence BENX-… est attribuée automatiquement.">
     <input type="hidden" data-f="name" />
+    <input type="hidden" data-f="modified" />
     <div class="em-field">
       <label class="em-field-label">Type de bénéficiaire <span class="em-required">*</span></label>
       <div class="type-choice">
@@ -504,6 +505,7 @@ const COMPOSANTES_EXISTANTES = [
       var FIELDS = ['nom_complet', 'ifu', 'npi', 'composante', 'discipline', 'contact_email', 'contact_tel'];
       function reset() {
         byF('name').value = '';
+        byF('modified').value = '';
         FIELDS.forEach(function (f) {
           var el = byF(f);
           if (el) el.value = '';
@@ -530,6 +532,7 @@ const COMPOSANTES_EXISTANTES = [
         drawer.querySelector('#drawer-ben-title').textContent = 'Modifier ' + b.name;
         drawer.querySelector('.rh-drawer-head p').textContent = b.nom_complet;
         byF('name').value = b.name;
+        byF('modified').value = b.modified;
         if (b.type_beneficiaire) setType(b.type_beneficiaire);
         FIELDS.forEach(function (f) {
           var el = byF(f);
@@ -567,7 +570,11 @@ const COMPOSANTES_EXISTANTES = [
           if (!byF('ifu').value.trim()) return refuser('L’IFU manque : treize chiffres.', 'ifu');
           if (t.value === 'Vacataire' && !byF('composante').value.trim())
             return refuser('Un vacataire a une composante.', 'composante');
-          var payload = { type_beneficiaire: t.value, name: byF('name').value || undefined };
+          var payload = {
+            type_beneficiaire: t.value,
+            name: byF('name').value || undefined,
+            modified: byF('modified').value || undefined,
+          };
           FIELDS.forEach(function (f) {
             var el = byF(f);
             if (el) payload[f] = el.value.trim();
@@ -580,6 +587,7 @@ const COMPOSANTES_EXISTANTES = [
           var b = JSON.parse(btn.closest('[data-row]').getAttribute('data-ben'));
           envoyer(btn, '/api/beneficiaires/archive', {
             name: b.name,
+            modified: b.modified,
             statut_beneficiaire: btn.getAttribute('data-statut-set'),
           });
         });
