@@ -8,10 +8,10 @@ const { id } = Astro.props;
 
 <div class="em-field">
   <label class="em-field-label" for={`${id}-droits`}>Droits d’inscription, en francs</label>
-  <input class="em-input" id={`${id}-droits`} name="droits" inputmode="numeric" autocomplete="off" />
+  <input class="em-input" id={`${id}-droits`} name="droits" inputmode="numeric" autocomplete="off" data-redemande />
 </div>
 <label class="choix">
-  <input type="checkbox" name="sans_droits" />
+  <input type="checkbox" name="sans_droits" data-redemande />
   <span>Ce programme n’a pas de droits d’inscription</span>
 </label>
 <div class="em-field">
@@ -23,6 +23,7 @@ const { id } = Astro.props;
     inputmode="numeric"
     autocomplete="off"
     data-libelle="la scolarité"
+    data-redemande
     data-obligatoire
   />
 </div>

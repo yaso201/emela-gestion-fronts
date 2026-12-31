@@ -48,6 +48,21 @@ const recu = comptes
   .find(({ v }) => v.name === nomRecu && v.payment_status === 'Confirmed');
 const page = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
 const lienRecu = (v: Versement) => `/api/scolarite/recu?versement=${encodeURIComponent(v.name)}`;
+/** Ce qui a pu se passer pour ce versement-là : la page ne propose rien d'autre. */
+const traits = (v: Versement): string =>
+  (v.credit_used
+    ? [v.can_be_unpaid && 'impayable']
+    : v.was_admission
+      ? ['retire']
+      : [
+          'annulable',
+          v.payment_mode === 'Especes' && 'especes',
+          v.payment_mode === 'Cheque' && 'cheque',
+          v.can_be_unpaid && 'impayable',
+        ]
+  )
+    .filter(Boolean)
+    .join(' ');
 const sujet = (v: Versement) =>
   `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, le ${jour(v.received_on)}${v.receipt_number ? `, reçu ${v.receipt_number}` : ''}`;
 const closes = compte?.closed_modes ?? [];
@@ -128,6 +143,7 @@ const recus = comptes.flatMap((f) => f.payments);
         <section
           class="rh-card bloc"
           id={f.name}
+          data-caissier={compte!.cashier}
           data-frais={f.name}
           data-references={json(
             f.payments
@@ -168,6 +184,16 @@ const recus = comptes.flatMap((f) => f.payments);
               <button class="em-btn em-btn--secondary em-btn--sm" data-oublier>
                 J’ai rendu l’argent : oublier ce versement
               </button>
+            </div>
+          </div>
+
+          <div class="em-alert em-alert--warning" data-attente-autre hidden role="status">
+            <div class="em-alert-body">
+              <span class="em-alert-text">
+                Sur ce poste, un autre compte a voulu encaisser <b class="num" data-attente-somme /> ici, et n’a pas eu
+                de réponse. Rien n’est enregistré. Voyez avec cette personne : c’est elle qui a l’argent, et qui
+                reprend.
+              </span>
             </div>
           </div>
 
@@ -291,7 +317,7 @@ const recus = comptes.flatMap((f) => f.payments);
                     <button
                       class="em-btn em-btn--primary em-btn--sm"
                       data-ouvre="confirmer"
-                      data-valeurs={json({ versement: v.name })}
+                      data-valeurs={json({ versement: v.name, matricule })}
                       data-sujet={sujet(v)}
                       aria-label={`Confirmer le versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
                     >
@@ -302,16 +328,9 @@ const recus = comptes.flatMap((f) => f.payments);
                     <button
                       class="em-btn em-btn--ghost em-btn--sm"
                       data-ouvre="annuler_versement"
-                      data-valeurs={json({ versement: v.name, mode: v.payment_mode })}
+                      data-valeurs={json({ versement: v.name, matricule, mode: v.payment_mode })}
                       data-textes={json({ par: v.confirmed_by ?? 'celle de qui l’a encaissé' })}
-                      data-traits={[
-                        !v.credit_used && 'annulable',
-                        !v.credit_used && v.payment_mode === 'Especes' && 'especes',
-                        !v.credit_used && v.payment_mode === 'Cheque' && 'cheque',
-                        v.can_be_unpaid && 'impayable',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
+                      data-traits={traits(v)}
                       data-sujet={sujet(v)}
                       aria-label={`Annuler le versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
                     >
@@ -427,6 +446,15 @@ const recus = comptes.flatMap((f) => f.payments);
       <Tiroir geste="annuler_versement" titre="Annuler un versement" bouton="Annuler le versement" route={ROUTE} defait>
         <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qui s’est passé">
           <legend>Que s’est-il passé ?</legend>
+          <div data-si="retire">
+            <label class="choix">
+              <input type="radio" name="cause" value="retire" />
+              <span>
+                <b>Retiré par l’admission</b>
+                <small>Ne rendez rien ici : cet argent n’est jamais entré dans une caisse du guichet.</small>
+              </span>
+            </label>
+          </div>
           <div data-si="annulable" class="les-choix">
             <label class="choix">
               <input type="radio" name="cause" value="erreur" />
