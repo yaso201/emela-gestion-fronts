@@ -17,7 +17,7 @@ export type CompteBanque = { name: string; label: string };
 /** Un mouvement préparé, que personne n'a encore validé. */
 export type Prepare = {
   name: string;
-  kind: 'Retrait de banque' | 'Menues dépenses, recharge' | 'Menue dépense';
+  kind: 'Retrait de banque' | 'Menues dépenses, recharge' | 'Menue dépense' | 'Annulation';
   amount: number;
   reference: string | null;
   label: string | null;
@@ -28,7 +28,26 @@ export type Prepare = {
   can_confirm: boolean;
   has_receipt?: boolean;
 };
-export type Retraits = { rows: Prepare[]; banks: CompteBanque[]; can_write: boolean };
+/** Une caisse d'espèces close, ni portée à la banque ni reprise. `asked_by` : on la demande au tiroir, une autre personne valide. */
+export type CaisseAReprendre = {
+  name: string;
+  day: string;
+  cashier_name: string;
+  amount: number;
+  asked_by: string | null;
+  drawer_name: string | null;
+  can_ask: boolean;
+  can_confirm: boolean;
+  can_drop: boolean;
+};
+export type Retraits = {
+  rows: Prepare[];
+  banks: CompteBanque[];
+  can_write: boolean;
+  closed: CaisseAReprendre[];
+  /** Les retraits validés ces derniers jours, que l'on peut encore défaire. */
+  done: { name: string; day: string; amount: number; reference: string | null; drawer_name: string | null }[];
+};
 export type CompteBoite = {
   name: string;
   closing_date: string;
@@ -57,6 +76,9 @@ export type Boite =
         amount: number;
         by: string;
         has_receipt: boolean;
+        can_undo: boolean;
+        /** L'argent est passé par une caisse, pas par la banque. */
+        through_a_drawer: boolean;
       }[];
       drafts: Prepare[];
       count: CompteBoite | null;
@@ -97,6 +119,7 @@ const FAIT: Record<string, string> = {
   'Retrait de banque': 'C’est validé : l’argent est compté dans ce tiroir',
   'Menues dépenses, recharge': 'C’est validé : la boîte est rechargée',
   'Menue dépense': 'C’est validé : la dépense est écrite',
+  Annulation: 'C’est annulé : l’écriture inverse est passée',
 };
 const GESTES: Record<string, Geste> = {
   retirer_banque: {
@@ -143,6 +166,26 @@ const GESTES: Record<string, Geste> = {
     exige: ['mouvement'],
     faire: (c) => writeMethod(`${API}.drop_cash_move`, { name: c.mouvement }),
     dit: () => ({ dit: 'Retiré : rien n’a bougé' }),
+  },
+  defaire_mouvement: {
+    exige: ['mouvement', 'motif'],
+    faire: (c) => writeMethod(`${API}.prepare_undo`, { name: c.mouvement, reason: c.motif, cash_drawer: c.tiroir }),
+    dit: () => ({ dit: 'Annulation préparée', suite: `Annulation préparée. ${SECONDE}` }),
+  },
+  reprendre_caisse: {
+    exige: ['arrete', 'tiroir'],
+    faire: (c) => writeMethod(`${API}.ask_take_back`, { closing: c.arrete, cash_drawer: c.tiroir }),
+    dit: () => ({ dit: 'Demande notée', suite: `Demande notée. ${SECONDE}` }),
+  },
+  valider_reprise: {
+    exige: ['arrete', 'lu'],
+    faire: (c) => writeMethod(`${API}.confirm_take_back`, { closing: c.arrete, seen: Number(c.lu) }),
+    dit: () => ({ dit: 'C’est validé : l’argent est compté dans le tiroir du jour' }),
+  },
+  oter_reprise: {
+    exige: ['arrete'],
+    faire: (c) => writeMethod(`${API}.drop_take_back`, { closing: c.arrete }),
+    dit: () => ({ dit: 'Demande retirée : cette caisse se porte à la banque' }),
   },
   compter_boite: {
     exige: ['montant'],

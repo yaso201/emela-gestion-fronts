@@ -19,7 +19,9 @@ const quoi = (p: Prepare) =>
     ? `Retrait de banque, pour la caisse de ${p.drawer_name}`
     : p.kind === 'Menue dépense'
       ? (p.label ?? p.kind)
-      : `Recharge des menues dépenses, ${p.drawer_name ? `de la caisse de ${p.drawer_name}` : 'de la banque'}`;
+      : p.kind === 'Annulation'
+        ? (p.label ?? p.kind)
+        : `Recharge des menues dépenses, ${p.drawer_name ? `de la caisse de ${p.drawer_name}` : 'de la banque'}`;
 const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(nom)}`;
 ---
 
@@ -50,7 +52,7 @@ const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(n
                 data-ouvre="valider_mouvement"
                 data-valeurs={json({ mouvement: p.name, lu: String(p.amount) })}
                 data-textes={json({ somme: francs(p.amount), quoi: quoi(p) })}
-                data-traits={p.kind === 'Menue dépense' ? 'depense' : 'argent'}
+                data-traits={{ 'Menue dépense': 'depense', Annulation: 'annulation' }[p.kind as string] ?? 'argent'}
                 aria-label={`Valider : ${quoi(p)}`}
               >
                 Valider
@@ -86,6 +88,98 @@ const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(n
           Préparer un retrait
         </button>
       </div>
+      {retraits.done.length > 0 && (
+        <details class="groupe" data-retraits>
+          <summary>Les derniers retraits ({retraits.done.length})</summary>
+          <ul class="lignes">
+            {retraits.done.map((r) => (
+              <li data-retrait={r.name}>
+                <span class="qui">
+                  <b>Pour la caisse de {r.drawer_name}</b>
+                  <small>
+                    {jour(r.day)}
+                    {r.reference && ` · ${r.reference}`}
+                  </small>
+                </span>
+                <span class="combien num">{francs(r.amount)}</span>
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="defaire_mouvement"
+                  data-valeurs={json({ mouvement: r.name })}
+                  data-traits="caisse"
+                  data-sujet={`Retrait de banque du ${jour(r.day)}, ${francs(r.amount)}`}
+                  aria-label={`Annuler le retrait ${r.reference ?? ''} du ${jour(r.day)}, ${francs(r.amount)}`}
+                >
+                  Annuler
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+{
+  retraits.closed.length > 0 && (
+    <section class="rh-card bloc" aria-label="Caisses closes, encore ici" data-closes>
+      <h2>Caisses closes, encore ici</h2>
+      <p class="bloc-note seul">
+        Cet argent se porte à la banque. S’il doit encore payer quelqu’un, il revient dans une caisse d’aujourd’hui :
+        l’un le demande, un autre valide.
+      </p>
+      <ul class="lignes">
+        {retraits.closed.map((c) => (
+          <li data-close={c.name}>
+            <span class="qui">
+              <b>
+                {c.cashier_name}, le {jour(c.day)}
+              </b>
+              {c.asked_by && (
+                <small>
+                  Demandé par {c.asked_by}, pour la caisse de {c.drawer_name}
+                </small>
+              )}
+            </span>
+            <span class="combien num">{francs(c.amount)}</span>
+            {c.can_ask && (
+              <button
+                class="em-btn em-btn--secondary em-btn--sm"
+                data-ouvre="reprendre_caisse"
+                data-valeurs={json({ arrete: c.name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}, ${francs(c.amount)}`}
+                aria-label={`Remettre en caisse : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Remettre en caisse
+              </button>
+            )}
+            {c.can_confirm && (
+              <button
+                class="em-btn em-btn--primary em-btn--sm"
+                data-ouvre="valider_reprise"
+                data-valeurs={json({ arrete: c.name, lu: String(c.amount) })}
+                data-textes={json({ somme: francs(c.amount), tiroir: c.drawer_name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}`}
+                aria-label={`Valider la remise en caisse : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Valider
+              </button>
+            )}
+            {c.can_drop && (
+              <button
+                class="em-btn em-btn--ghost em-btn--sm"
+                data-ouvre="oter_reprise"
+                data-valeurs={json({ arrete: c.name })}
+                data-sujet={`Caisse de ${c.cashier_name} du ${jour(c.day)}`}
+                aria-label={`Retirer la demande : ${c.cashier_name}, le ${jour(c.day)}`}
+              >
+                Retirer
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -186,6 +280,18 @@ const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(n
                     >
                       Reçu
                     </a>
+                  )}
+                  {l.can_undo && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="defaire_mouvement"
+                      data-valeurs={json({ mouvement: l.name })}
+                      data-traits={l.through_a_drawer ? 'caisse' : 'boite'}
+                      data-sujet={`${l.label ?? l.kind}, ${francs(Math.abs(l.amount))}`}
+                      aria-label={`Annuler : ${l.label ?? l.kind}`}
+                    >
+                      Annuler
+                    </button>
                   )}
                 </li>
               ))}

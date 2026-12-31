@@ -412,6 +412,12 @@ for paye in frappe.get_all("Paiement Organisme", ["name", "journal_entry", "reve
         frappe.db.delete("Journal Entry", {"name": ecriture})
     frappe.db.delete("File", {"attached_to_doctype": "Paiement Organisme", "attached_to_name": paye.name})
     frappe.db.delete("Paiement Organisme", {"name": paye.name})
+# L'écriture faite au bureau par organismes.spec.ts : détachée, elle se proposerait encore au passage suivant.
+for ecriture in frappe.get_all("Journal Entry", {"cheque_no": "VIR-FICTIF-BUREAU"}, pluck="name"):
+    frappe.db.delete("GL Entry", {"voucher_no": ecriture})
+    frappe.db.delete("Payment Ledger Entry", {"voucher_no": ecriture})
+    frappe.db.delete("Journal Entry Account", {"parent": ecriture})
+    frappe.db.delete("Journal Entry", {"name": ecriture})
 
 # Un seul rôle chacun : un profil de l'écran en couvre plusieurs, et le serveur n'admet pas les mêmes partout.
 compte("rolepayment", "Payment User", "Payment User")
@@ -600,8 +606,8 @@ frappe.db.set_value("Student Fee Payment", hier, {
     "accounting_status": "En échec", "accounting_error": "Le compte de caisse était fermé."
 })  # fmt: skip
 
-# Closes, jamais portées à la banque : deux soirs d'espèces, et les chèques d'un soir.
-for jour_clos, moyen, somme in (("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
+# Closes, jamais portées à la banque : trois soirs d'espèces, et les chèques d'un soir. Le 24 revient en caisse (tresorerie.spec.ts).
+for jour_clos, moyen, somme in (("2026-12-24", "Especes", 30000), ("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
     frappe.set_user(adresse("compta2"))
     clos = creer(
         "Cash Closing", cashier=adresse("compta2"), closing_date=jour_clos, payment_mode=moyen, is_counted=1, counted_amount=somme,

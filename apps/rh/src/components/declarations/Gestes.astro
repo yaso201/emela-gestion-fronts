@@ -79,10 +79,60 @@ const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
       <Tiroir geste="joindre_quittance" titre="Joindre la quittance" bouton="Joindre" route={route}>
         <Champ nom="numero" libelle="Numéro de la quittance" />
         <Champ nom="montant" libelle="Montant écrit dessus, en francs" chiffres />
-        <Piece
-          libelle="La quittance"
-          aide="PDF ou photo, 5 Mo au plus. Elle se garde dix ans, et ne se remplace pas."
-        />
+        <Piece libelle="La quittance" aide="PDF ou photo, 5 Mo au plus. Elle se garde dix ans." />
+      </Tiroir>
+      <Tiroir
+        geste="remplacer_quittance"
+        titre="Ce n’est pas la bonne quittance"
+        bouton="Ajouter la bonne"
+        route={route}
+      >
+        <p class="tiroir-texte">La bonne s’ajoute. La première reste gardée, avec votre motif.</p>
+        <Champ nom="motif" libelle="Qu’est-ce qui n’allait pas ?" sorte="long" />
+        <Champ nom="numero" libelle="Numéro de la bonne quittance" />
+        <Champ nom="montant" libelle="Montant écrit dessus, en francs" chiffres />
+        <Piece libelle="La bonne quittance" aide="PDF ou photo, 5 Mo au plus." />
+      </Tiroir>
+      <Tiroir geste="rattacher_ecriture" titre="C’est déjà payé" bouton="C’est ce paiement" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Écriture</dt>
+            <dd data-dit="ecriture" />
+          </div>
+          <div>
+            <dt>Montant</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+          <div>
+            <dt>Datée du</dt>
+            <dd class="num" data-dit="date" />
+          </div>
+          <div>
+            <dt>Référence</dt>
+            <dd data-dit="reference" />
+          </div>
+        </dl>
+        <p class="tiroir-texte">
+          Elle solde cette période, puis les plus anciennes s’il en reste. Rien ne bouge en comptabilité. Une autre
+          personne que celle qui l’a écrite le confirme.
+        </p>
+      </Tiroir>
+      <Tiroir geste="detacher_ecriture" titre="Détacher l’écriture" bouton="Détacher" route={route} defait>
+        <p class="tiroir-texte">L’écriture reste en comptabilité. La somme redevient à payer ici.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+      <Tiroir
+        geste="demander_annulation"
+        titre="La banque a rejeté ce virement"
+        sous="Sa quittance est jointe : il faut deux personnes."
+        bouton="Demander l’annulation"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Rien ne change encore. Un responsable, qui n’est pas vous, annule ce paiement ensuite.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
       </Tiroir>
       <Tiroir
         geste="annuler_organisme"
@@ -95,6 +145,13 @@ const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
           Seulement si l’argent n’est pas parti. L’écriture s’inverse, et la somme redevient à payer.
         </p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
+          <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+          <span>
+            <b>La banque l’a rendu, ou cette ligne est celle d’un autre paiement.</b>
+            J’ai vu qu’il est au relevé.
+          </span>
+        </label>
       </Tiroir>
     </>
   )

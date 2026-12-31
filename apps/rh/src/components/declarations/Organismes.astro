@@ -1,5 +1,6 @@
 ---
 import StatusBadge from '../StatusBadge.astro';
+import ActesPaye from './ActesPaye.astro';
 import Vide from '../Vide.astro';
 import { direObligation, ETAT_OBLIGATION, francs, quand } from '@emela/shared/rh-data';
 import type { Obligation, Obligations } from '@emela/shared/rh-data';
@@ -12,8 +13,15 @@ interface Props {
 const { lu } = Astro.props;
 const json = JSON.stringify;
 const lignes = lu && lu !== 'panne' ? lu.rows : [];
-const enCours = lignes.filter((o) => o.state !== 'SETTLED');
-const finies = lignes.filter((o) => o.state === 'SETTLED');
+/** Payé, et quelqu'un demande de l'annuler : cela attend une personne, comme le reste. */
+const demande = (o: Obligation) => o.payments.some((p) => p.cancel_asked);
+const enCours = lignes.filter((o) => o.state !== 'SETTLED' || demande(o));
+const finies = lignes.filter((o) => o.state === 'SETTLED' && !demande(o));
+/** Les écritures qui ont pu payer cette ligne au bureau, quand le grand livre le montre. */
+const ailleurs = (o: Obligation) =>
+  lu && lu !== 'panne' && !o.prepared
+    ? lu.outside.filter((e) => e.obligation === o.obligation && e.amount * o.due > 0)
+    : [];
 const paie = lu && lu !== 'panne' && lu.can_pay;
 const sujet = (o: Obligation) => `${o.label}, ${o.period_label}`;
 const quittance = (nom: string) => `/api/declarations/fichier?quoi=quittance&nom=${encodeURIComponent(nom)}`;
@@ -54,6 +62,15 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
               {o.payments.map((p) => (
                 <small data-paye={p.name}>
                   Payé le {quand(p.payment_date)} : {francs(p.amount)}, virement {p.reference}
+                  {p.outside && ', écriture faite au bureau'}
+                  {p.cancel_asked && '. Rejeté par la banque, d’après un collègue : une autre personne l’annule'}
+                </small>
+              ))}
+              {ailleurs(o).map((e) => (
+                <small data-ailleurs={e.name}>
+                  Une écriture du {quand(e.date)}, {francs(Math.abs(e.amount))}, règle ce compte sans passer par cette
+                  page
+                  {e.reference && ` (${e.reference})`}. Est-ce ce paiement ?
                 </small>
               ))}
             </span>
@@ -62,6 +79,24 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
               <StatusBadge {...ETAT_OBLIGATION[o.state]} sm>
                 {ETAT_OBLIGATION[o.state].label}
               </StatusBadge>
+              {paie &&
+                ailleurs(o).map((e) => (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="rattacher_ecriture"
+                    data-valeurs={json({ obligation: o.obligation, periode: o.period, ecriture: e.name })}
+                    data-textes={json({
+                      somme: francs(Math.abs(e.amount)),
+                      date: quand(e.date),
+                      ecriture: e.name,
+                      reference: e.reference || '—',
+                    })}
+                    data-sujet={sujet(o)}
+                    aria-label={`C’est déjà payé, par l’écriture ${e.name} : ${sujet(o)}`}
+                  >
+                    C’est déjà payé
+                  </button>
+                ))}
               {o.can_prepare && (
                 <button
                   class="em-btn em-btn--primary em-btn--sm"
@@ -113,10 +148,9 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
                 </button>
               )}
               {paie &&
-                o.payments
-                  .filter((p) => !p.has_receipt)
-                  .map((p) => (
-                    <>
+                o.payments.map((p) => (
+                  <>
+                    {!p.has_receipt && (
                       <button
                         class="em-btn em-btn--secondary em-btn--sm"
                         data-ouvre="joindre_quittance"
@@ -126,19 +160,10 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
                       >
                         Joindre la quittance
                       </button>
-                      {p.can_cancel && (
-                        <button
-                          class="em-btn em-btn--ghost em-btn--sm"
-                          data-ouvre="annuler_organisme"
-                          data-valeurs={json({ paiement: p.name })}
-                          data-sujet={`${sujet(o)}, ${francs(p.amount)}`}
-                          aria-label={`La banque l’a rejeté : ${sujet(o)}`}
-                        >
-                          La banque l’a rejeté
-                        </button>
-                      )}
-                    </>
-                  ))}
+                    )}
+                    <ActesPaye p={p} sujet={sujet(o)} />
+                  </>
+                ))}
             </span>
           </li>
         ))}
@@ -163,6 +188,13 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
                   ))}
                 </span>
                 <span class="combien num">{francs(o.paid)}</span>
+                {paie && (
+                  <span class="etat">
+                    {o.payments.map((p) => (
+                      <ActesPaye p={p} sujet={sujet(o)} />
+                    ))}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

@@ -102,6 +102,103 @@ test('[P26] l’ITS et la VPS du mois : préparés, validés par un autre, rejet
   expect(await debutDe(agent, lien)).toBe('%PDF-');
 });
 
+test('sa quittance était la mauvaise, puis la banque l’a rejeté : une autre personne à chaque fois', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const attendu = (await obligation()).paid;
+  const chef = await ouvrir(browser, RH, 'ajuste2', PAGE);
+  const agent = await ouvrir(browser, RH, 'ajuste', PAGE);
+  const finie = (page: Page) => page.locator('[data-finies] li').filter({ hasText: 'Q-FICTIVE-10' });
+  await chef.locator('[data-finies] summary').click();
+  await finie(chef)
+    .getByRole('button', { name: /^Mauvaise quittance/ })
+    .click();
+  await tiroir(chef).locator('[name="motif"]').fill('Quittance fictive d’un autre mois');
+  await tiroir(chef).locator('[name="numero"]').fill('Q-FICTIVE-10-BIS');
+  await tiroir(chef).locator('[name="montant"]').fill(String(attendu));
+  await tiroir(chef)
+    .locator('input[type="file"]')
+    .setInputFiles({ name: 'bonne-fictive.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await envoyer(chef, 'remplacer_quittance');
+  expect((await obligation()).payments[0].receipt_number).toBe('Q-FICTIVE-10-BIS');
+
+  // Quittance jointe : le responsable n'annule pas seul. L'un le demande, l'autre annule.
+  await chef.goto(RH + PAGE);
+  await chef.locator('[data-finies] summary').click();
+  await expect(finie(chef).getByRole('button', { name: /^Annuler ce paiement/ })).toHaveCount(0);
+  await agent.goto(RH + PAGE);
+  await agent.locator('[data-finies] summary').click();
+  await finie(agent)
+    .getByRole('button', { name: /^La banque l’a rejeté/ })
+    .click();
+  await tiroir(agent).locator('[name="motif"]').fill('Rejet fictif, lu au relevé');
+  await envoyer(agent, 'demander_annulation');
+  expect(await obligation()).toMatchObject({ due: 0, paid: attendu });
+  await chef.goto(RH + PAGE);
+  await chef
+    .locator(LIGNE)
+    .getByRole('button', { name: /^Annuler ce paiement/ })
+    .click();
+  await tiroir(chef).locator('[name="motif"]').fill('Confirmé fictivement par la banque');
+  await envoyer(chef, 'annuler_organisme');
+  expect(await obligation()).toMatchObject({ due: attendu, paid: 0 });
+});
+
+test('« C’est déjà payé » : une écriture faite au bureau se rattache à sa période, et se détache', async ({
+  browser,
+}) => {
+  const du = await obligation();
+  const [banque] = (await base.lire('university_finance.api.organism_payment.list_obligations')).accounts;
+  const lignes = du.accounts.filter((c: any) => c.due);
+  const comptes = await base.liste(
+    'Account',
+    { account_number: ['in', lignes.map((c: any) => c.number)], is_group: 0 },
+    ['name', 'account_number', 'company'],
+  );
+  const { company } = await base.document('Account', banque.name);
+  const montant = (somme: number, compte: string, sens: 'debit' | 'credit') => ({
+    account: compte,
+    [`${sens}_in_account_currency`]: somme,
+    [sens]: somme,
+  });
+  const ecriture = await base.creer('Journal Entry', {
+    voucher_type: 'Journal Entry',
+    company,
+    posting_date: '2026-12-31',
+    cheque_no: 'VIR-FICTIF-BUREAU',
+    cheque_date: '2026-12-31',
+    accounts: [
+      ...lignes.map((c: any) =>
+        montant(c.due, comptes.find((a) => a.account_number === c.number && a.company === company).name, 'debit'),
+      ),
+      montant(du.due, banque.name, 'credit'),
+    ],
+  });
+
+  const autre = await Base.ouvrir('compta2');
+  await autre.modifier('Journal Entry', ecriture, { docstatus: 1 }); // au bureau aussi, un autre valide
+  await autre.fermer();
+
+  const agent = await ouvrir(browser, RH, 'ajuste', PAGE);
+  await expect(agent.locator(LIGNE)).toContainText('VIR-FICTIF-BUREAU');
+  await agent
+    .locator(LIGNE)
+    .getByRole('button', { name: new RegExp(`^C’est déjà payé, par l’écriture ${ecriture}`) })
+    .click();
+  await expect(tiroir(agent).locator('[data-dit="ecriture"]')).toHaveText(ecriture);
+  await envoyer(agent, 'rattacher_ecriture');
+  expect(await obligation()).toMatchObject({ state: 'RECEIPT_MISSING', due: 0, paid: du.due });
+
+  await agent
+    .locator(LIGNE)
+    .getByRole('button', { name: /^Détacher l’écriture/ })
+    .click();
+  await tiroir(agent).locator('[name="motif"]').fill('Essai fictif');
+  await envoyer(agent, 'detacher_ecriture');
+  expect(await obligation()).toMatchObject({ due: du.due, paid: 0 });
+});
+
 test('la paie lit ce qui est dû sans pouvoir payer, et le serveur refuse le geste forcé', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'gestrh', PAGE);
   await expect(page.locator('#etat-cnss')).toBeVisible();

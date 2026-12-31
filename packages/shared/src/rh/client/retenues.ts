@@ -158,7 +158,9 @@ export type FaitVersement = {
   /** Un prêt versé : le mois où sa retenue commence. */
   starts_on?: string | null;
 };
-export const verserRetenue = (v: Versement & { reference?: string; frais?: string; tiroir?: string }): Promise<FaitVersement> =>
+export const verserRetenue = (
+  v: Versement & { reference?: string; frais?: string; tiroir?: string },
+): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.record_withheld_payment`, {
     piece_type: v.type,
     piece: v.piece,
