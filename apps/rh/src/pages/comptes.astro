@@ -171,7 +171,7 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
               )}
             </div>
             <div class="mois-liens">
-              {compte.can_reset_factor && (
+              {compte.can_reset_factor && !compte.locked_out && (
                 <button
                   class="em-btn em-btn--secondary"
                   data-ouvre="facteur"
@@ -192,7 +192,7 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
                   Fermer le compte
                 </button>
               )}
-              {compte.can_reopen && (
+              {compte.can_reopen && !compte.locked_out && (
                 <button
                   class="em-btn em-btn--primary"
                   data-ouvre="rouvrir"
@@ -204,6 +204,13 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
                 </button>
               )}
             </div>
+            {compte.locked_out && (compte.can_reset_factor || compte.can_reopen) && (
+              <p class="bloc-note" data-sans-courriel>
+                Ce serveur n’envoie pas de courriel : cette personne ne recevrait pas son nouveau code, et resterait
+                dehors. Réglez d’abord le courriel ; vous pourrez ensuite{' '}
+                {compte.can_reopen ? 'rouvrir ce compte' : 'remettre son téléphone à zéro'}.
+              </p>
+            )}
             {!compte.enabled && !compte.can_reopen && (
               <p class="bloc-note">Un administrateur le rouvre ; jamais la personne qui l’a fermé.</p>
             )}
@@ -214,7 +221,7 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
             </div>
             {compte.history.length === 0 ? (
               <Vide title="Aucun geste noté" icon="i-clock">
-                Chaque retrait, fermeture ou réouverture s’écrit ici, avec son motif.
+                Chaque métier donné ou retiré, chaque fermeture ou réouverture s’écrit ici, avec son motif.
               </Vide>
             ) : (
               <ul class="lignes">
@@ -257,7 +264,10 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
   </Tiroir>
   <Tiroir geste="rouvrir" titre="Rouvrir le compte" bouton="Rouvrir le compte" route={ROUTE}>
     <p class="tiroir-texte" data-dit="garde"></p>
-    <p class="tiroir-texte">Son mot de passe d’avant sert encore. Retirez ensuite les métiers qu’il ne faut plus.</p>
+    <p class="tiroir-texte">
+      Son mot de passe d’avant sert encore. <b>Fermé pour un vol ou un doute ?</b> Qu’il soit changé tout de suite, par «
+      Mot de passe oublié ? ». Retirez ensuite les métiers qu’il ne faut plus.
+    </p>
     <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
   </Tiroir>
   <Tiroir geste="facteur" titre="Téléphone perdu" bouton="Remettre à zéro" route={ROUTE}>

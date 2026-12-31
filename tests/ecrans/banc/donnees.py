@@ -165,12 +165,12 @@ if not frappe.db.exists("HR Letter", {"employee": employe}):
     for geste in (valider_lettre, signer_lettre, diffuser_lettre):
         geste(lettre)
 
-# --- Les comptes sans fiche : l'administrateur, et celui qui ouvre les accès ---
-compte("admin", "Admin", "System Manager")
+# --- L'administrateur, et celui qui ouvre les accès ---
+salarie("admin", "Admin", 38, "System Manager")   # rouvrir revient à une autre personne : il y faut deux dossiers
 compte("gestion", "Gestion", "Gestion SM")
 
 # --- comptes.spec.ts : un second administrateur, et trois comptes qu'on retire, ferme et rouvre ---
-compte("admin2", "Second admin", "System Manager")
+salarie("admin2", "Second admin", 39, "System Manager")
 compte("oublieux", "Oublieux", "Payment User")
 compte("partant", "Partant", "HR User", "Payroll User")
 compte("endormi", "Endormi", "HR User")

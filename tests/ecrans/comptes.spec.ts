@@ -114,7 +114,10 @@ test('[T10] mot de passe perdu : un inconnu n’apprend rien, le lien sert une f
       await expect(encore.getByRole('link', { name: 'Demander un autre lien' })).toBeVisible();
     }
   } finally {
+    // Tant que le courriel part, nul ne pose le mot de passe d'un autre : on l'éteint, le temps de rendre l'ancien.
+    await courriel(0);
     await admin.modifier('User', qui, { new_password: motDePasse('oublieux') });
+    await courriel(1);
   }
   expect(
     (await admin.liste('Email Queue', { message: ['like', '%mot-de-passe%'] }, ['name'])).length,

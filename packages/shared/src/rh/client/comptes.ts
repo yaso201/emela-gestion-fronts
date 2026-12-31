@@ -30,8 +30,10 @@ export type Compte = {
   can_close: boolean;
   can_reopen: boolean;
   can_reset_factor: boolean;
+  /** Il lui faudrait un code neuf, reçu par courriel, et ce site n'en envoie aucun : la personne resterait dehors. */
+  locked_out: boolean;
   closed_by: string | null;
-  /** Les administrateurs, autres que la personne connectée, qui pourraient rouvrir. */
+  /** Les administrateurs qui pourraient rouvrir : d'autres personnes, donc d'autres dossiers, que la personne connectée. */
   could_reopen: number;
   remains: { what: string; count: number; others: number }[];
   history: GesteCompte[];

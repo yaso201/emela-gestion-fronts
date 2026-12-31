@@ -45,7 +45,7 @@ export const direDernier = (m: Pick<MetierTenu, 'others' | 'needed'>): string =>
 export const direQuiRouvre = (autres: number): string =>
   autres
     ? 'Un autre administrateur pourra le rouvrir ; pas la personne qui le ferme.'
-    : 'Attention : aucun autre administrateur ne pourra le rouvrir. La personne qui ferme un compte ne le rouvre pas.';
+    : 'Attention : personne d’autre ne pourra le rouvrir. Il y faut un second administrateur, relié à son propre dossier.';
 
 export function direFaitCompte(geste: NomGesteCompte, rendu: RenduCompte, metier: string, ferme = false): string {
   if (rendu.already) return 'C’était déjà fait. Rien n’a changé.';
