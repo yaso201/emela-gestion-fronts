@@ -1,0 +1,202 @@
+---
+import {
+  direChangements,
+  direCout,
+  direDepuis,
+  direMois,
+  ETAT_REVISION,
+  francs,
+  personnes,
+} from '@emela/shared/rh-data';
+import type { RappelRevision, RevisionLue } from '@emela/shared/rh-data';
+
+// Une augmentation, lue en entier : chaque salaire avant et après, puis les rappels des mois déjà émis.
+interface Props {
+  r: RevisionLue;
+  rappels: { rows: RappelRevision[]; total: number; can_request: boolean } | null;
+  noms: Record<string, string>;
+}
+const { r, rappels, noms } = Astro.props;
+const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
+const vu = JSON.stringify({ revision: r.name, vu: r.modified });
+const etat = ETAT_REVISION[r.status];
+const lignes = r.lines;
+const aVenir = lignes.some((l) => l.amendments.some((a) => a.status === 'Signe'));
+const arretees = lignes.filter((l) => l.amendments.some((a) => a.stopped));
+type Ligne = RevisionLue['lines'][number];
+const etatLigne = (l: Ligne) =>
+  !l.granted_on
+    ? { variant: 'warning', label: 'À décider' }
+    : l.amendments.some((a) => a.stopped)
+      ? { variant: 'error', label: 'Ne s’appliquera pas' }
+      : l.amendments.some((a) => a.status === 'Signe')
+        ? { variant: 'info', label: 'Signée' }
+        : { variant: 'success', label: 'Appliquée' };
+const demandables = rappels?.can_request ? rappels.rows.filter((x) => x.code === 'PROPOSED' && !x.own) : [];
+const suite =
+  r.status === 'Demande'
+    ? 'Rien ne change avant l’accord de la direction.'
+    : r.status === 'Refusee'
+      ? 'La direction a refusé : aucun salaire n’a changé.'
+      : r.waiting
+        ? `${r.waiting > 1 ? `${r.waiting} lignes attendent` : 'Une ligne attend'} une autre personne de la direction : nul ne décide de la sienne.`
+        : aVenir
+          ? 'Chaque avenant est signé. Il s’applique la nuit où sa date arrive.'
+          : 'Chaque ligne est devenue un avenant, déjà appliqué au contrat.';
+---
+
+<section class="rh-card bloc" aria-labelledby="la-revision">
+  <div class="bloc-tete">
+    <h2 id="la-revision">{personnes(lignes.length)}, {direDepuis(r)}</h2>
+    <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>{etat.label}</span>
+  </div>
+  <p class="mois-suite">{direCout(r)}.</p>
+  <p class="mois-suite">{suite}</p>
+  {
+    arretees.length > 0 && (
+      <p class="mois-suite">
+        Le contrat de {arretees.map((l) => l.employee_name).join(', ')} a pris fin avant cette date : l’augmentation ne
+        s’appliquera pas. Demandez-la de nouveau, sur le contrat en cours.
+      </p>
+    )
+  }
+  <p class="mois-suite">
+    Demandée par {qui(r.requested_by)} : « {r.reason} ».
+    {
+      r.decided_by &&
+        ` ${r.status === 'Refusee' ? 'Refusée' : 'Accordée'} par ${qui(r.decided_by)}${r.decision_reason ? ` : « ${r.decision_reason} »` : ''}.`
+    }
+  </p>
+  <p class="mois-liens">
+    {
+      r.document && (
+        <a
+          href={`/api/augmentations/piece?revision=${encodeURIComponent(r.name)}`}
+          target="_blank"
+          aria-label="Voir la décision jointe (nouvel onglet)"
+        >
+          Voir la décision jointe
+        </a>
+      )
+    }
+  </p>
+  {
+    r.status === 'Demande' && r.months.length > 0 && (
+      <p class="mois-suite">
+        Déjà émis : {r.months.map(direMois).join(', ')}. Ces mois ne changent pas : un rappel par personne se demandera
+        ensuite, sur cette page.
+      </p>
+    )
+  }
+  {
+    r.allowed_actions.includes('decide') && (
+      <div class="actions">
+        <button
+          class="em-btn em-btn--primary"
+          data-ouvre="accorder"
+          data-valeurs={vu}
+          data-sujet={`${personnes(lignes.filter((l) => !l.granted_on && !l.own).length)}, ${francs(r.annual_cost)} par an en tout`}
+        >
+          Accorder cette augmentation
+        </button>
+        <button class="em-btn em-btn--secondary" data-ouvre="refuser" data-valeurs={vu}>
+          {r.status === 'Demande' ? 'Refuser' : 'Refuser les lignes qui attendent'}
+        </button>
+      </div>
+    )
+  }
+</section>
+
+<section class="rh-card bloc" aria-labelledby="gens">
+  <div class="bloc-tete">
+    <h2 id="gens">Avant et après</h2>
+  </div>
+  <ul class="lignes">
+    {
+      lignes.map((l) => (
+        <li data-ligne={l.employee}>
+          <div class="qui">
+            <b>{l.employee_name}</b>
+            <small>{direChangements(l)}</small>
+            {l.own && !l.granted_on && r.status !== 'Refusee' && (
+              <small>C’est votre ligne : une autre personne en décide.</small>
+            )}
+          </div>
+          <span class="combien num">{francs(l.annual_cost)} par an</span>
+          <div class="etat">
+            {r.status === 'Accordee' && (
+              <span class={`em-badge em-badge--${etatLigne(l).variant} em-badge--sm`}>{etatLigne(l).label}</span>
+            )}
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+{
+  rappels && rappels.rows.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="rappels">
+      <div class="bloc-tete">
+        <h2 id="rappels">Rappels des mois déjà émis</h2>
+      </div>
+      <p class="mois-suite">
+        Ces bulletins ont payé l’ancien salaire. Un rappel verse la différence, brute, sur la prochaine paie ; une autre
+        personne l’approuve à la page <a href="/paie/rappels">Rappels</a>.
+      </p>
+      <ul class="lignes">
+        {rappels.rows.map((x) => (
+          <li>
+            <label class="garde">
+              {demandables.includes(x) && (
+                <input type="checkbox" checked data-rappel={x.employee} data-mois={x.month} data-montant={x.amount} />
+              )}
+              <span class="qui">
+                <b>{x.employee_name}</b>
+                <small>{direMois(x.month)}</small>
+                {x.already_requested > 0 && <small>Déjà demandé : {francs(x.already_requested)}</small>}
+                {!['PROPOSED', 'NOTHING_DUE'].includes(x.code) && <small>{x.reason}</small>}
+                {x.own && <small>Le vôtre : une autre personne le demande.</small>}
+              </span>
+            </label>
+            <span class="combien num">{x.amount === null ? 'à établir' : x.amount ? francs(x.amount) : ''}</span>
+          </li>
+        ))}
+      </ul>
+      {demandables.length > 0 && (
+        <div class="actions">
+          <button
+            class="em-btn em-btn--primary"
+            id="rap-demander"
+            data-ouvre="rappels"
+            data-revision={r.name}
+            data-valeurs="{}"
+          >
+            Demander les rappels cochés
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+<script>
+  import '../paiement/navigateur';
+
+  const bouton = document.getElementById('rap-demander') as HTMLButtonElement | null;
+  if (bouton) {
+    const cases = [...document.querySelectorAll<HTMLInputElement>('[data-rappel]')];
+    const suivre = () => {
+      const gardes = cases.filter((c) => c.checked);
+      bouton.dataset.valeurs = JSON.stringify({
+        revision: bouton.dataset.revision,
+        rappels: gardes.map((c) => ({ employee: c.dataset.rappel, month: c.dataset.mois })),
+      });
+      const total = gardes.reduce((s, c) => s + Number(c.dataset.montant), 0);
+      bouton.dataset.sujet = `${gardes.length} rappel${gardes.length > 1 ? 's' : ''}, ${window.fcfa(total)} F brut`;
+      bouton.disabled = !gardes.length;
+    };
+    cases.forEach((c) => c.addEventListener('change', suivre));
+    suivre();
+  }
+</script>

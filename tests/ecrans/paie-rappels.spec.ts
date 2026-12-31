@@ -19,6 +19,12 @@ async function nettoyer(): Promise<void> {
   for (const r of await direction.lire(`${API}.list_rappels`, { employee: paye }))
     if (['Demande', 'Approuve'].includes(r.status))
       await direction.appeler(`${API}.reject_rappel`, { rappel: r.name, reason: 'Parcours d’écran' });
+  // Un parcours coupé laisse sa correction en attente : la page en montrerait deux.
+  for (const { name } of await direction.liste('Avenant', {
+    contract: contrat,
+    status: ['in', ['Brouillon', 'Valide RH', 'Valide Direction']],
+  }))
+    await direction.modifier('Avenant', name, { status: 'Rejete' });
   await direction.fermer();
   const admin = await Base.ouvrir('admin');
   for (const doctype of ['Prime Assignment', 'Heures Supplementaires'])
@@ -34,8 +40,26 @@ async function nettoyer(): Promise<void> {
       status: 'Actif',
       suspensions: suspensions.map((s: any) => ({ ...s, end_date: s.end_date ?? s.start_date })),
     });
-  if (suspensions.length) await admin.modifier('Localized Contract', contrat, { suspensions: [] });
   await admin.fermer();
+  for (const { name } of suspensions) await effacer(name);
+}
+/** Une suspension enregistrée ne s'efface qu'à deux, par un avenant et sa pièce (MANDAT-G19). */
+async function effacer(suspension: string): Promise<void> {
+  const [rh, chef] = [await Base.ouvrir('rh'), await Base.ouvrir('direction')];
+  const nom = await rh.creer('Avenant', {
+    contract: contrat,
+    amendment_type: 'Suspension',
+    suspension,
+    suspension_removed: 1,
+    effective_date: new Date().toISOString().slice(0, 10),
+    reason: 'Parcours d’écran',
+    document: await rh.deposer('decision-essai.pdf'),
+  });
+  await rh.modifier('Avenant', nom, { status: 'Valide RH' });
+  for (const status of ['Valide Direction', 'Signe']) await chef.modifier('Avenant', nom, { status });
+  await rh.modifier('Avenant', nom, { status: 'Applique' });
+  await rh.fermer();
+  await chef.fermer();
 }
 test.beforeAll(async () => {
   base = await Base.ouvrir('gestpaie');
@@ -447,9 +471,28 @@ test('[P20] un contrat suspendu dix jours : la paie les retire, puis en paie la 
 
   await ouvrirContrat(rh);
   await expect(detail).toContainText('Du 11/11/2027 au 20/11/2027');
-  await detail.getByRole('button', { name: /^Retirer/ }).click();
-  await rh.getByRole('button', { name: 'Retirer cette suspension' }).click();
-  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension retirée');
+  // Elle n'a pas eu lieu : la RH le propose, avec sa pièce, et la direction décide.
+  await detail.getByRole('button', { name: /^Corriger :/ }).click();
+  const retrait = rh.getByRole('dialog', { name: 'Corriger une suspension' });
+  await retrait.getByLabel(/Cette suspension n’a pas eu lieu/).check();
+  await expect(retrait.getByLabel('Premier jour suspendu')).toBeHidden();
+  await retrait.getByLabel('Pourquoi ?').fill('Parcours d’écran');
+  await retrait
+    .getByLabel('La décision écrite')
+    .setInputFiles({ name: 'decision.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await retrait.getByRole('button', { name: 'Proposer cette correction' }).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Correction proposée');
+  expect((await base.document('Localized Contract', contrat)).suspensions).toHaveLength(1);
+  const corrections = (e: Page) => e.locator('[data-avenant]').filter({ hasText: 'Rf-g Paye' });
+  const valider = async (e: Page, verbe: RegExp) => {
+    await e.goto(`${RH}/contrats`);
+    await corrections(e).getByRole('button', { name: verbe }).click();
+    await e.getByRole('dialog', { name: verbe }).getByRole('button', { name: verbe }).click();
+  };
+  await valider(await ouvrir(browser, RH, 'direction', '/contrats'), /^Approuver/);
+  await expect.poll(async () => (await base.liste('Avenant', { contract: contrat, status: 'Signe' })).length).toBe(1);
+  await valider(rh, /^Appliquer/);
+  await expect.poll(async () => (await base.document('Localized Contract', contrat)).suspensions.length).toBe(0);
 
   // Payer une part demande la décision écrite.
   const t = await suspendre('50');
@@ -553,15 +596,6 @@ test('[P20] une suspension qui touche un mois déjà validé : l’écran nomme 
   await expect(rh.locator('[data-suite]')).toContainText('Novembre 2027 est déjà validé');
   await expect(rh.locator('[data-suite]')).toContainText('demande un rappel');
   await expect(rh.locator('[data-suite]')).toBeInViewport(); // le geste est parti du bas de la liste
-  // Retirée, ces jours sont dus de nouveau : le même mois se redit.
-  await rh.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
-  await rh
-    .getByRole('dialog', { name: /^Contrat/ })
-    .getByRole('button', { name: /^Retirer/ })
-    .click();
-  await rh.getByRole('button', { name: 'Retirer cette suspension' }).click();
-  await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension retirée');
-  await expect(rh.locator('[data-suite]')).toContainText('Novembre 2027 est déjà validé');
   await rh.reload();
   await expect(rh.locator('[data-suite]')).toHaveCount(0);
 
@@ -570,8 +604,9 @@ test('[P20] une suspension qui touche un mois déjà validé : l’écran nomme 
   await gestion.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await gestion.getByRole('button', { name: 'Suspendre ce contrat' }).click();
   const g = gestion.getByRole('dialog', { name: 'Suspendre un contrat' });
-  await g.getByLabel('Premier jour suspendu').fill('2026-10-05');
-  await g.getByLabel(/Dernier jour suspendu/).fill('2026-10-09');
+  // Septembre : `organismes.spec.ts` valide octobre, et ce compte le voit dès cinq bulletins.
+  await g.getByLabel('Premier jour suspendu').fill('2026-09-07');
+  await g.getByLabel(/Dernier jour suspendu/).fill('2026-09-11');
   await g.getByLabel('Motif').fill('Saisie en retard');
   await g.getByRole('button', { name: 'Enregistrer la suspension' }).click();
   await expect(gestion.locator('[data-suite]')).toContainText('Votre compte ne voit pas tous les mois');
@@ -742,26 +777,37 @@ test('[P20] suspendre sans date de reprise, puis reprendre ; une page ancienne n
   expect(await base.document('Localized Contract', contrat)).toMatchObject({ status: 'Actif' });
 });
 
-test('[P20] une suspension court, une autre est prévue : « Reprendre » vise celle qui court', async ({ browser }) => {
+test('[P20] une suspension court, une autre est prévue : « Reprendre » attend le dernier jour écrit, et vise celle qui court', async ({
+  browser,
+}) => {
   test.setTimeout(90_000);
   const jour = (n: number) =>
     new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(Date.now() + n * 86_400_000);
-  const rh = await Base.ouvrir('rh');
-  await rh.modifier('Localized Contract', contrat, {
-    status: 'Suspendu',
-    suspensions: [
-      { start_date: jour(-5), end_date: jour(5), reason: 'En cours' },
-      { start_date: jour(60), end_date: jour(70), reason: 'Prévue' },
-    ],
-  });
-  await rh.fermer();
+  const poser = async (fin: string) => {
+    const rh = await Base.ouvrir('rh');
+    await rh.modifier('Localized Contract', contrat, {
+      status: 'Suspendu',
+      suspensions: [
+        { start_date: jour(-5), end_date: fin, reason: 'En cours' },
+        { start_date: jour(60), end_date: jour(70), reason: 'Prévue' },
+      ],
+    });
+    await rh.fermer();
+  };
+  await poser(jour(5));
   const ecran = await ouvrir(browser, RH, 'gestrh', '/contrats');
   await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   const reprendre = ecran.getByRole('button', { name: /^Reprendre le contrat/ });
+  // Son dernier jour est écrit, et n'est pas passé : l'avancer paie des jours, et se fait à deux.
+  await expect(ecran.getByRole('button', { name: /^Corriger :/ })).toHaveCount(2);
+  await expect(reprendre).toHaveCount(0);
+  await nettoyer();
+  await poser(jour(0));
+  await ecran.goto(`${RH}/contrats`);
+  await ecran.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await expect(reprendre).toHaveCount(1);
   await reprendre.click();
   const t = ecran.getByRole('dialog', { name: 'Reprendre un contrat' });
-  await t.getByLabel('Dernier jour suspendu').fill(jour(0));
   await t.getByRole('button', { name: 'Reprendre le contrat' }).click();
   await expect(ecran.locator('.rh-toast.ok')).toContainText('Dernier jour suspendu');
   const { status, suspensions } = await base.document('Localized Contract', contrat);

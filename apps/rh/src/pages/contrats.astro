@@ -4,7 +4,9 @@ import Layout from '../layouts/RhLayout.astro';
 import Drawer from '../components/Drawer.astro';
 import StatusBadge from '../components/StatusBadge.astro';
 import Vide from '../components/Vide.astro';
+import Avenants from '../components/contrats/Avenants.astro';
 import Suspensions from '../components/contrats/Suspensions.astro';
+import TiroirsAvenant from '../components/contrats/TiroirsAvenant.astro';
 import TiroirsSuspension from '../components/contrats/TiroirsSuspension.astro';
 import { getContracts, getDirectory, CONTRACT_STATUS, CONTRACT_TYPE, fcfa } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -64,6 +66,8 @@ const detail = (c: Contract) =>
     fin: c.endDate ? fmtDate(c.endDate) : 'Sans terme',
     essai: fmtDate(c.probationEndDate),
     finIso: c.endDate,
+    debutIso: c.startDate,
+    corrigeable: ecrit && (c.status === 'Actif' || c.status === 'Suspendu'),
     profil: c.payrollProfile ?? '',
     salaire: c.baseSalary,
     salaireLabel: fcfa(c.baseSalary),
@@ -113,6 +117,11 @@ const CHAMPS = [
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: var(--space-5);
+    }
+    .ctr-gestes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-3);
     }
     .ctr-k {
       font-size: var(--text-2xs);
@@ -229,6 +238,8 @@ const CHAMPS = [
         </div>
       )
     }
+
+    <Avenants contrats={contracts} ecrit={ecrit} />
 
     {
       contracts.length === 0 ? (
@@ -374,7 +385,10 @@ const CHAMPS = [
     <Suspensions ecrit={ecrit} />
     <Fragment slot="foot">
       <button class="em-btn em-btn--secondary" data-drawer-close>Fermer</button>
-      <span data-roles="gest_rh admin">
+      <span data-roles="gest_rh admin" class="ctr-gestes">
+        <button class="em-btn em-btn--secondary" id="ctr-corriger" data-ouvre="corriger_contrat"
+          >Corriger ses dates</button
+        >
         <button class="em-btn em-btn--primary" id="ctr-renouveler"
           ><svg class="ico-sm"><use href="#i-refresh"></use></svg>Renouveler</button
         >
@@ -383,6 +397,7 @@ const CHAMPS = [
   </Drawer>
 
   {ecrit && <TiroirsSuspension />}
+  <TiroirsAvenant ecrit={ecrit} />
 
   <script is:inline>
     (function () {
@@ -434,6 +449,11 @@ const CHAMPS = [
           n.textContent = ouvert[n.getAttribute('data-champ')] || '—';
         });
         $('ctr-renouveler').hidden = !ouvert.renouvelable;
+        var corriger = $('ctr-corriger');
+        corriger.hidden = !ouvert.corrigeable;
+        corriger.dataset.valeurs = JSON.stringify({ contrat: ouvert.id });
+        corriger.dataset.remplis = JSON.stringify({ type: ouvert.type, debut: ouvert.debutIso, fin: ouvert.finIso });
+        corriger.dataset.sujet = ouvert.nom;
         RhDrawer.open('drawer-view');
       });
       $('ctr-renouveler').addEventListener('click', function () {

@@ -28,6 +28,7 @@ export type Compte =
   | 'compta2'
   | 'paye'
   | 'retenu'
+  | 'sortant'
   | 'collegue'
   | 'drh'
   | 'chefcompta'
@@ -141,6 +142,15 @@ export class Base {
   async supprimer(doctype: string, nom: string): Promise<void> {
     const r = await this.api.delete(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`);
     expect(r.ok(), `suppression ${doctype} : ${r.status()}`).toBeTruthy();
+  }
+
+  /** Dépose un fichier privé, et rend son adresse : le serveur refuse une pièce qu'aucun fichier ne porte. */
+  async deposer(nom: string): Promise<string> {
+    const r = await this.api.post('/api/method/upload_file', {
+      multipart: { is_private: '1', file: { name: nom, mimeType: 'application/pdf', buffer: PDF } },
+    });
+    expect(r.ok(), `dépôt de ${nom} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).message.file_url;
   }
 
   async appeler(methode: string, data: Record<string, unknown> = {}): Promise<any> {
@@ -272,4 +282,11 @@ export async function amenerMois(periode: Periode, statut: string): Promise<stri
 export async function attendreRefus(page: Page, raison: RegExp): Promise<void> {
   await expect(page.getByRole('alert').filter({ hasText: raison })).toBeVisible();
   await expect(page.locator('.hr-toast.ok, .rh-toast.ok')).toHaveCount(0);
+}
+
+/** Le tiroir, arrivé à sa place : un clic pendant qu'il glisse tombe à côté, et n'envoie rien. */
+export async function tiroirPose(tiroir: Locator): Promise<Locator> {
+  await expect(tiroir).toBeVisible();
+  await tiroir.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => null))));
+  return tiroir;
 }

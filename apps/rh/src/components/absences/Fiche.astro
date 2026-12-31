@@ -1,0 +1,359 @@
+---
+import {
+  direAvance,
+  direDates,
+  direDu,
+  direMois,
+  direMoisAbsence,
+  direParts,
+  direSuiteAbsence,
+  etatAbsence,
+  etatVersement,
+  francs,
+  jourFr,
+} from '@emela/shared/rh-data';
+import type { AbsenceLue, GesteAbsence } from '@emela/shared/rh-data';
+
+// Une absence, lue en entier : qui paie ces jours, mois par mois, puis ce que la CNSS a versé.
+interface Props {
+  a: AbsenceLue;
+  noms: Record<string, string>;
+}
+const { a, noms } = Astro.props;
+const json = JSON.stringify;
+const nom = a.employee_name ?? a.employee;
+const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
+const peut = (g: GesteAbsence) => a.allowed_actions.includes(g);
+const vu = json({ absence: a.name, vu: a.modified });
+const lien = (sorte: string) => `/api/absences/piece?${new URLSearchParams({ absence: a.name, sorte })}`;
+const etat = etatAbsence(a);
+const total = (c: 'value' | 'employer' | 'cnss' | 'lost') => a.months.reduce((s, m) => s + (m[c] ?? 0), 0);
+const perd = a.sees_amounts && a.months.some((m) => m.lost);
+const corrige = a.new_cancelled
+  ? 'Annuler cette absence'
+  : `La dater ${direDates({ first_day: a.new_first_day ?? '', last_day: a.new_last_day ?? '' })}`;
+// D'une absence annulée ne se lisent plus que les mois où il reste quelque chose à faire.
+const moisLus =
+  a.status === 'Annulee'
+    ? a.months.filter((m) => m.arrears || m.arrears_reason || m.advanced_too_much || m.advanced)
+    : a.months;
+const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled_by);
+---
+
+<section class="rh-card bloc" aria-labelledby="l-absence">
+  <div class="bloc-tete">
+    <h2 id="l-absence">{a.kind_label}, {direDates(a)}</h2>
+    <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>{etat.label}</span>
+  </div>
+  <p class="mois-suite">{direSuiteAbsence(a)}</p>
+  <dl class="fiche-absence">
+    <div><dt>Durée</dt><dd>{a.days} jours, du premier au dernier</dd></div>
+    <div><dt>Qui paie</dt><dd>{direParts(a)} {direAvance(a)}</dd></div>
+    <div><dt>Motif</dt><dd>{a.reason}</dd></div>
+    <div><dt>Demandé par</dt><dd>{qui(a.requested_by)}</dd></div>
+    {
+      a.decided_by && (
+        <div>
+          <dt>{a.status === 'Refusee' ? 'Refusé par' : 'Décidé par'}</dt>
+          <dd>
+            {qui(a.decided_by)}
+            {a.decision_reason && ` : « ${a.decision_reason} »`}
+          </dd>
+        </div>
+      )
+    }
+    {
+      a.change_requested_by && (
+        <div>
+          <dt>Correction</dt>
+          <dd>
+            {corrige} : « {a.new_reason} », demandé par {qui(a.change_requested_by)}
+          </dd>
+        </div>
+      )
+    }
+  </dl>
+  <p class="mois-liens">
+    {
+      a.document && (
+        <a href={lien('document')} target="_blank" aria-label="Voir le certificat (nouvel onglet)">
+          Voir le certificat
+        </a>
+      )
+    }
+    {
+      a.share_document && (
+        <a href={lien('share_document')} target="_blank" aria-label="Voir la pièce qui fonde les parts (nouvel onglet)">
+          Voir la pièce qui fonde les parts
+        </a>
+      )
+    }
+    {
+      a.new_document && (
+        <a href={lien('new_document')} target="_blank" aria-label="Voir la pièce de la correction (nouvel onglet)">
+          Voir la pièce de la correction
+        </a>
+      )
+    }
+  </p>
+  <div class="actions">
+    {
+      peut('decide') && (
+        <>
+          <button
+            class="em-btn em-btn--primary"
+            data-ouvre="accorder"
+            data-valeurs={vu}
+            data-sujet={`${nom}, ${direDates(a)}`}
+          >
+            Accorder cette absence
+          </button>
+          <button class="em-btn em-btn--secondary" data-ouvre="refuser" data-valeurs={vu} data-sujet={nom}>
+            Refuser
+          </button>
+        </>
+      )
+    }
+    {
+      peut('decide_change') && (
+        <>
+          <button
+            class="em-btn em-btn--primary"
+            data-ouvre="correction_accorder"
+            data-valeurs={vu}
+            data-sujet={`${nom} : ${corrige.toLowerCase()}`}
+          >
+            Accorder cette correction
+          </button>
+          <button class="em-btn em-btn--secondary" data-ouvre="correction_refuser" data-valeurs={vu} data-sujet={nom}>
+            La refuser
+          </button>
+        </>
+      )
+    }
+    {
+      peut('request_change') && (
+        <button
+          class="em-btn em-btn--secondary"
+          data-ouvre="corriger"
+          data-valeurs={vu}
+          data-remplis={json({ debut: a.first_day, fin: a.last_day })}
+          data-sujet={`${nom}, ${direDates(a)}`}
+        >
+          Corriger les dates
+        </button>
+      )
+    }
+    {
+      (peut('cancel_request') || peut('request_change')) && (
+        <button class="em-btn em-btn--secondary" data-ouvre="annuler" data-valeurs={vu} data-sujet={nom}>
+          {a.status === 'Demande' ? 'Annuler cette demande' : 'Annuler cette absence'}
+        </button>
+      )
+    }
+  </div>
+</section>
+
+{
+  moisLus.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="mois">
+      <div class="bloc-tete">
+        <h2 id="mois">Mois par mois</h2>
+      </div>
+      <ul class="lignes">
+        {moisLus.map((m) => (
+          <li data-mois={m.month}>
+            <div class="qui">
+              <b class="majuscule">{direMois(m.month)}</b>
+              <small>
+                {m.days.toLocaleString('fr-FR')} jour{m.days >= 2 ? 's' : ''} sur trente
+              </small>
+              {a.status !== 'Demande' && <small>{direMoisAbsence(m, a.owed)}</small>}
+              {!!(m.arrears || m.arrears_reason) && (
+                <small>
+                  <a href="/paie/rappels">Aller aux rappels</a>
+                </small>
+              )}
+            </div>
+            {a.sees_amounts && (
+              <dl class="parts">
+                <div>
+                  <dt>Ces jours valent</dt>
+                  <dd class="num">{francs(m.value ?? 0)}</dd>
+                </div>
+                <div>
+                  <dt>L’université paie</dt>
+                  <dd class="num">{francs(m.employer ?? 0)}</dd>
+                </div>
+                <div>
+                  <dt>La CNSS</dt>
+                  <dd class="num">{francs(m.cnss ?? 0)}</dd>
+                </div>
+                {perd && (
+                  <div>
+                    <dt>Il manque</dt>
+                    <dd class="num">{francs(m.lost ?? 0)}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      {a.sees_amounts && a.status !== 'Annulee' && a.months.length > 1 && (
+        <p class="bloc-note">
+          En tout, ces jours valent {francs(total('value'))} : {francs(total('employer'))} payés par l’université,{' '}
+          {francs(total('cnss'))} par la CNSS{perd && `, ${francs(total('lost'))} que la personne ne touche pas`}.
+          Montants bruts, avant l’impôt et la CNSS du salarié.
+        </p>
+      )}
+    </section>
+  )
+}
+
+{
+  a.advance === 1 && a.status !== 'Demande' && a.status !== 'Refusee' && (
+    <section class="rh-card bloc" aria-labelledby="cnss">
+      <div class="bloc-tete">
+        <h2 id="cnss">Ce que la CNSS doit</h2>
+      </div>
+      <p class="mois-suite">
+        {!a.sees_amounts
+          ? 'La paie suit les versements de la CNSS.'
+          : a.advanced
+            ? `L’université a avancé ${francs(a.advanced)}, et la CNSS a versé ${francs(a.received ?? 0)}. ${direDu(a)}`
+            : 'Aucun mois émis n’avance encore la part de la CNSS.'}
+      </p>
+      {a.receipts.length > 0 && (
+        <ul class="lignes">
+          {a.receipts.map((v) => (
+            <li data-ligne={v.name}>
+              <div class="qui">
+                <b>{v.kind === 'Ecart' ? 'Écart que l’on ne réclame plus' : `Versement du ${jourFr(v.received_on)}`}</b>
+                <small>
+                  {[
+                    v.reference,
+                    `saisi par ${qui(v.recorded_by)}`,
+                    v.confirmed_by && `confirmé par ${qui(v.confirmed_by)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </small>
+                {v.reason && <small>« {v.reason} »</small>}
+                {v.cancel_reason && (
+                  <small>
+                    {v.confirmed_on ? 'Annulé' : 'Refusé'} par {qui(v.cancelled_by)} : « {v.cancel_reason} »
+                  </small>
+                )}
+                {v.document && (
+                  <small>
+                    <a
+                      href={lien(v.name)}
+                      target="_blank"
+                      aria-label={`Voir la pièce du ${jourFr(v.received_on)} (nouvel onglet)`}
+                    >
+                      Voir la pièce
+                    </a>
+                  </small>
+                )}
+              </div>
+              {v.amount != null && <span class="combien num">{francs(v.amount)}</span>}
+              <div class="etat">
+                <span class={`em-badge em-badge--${etatVersement(v).variant} em-badge--sm`}>
+                  {etatVersement(v).label}
+                </span>
+                {v.can_decide &&
+                  (v.confirmed_on ? (
+                    <button
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      data-ouvre="versement_annuler"
+                      data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
+                      data-sujet={v.amount != null ? francs(v.amount) : ''}
+                    >
+                      Annuler
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="versement_accorder"
+                        data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
+                        data-sujet={v.amount != null ? francs(v.amount) : ''}
+                      >
+                        Confirmer
+                      </button>
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="versement_refuser"
+                        data-valeurs={json({ ...JSON.parse(vu), ligne: v.name })}
+                        data-sujet={v.amount != null ? francs(v.amount) : ''}
+                      >
+                        Refuser
+                      </button>
+                    </>
+                  ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {peut('record_receipt') && (
+        <div class="actions">
+          <button class="em-btn em-btn--primary" data-ouvre="versement" data-valeurs={vu} data-sujet={direDu(a)}>
+            Saisir un versement
+          </button>
+          {!!a.owed && !attendUnVersement && (
+            <button
+              class="em-btn em-btn--secondary"
+              data-ouvre="ecart"
+              data-valeurs={json({ ...JSON.parse(vu), montant: a.owed })}
+              data-sujet={direDu(a)}
+            >
+              Ne plus réclamer le reste
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .fiche-absence {
+    margin: var(--space-4) 0 0;
+  }
+  .fiche-absence div {
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .fiche-absence div:first-child {
+    border-top: 0;
+  }
+  .fiche-absence dt {
+    color: var(--text-secondary);
+  }
+  .fiche-absence dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .majuscule::first-letter {
+    text-transform: uppercase;
+  }
+  .parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-6);
+    margin: 0;
+  }
+  .parts dt {
+    color: var(--text-secondary);
+  }
+  .parts dd {
+    margin: 0;
+    font-weight: 600;
+  }
+</style>

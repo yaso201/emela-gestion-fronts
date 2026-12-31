@@ -109,6 +109,18 @@ const LISTES: { titre: string; ton: string; lignes: Ligne[] }[] = [
     })),
   },
   {
+    titre: 'Primes versées entières',
+    ton: 'neutral',
+    lignes: (rapport.whole_primes ?? []).map((p) => ({
+      nom: p.employee_name,
+      detail: p.label,
+      texte: p.partial
+        ? 'La personne n’a pas fait tout le mois. Sa prime est quand même entière.'
+        : 'Elle revient chaque mois, tant qu’elle est en vigueur.',
+      remede: 'C’était pour une fois ? Mettez-y fin, à la page des primes.',
+    })),
+  },
+  {
     titre: 'Acomptes approuvés, pas retenus en entier',
     ton: 'warning',
     lignes: rapport.deferred_acomptes.map(acompte),

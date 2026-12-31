@@ -78,7 +78,13 @@ export async function retirerPiece(piece: PieceDeposee | null): Promise<void> {
 export async function rendrePiece(adresse: string): Promise<Response> {
   if (!/^\/(private\/)?files\/[^?#]+$/.test(adresse) || adresse.includes('..'))
     throw new RefusServeur('piece', 404, 'Cette pièce est introuvable.');
-  const res = await fetch(`${ROOT}${adresse.split('/').map(encodeURIComponent).join('/')}`, { headers: authHeaders() });
+  return rendre(adresse.split('/').map(encodeURIComponent).join('/'));
+}
+/** Un document qu'une fonction du serveur rend elle-même, après avoir vérifié qui le demande. */
+export const rendreDocument = (appel: `/api/method/${string}`): Promise<Response> => rendre(appel);
+
+async function rendre(chemin: string): Promise<Response> {
+  const res = await fetch(`${ROOT}${chemin}`, { headers: authHeaders() });
   if (!res.ok) throw new RefusServeur('piece', res.status, 'Votre compte ne peut pas ouvrir cette pièce.');
   const octets = new Uint8Array(await res.arrayBuffer());
   const type = Object.values(TYPES).find((t) => t.debut.every((o, i) => octets[i] === o));
