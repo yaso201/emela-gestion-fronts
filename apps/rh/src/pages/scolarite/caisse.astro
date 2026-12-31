@@ -8,6 +8,7 @@ import StatusBadge from '../../components/StatusBadge.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import Mouvements from '../../components/scolarite/Mouvements.astro';
+import MouvementsGestes from '../../components/scolarite/MouvementsGestes.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
@@ -352,6 +353,7 @@ const etat = (m: ModeCaisse) =>
     {mouvements && <Mouvements {...mouvements} />}
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
+  {mouvements && <MouvementsGestes {...mouvements} />}
   {
     caisse?.modes.some((m) => m.can_count) && (
       <Tiroir geste="compter" titre="Compter ma caisse" bouton="Enregistrer le compte" route={ROUTE}>

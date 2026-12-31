@@ -18,7 +18,7 @@ test.afterAll(() => base?.fermer());
 const contenu = async (): Promise<number> =>
   (await base.lire(`${API}.list_drawers`)).find((t: any) => t.cashier === CAISSE).content;
 const boite = () => base.lire(`${API}.read_petty_cash`);
-const tiroir = (page: Page) => page.locator('dialog[open]');
+const tiroir = (page: Page) => page.locator('.rh-drawer.is-open');
 const envoyer = async (page: Page, geste: string): Promise<void> => {
   await page.locator(`[data-envoyer="${geste}"]`).click();
   await expect(tiroir(page)).toHaveCount(0);

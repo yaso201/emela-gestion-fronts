@@ -158,7 +158,7 @@ export type FaitVersement = {
   /** Un prêt versé : le mois où sa retenue commence. */
   starts_on?: string | null;
 };
-export const verserRetenue = (v: Versement & { reference?: string; frais?: string }): Promise<FaitVersement> =>
+export const verserRetenue = (v: Versement & { reference?: string; frais?: string; tiroir?: string }): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.record_withheld_payment`, {
     piece_type: v.type,
     piece: v.piece,
@@ -166,6 +166,7 @@ export const verserRetenue = (v: Versement & { reference?: string; frais?: strin
     payment_date: v.date,
     reference: v.reference,
     fees: v.frais || 0,
+    cash_drawer: v.tiroir,
   });
 type Motive = { number: string; reason: string };
 /** Un chèque a son numéro, dans le carnet de la paie. */
@@ -188,6 +189,8 @@ export const annulerVersement = (v: {
   date?: string;
   /** La personne sait que la banque l'a débité, et confirme. */
   releve?: boolean;
+  /** La caisse où des espèces reviennent. */
+  tiroir?: string;
 }): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.cancel_withheld_payment`, {
     piece_type: v.type,
@@ -196,6 +199,7 @@ export const annulerVersement = (v: {
     reason: v.motif,
     cancel_date: v.date,
     on_statement: v.releve ? 1 : 0,
+    cash_drawer: v.tiroir,
   });
 /** Le numéro que le carnet attend, ou `null`. Une aide : le serveur vérifie celui qu'on écrit. */
 export const prochainCheque = (type: TypeVersement): Promise<string | null> =>

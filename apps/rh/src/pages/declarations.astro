@@ -3,6 +3,7 @@ import Layout from '../layouts/RhLayout.astro';
 import '../components/paie/blocs.css';
 import '../components/paiement/paiement.css';
 import Archives from '../components/declarations/Archives.astro';
+import Gestes from '../components/declarations/Gestes.astro';
 import Organismes from '../components/declarations/Organismes.astro';
 import { getArchives, getObligations } from '@emela/shared/rh-data';
 
@@ -405,6 +406,7 @@ const REGISTRES = [
     <Archives lu={archives} />
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
+  <Gestes organismes={obligations} archives={archives} />
 
   <script is:inline>
     // États à la demande : POST /api/declarations/generate (le back garde les droits).

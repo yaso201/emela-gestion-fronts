@@ -1,5 +1,4 @@
 ---
-import Tiroir from '../paiement/Tiroir.astro';
 import { nomDuMois, quand } from '@emela/shared/rh-data';
 import type { Archives } from '@emela/shared/rh-data';
 
@@ -10,7 +9,6 @@ interface Props {
 const { lu } = Astro.props;
 /** Les trois derniers mois ; les autres se déplient. */
 const MONTRES = 3;
-const route = '/api/declarations/geste';
 const json = JSON.stringify;
 const mois = (m: string) => nomDuMois({ annee: m.slice(0, 4), mois: m.slice(5, 7) });
 const taille = (octets: number) => `${Math.max(1, Math.round(octets / 1024)).toLocaleString('fr-FR')} Ko`;
@@ -90,19 +88,6 @@ const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${e
             liste
           );
         })
-      )}
-      <Tiroir geste="verifier_archive" titre="Vérifier l’archive" bouton="Vérifier" route={route}>
-        <p class="tiroir-texte">
-          Chaque fichier est relu et comparé au logiciel. Rien ne change. Cinquante bulletins : une minute au plus.
-        </p>
-      </Tiroir>
-      {lu !== 'panne' && lu.can_make && (
-        <Tiroir geste="archiver_mois" titre="Préparer l’archive du mois" bouton="Préparer" route={route}>
-          <p class="tiroir-texte">
-            Elle porte les salaires de tous : elle ne s’envoie pas par courriel. Celle d’avant, s’il y en a une, se
-            garde.
-          </p>
-        </Tiroir>
       )}
     </section>
   )

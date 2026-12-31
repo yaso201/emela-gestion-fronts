@@ -1,11 +1,6 @@
 ---
 import Vide from '../Vide.astro';
-import Champ from '../paiement/Champ.astro';
-import ChoixTiroir from '../paiement/ChoixTiroir.astro';
-import Tiroir from '../paiement/Tiroir.astro';
-import Piece from '../retenues/Piece.astro';
 import { francs } from '@emela/shared/rh-data';
-import type { TiroirCaisse } from '@emela/shared/rh-data';
 import { jour } from '@emela/shared/scolarite';
 import type { Boite, Prepare, Retraits } from '@emela/shared/scolarite';
 
@@ -13,10 +8,8 @@ import type { Boite, Prepare, Retraits } from '@emela/shared/scolarite';
 interface Props {
   retraits: Retraits;
   boite: Boite;
-  tiroirs: TiroirCaisse[];
 }
-const { retraits, boite, tiroirs } = Astro.props;
-const route = '/api/scolarite/tiroir';
+const { retraits, boite } = Astro.props;
 const json = JSON.stringify;
 const ouverte = boite.is_set ? boite : null;
 const compte = ouverte?.count;
@@ -203,152 +196,6 @@ const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(n
     )
   }
 </section>
-
-{
-  retraits.can_write && (
-    <>
-      <Tiroir
-        geste="retirer_banque"
-        titre="Prendre de l’argent à la banque"
-        sous="Un autre le valide, quand l’argent est là."
-        bouton="Préparer ce retrait"
-        route={route}
-      >
-        <div class="em-field">
-          <label class="em-field-label" for="banque-retrait">
-            Compte de banque
-          </label>
-          <select
-            class="em-select"
-            id="banque-retrait"
-            name="banque"
-            data-obligatoire
-            data-libelle="le compte de banque"
-          >
-            {retraits.banks.length !== 1 && <option value="">Choisir un compte</option>}
-            {retraits.banks.map((b) => (
-              <option value={b.name}>{b.label}</option>
-            ))}
-          </select>
-        </div>
-        <Champ nom="montant" libelle="Montant, en francs" chiffres />
-        <Champ nom="reference" libelle="Numéro du chèque ou du bordereau" />
-        <ChoixTiroir
-          tiroirs={tiroirs}
-          libelle="Dans quelle caisse entre-t-il ?"
-          aide="Cette personne reçoit l’argent, et le comptera ce soir."
-        />
-      </Tiroir>
-      <Tiroir geste="valider_mouvement" titre="Valider" bouton="Valider" route={route}>
-        <p class="tiroir-sujet" data-dit="quoi" />
-        <dl class="chiffres">
-          <div>
-            <dt>Montant</dt>
-            <dd class="num" data-dit="somme" />
-          </div>
-        </dl>
-        <p class="tiroir-texte" data-si="argent">
-          Vous avez vu l’argent, et il fait ce compte.
-        </p>
-        <p class="tiroir-texte" data-si="depense">
-          Vous avez lu le reçu : même somme, même achat.
-        </p>
-      </Tiroir>
-      <Tiroir geste="oter_mouvement" titre="Retirer ce qui est préparé" bouton="Retirer" route={route} defait>
-        <p class="tiroir-texte">
-          Rien n’a bougé, et rien ne bougera. L’argent est déjà sorti ? Ne retirez pas : faites valider.
-        </p>
-      </Tiroir>
-    </>
-  )
-}
-{
-  ouverte?.can_write && (
-    <>
-      <Tiroir
-        geste="depenser_boite"
-        titre="Noter une menue dépense"
-        sous="Avec son reçu. Un autre la valide."
-        bouton="Noter cette dépense"
-        route={route}
-      >
-        <Champ nom="objet" libelle="Ce qui a été acheté" />
-        <Champ nom="montant" libelle="Montant payé, en francs" chiffres />
-        <div class="em-field">
-          <label class="em-field-label" for="nature-depense">
-            Nature
-          </label>
-          <select
-            class="em-select"
-            id="nature-depense"
-            name="nature"
-            data-obligatoire
-            data-libelle="la nature de la dépense"
-          >
-            <option value="">Choisir</option>
-            {ouverte.natures.map((n) => (
-              <option value={n.name}>
-                {n.label} ({n.number})
-              </option>
-            ))}
-          </select>
-        </div>
-        <Piece libelle="Le reçu" aide="PDF ou photo, 5 Mo au plus. Sans reçu, la dépense ne se note pas." />
-      </Tiroir>
-      <Tiroir geste="compter_boite" titre="Compter la boîte" bouton="Enregistrer le compte" route={route}>
-        <Champ nom="montant" libelle="Ce que vous comptez, en francs" chiffres />
-        <Champ nom="motif" libelle="S’il y a un écart, pourquoi" sorte="long" facultatif />
-      </Tiroir>
-      <Tiroir
-        geste="recharger_boite"
-        titre="Recharger la boîte"
-        sous="Un autre la valide."
-        bouton="Préparer la recharge"
-        route={route}
-      >
-        <p class="tiroir-texte">
-          Elle revient à {francs(ouverte.target)}. L’argent vient d’une caisse, ou de la banque.
-        </p>
-        <ChoixTiroir
-          tiroirs={tiroirs}
-          libelle="D’une caisse"
-          aide="Elle comptera cette somme en moins ce soir."
-          facultatif
-          aucun="Non, de la banque"
-        />
-        <div class="em-field">
-          <label class="em-field-label" for="banque-boite">
-            Ou de ce compte de banque
-          </label>
-          <select class="em-select" id="banque-boite" name="banque" data-libelle="le compte de banque">
-            {ouverte.banks.length !== 1 && <option value="">Choisir un compte</option>}
-            {ouverte.banks.map((b) => (
-              <option value={b.name}>{b.label}</option>
-            ))}
-          </select>
-        </div>
-        <Champ nom="reference" libelle="Numéro du chèque ou du bordereau, s’il vient de la banque" facultatif />
-      </Tiroir>
-      <Tiroir geste="clore_boite" titre="Clore le compte de la boîte" bouton="Clore ce compte" route={route}>
-        <dl class="chiffres">
-          <div>
-            <dt>Attendu</dt>
-            <dd class="num" data-dit="attendu" />
-          </div>
-          <div>
-            <dt>Compté</dt>
-            <dd class="num" data-dit="compte" />
-          </div>
-          <div>
-            <dt>Écart</dt>
-            <dd class="num" data-dit="ecart" />
-          </div>
-        </dl>
-        <p class="tiroir-texte">Vous avez vu l’argent de la boîte, et il fait ce compte.</p>
-      </Tiroir>
-    </>
-  )
-}
 
 <style>
   .bloc > h2 {

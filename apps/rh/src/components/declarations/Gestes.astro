@@ -1,0 +1,119 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Piece from '../retenues/Piece.astro';
+import type { Archives, Obligations } from '@emela/shared/rh-data';
+
+// Les gestes des organismes et des archives, à poser hors de <main> : ouvert, un tiroir rend la page derrière lui inerte.
+interface Props {
+  organismes: Obligations | 'panne' | null;
+  archives: Archives | 'panne' | null;
+}
+const { organismes, archives } = Astro.props;
+const route = '/api/declarations/geste';
+const paie = organismes && organismes !== 'panne' && organismes.can_pay;
+const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
+---
+
+{
+  paie && (
+    <>
+      <Tiroir
+        geste="preparer_organisme"
+        titre="Préparer le virement"
+        sous="Un autre le validera."
+        bouton="Préparer"
+        route={route}
+      >
+        <dl class="chiffres">
+          <div>
+            <dt data-si="payer">À payer</dt>
+            <dt data-si="recu">À recevoir</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="comptes" />
+        <div class="em-field">
+          <label class="em-field-label" for="banque-organisme">
+            Compte de banque
+          </label>
+          <select
+            class="em-select"
+            id="banque-organisme"
+            name="banque"
+            data-obligatoire
+            data-libelle="le compte de banque"
+          >
+            {banques.length !== 1 && <option value="">Choisir un compte</option>}
+            {banques.map((b) => (
+              <option value={b.name}>{b.label}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="reference" libelle="Référence du virement" aide="Celle de l’ordre, ou de l’avis de la banque." />
+        <Champ nom="date" libelle="Date du virement" sorte="date" />
+      </Tiroir>
+      <Tiroir geste="valider_organisme" titre="Valider ce paiement" bouton="Valider" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Montant</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+          <div>
+            <dt>Virement</dt>
+            <dd data-dit="reference" />
+          </div>
+          <div>
+            <dt>Daté du</dt>
+            <dd class="num" data-dit="date" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="comptes" />
+        <p class="tiroir-texte">Comparez avec l’ordre de virement : même somme, même référence.</p>
+      </Tiroir>
+      <Tiroir geste="retirer_organisme" titre="Retirer le virement préparé" bouton="Retirer" route={route} defait>
+        <p class="tiroir-texte">Rien n’est écrit. La somme redevient à payer.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+      <Tiroir geste="joindre_quittance" titre="Joindre la quittance" bouton="Joindre" route={route}>
+        <Champ nom="numero" libelle="Numéro de la quittance" />
+        <Champ nom="montant" libelle="Montant écrit dessus, en francs" chiffres />
+        <Piece
+          libelle="La quittance"
+          aide="PDF ou photo, 5 Mo au plus. Elle se garde dix ans, et ne se remplace pas."
+        />
+      </Tiroir>
+      <Tiroir
+        geste="annuler_organisme"
+        titre="La banque a rejeté ce virement"
+        bouton="Annuler ce paiement"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Seulement si l’argent n’est pas parti. L’écriture s’inverse, et la somme redevient à payer.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+    </>
+  )
+}
+{
+  archives && (
+    <>
+      <Tiroir geste="verifier_archive" titre="Vérifier l’archive" bouton="Vérifier" route={route}>
+        <p class="tiroir-texte">
+          Chaque fichier est relu et comparé au logiciel. Rien ne change. Cinquante bulletins : une minute au plus.
+        </p>
+      </Tiroir>
+      {archives !== 'panne' && archives.can_make && (
+        <Tiroir geste="archiver_mois" titre="Préparer l’archive du mois" bouton="Préparer" route={route}>
+          <p class="tiroir-texte">
+            Elle porte les salaires de tous : elle ne s’envoie pas par courriel. Celle d’avant, s’il y en a une, se
+            garde.
+          </p>
+        </Tiroir>
+      )}
+    </>
+  )
+}
