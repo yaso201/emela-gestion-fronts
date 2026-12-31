@@ -1,0 +1,282 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireBanque, nomMode } from '@emela/shared/scolarite';
+import type { Banque, CaisseClose, Remise } from '@emela/shared/scolarite';
+
+let banque: Banque | null = null;
+let refus = '';
+try {
+  banque = await lireBanque();
+} catch (e) {
+  refus = direPanne(e, 'banque');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+const total = (caisses: CaisseClose[]) => caisses.reduce((somme, c) => somme + c.amount, 0);
+/** Un bordereau ne mélange pas les espèces et les chèques. */
+const parMode = ['Especes', 'Cheque']
+  .map((mode) => ({ mode, caisses: banque?.to_deposit.filter((c) => c.payment_mode === mode) ?? [] }))
+  .filter(({ caisses }) => caisses.length > 0);
+const sujet = (r: Remise) => `Bordereau ${r.reference}, ${nomMode(r.payment_mode)}, porté le ${jour(r.deposited_on)}`;
+const aVoir = banque?.to_confirm ?? [];
+const ecarts = banque?.gaps ?? [];
+const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
+---
+
+<Layout title="Banque" page="scolarite-banque">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>L’argent des caisses à la banque</h1>
+        <p class="sub">Une personne le porte. Une autre le voit au relevé, et tape le montant qu’elle y lit.</p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      rien && (
+        <div class="rh-card">
+          <Vide title="Tout est à la banque" icon="i-check">
+            Aucune caisse close n’attend, et chaque bordereau a été vu au relevé.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      parMode.map(({ mode, caisses }) => (
+        <section class="rh-card bloc" data-a-porter={mode} aria-label={`À porter : ${nomMode(mode)}`}>
+          <div class="bloc-tete">
+            <div>
+              <h2>À porter : {nomMode(mode).toLowerCase()}</h2>
+              <p>
+                {caisses.length} caisse{caisses.length > 1 && 's'} close{caisses.length > 1 && 's'}
+              </p>
+            </div>
+            <b class="num" data-total>
+              {francs(total(caisses))}
+            </b>
+          </div>
+          <ul class="lignes">
+            {caisses.map((c) => (
+              <li data-caisse={c.name}>
+                {banque!.can_deposit && (
+                  <input
+                    type="checkbox"
+                    data-porte={c.name}
+                    data-somme={c.amount}
+                    aria-label={`Porter la caisse de ${c.cashier_name} du ${jour(c.day)}`}
+                  />
+                )}
+                <span class="qui">
+                  <b>{c.cashier_name}</b>
+                  <small>Caisse du {jour(c.day)}</small>
+                </span>
+                <span class="combien num">{francs(c.amount)}</span>
+              </li>
+            ))}
+          </ul>
+          {banque!.can_deposit && (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-porter>
+                Je les porte à la banque
+              </button>
+              <button class="em-btn em-btn--ghost" data-tous>
+                Tout choisir
+              </button>
+              {/* Ouvert par le premier bouton, une fois les caisses choisies. */}
+              <button hidden data-ouvre="porter" data-mode={nomMode(mode)} />
+            </div>
+          )}
+        </section>
+      ))
+    }
+    {
+      aVoir.length > 0 && (
+        <section class="rh-card bloc" aria-label="Portés, pas encore vus à la banque">
+          <h2>Portés, pas encore vus à la banque</h2>
+          <ul class="lignes">
+            {aVoir.map((r) => (
+              <li data-remise={r.name}>
+                <span class="qui">
+                  <b>
+                    Bordereau {r.reference}, {nomMode(r.payment_mode).toLowerCase()}
+                  </b>
+                  <small>
+                    Porté le {jour(r.deposited_on)} par {r.deposited_by_name} ·{' '}
+                    {r.closings.map((c) => `caisse de ${c.cashier_name} du ${jour(c.day)}`).join(', ')}
+                  </small>
+                </span>
+                {/* Qui le cherche au relevé tape ce qu'il y lit, sans que la page le lui souffle. */}
+                {!r.can_confirm && <span class="combien num">{francs(r.amount)}</span>}
+                <div class="gestes">
+                  {r.can_confirm && (
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="voir_remise"
+                      data-valeurs={json({ remise: r.name })}
+                      data-sujet={sujet(r)}
+                      aria-label={`Je le vois au relevé : bordereau ${r.reference}`}
+                    >
+                      Je le vois au relevé
+                    </button>
+                  )}
+                  {r.can_withdraw && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="retirer_remise"
+                      data-valeurs={json({ remise: r.name })}
+                      data-sujet={sujet(r)}
+                      aria-label={`Retirer le bordereau ${r.reference}`}
+                    >
+                      Retirer
+                    </button>
+                  )}
+                </div>
+                {!r.can_confirm && !lit && (
+                  <small class="autre">C’est vous qui l’avez porté : une autre personne le voit au relevé.</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      ecarts.length > 0 && (
+        <section class="rh-card bloc" aria-label="Écarts à expliquer">
+          <h2>Écarts à expliquer</h2>
+          <ul class="lignes">
+            {ecarts.map((r) => (
+              <li data-ecart={r.name}>
+                <span class="qui">
+                  <b>
+                    Bordereau {r.reference} : {francs(Math.abs(r.gap))} {r.gap < 0 ? 'de moins' : 'de plus'} à la banque
+                  </b>
+                  <small>
+                    Porté le {jour(r.deposited_on)} par {r.deposited_by_name} · caisses {francs(r.amount)}, banque{' '}
+                    {francs(r.credited_amount)}
+                  </small>
+                </span>
+                {r.can_settle ? (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="expliquer_ecart"
+                    data-valeurs={json({ remise: r.name })}
+                    data-traits={r.gap < 0 ? 'moins' : 'plus'}
+                    data-sujet={`${sujet(r)} : ${francs(Math.abs(r.gap))} ${r.gap < 0 ? 'de moins' : 'de plus'}`}
+                    aria-label={`Expliquer l’écart du bordereau ${r.reference}`}
+                  >
+                    Expliquer
+                  </button>
+                ) : (
+                  !lit && (
+                    <small class="autre">
+                      Un responsable de la finance l’explique, s’il n’a pas porté l’argent lui-même.
+                    </small>
+                  )
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    banque?.can_deposit && parMode.length > 0 && (
+      <Tiroir geste="porter" titre="Porter à la banque" bouton="Noter le dépôt" route={ROUTE}>
+        <Champ nom="reference" libelle="Numéro du bordereau" aide="Celui que la banque vous rend, avec son tampon." />
+        <Champ nom="jour" libelle="Déposé le" sorte="date" />
+        <p class="tiroir-texte">
+          Le bordereau fait exactement cette somme. Il en manque, ou la banque refuse un billet ? Notez quand même ces
+          caisses : la personne qui lira le relevé tapera le vrai montant.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    aVoir.some((r) => r.can_confirm) && (
+      <Tiroir geste="voir_remise" titre="Vu à la banque" bouton="C’est bien ce montant" route={ROUTE}>
+        <Champ
+          nom="montant"
+          libelle="Le montant que vous lisez au relevé, en francs"
+          chiffres
+          aide="Ouvrez le relevé, et cherchez ce bordereau. Ne demandez le montant à personne."
+        />
+        <label class="choix" data-si-refus="EcartARelire" hidden>
+          <input type="checkbox" name="vu" />
+          <span>J’ai relu : la banque a bien crédité ce montant.</span>
+        </label>
+      </Tiroir>
+    )
+  }
+  {
+    aVoir.some((r) => r.can_withdraw) && (
+      <Tiroir geste="retirer_remise" titre="Retirer un bordereau" bouton="Retirer le bordereau" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Seulement s’il a été noté par erreur. L’argent est de nouveau attendu au coffre, et ses caisses reviennent « à
+          porter ».
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+  {
+    ecarts.some((r) => r.can_settle) && (
+      <Tiroir geste="expliquer_ecart" titre="Expliquer un écart" bouton="Enregistrer l’explication" route={ROUTE}>
+        <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce que l’écart est devenu">
+          <legend>Qu’est-il devenu ?</legend>
+          <label class="choix">
+            <input type="radio" name="issue" value="banque" />
+            <span>
+              <b>La banque l’a corrigé</b>
+              <small>Une autre ligne du relevé le montre.</small>
+            </span>
+          </label>
+          <label class="choix">
+            <input type="radio" name="issue" value="perdu" />
+            <span>
+              <b data-si="moins">Il ne reviendra pas</b>
+              <b data-si="plus">Il est à nous, et personne ne le réclame</b>
+              <small data-si="moins">Un faux billet, une erreur de compte : c’est une perte.</small>
+              <small data-si="plus">Il s’écrit comme un gain.</small>
+            </span>
+          </label>
+        </fieldset>
+        <Champ nom="motif" libelle="Expliquez" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/banque';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .bloc-tete [data-total] {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+  .gestes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .autre {
+    flex: 1 1 100%;
+  }
+</style>

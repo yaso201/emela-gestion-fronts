@@ -174,6 +174,7 @@ const NAV = [
     children: [
       { item: 'Guichet', icon: 'i-money', page: 'scolarite', href: '/scolarite', roles: 'finance dir' },
       { item: 'Caisse', icon: 'i-wallet', page: 'scolarite-caisse', href: '/scolarite/caisse', roles: 'finance dir' },
+      { item: 'Banque', icon: 'i-building', page: 'scolarite-banque', href: '/scolarite/banque', roles: 'finance dir' },
       {
         item: 'À traiter',
         icon: 'i-flag',
@@ -187,6 +188,20 @@ const NAV = [
         icon: 'i-list',
         page: 'scolarite-grille',
         href: '/scolarite/grille',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Inscrits sans facture',
+        icon: 'i-search',
+        page: 'scolarite-inscrits',
+        href: '/scolarite/inscrits',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Reprise',
+        icon: 'i-check',
+        page: 'scolarite-reprise',
+        href: '/scolarite/reprise',
         roles: 'finance dir',
       },
     ],

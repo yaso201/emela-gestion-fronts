@@ -50,6 +50,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/retards': SCOLARITE,
   '/scolarite/grille': SCOLARITE,
   '/scolarite/mauvais-prix': SCOLARITE,
+  '/scolarite/banque': SCOLARITE,
+  '/scolarite/inscrits': SCOLARITE,
+  '/scolarite/reprise': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).

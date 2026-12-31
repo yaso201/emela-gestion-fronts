@@ -122,6 +122,22 @@ export const TACHE: Record<
     risque: 'S’il n’est jamais arrivé, l’étudiant doit plus que ce que dit son compte.',
     geste: () => 'Retrouvez-le au relevé ou à la caisse, et notez la pièce. Introuvable : annulez-le depuis le compte.',
   },
+  remise: {
+    titre: 'Argent de caisse, pas à la banque',
+    passe: (t) =>
+      ({
+        porter: `La caisse de ${t.written_by} est close depuis ${pluriel(t.days ?? 0, 'jour')}. Personne n’en a porté l’argent à la banque.`,
+        voir: `${t.written_by} dit l’avoir porté il y a ${pluriel(t.days ?? 0, 'jour')}, bordereau ${t.reference}. Personne ne l’a encore vu à la banque.`,
+        ecart: `La banque n’a pas crédité le montant du bordereau ${t.reference}, porté par ${t.written_by}. Personne n’a dit pourquoi.`,
+      })[t.step ?? 'porter'],
+    risque: 'De l’argent qui n’est ni au coffre ni à la banque ne se retrouve plus après quelques semaines.',
+    geste: (t) =>
+      ({
+        porter: 'Portez-le, et notez le numéro du bordereau.',
+        voir: 'Une autre personne lit le relevé, et tape le montant qu’elle y voit.',
+        ecart: 'Demandez à la banque, puis dites ce que l’écart est devenu.',
+      })[t.step ?? 'porter'],
+  },
   banque: {
     titre: 'Jamais vu à la banque',
     passe: (t) =>
@@ -129,7 +145,7 @@ export const TACHE: Record<
     risque:
       'Aucune caisse ne l’attend. Si l’étudiant a payé en espèces, ou si le numéro est faux, personne d’autre ne le verra.',
     geste: () =>
-      'Cherchez le numéro sur le relevé, puis rapprochez l’écriture au bureau, dans « Rapprochement bancaire ». Introuvable après quelques jours : demandez son reçu à l’étudiant, et prévenez le responsable.',
+      'Une autre personne que celle qui l’a écrit cherche le numéro sur le relevé, et dit qu’elle l’a vu. Introuvable après quelques jours : demandez son reçu à l’étudiant, et prévenez le responsable.',
   },
   prix: {
     titre: 'Droits payés à un autre prix',
@@ -145,6 +161,7 @@ export const ORDRE_TACHES: SorteTache[] = [
   'non_impute',
   'inscription',
   'acompte',
+  'remise',
   'banque',
   'prix',
 ];
@@ -197,8 +214,34 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
         'Le versement est annulé : il est revenu impayé. Rien n’est à rendre. L’étudiant doit de nouveau cette somme.',
       retire:
         'Le versement est annulé. Ne rendez rien ici : cet argent n’est jamais entré dans une caisse du guichet. L’étudiant doit de nouveau cette somme.',
+      repris:
+        'Le versement est annulé. Ne rendez rien : il venait de l’ancien suivi, aucune caisse d’ici ne l’a reçu. L’étudiant doit de nouveau cette somme.',
     }[c.cause!],
   }),
+  detacher: () => ({
+    dit: 'Paiement détaché',
+    suite: {
+      texte: 'Ne rendez rien : l’argent est toujours à l’admission. Le paiement attend son vrai étudiant.',
+      lignes: [{ texte: 'Le rattacher maintenant, dans « À traiter »', vers: '/scolarite/a-traiter' }],
+    },
+  }),
+  nommer: (r) => ({ dit: `Nom enregistré : ${r.first_name} ${r.last_name}` }),
+  porter: (r) => ({
+    dit: `${francs(r.amount)} portés à la banque`,
+    suite: `Bordereau ${r.reference}. Une autre personne dira quand elle le voit au relevé.`,
+  }),
+  voir_remise: (r) => ({
+    dit: `${francs(r.credited_amount)} vus à la banque`,
+    suite: r.gap ? `L’écart de ${francs(Math.abs(r.gap))} reste à expliquer, plus bas.` : undefined,
+  }),
+  expliquer_ecart: () => ({ dit: 'Écart expliqué' }),
+  retirer_remise: () => ({ dit: 'Bordereau retiré : les caisses attendent de nouveau' }),
+  vu_au_releve: () => ({ dit: 'Vu au relevé' }),
+  relire_repris: (r) => ({
+    dit: `Compte conforme : ${r.checked} ${r.checked > 1 ? 'étudiants relus' : 'étudiant relu'}`,
+  }),
+  annoncer: (r) => ({ dit: `${pluriel(r.announced, 'étudiant')} annoncé${r.announced > 1 ? 's' : ''} au campus` }),
+  facturer_inscrit: () => ({ dit: 'Étudiant facturé : son compte est ouvert' }),
   compter: (r, c) => ({
     dit: 'Caisse comptée',
     suite: !r.difference
@@ -270,6 +313,18 @@ export function sansEffet(geste: string, r: Record<string, any>, c: CorpsScolari
   return '';
 }
 
+/** Rien n'est écrit : la personne relit, coche, et renvoie. */
+export function aVerifier(geste: string, r: Record<string, any>): RefusDit | null {
+  if (geste !== 'nommer' || r.is_written !== false) return null;
+  const autres = r.same_person.map((p: any) => [p.student_id, p.program].filter(Boolean).join(', ')).join(' ; ');
+  return {
+    error: `Même nom, même jour de naissance : ${autres}. Si c’est la même personne, elle a deux matricules : prévenez la scolarité, et n’écrivez rien ici. Sinon, cochez, puis enregistrez.`,
+    type: 'MemePersonne',
+  };
+}
+export const direEcart = (attendu: number, lu: number): string =>
+  `Les caisses de ce bordereau font ${francs(attendu)}, et vous lisez ${francs(lu)}. Relisez le relevé. Si c’est bien ce montant, cochez : l’écart de ${francs(Math.abs(lu - attendu))} restera à expliquer.`;
+
 export const COMPTE_CHANGE =
   'Ce compte a changé pendant que vous le lisiez. Rien n’est parti. Rechargez la page, relisez le reste dû, puis recommencez.';
 /** De l'argent déjà rendu une fois ne se rend pas deux. */
@@ -303,6 +358,10 @@ export const ARGENT_INCERTAIN =
   'Le serveur n’a pas confirmé : le geste est peut-être fait. Rechargez la page avant de recommencer.';
 
 const REVIENT: Record<string, string> = {
+  detacher: 'au responsable de la finance',
+  expliquer_ecart: 'au responsable de la finance',
+  annoncer: 'au responsable de la finance',
+  facturer_inscrit: 'au responsable de la finance',
   preremplir: 'au responsable de la finance',
   ajouter_tarif: 'au responsable de la finance',
   corriger_tarif: 'au responsable de la finance',

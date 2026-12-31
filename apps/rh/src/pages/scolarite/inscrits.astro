@@ -1,0 +1,266 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { comparerInscrits, lireGrille, nommer } from '@emela/shared/scolarite';
+import type { Inscrits } from '@emela/shared/scolarite';
+
+const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+const lignes = String(envoi?.get('lignes') ?? '');
+const annee = String(envoi?.get('annee') ?? '').trim();
+let annees: string[] = [];
+let vu: Inscrits | null = null;
+let refus = '';
+try {
+  if (lignes.trim() && annee) vu = await comparerInscrits(lignes, annee);
+  else annees = (await lireGrille()).years;
+} catch (e) {
+  refus = direPanne(e, 'inscrits');
+}
+const lit = lectureSeule();
+const agit = !lit;
+const json = JSON.stringify;
+const s = (n: number) => (n > 1 ? 's' : '');
+const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
+---
+
+<Layout title="Inscrits sans facture" page="scolarite-inscrits">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Inscrits sans facture</h1>
+        <p class="sub">
+          La liste du campus, comparée aux frais : personne ne suit un cours sans qu’on lui demande rien.
+        </p>
+      </div>
+    </div>
+    <form class="rh-card bloc" id="liste" method="POST">
+      <div class="em-field">
+        <label class="em-field-label" for="fichier">La liste du campus, en fichier CSV</label>
+        <input class="em-input" id="fichier" type="file" accept=".csv,.txt,text/csv,text/plain" />
+        <span class="em-field-help">Ou collez-la ci-dessous, depuis Excel.</span>
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="lignes">Un étudiant par ligne : son matricule, puis son programme</label>
+        <textarea
+          class="em-textarea"
+          id="lignes"
+          name="lignes"
+          rows="6"
+          required
+          spellcheck="false"
+          aria-describedby="lignes-aide">{lignes}</textarea
+        >
+        <span class="em-field-help" id="lignes-aide">
+          Exemple : ETU-0001 ; LIC-INFO. Ni nom, ni téléphone. Rien n’est gardé : la liste s’oublie quand vous fermez
+          l’onglet.
+        </span>
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="annee">L’année</label>
+        <select class="em-select" id="annee" name="annee" required>
+          {(annees.length ? annees : [annee]).filter(Boolean).map((a) => <option value={a}>{a}</option>)}
+        </select>
+      </div>
+      <button class="em-btn em-btn--primary">Comparer</button>
+    </form>
+    <div id="resultat" aria-live="polite">
+      {refus && <Panne refus={refus} />}
+      {
+        vu && (
+          <>
+            <section class="rh-card bloc" aria-label="Le résultat">
+              <dl class="sommes">
+                <div>
+                  <dt>Sur la liste</dt>
+                  <dd class="num" data-somme="liste">
+                    {vu.listed}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Facturés</dt>
+                  <dd class="num" data-somme="factures">
+                    {vu.billed}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Sans facture</dt>
+                  <dd class="num" data-somme="sans">
+                    {vu.missing.length}
+                  </dd>
+                </div>
+              </dl>
+              {vu.faults.length > 0 && (
+                <p class="bloc-note" data-illisibles>
+                  {vu.faults.length} ligne{s(vu.faults.length)} non lue{s(vu.faults.length)} :{' '}
+                  {vu.faults
+                    .slice(0, 10)
+                    .map((f) => `ligne ${f.line}, ${f.cause}`)
+                    .join(' ; ')}
+                  {vu.faults.length > 10 && ' ; et d’autres'}. Corrigez-les, puis comparez de nouveau.
+                </p>
+              )}
+            </section>
+            {vu.missing.length === 0 && (
+              <div class="rh-card">
+                <Vide title="Tous sont facturés" icon="i-check">
+                  Chaque étudiant de la liste a sa scolarité {vu.academic_year}.
+                </Vide>
+              </div>
+            )}
+            {vu.missing.length > 0 && (
+              <section class="rh-card bloc" aria-label="Sans facture">
+                <h2>Sans facture</h2>
+                <ul class="lignes">
+                  {vu.missing.map((m) => (
+                    <li data-manque={m.student_id}>
+                      <span class="qui">
+                        <b>{m.student_id}</b>
+                        <small>
+                          {m.program}
+                          {m.log
+                            ? ` · son inscription est arrivée, et a été refusée : ${m.cause ?? 'cause inconnue'}`
+                            : m.is_known_program
+                              ? ' · le campus n’a jamais envoyé son inscription'
+                              : ' · la gestion ne connaît pas ce programme : vérifiez son code, ou créez-le d’abord'}
+                        </small>
+                      </span>
+                      {vu!.can_bill && m.log && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="rejouer_inscription"
+                          data-valeurs={json({ demande: m.log })}
+                          data-sujet={m.student_id}
+                          aria-label={`Rejouer la demande : ${m.student_id}`}
+                        >
+                          Rejouer la demande
+                        </button>
+                      )}
+                      {vu!.can_bill && !m.log && m.is_known_program && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="facturer_inscrit"
+                          data-valeurs={json({
+                            matricule: m.student_id,
+                            programme: m.program,
+                            annee: vu!.academic_year,
+                          })}
+                          data-sujet={`${m.student_id}, ${m.program}, ${vu!.academic_year}`}
+                          aria-label={`Facturer : ${m.student_id}`}
+                        >
+                          Facturer
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {!vu.can_bill && !lit && (
+                  <p class="bloc-note">Facturer ou rejouer revient au responsable de la finance.</p>
+                )}
+              </section>
+            )}
+            {vu.other_program.length > 0 && (
+              <section class="rh-card bloc" aria-label="Facturés dans un autre programme">
+                <h2>Facturés dans un autre programme</h2>
+                <ul class="lignes">
+                  {vu.other_program.map((m) => (
+                    <li data-autre={m.student_id}>
+                      <span class="qui">
+                        <b>{m.student_id}</b>
+                        <small>
+                          Le campus dit {m.program}, sa facture dit {m.billed_program}
+                        </small>
+                      </span>
+                      <a
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        href={compte(m.student_id)}
+                        aria-label={`Ouvrir le compte : ${m.student_id}`}
+                      >
+                        Ouvrir le compte
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {vu.unlisted.length > 0 && (
+              <details class="rh-card bloc groupe" data-hors-liste>
+                <summary>Facturés ici, absents de la liste ({vu.unlisted.length})</summary>
+                <p class="bloc-note">
+                  Partis, ou mal écrits sur la liste. Vérifiez avec le campus avant de rien changer.
+                </p>
+                <ul class="lignes">
+                  {vu.unlisted.map((m) => (
+                    <li>
+                      <span class="qui">
+                        <b>{nommer(m.student_name, m.student_id)}</b>
+                        <small>
+                          {m.student_id} · {m.program}
+                        </small>
+                      </span>
+                      <a
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        href={compte(m.student_id)}
+                        aria-label={`Ouvrir le compte : ${m.student_id}`}
+                      >
+                        Compte
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        )
+      }
+    </div>
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    agit && (
+      <>
+        <Tiroir geste="facturer_inscrit" titre="Facturer un inscrit" bouton="Facturer" route={ROUTE}>
+          <Champ
+            nom="niveau"
+            libelle="Son niveau"
+            facultatif
+            aide="Comme dans la grille : L1, L2, M1. Vide : le prix commun à tous les niveaux."
+          />
+          <p class="tiroir-texte">
+            Ses droits d’inscription et sa scolarité naissent au prix de la grille, une seule fois. Si le campus envoie
+            son inscription plus tard, rien ne se double.
+          </p>
+        </Tiroir>
+        <Tiroir geste="rejouer_inscription" titre="Rejouer une inscription" bouton="Rejouer la demande" route={ROUTE}>
+          <Champ
+            nom="niveau"
+            libelle="Le niveau, s’il manquait"
+            facultatif
+            aide="Comme dans la grille : L1, L2, M1. Vide : celui que le campus a envoyé."
+          />
+          <p class="tiroir-texte">Corrigez d’abord la cause écrite sur la ligne, sinon la demande échoue de nouveau.</p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/inscrits';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  textarea {
+    font-family: var(--font-mono, monospace);
+  }
+</style>

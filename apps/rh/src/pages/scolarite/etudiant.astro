@@ -9,6 +9,7 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import Encaisser from '../../components/scolarite/Encaisser.astro';
 import Panne from '../../components/scolarite/Panne.astro';
+import { jourCourant } from '../../components/paiement/jour';
 import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
 import { francs, quand } from '@emela/shared/rh-data';
 import {
@@ -54,17 +55,25 @@ const traits = (v: Versement): string =>
     ? [v.can_be_unpaid && 'impayable']
     : v.was_admission
       ? ['retire']
-      : [
-          'annulable',
-          v.payment_mode === 'Especes' && 'especes',
-          v.payment_mode === 'Cheque' && 'cheque',
-          v.can_be_unpaid && 'impayable',
-        ]
+      : v.is_taken_over
+        ? ['repris', v.can_be_unpaid && 'impayable']
+        : [
+            'annulable',
+            v.payment_mode === 'Especes' && 'especes',
+            v.payment_mode === 'Cheque' && 'cheque',
+            v.can_be_unpaid && 'impayable',
+          ]
   )
     .filter(Boolean)
     .join(' ');
 const sujet = (v: Versement) =>
   `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, le ${jour(v.received_on)}${v.receipt_number ? `, reçu ${v.receipt_number}` : ''}`;
+const fiche = compte?.identity;
+/** Une pièce lue par une personne, ou l'ancien suivi : ce n'est pas encore le campus qui le dit. */
+const ditPar = fiche?.is_named && !fiche.is_confirmed && [
+  fiche.written_by ? `Nom écrit par ${fiche.written_by}` : 'Nom repris de l’ancien suivi',
+  fiche.document && `d’après : ${fiche.document.toLowerCase()}`,
+].filter(Boolean).join(', '); // prettier-ignore
 const closes = compte?.closed_modes ?? [];
 const recus = comptes.flatMap((f) => f.payments);
 ---
@@ -75,10 +84,33 @@ const recus = comptes.flatMap((f) => f.payments);
       <div>
         <h1>{titre}</h1>
         <p class="sub">
-          {matricule}{compte?.phone && ` · ${compte.phone}`}{vivants[0] && ` · ${cursus(vivants[0])}`}
+          {matricule}{fiche?.date_of_birth && ` · naissance le ${jour(fiche.date_of_birth)}`}{
+            compte?.phone && ` · ${compte.phone}`
+          }{vivants[0] && ` · ${cursus(vivants[0])}`}
         </p>
+        {ditPar && <p class="sub">{ditPar}. Le campus ne l’a pas encore confirmé.</p>}
       </div>
-      <a class="em-btn em-btn--secondary" href="/scolarite">Chercher un autre étudiant</a>
+      <div class="actions">
+        {
+          fiche?.can_name && comptes.length > 0 && (
+            <button
+              class="em-btn em-btn--secondary"
+              data-ouvre="nommer"
+              data-valeurs={json({ matricule })}
+              data-remplis={json({
+                nom: fiche.last_name,
+                prenoms: fiche.first_name,
+                naissance: fiche.date_of_birth,
+                telephone: compte!.phone,
+              })}
+              data-sujet={`Matricule ${matricule}`}
+            >
+              {fiche.is_named ? 'Corriger son nom' : 'Écrire son nom'}
+            </button>
+          )
+        }
+        <a class="em-btn em-btn--secondary" href="/scolarite">Chercher un autre étudiant</a>
+      </div>
     </div>
     {refus && <Panne refus={refus} />}
     {
@@ -95,6 +127,39 @@ const recus = comptes.flatMap((f) => f.payments);
       compte && !compte.student_name && comptes.length > 0 && (
         <p class="bloc-note entete">
           La gestion n’a pas encore son nom. Vérifiez le matricule sur sa carte avant d’encaisser.
+          {fiche?.can_name && ' Écrivez aussi son nom : le reçu le portera.'}
+        </p>
+      )
+    }
+    {
+      fiche && fiche.same_name.length > 0 && (
+        <div class="em-alert em-alert--warning entete" data-homonymes>
+          <div class="em-alert-body">
+            <span class="em-alert-text">
+              <b>
+                {fiche.same_name.length === 1
+                  ? 'Deux personnes portent ce nom.'
+                  : `${fiche.same_name.length + 1} personnes portent ce nom.`}
+              </b>{' '}
+              Comparez la date de naissance avec sa carte avant d’encaisser. L’autre :{' '}
+              {fiche.same_name.map((p, i) => (
+                <>
+                  {i > 0 && ' ; '}
+                  <a href={`/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`}>{p.student_id}</a>
+                  {p.date_of_birth && `, naissance le ${jour(p.date_of_birth)}`}
+                  {p.program && `, ${p.program}`}
+                </>
+              ))}
+              .
+            </span>
+          </div>
+        </div>
+      )
+    }
+    {
+      fiche?.gap && (
+        <p class="bloc-note entete" data-ecart-nom>
+          Le campus ne dit pas la même chose que nous. {fiche.gap}
         </p>
       )
     }
@@ -166,6 +231,7 @@ const recus = comptes.flatMap((f) => f.payments);
               </h2>
               <p>
                 {[f.program, f.academic_level].filter(Boolean).join(', ')} · {f.name}
+                {f.is_taken_over === 1 && ' · repris de l’ancien suivi'}
               </p>
             </div>
             <span class="etat">
@@ -285,8 +351,11 @@ const recus = comptes.flatMap((f) => f.payments);
                   <small>
                     {v.receipt_number ? `Reçu ${v.receipt_number}` : 'Sans reçu'}
                     {v.reference && ` · ${v.reference}`}
-                    {v.confirmed_by && ` · par ${v.confirmed_by}`}
+                    {v.confirmed_by && ` · ${v.is_taken_over ? 'repris' : ''} par ${v.confirmed_by}`}
                   </small>
+                  {v.is_taken_over === 1 && (
+                    <small data-repris>Repris de l’ancien suivi : ni caisse, ni écriture ici</small>
+                  )}
                   {v.overpaid_amount > 0 && v.payment_status === 'Confirmed' && (
                     <small>Dont {francs(v.overpaid_amount)} de plus que son dû, gardés en avoir</small>
                   )}
@@ -345,6 +414,17 @@ const recus = comptes.flatMap((f) => f.payments);
                 {v.from_admission && !lit && v.payment_status === 'Confirmed' && (
                   <small class="autre">
                     Il vient de l’admission : il s’annule sur le dossier du candidat, pas ici.
+                    {v.can_detach && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="detacher"
+                        data-valeurs={json({ versement: v.name, matricule })}
+                        data-sujet={sujet(v)}
+                        aria-label={`Ce n’est pas le bon étudiant : versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
+                      >
+                        Ce n’est pas le bon étudiant
+                      </button>
+                    )}
                   </small>
                 )}
                 {v.cancel_by_other && !lit && (
@@ -382,6 +462,7 @@ const recus = comptes.flatMap((f) => f.payments);
                       <small>
                         {a.status}
                         {a.applied_on && ` le ${jour(a.applied_on)}`}
+                        {a.is_taken_over === 1 && ' · reprise de l’ancien suivi'}
                       </small>
                     </span>
                     <span class="combien num">{francs(a.amount)}</span>
@@ -443,6 +524,83 @@ const recus = comptes.flatMap((f) => f.payments);
     )
   }
   {
+    fiche?.can_name && (
+      <Tiroir geste="nommer" titre="Le nom de l’étudiant" bouton="Enregistrer le nom" route={ROUTE}>
+        <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="la pièce que vous avez lue">
+          <legend>Quelle pièce avez-vous sous les yeux ?</legend>
+          {fiche.documents.map((p) => (
+            <label class="choix">
+              <input type="radio" name="papier" value={p} data-redemande />
+              <span>{p}</span>
+            </label>
+          ))}
+        </fieldset>
+        <p class="tiroir-texte">Rendez-la ensuite. La gestion n’en garde ni copie, ni numéro.</p>
+        <div class="em-field">
+          <label class="em-field-label" for="n-nom">
+            Nom
+          </label>
+          <input
+            class="em-input"
+            id="n-nom"
+            name="nom"
+            autocomplete="off"
+            data-libelle="nom"
+            data-obligatoire
+            data-redemande
+          />
+          <span class="em-field-help">Comme sur la pièce.</span>
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="n-prenoms">
+            Prénoms
+          </label>
+          <input
+            class="em-input"
+            id="n-prenoms"
+            name="prenoms"
+            autocomplete="off"
+            data-libelle="prénoms"
+            data-obligatoire
+            data-redemande
+          />
+        </div>
+        <div class="em-field">
+          <label class="em-field-label" for="n-naissance">
+            Date de naissance
+          </label>
+          <input
+            class="em-input"
+            id="n-naissance"
+            name="naissance"
+            autocomplete="off"
+            data-libelle="date de naissance"
+            data-obligatoire
+            data-redemande
+            type="date"
+            max={jourCourant()}
+          />
+        </div>
+        <Champ nom="telephone" libelle="Téléphone" facultatif />
+        <label class="choix" data-si-refus="MemePersonne" hidden>
+          <input type="checkbox" name="vu" />
+          <span>Ce sont bien deux personnes différentes.</span>
+        </label>
+      </Tiroir>
+    )
+  }
+  {
+    recus.some((v) => v.can_detach) && (
+      <Tiroir geste="detacher" titre="Ce n’est pas le bon étudiant" bouton="Détacher ce paiement" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          L’argent est réel, et il reste à l’admission : ne rendez rien. Le paiement quitte ce compte, et attend son
+          vrai étudiant dans « À traiter ».
+        </p>
+        <Champ nom="motif" libelle="Comment le savez-vous ?" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+  {
     recus.some((v) => v.can_cancel) && (
       <Tiroir geste="annuler_versement" titre="Annuler un versement" bouton="Annuler le versement" route={ROUTE} defait>
         <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qui s’est passé">
@@ -453,6 +611,15 @@ const recus = comptes.flatMap((f) => f.payments);
               <span>
                 <b>Retiré par l’admission</b>
                 <small>Ne rendez rien ici : cet argent n’est jamais entré dans une caisse du guichet.</small>
+              </span>
+            </label>
+          </div>
+          <div data-si="repris">
+            <label class="choix">
+              <input type="radio" name="cause" value="repris" />
+              <span>
+                <b>Il était faux dans l’ancien suivi</b>
+                <small>Ne rendez rien : aucune caisse d’ici ne l’a reçu.</small>
               </span>
             </label>
           </div>
