@@ -1,0 +1,18 @@
+---
+import type { TiroirCaisse } from '@emela/shared/rh-data';
+import ChoixTiroir from './ChoixTiroir.astro';
+
+// Annuler des espèces : l'argent revient dans une caisse. Le serveur la connaît souvent ; sinon il la demande, et ce choix paraît.
+interface Props {
+  tiroirs: TiroirCaisse[];
+}
+const { tiroirs } = Astro.props;
+---
+
+<div data-si-refus="DrawerMissingError" hidden>
+  <ChoixTiroir
+    tiroirs={tiroirs}
+    libelle="Revenu dans quelle caisse ?"
+    aide="Elle comptera cette somme en plus ce soir. Donnez l’argent à cette personne."
+  />
+</div>

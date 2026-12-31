@@ -101,6 +101,8 @@ export type {
 import type { Prime } from '../client/paie';
 export * from '../client/paie';
 export * from '../client/paiement';
+export * from '../client/tiroirs';
+export * from '../client/organismes';
 export * from '../client/rappels';
 export * from '../client/retenues';
 export * from '../client/embauche';
@@ -110,6 +112,7 @@ export * from '../client/vacataires';
 export * from '../client/comptes';
 export * from '../paie-textes';
 export * from '../paiement-textes';
+export * from '../organismes-textes';
 export * from '../rappels-textes';
 export * from '../retenues-textes';
 export * from '../embauche-textes';

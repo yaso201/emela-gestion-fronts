@@ -1,0 +1,364 @@
+---
+import Vide from '../Vide.astro';
+import Champ from '../paiement/Champ.astro';
+import ChoixTiroir from '../paiement/ChoixTiroir.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Piece from '../retenues/Piece.astro';
+import { francs } from '@emela/shared/rh-data';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
+import { jour } from '@emela/shared/scolarite';
+import type { Boite, Prepare, Retraits } from '@emela/shared/scolarite';
+
+// L'argent des tiroirs, hors guichet : le retrait de banque, et la boîte des menues dépenses. L'un prépare, l'autre valide.
+interface Props {
+  retraits: Retraits;
+  boite: Boite;
+  tiroirs: TiroirCaisse[];
+}
+const { retraits, boite, tiroirs } = Astro.props;
+const route = '/api/scolarite/tiroir';
+const json = JSON.stringify;
+const ouverte = boite.is_set ? boite : null;
+const compte = ouverte?.count;
+const prepares: Prepare[] = [...retraits.rows, ...(ouverte?.drafts ?? [])];
+const quoi = (p: Prepare) =>
+  p.kind === 'Retrait de banque'
+    ? `Retrait de banque, pour la caisse de ${p.drawer_name}`
+    : p.kind === 'Menue dépense'
+      ? (p.label ?? p.kind)
+      : `Recharge des menues dépenses, ${p.drawer_name ? `de la caisse de ${p.drawer_name}` : 'de la banque'}`;
+const recu = (nom: string) => `/api/scolarite/tiroir?recu=${encodeURIComponent(nom)}`;
+---
+
+{
+  prepares.length > 0 && (
+    <section class="rh-card bloc" aria-label="À valider">
+      <h2>À valider</h2>
+      <p class="bloc-note seul">Rien n’a encore bougé. L’un prépare, un autre valide.</p>
+      <ul class="lignes">
+        {prepares.map((p) => (
+          <li data-mouvement={p.name}>
+            <span class="qui">
+              <b>{quoi(p)}</b>
+              <small>
+                {p.is_mine ? 'Préparé par vous : un autre le valide' : `Préparé par ${p.by}`}
+                {p.reference && ` · ${p.reference}`}
+              </small>
+            </span>
+            <span class="combien num">{francs(p.amount)}</span>
+            {p.has_receipt && (
+              <a class="em-btn em-btn--ghost em-btn--sm" href={recu(p.name)} aria-label={`Lire le reçu : ${quoi(p)}`}>
+                Reçu
+              </a>
+            )}
+            {p.can_confirm && (
+              <button
+                class="em-btn em-btn--primary em-btn--sm"
+                data-ouvre="valider_mouvement"
+                data-valeurs={json({ mouvement: p.name, lu: String(p.amount) })}
+                data-textes={json({ somme: francs(p.amount), quoi: quoi(p) })}
+                data-traits={p.kind === 'Menue dépense' ? 'depense' : 'argent'}
+                aria-label={`Valider : ${quoi(p)}`}
+              >
+                Valider
+              </button>
+            )}
+            {retraits.can_write && (
+              <button
+                class="em-btn em-btn--ghost em-btn--sm"
+                data-ouvre="oter_mouvement"
+                data-valeurs={json({ mouvement: p.name })}
+                data-sujet={`${quoi(p)}, ${francs(p.amount)}`}
+                aria-label={`Retirer : ${quoi(p)}`}
+              >
+                Retirer
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+{
+  retraits.can_write && (
+    <section class="rh-card bloc" aria-label="Prendre de l’argent à la banque">
+      <div class="bloc-tete">
+        <div>
+          <h2>Il manque des espèces ?</h2>
+          <p>Un retrait de banque entre dans une caisse, et s’y compte.</p>
+        </div>
+        <button class="em-btn em-btn--secondary" data-ouvre="retirer_banque">
+          Préparer un retrait
+        </button>
+      </div>
+    </section>
+  )
+}
+
+<section class="rh-card bloc" aria-label="Menues dépenses" data-boite>
+  {
+    !ouverte ? (
+      <>
+        <h2>Menues dépenses</h2>
+        <Vide title="La boîte n’est pas encore ouverte" icon="i-wallet">
+          La direction en fixe le montant. L’administrateur l’écrit ensuite dans les réglages.
+        </Vide>
+      </>
+    ) : (
+      <>
+        <h2>Menues dépenses</h2>
+        <dl class="sommes">
+          <div>
+            <dt>Dans la boîte</dt>
+            <dd class="num" data-somme="boite">
+              {francs(ouverte.balance)}
+            </dd>
+          </div>
+          <div>
+            <dt>Montant fixe</dt>
+            <dd class="num">{francs(ouverte.target)}</dd>
+          </div>
+          <div>
+            <dt>À recharger</dt>
+            <dd class="num">{francs(Math.max(ouverte.target - ouverte.balance, 0))}</dd>
+          </div>
+        </dl>
+        {compte && compte.status !== 'Clos' && (
+          <p class="bloc-note" data-compte-boite>
+            Comptée par {compte.cashier_name} le {jour(compte.closing_date)} : {francs(compte.counted_amount)}, pour{' '}
+            {francs(compte.expected_amount)} attendus.
+            {compte.difference !== 0 &&
+              (compte.difference_reason
+                ? ` Motif de l’écart : « ${compte.difference_reason} ».`
+                : ' L’écart n’a pas de motif : à recompter, en l’écrivant.')}
+            {!compte.can_close && ' Une autre personne clôt ce compte.'}
+          </p>
+        )}
+        {ouverte.can_write && ouverte.needs_count && compte?.status !== 'Ouvert' && (
+          <p class="bloc-note">Pour la recharger : comptez-la, puis un collègue clôt ce compte.</p>
+        )}
+        {ouverte.can_write && (
+          <div class="actions">
+            {ouverte.balance > 0 && (
+              <button class="em-btn em-btn--primary" data-ouvre="depenser_boite">
+                Noter une dépense
+              </button>
+            )}
+            {compte?.can_close && (
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="clore_boite"
+                data-valeurs={json({ arrete: compte.name })}
+                data-textes={json({
+                  attendu: francs(compte.expected_amount),
+                  compte: francs(compte.counted_amount),
+                  ecart: francs(compte.difference),
+                })}
+              >
+                Clore ce compte
+              </button>
+            )}
+            {ouverte.can_count && (
+              <button class="em-btn em-btn--secondary" data-ouvre="compter_boite">
+                Compter la boîte
+              </button>
+            )}
+            {ouverte.can_top_up && (
+              <button class="em-btn em-btn--secondary" data-ouvre="recharger_boite">
+                Recharger de {francs(ouverte.target - ouverte.balance)}
+              </button>
+            )}
+          </div>
+        )}
+        {ouverte.rows.length > 0 && (
+          <details class="groupe">
+            <summary>Les derniers mouvements ({ouverte.rows.length})</summary>
+            <ul class="lignes">
+              {ouverte.rows.map((l) => (
+                <li>
+                  <span class="qui">
+                    <b>{l.label ?? l.kind ?? 'Écriture'}</b>
+                    <small>
+                      {jour(l.day)} · {l.by} · {l.name}
+                    </small>
+                  </span>
+                  <span class="combien num">{francs(l.amount)}</span>
+                  {l.has_receipt && (
+                    <a
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      href={recu(l.name)}
+                      aria-label={`Lire le reçu ${l.name}`}
+                    >
+                      Reçu
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </>
+    )
+  }
+</section>
+
+{
+  retraits.can_write && (
+    <>
+      <Tiroir
+        geste="retirer_banque"
+        titre="Prendre de l’argent à la banque"
+        sous="Un autre le valide, quand l’argent est là."
+        bouton="Préparer ce retrait"
+        route={route}
+      >
+        <div class="em-field">
+          <label class="em-field-label" for="banque-retrait">
+            Compte de banque
+          </label>
+          <select
+            class="em-select"
+            id="banque-retrait"
+            name="banque"
+            data-obligatoire
+            data-libelle="le compte de banque"
+          >
+            {retraits.banks.length !== 1 && <option value="">Choisir un compte</option>}
+            {retraits.banks.map((b) => (
+              <option value={b.name}>{b.label}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="montant" libelle="Montant, en francs" chiffres />
+        <Champ nom="reference" libelle="Numéro du chèque ou du bordereau" />
+        <ChoixTiroir
+          tiroirs={tiroirs}
+          libelle="Dans quelle caisse entre-t-il ?"
+          aide="Cette personne reçoit l’argent, et le comptera ce soir."
+        />
+      </Tiroir>
+      <Tiroir geste="valider_mouvement" titre="Valider" bouton="Valider" route={route}>
+        <p class="tiroir-sujet" data-dit="quoi" />
+        <dl class="chiffres">
+          <div>
+            <dt>Montant</dt>
+            <dd class="num" data-dit="somme" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-si="argent">
+          Vous avez vu l’argent, et il fait ce compte.
+        </p>
+        <p class="tiroir-texte" data-si="depense">
+          Vous avez lu le reçu : même somme, même achat.
+        </p>
+      </Tiroir>
+      <Tiroir geste="oter_mouvement" titre="Retirer ce qui est préparé" bouton="Retirer" route={route} defait>
+        <p class="tiroir-texte">
+          Rien n’a bougé, et rien ne bougera. L’argent est déjà sorti ? Ne retirez pas : faites valider.
+        </p>
+      </Tiroir>
+    </>
+  )
+}
+{
+  ouverte?.can_write && (
+    <>
+      <Tiroir
+        geste="depenser_boite"
+        titre="Noter une menue dépense"
+        sous="Avec son reçu. Un autre la valide."
+        bouton="Noter cette dépense"
+        route={route}
+      >
+        <Champ nom="objet" libelle="Ce qui a été acheté" />
+        <Champ nom="montant" libelle="Montant payé, en francs" chiffres />
+        <div class="em-field">
+          <label class="em-field-label" for="nature-depense">
+            Nature
+          </label>
+          <select
+            class="em-select"
+            id="nature-depense"
+            name="nature"
+            data-obligatoire
+            data-libelle="la nature de la dépense"
+          >
+            <option value="">Choisir</option>
+            {ouverte.natures.map((n) => (
+              <option value={n.name}>
+                {n.label} ({n.number})
+              </option>
+            ))}
+          </select>
+        </div>
+        <Piece libelle="Le reçu" aide="PDF ou photo, 5 Mo au plus. Sans reçu, la dépense ne se note pas." />
+      </Tiroir>
+      <Tiroir geste="compter_boite" titre="Compter la boîte" bouton="Enregistrer le compte" route={route}>
+        <Champ nom="montant" libelle="Ce que vous comptez, en francs" chiffres />
+        <Champ nom="motif" libelle="S’il y a un écart, pourquoi" sorte="long" facultatif />
+      </Tiroir>
+      <Tiroir
+        geste="recharger_boite"
+        titre="Recharger la boîte"
+        sous="Un autre la valide."
+        bouton="Préparer la recharge"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          Elle revient à {francs(ouverte.target)}. L’argent vient d’une caisse, ou de la banque.
+        </p>
+        <ChoixTiroir
+          tiroirs={tiroirs}
+          libelle="D’une caisse"
+          aide="Elle comptera cette somme en moins ce soir."
+          facultatif
+          aucun="Non, de la banque"
+        />
+        <div class="em-field">
+          <label class="em-field-label" for="banque-boite">
+            Ou de ce compte de banque
+          </label>
+          <select class="em-select" id="banque-boite" name="banque" data-libelle="le compte de banque">
+            {ouverte.banks.length !== 1 && <option value="">Choisir un compte</option>}
+            {ouverte.banks.map((b) => (
+              <option value={b.name}>{b.label}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="reference" libelle="Numéro du chèque ou du bordereau, s’il vient de la banque" facultatif />
+      </Tiroir>
+      <Tiroir geste="clore_boite" titre="Clore le compte de la boîte" bouton="Clore ce compte" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Attendu</dt>
+            <dd class="num" data-dit="attendu" />
+          </div>
+          <div>
+            <dt>Compté</dt>
+            <dd class="num" data-dit="compte" />
+          </div>
+          <div>
+            <dt>Écart</dt>
+            <dd class="num" data-dit="ecart" />
+          </div>
+        </dl>
+        <p class="tiroir-texte">Vous avez vu l’argent de la boîte, et il fait ce compte.</p>
+      </Tiroir>
+    </>
+  )
+}
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>
