@@ -1,6 +1,7 @@
 /* Outils des parcours : ouvrir une session dans le navigateur, et lire la base à côté de l'écran.
    La preuve d'un geste se lit toujours sur le serveur, par une session distincte. */
 import { readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { expect, request } from '@playwright/test';
 import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
@@ -45,7 +46,11 @@ export type Compte =
   | 'oublieux'
   | 'partant'
   | 'endormi'
-  | 'caissiere';
+  | 'caissiere'
+  | 'entree'
+  | 'sortie'
+  | 'absente'
+  | 'partante';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');
@@ -164,6 +169,11 @@ export class Base {
     return (await this.api.post(`/api/method/${methode}`, { data })).status();
   }
 
+  /** Le code que rend le serveur à une lecture directe, sans page. */
+  async sonder(methode: string, params: Record<string, string> = {}): Promise<number> {
+    return (await this.api.get(`/api/method/${methode}`, { params })).status();
+  }
+
   async lire(methode: string, params: Record<string, string> = {}): Promise<any> {
     const r = await this.api.get(`/api/method/${methode}`, { params });
     expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();
@@ -202,6 +212,37 @@ export const PDF = (() => {
   texte += `xref\n0 4\n0000000000 65535 f \n${places.join('')}trailer<</Size 4/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
   return Buffer.from(texte);
 })();
+
+/** Le texte d'un PDF fait par le serveur, tel qu'on le lit : un morceau par ligne. Les espaces sont toutes ordinaires. */
+export function textePdf(octets: Buffer): string {
+  const brut = octets.toString('latin1');
+  const flux: string[] = [];
+  for (const m of brut.matchAll(/(?<!end)stream\r?\n/g))
+    try {
+      flux.push(inflateSync(octets.subarray(m.index + m[0].length)).toString('latin1'));
+    } catch {
+      /* un flux qui n'est pas compressé : ni une page, ni une police */
+    }
+  const lettres: Record<string, string> = {};
+  const lettre = (code: string) => String.fromCharCode(parseInt(code, 16));
+  for (const police of flux.filter((f) => f.includes('begincmap'))) {
+    for (const [, de, vers] of police.matchAll(/^<(\w{4})> <(\w{4})>$/gm)) lettres[de] = lettre(vers);
+    for (const [, de, a, vers] of police.matchAll(/^<(\w{4})> <(\w{4})> <(\w{4})>$/gm))
+      for (let i = parseInt(de, 16); i <= parseInt(a, 16); i++)
+        lettres[i.toString(16).padStart(4, '0')] = String.fromCharCode(parseInt(vers, 16) + i - parseInt(de, 16));
+  }
+  return flux
+    .filter((f) => / Tf\s/.test(f))
+    .flatMap((page) => page.split(/\bBT\b/).slice(1))
+    .map((bloc) =>
+      [...bloc.split(/\bET\b/)[0].matchAll(/<([0-9a-f]+)>/gi)]
+        .flatMap(([, codes]) => codes.match(/.{4}/g) ?? [])
+        .map((code) => lettres[code.toLowerCase()] ?? '')
+        .join(''),
+    )
+    .join('\n')
+    .replace(/[^\S\n]/g, ' ');
+}
 
 // ------------------------------------------------------------------ la paie
 

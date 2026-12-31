@@ -3,19 +3,26 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { attendreRefus, Base, ESS, ouvrir, RH } from './outils';
+import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, RH, textePdf } from './outils';
+import type { Periode } from './outils';
 
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 10_000 });
 const PAGE = '/cloture?exercice=2025-2026';
 const LIRE = 'university_finance.api.year_end.get_year_end';
 const GARDIEN = '[data-ligne^="due:"]';
+/** Le dernier mois de l'exercice, payé : il donne à chacun le salaire qui vaut ses congés dus. */
+const AOUT: Periode = { period_year: '2026', period_month: '08' };
 
 let base: Base;
 test.beforeAll(async () => {
   base = await Base.ouvrir('compta');
+  await amenerMois(AOUT, 'Generee');
 });
-test.afterAll(() => base?.fermer());
+test.afterAll(async () => {
+  await libererMois(AOUT);
+  await base?.fermer();
+});
 
 const exercice = (): Promise<any> => base.lire(LIRE, { fiscal_year: '2025-2026' });
 const tiroir = (page: Page) => page.locator('.rh-drawer.is-open');
@@ -23,20 +30,35 @@ const envoyer = async (page: Page, geste: string): Promise<void> => {
   await page.locator(`[data-envoyer="${geste}"]`).click();
   await expect(tiroir(page)).toHaveCount(0);
 };
-const papier = async (page: Page, clic: () => Promise<void>): Promise<{ nom: string; debut: string }> => {
+const papier = async (page: Page, clic: () => Promise<void>): Promise<{ nom: string; texte: string }> => {
   const [fichier] = await Promise.all([page.waitForEvent('download'), clic()]);
-  return { nom: fichier.suggestedFilename(), debut: readFileSync(await fichier.path(), 'latin1').slice(0, 5) };
+  const octets = readFileSync(await fichier.path());
+  expect(octets.subarray(0, 5).toString()).toBe('%PDF-');
+  return { nom: fichier.suggestedFilename(), texte: textePdf(octets) };
 };
 
-test('la fin de l’exercice : une ligne corrigée, une ajoutée, à deux, puis défaite', async ({ browser }) => {
-  test.setTimeout(120_000);
+test('[C12] la fin de l’exercice : congés dus et charges au franc, une ligne corrigée, une ajoutée, à deux, puis défaite', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  // Une seule personne a des congés dus au 31 août 2026 : 24 jours acquis en 2026, aucun pris, et un mois payé, à 250 000 F.
+  // 24 x 250 000 / 24 = 250 000. Part patronale : 6,4 % + 9 % + 2 % = 17,4 %, soit 43 500 de CNSS ; 4 % de versement, 10 000.
+  const gestpaie = await ouvrir(browser, RH, 'gestpaie', PAGE);
+  await gestpaie.locator('[data-personnes] summary').click();
+  const sienne = gestpaie.locator('[data-personnes] li').filter({ hasText: 'Rf-g Salarie' });
+  await expect(sienne).toContainText('24 j acquis, 0 j pris, reste 24 j');
+  await expect(sienne).toContainText(/250\s000\sF, plus 53\s500\sF de charges/);
+
   const avant = await exercice();
   expect(avant.piece).toBeNull();
+  // Les congés et leurs charges, 303 500 ; le gardien, 62 000.
+  expect(avant.charges).toBe(365500);
   const gardien = avant.lines.find((l: any) => l.key.startsWith('due:'));
   expect(gardien.amount).toBe(62000); // 62 jours sur 92, comptés à la main
 
   const page = await ouvrir(browser, RH, 'compta', PAGE);
   await expect(page.locator(GARDIEN)).toContainText('Rf-g Gardiennage');
+  await expect(page.locator('.totaux-exercice')).toContainText(/365\s500\sF/);
   const montant = page.locator(GARDIEN).getByLabel(/^Montant/);
   await expect(montant).toHaveValue('62000');
   await expect(page.locator(GARDIEN).getByLabel(/^Pourquoi/)).toBeHidden();
@@ -60,7 +82,7 @@ test('la fin de l’exercice : une ligne corrigée, une ajoutée, à deux, puis 
   await expect(page.locator('[data-ou-en-est-on]')).toContainText('Préparée par vous');
   await expect(page.getByRole('button', { name: 'Valider', exact: true })).toHaveCount(0);
   const prepare = await exercice();
-  expect(prepare.charges).toBe(avant.charges - 2000 + 150000);
+  expect(prepare.charges).toBe(513500); // 365 500, moins 2 000 au gardien, plus 150 000 d'électricité
   expect(prepare.piece.closing_entry).toBeNull(); // rien n'est écrit
 
   const chef = await ouvrir(browser, RH, 'chefcompta', PAGE);
@@ -75,8 +97,8 @@ test('la fin de l’exercice : une ligne corrigée, une ajoutée, à deux, puis 
     const e = await base.document('Journal Entry', nom);
     return { jour: e.posting_date, etat: e.docstatus, total: e.total_debit };
   };
-  expect(await lire(fin)).toEqual({ jour: '2026-08-31', etat: 1, total: prepare.charges });
-  expect(await lire(retour)).toEqual({ jour: '2026-09-01', etat: 1, total: prepare.charges });
+  expect(await lire(fin)).toEqual({ jour: '2026-08-31', etat: 1, total: 513500 });
+  expect(await lire(retour)).toEqual({ jour: '2026-09-01', etat: 1, total: 513500 });
 
   await expect(chef.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0); // qui valide n'annule pas
 
@@ -90,7 +112,7 @@ test('la fin de l’exercice : une ligne corrigée, une ajoutée, à deux, puis 
   await autre.locator('[data-avant] summary').click();
   await expect(autre.locator('[data-avant]')).toContainText('Essai fictif terminé');
   expect([(await lire(fin)).etat, (await lire(retour)).etat]).toEqual([2, 2]);
-  expect((await exercice()).charges).toBe(avant.charges);
+  expect((await exercice()).charges).toBe(365500);
 });
 
 test('la finance n’y lit aucun nom, et la direction ne prépare rien', async ({ browser }) => {
@@ -111,9 +133,10 @@ test('la finance n’y lit aucun nom, et la direction ne prépare rien', async (
   await expect(direction.getByRole('button', { name: 'Préparer la régularisation' })).toHaveCount(0);
 });
 
-test('l’AIB du mois : chaque facture dans son sens, une écriture expliquée par une autre personne', async ({
+test('[C13] l’AIB du mois : chaque facture dans son sens, une écriture expliquée par une autre personne, puis payé à deux', async ({
   browser,
 }) => {
+  test.setTimeout(120_000);
   const auteur = await ouvrir(browser, RH, 'compta', '/declarations');
   await expect(auteur.locator('[data-aib]')).toContainText('Rf-g Fournitures');
   const chef = await ouvrir(browser, RH, 'chefcompta', '/declarations');
@@ -122,28 +145,104 @@ test('l’AIB du mois : chaque facture dans son sens, une écriture expliquée p
   await expect(audit).toContainText('L’IFU manque');
   await expect(audit).toContainText(/8.000.F/);
   await expect(audit).toContainText('soit 1 %');
-  const du = async () => Number((await bloc.locator('[data-aib-du] dd').textContent())!.replace(/\D/g, ''));
-  const avant = await du();
+  // Retenu aux fournisseurs : 1 % de 800 000, soit 8 000. Ajouté par un vendeur : 1 % de 500 000, soit 5 000, une avance à nous.
+  const chiffre = async (titre: RegExp) =>
+    Number(
+      (await bloc.locator('.chiffres div').filter({ hasText: titre }).locator('dd').textContent())!.replace(/\D/g, ''),
+    );
+  expect(await chiffre(/Retenu aux fournisseurs/)).toBe(8000);
+  expect(await chiffre(/Ajouté par nos vendeurs/)).toBe(5000);
+  expect(await chiffre(/Retenu aux vacataires/)).toBe(0);
+  expect(await chiffre(/À reverser/)).toBe(8000);
   const ecriture = bloc.locator('[data-ecriture-aib]').filter({ hasText: /7.000.F sans facture/ });
   await ecriture.getByRole('button', { name: /^Expliquer/ }).click();
   await tiroir(chef).locator('[name="motif"]').fill('Retenue oubliée sur une facture fictive');
   await envoyer(chef, 'expliquer_aib');
   await expect(ecriture).toContainText('Elle est expliquée : Retenue oubliée');
-  expect(await du()).toBe(avant + 7000);
+  expect(await chiffre(/À reverser/)).toBe(15000); // les 7 000 de l'écriture s'ajoutent
+
+  // Le paiement : l'un prépare, l'autre valide, et 15 000 F quittent le 4475. Puis la banque le rejette : tout est dû de nouveau.
+  const lu = async () =>
+    (await base.lire('university_finance.api.organism_payment.list_obligations')).rows.find(
+      (o: any) => o.obligation === 'AIB' && [o.due, o.paid].includes(15000),
+    );
+  const { period, due } = await lu();
+  expect(due).toBe(15000);
+  const ligne = (page: Page) => page.locator(`[data-obligation="AIB:${period}"]`);
+  const prepare = await ouvrir(browser, RH, 'ajuste2', '/declarations');
+  await expect(ligne(prepare)).toContainText(/15\s000\sF/);
+  await ligne(prepare)
+    .getByRole('button', { name: /^Préparer le virement/ })
+    .click();
+  const banque = tiroir(prepare).locator('[name="banque"]');
+  if (await banque.locator('option[value=""]').count()) await banque.selectOption({ index: 1 });
+  await tiroir(prepare).locator('[name="reference"]').fill('RF-G26-AIB');
+  await envoyer(prepare, 'preparer_organisme');
+  const valide = await ouvrir(browser, RH, 'ajuste', '/declarations');
+  await ligne(valide)
+    .getByRole('button', { name: /^Valider/ })
+    .click();
+  await envoyer(valide, 'valider_organisme');
+  const paye = await lu();
+  expect(paye).toMatchObject({ due: 0, paid: 15000 });
+  const lignes = (await base.document('Journal Entry', paye.payments[0].journal_entry)).accounts;
+  expect(lignes.map((l: any) => [l.account.slice(0, 4), l.debit, l.credit])).toEqual([
+    ['4475', 15000, 0],
+    [expect.stringMatching(/^52/), 0, 15000],
+  ]);
+  await prepare.goto(`${RH}/declarations`);
+  await ligne(prepare)
+    .getByRole('button', { name: /^La banque l’a rejeté/ })
+    .click();
+  await tiroir(prepare).locator('[name="motif"]').fill('RF-G26 rejet fictif');
+  await envoyer(prepare, 'annuler_organisme');
+  expect(await lu()).toMatchObject({ due: 15000, paid: 0 });
 });
 
-test('le relevé de l’année : chacun le sien, et la paie celui de tous', async ({ browser }) => {
+test('[P27] le relevé de l’année : chacun le sien, la paie celui de tous, et le papier porte le bulletin au franc', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  // Un mois à 250 000 F : CNSS 3,6 % 9 000 ; imposable 241 000 ; impôt 9 000 + 15 % de 91 000 = 13 650, soit 22 650.
+  // Net 250 000 - 9 000 - 22 650 = 218 350. L'année est la somme de ses mois, tous pareils.
+  const MOIS = ['250 000', '9 000', '22 650', '0', '218 350'].join('');
+  const gestpaie = await Base.ouvrir('gestpaie');
+  const [{ name: salarieFiche }] = await gestpaie.liste('Employee', { user_id: 'rf-g-salarie@exemple.test' });
+  const emis = await gestpaie.liste('Payroll Run', {
+    period_year: '2026',
+    status: ['in', ['Generee', 'Transmise ERPNext']],
+  });
+  const siens = await gestpaie.liste('Payroll Slip', {
+    employee: salarieFiche,
+    payroll_run: ['in', emis.map((r) => r.name)],
+  });
+  await gestpaie.fermer();
+  const n = siens.length;
+  const fr = (v: number) => (v * n).toLocaleString('fr-FR').replace(/\s/g, ' ');
+  const TOTAL = [fr(250000), fr(9000), fr(22650), '0', fr(218350)].join('');
+
   const salarie = await ouvrir(browser, ESS, 'salarie', '/bulletins');
   await salarie.locator('#releve-annee').selectOption('2026');
-  expect(await papier(salarie, () => salarie.locator('#releve-lire').click())).toEqual({
-    nom: 'releve-2026.pdf',
-    debut: '%PDF-',
-  });
+  const sien = await papier(salarie, () => salarie.locator('#releve-lire').click());
+  expect(sien.nom).toBe('releve-2026.pdf');
+  expect(sien.texte).toContain('Rf-g Salarie');
+  expect(sien.texte).toContain(`Août${MOIS}`);
+  expect(sien.texte.split(MOIS)).toHaveLength((n === 1 ? 2 : 1) + n);
+  expect(sien.texte).toContain(`Total de ces lignes${TOTAL}`);
+
   const paie = await ouvrir(browser, RH, 'gestpaie', '/cloture?annee=2026');
   const releves = paie.locator('[data-releves]');
   await expect(releves).toBeVisible();
   if ((await releves.locator('details').getAttribute('open')) === null) await releves.locator('summary').click();
   const bouton = releves.getByRole('button', { name: /^Télécharger le relevé 2026 : .*Salarie/ });
-  const lu = await papier(paie, () => bouton.click());
-  expect(lu.debut).toBe('%PDF-');
+  expect((await papier(paie, () => bouton.click())).texte).toBe(sien.texte);
+
+  // Une autre personne ne le lit pas, même par le serveur.
+  const autre = await Base.ouvrir('collegue');
+  const code = await autre.sonder('benin_hr.api.annual_statement.get_annual_statement', {
+    employee: salarieFiche,
+    year: '2026',
+  });
+  expect(code).toBe(403);
+  await autre.fermer();
 });
