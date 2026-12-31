@@ -158,7 +158,7 @@ test('[S07] refusé chez lui : rien ne se compte ; puis trop payé, après un ou
   await contexte.close();
 });
 
-test('[S07] la finance pointe le virement du prestataire ; un écart s’explique par une autre personne', async ({
+test('[S07] la finance lit le virement au relevé, une autre personne le confirme, puis explique son écart', async ({
   browser,
 }) => {
   const matricule = await etudiantNeuf();
@@ -183,13 +183,27 @@ test('[S07] la finance pointe le virement du prestataire ; un écart s’expliqu
   await tiroir.getByLabel('Référence du virement').fill(reference);
   await tiroir.getByLabel('Le montant que vous lisez au relevé, en francs').fill('98 000');
   await tiroir.getByRole('button', { name: 'Pointer ce virement' }).click();
-  await expect(page.locator('[data-suite]')).toContainText(new RegExp(`${F(200).source} de moins que prévu`));
-  const ligne = page.locator('[data-ecart]').filter({ hasText: reference });
-  await expect(ligne.getByRole('button'), 'qui a pointé n’explique pas').toHaveCount(0);
-  await expect(page.locator(`[data-du="${fiche.name}"]`)).toHaveCount(0);
+  await expect(page.locator('[data-suite]')).toContainText('Une autre personne de la finance');
+  const lu = page.locator('[data-a-confirmer]').filter({ hasText: reference });
+  await expect(lu.getByRole('button', { name: /^Confirmer/ }), 'qui l’a lu ne le confirme pas').toHaveCount(0);
+  await expect(page.locator(`[data-du="${fiche.name}"]`)).toContainText('Déjà dans un virement à confirmer');
+  await expect(page.locator(`[data-du="${fiche.name}"]`).getByRole('checkbox')).toHaveCount(0);
   await page.context().close();
+  const banque = async () => (await base.lire(EN_LIGNE)).payouts.find((v: any) => v.reference === reference).status;
+  expect(await banque(), 'rien n’est en banque avant la seconde personne').toBe('À confirmer');
 
   const autre = await ouvrir(browser, RH, 'chefcompta', '/scolarite/en-ligne');
+  await autre
+    .locator('[data-a-confirmer]')
+    .filter({ hasText: reference })
+    .getByRole('button', { name: /^Confirmer/ })
+    .click();
+  await autre
+    .getByRole('dialog', { name: 'Confirmer un virement' })
+    .getByRole('button', { name: 'Oui, il est arrivé' })
+    .click();
+  await expect(autre.locator('[data-suite]')).toContainText(new RegExp(`${F(200).source} de moins que prévu`));
+  await expect(autre.locator(`[data-du="${fiche.name}"]`)).toHaveCount(0);
   await autre
     .locator('[data-ecart]')
     .filter({ hasText: reference })

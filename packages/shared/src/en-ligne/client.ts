@@ -35,6 +35,8 @@ export type Paiement = {
   receipt_number: string | null;
   posted_on: string | null;
   payout: string | null;
+  /** Le virement où une personne l'a lu, et qu'une autre doit confirmer. */
+  asked_payout: string | null;
   aside_cause: string | null;
   aside_note: string | null;
   aside_amount: number;
@@ -58,7 +60,7 @@ export type VirementPrestataire = {
   name: string;
   reference: string;
   received_on: string;
-  status: 'Pointé' | 'Annulé';
+  status: 'À confirmer' | 'Pointé' | 'Annulé';
   net_amount: number;
   gross_amount: number;
   commission_amount: number;
@@ -73,6 +75,8 @@ export type VirementPrestataire = {
   to_explain: boolean;
   can_settle: boolean;
   can_cancel: boolean;
+  /** Lu à l'œil par une autre personne : rien n'est écrit en banque avant. */
+  can_confirm: boolean;
 };
 export type LigneReleve = {
   name: string;
@@ -152,6 +156,10 @@ const GESTES: Record<string, Geste> = {
           ? { bank_transaction: c.ligne, reference: c.reference }
           : { reference: c.reference, received_on: c.jour, net_amount: Number(c.montant) }),
       }),
+  },
+  confirmer_virement: {
+    exige: ['virement'],
+    faire: (c) => writeMethod(`${API}.confirm_payout`, { payout: c.virement }),
   },
   expliquer: {
     exige: ['virement', 'issue', 'motif'],
