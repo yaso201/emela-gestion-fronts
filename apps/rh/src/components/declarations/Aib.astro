@@ -69,10 +69,13 @@ const sens =
             <div class={`em-alert em-alert--${o.reason ? 'info' : 'error'} avis`} data-ecriture-aib={o.voucher_no}>
               <div class="em-alert-body">
                 <div class="em-alert-text">
-                  L’écriture {o.voucher_no}, du {quand(o.day)}, porte {francs(o.amount)} sans facture.{' '}
+                  L’écriture {o.voucher_no}, du {quand(o.day)}, {o.amount > 0 ? 'porte' : 'sort'}{' '}
+                  {francs(Math.abs(o.amount))} sans facture.{' '}
                   {o.reason
                     ? `Elle est expliquée : ${o.reason}`
-                    : 'Le paiement attend : une autre personne que son auteur dit pourquoi, ou elle s’annule.'}
+                    : o.amount > 0
+                      ? 'Le paiement attend : une autre personne que son auteur dit pourquoi, ou elle s’annule.'
+                      : 'Si elle a payé l’AIB, rattachez-la à son mois, plus haut ; sinon, une autre personne que son auteur dit pourquoi.'}
                 </div>
                 {!o.reason && explique && o.voucher_type === 'Journal Entry' && (
                   <button
