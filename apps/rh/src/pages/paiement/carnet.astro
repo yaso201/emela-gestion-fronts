@@ -24,8 +24,11 @@ let carnet: Carnet | null = null;
 let refus = '';
 let payeur = false;
 let notes: Map<string, string> | null = null; // écriture → note de vacataire
+let entiere = false; // toutes les notes sont lues : une écriture absente n'en paie aucune
 try {
-  [carnet, payeur, notes] = await Promise.all([getCarnet(), estPayeur(), getNotesPayees().catch(() => null)]);
+  let lues: Awaited<ReturnType<typeof getNotesPayees>> | null;
+  [carnet, payeur, lues] = await Promise.all([getCarnet(), estPayeur(), getNotesPayees().catch(() => null)]);
+  if (lues) ({ notes, entiere } = lues);
 } catch (e) {
   refus =
     e instanceof RefusServeur && e.status < 500
@@ -39,9 +42,11 @@ const json = JSON.stringify;
 /** Salaire ou vacataire ? Annuler le mauvais chèque laisse l'un sans paie et l'autre payé deux fois. */
 const paie = (n: NumeroCheque): string => {
   if (n.status !== 'Servi' || !n.journal_entry) return '';
-  if (!notes) return 'on ne sait pas s’il paie un salaire ou un vacataire : vérifiez avant';
-  const note = notes.get(n.journal_entry);
-  return note ? `paie un vacataire, note ${note}` : 'paie un salaire ou un acompte';
+  const note = notes?.get(n.journal_entry);
+  if (note) return `paie un vacataire, note ${note}`;
+  return entiere
+    ? 'paie un salaire ou un acompte'
+    : 'on ne sait pas s’il paie un salaire ou un vacataire : vérifiez avant';
 };
 ---
 

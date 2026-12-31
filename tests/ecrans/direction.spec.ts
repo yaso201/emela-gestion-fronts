@@ -25,7 +25,7 @@ const poster = (ecran: Page, adresse: string, data: unknown): Promise<{ status: 
     [adresse, data] as const,
   );
 
-test('[P24] le directeur lit un mois, un bulletin, un contrat, un ordre, une prime ; aucun bouton de plus', async ({
+test('[T03] le directeur lit un mois, un bulletin, un contrat, un ordre, une prime ; aucun bouton de plus', async ({
   browser,
 }) => {
   test.setTimeout(150_000);
@@ -126,7 +126,7 @@ test('[P24] le directeur lit un mois, un bulletin, un contrat, un ordre, une pri
   await expect(compta).toHaveURL(/acces-refuse/);
 });
 
-test('[P24] un total que le serveur tait se dit « masqué », jamais 0', async ({ browser }) => {
+test('[T03] un total que le serveur tait se dit « masqué », jamais 0', async ({ browser }) => {
   const annee = new Intl.DateTimeFormat('fr', { timeZone: 'Africa/Porto-Novo', year: 'numeric' }).format(new Date());
   const base = await Base.ouvrir('gestrh');
   const { total } = await base.lire('benin_hr.api.analytics.payroll_aggregates', { year: annee });

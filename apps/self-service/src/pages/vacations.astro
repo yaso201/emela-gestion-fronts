@@ -13,6 +13,7 @@ import {
   getACertifier,
   getMesRoles,
   getMesVacations,
+  getMonCompte,
   getPieces,
   jourFr,
   nomDuMois,
@@ -28,11 +29,13 @@ let responsable = false;
 let aCertifier: EtatACertifier[] = [];
 let miennes: Awaited<ReturnType<typeof getMesVacations>> = null;
 let pieces: Record<string, Piece[]> = {};
+let moi = '';
 let panne = false;
 const ouverte = (n: MaNote) => ['A transmettre', 'Transmise'].includes(n.statut);
 try {
   responsable = (await getMesRoles()).includes('Responsable de filiere');
   [aCertifier, miennes] = await Promise.all([responsable ? getACertifier() : [], getMesVacations()]);
+  if (miennes?.notes.length) moi = await getMonCompte();
   pieces = Object.fromEntries(
     await Promise.all(
       (miennes?.notes ?? []).filter(ouverte).map(async (n) => [n.name, await getPieces(n.name)] as const),
@@ -137,7 +140,7 @@ const ROUTE = '/api/vacations/geste';
                         data-certifier={json(valeurs)}
                         data-valeurs={json(valeurs)}
                         data-sujet={sujet}
-                        aria-label={`Certifier : ${sujet}`}
+                        aria-label={`Certifier ces heures : ${sujet}`}
                       >
                         Certifier ces heures
                       </button>
@@ -208,7 +211,8 @@ const ROUTE = '/api/vacations/geste';
                                 N° {p.number}, du {jourFr(p.document_date)}, {francs(p.amount)}
                               </small>
                               {p.status === 'Refusee' && <small class="ecart">Refusée : « {p.reason} »</small>}
-                              {p.file && (
+                              {p.file && p.deposited_by !== moi && <small>Déposée par les RH pour vous.</small>}
+                              {p.file && p.deposited_by === moi && (
                                 <a
                                   href={`/api/vacations/piece?note=${encodeURIComponent(n.name)}&piece=${encodeURIComponent(p.name)}`}
                                   target="_blank"
@@ -268,9 +272,13 @@ const ROUTE = '/api/vacations/geste';
                   <span class="quoi">
                     <b class="mois">{moisDe(e.period_year, e.period_month)}</b>
                     <small>
-                      {duree(e.total_minutes)}
-                      {e.total_amount > 0 && `, ${francs(e.total_amount)}`}
-                      {note?.paid_on && `, payé le ${jourFr(note.paid_on)}`}
+                      {[
+                        duree(e.total_minutes),
+                        e.total_amount > 0 && francs(e.total_amount),
+                        note?.paid_on && `payé le ${jourFr(note.paid_on)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                     </small>
                   </span>
                   <StatusBadge variant={etat.variant}>{etat.label}</StatusBadge>

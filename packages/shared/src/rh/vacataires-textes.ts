@@ -134,6 +134,7 @@ const REVIENT: Record<string, string> = {
   engager: 'à la RH',
   fixer_fin: 'à la RH',
   reengager: 'à la RH',
+  renvoyer_avis: 'à la RH',
   fiche: 'à la RH',
   emettre: 'à la RH',
   transmettre: 'à la RH',
@@ -170,14 +171,14 @@ export function direRefusVacataire(e: RefusServeur, geste: string): RefusDit {
       type,
       recharger: true,
       // Celle du modèle parle de « document » : la nôtre dit que rien n'est perdu ni écrasé.
-      error: ['fiche', 'fixer_fin'].includes(geste) || !raison ? FICHE_CHANGEE : raison,
+      error: ['retirer_tarif', 'regler_type', 'finir_mandat'].includes(geste)
+        ? 'Ce réglage a changé depuis que vous avez ouvert la page. Rien n’a été écrit. Rechargez, puis relisez.'
+        : ['fiche', 'fixer_fin'].includes(geste) || !raison
+          ? FICHE_CHANGEE
+          : raison,
     };
-  if (geste === 'reengager' && /failed to get method/i.test(raison))
-    return {
-      type,
-      error:
-        'Réengager n’est pas encore ouvert sur ce serveur. Attendez : ne créez pas un second dossier avec une autre adresse. Rien n’a changé.',
-    };
+  if (geste === 'renvoyer_avis' && /court encore/.test(raison))
+    return { type, error: 'Rien à renvoyer : ce contrat n’a pas été rouvert, ou le campus a déjà reçu son avis.' };
   if (type === 'DuplicateEntryError' && geste === 'poser_tarif')
     return { type, error: 'Ce tarif existe déjà pour ce type, ce grade et cette date.' };
   return { type, error: raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.` };

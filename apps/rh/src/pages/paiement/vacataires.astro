@@ -16,8 +16,8 @@ import {
   ETAT_ORDRE,
   francs,
   getCarnet,
-  getNotes,
   getNotesAPayer,
+  getNotesSiPermis,
   getOrdresVacataires,
   jourFr,
   MODES,
@@ -30,20 +30,20 @@ import type { Note, NoteAPayer, NotesAPayer, Ordre } from '@emela/shared/rh-data
 // Les vacataires à payer, tous mois confondus. Ce ne sont pas des salaires : le titre, chaque bouton et chaque confirmation le disent.
 let liste: NotesAPayer | null = null;
 let ordres: Ordre[] = [];
+let notes: Note[] | null = [];
 let payees: Note[] = [];
 let payeur = false;
 let carnetLu = false;
 let cheques = new Map<string, string>(); // écriture → numéro du chèque
 let refus = '';
 try {
-  let notes: Note[];
   [liste, ordres, notes, payeur] = await Promise.all([
     getNotesAPayer(),
     getOrdresVacataires(),
-    getNotes(),
+    getNotesSiPermis(),
     estPayeur(),
   ]);
-  payees = notes
+  payees = (notes ?? [])
     .filter((n) => n.statut === 'Payee')
     .sort((a, b) => (b.paid_on ?? '').localeCompare(a.paid_on ?? '') || b.name.localeCompare(a.name));
   // Le carnet ne s'ouvre pas à tous les rôles de cette page : sans lui, on ne sait pas quel paiement est un chèque.
@@ -78,7 +78,10 @@ const noms = Object.fromEntries([
   ...toutes.map((l) => [l.note, `${l.employee_name}, ${mois(l.period)}`]),
   ...payees.map((n) => [n.name, `${n.beneficiaire_nom ?? n.name}, ${mois(n.periode)}`]),
 ]);
-const avis = (l: NoteAPayer) => avisDeNote(l, liste!.shared_accounts);
+const avis = (l: NoteAPayer) => avisDeNote(l, liste!.shared_accounts, notes ?? []);
+/** Qui attend dans un ordre : sans leurs noms, personne ne sait si la banque a déjà quelqu'un. */
+const dansOrdre = (ordre: string) =>
+  (liste?.under_order ?? []).filter((l) => l.transfer_order === ordre).map((l) => noms[l.note]);
 const ordreDe = (ecriture: string | null) => ordres.find((o) => o.journal_entry === ecriture);
 /** Les chèques remis le même jour tiennent sur une feuille à signer. */
 const remis = new Map<string, string[]>();
@@ -137,6 +140,9 @@ const DOCUMENT = '/api/vacataires/document';
                           {quoi} du {jourFr(o.order_date)}, {personnes(o.count)}
                           {o.reason && ` · annulé : « ${o.reason} »`}
                         </small>
+                        {dansOrdre(o.transfer_order).map((nom) => (
+                          <small>{nom}</small>
+                        ))}
                       </span>
                       <span class="combien num">{francs(o.total)}</span>
                       <span class="etat">
@@ -331,6 +337,7 @@ const DOCUMENT = '/api/vacataires/document';
             </section>
           )}
 
+          {!notes && <p class="bloc-note entete">Les paiements déjà faits se lisent avec un compte de la finance.</p>}
           {payees.length > 0 && (
             <section class="rh-card bloc" aria-labelledby="payees-titre" data-payees>
               <div class="bloc-tete">
@@ -451,8 +458,8 @@ const DOCUMENT = '/api/vacataires/document';
         <Tiroir geste="annuler_note" titre="Annuler un paiement de vacataire" bouton="Annuler ce paiement" defait>
           <div class="em-alert em-alert--warning">
             <div class="em-alert-body">
-              <div class="em-alert-title">Seulement si l’argent n’est pas parti.</div>
-              <div class="em-alert-text">Sinon, notez-le de nouveau ensuite, sans le renvoyer.</div>
+              <div class="em-alert-title">Annuler ne fait pas revenir l’argent.</div>
+              <div class="em-alert-text">S’il est déjà parti, notez-le de nouveau ensuite, sans le renvoyer.</div>
             </div>
           </div>
           <p class="tiroir-texte" data-si="ordre">

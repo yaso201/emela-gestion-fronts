@@ -1,14 +1,15 @@
 import type { APIRoute } from 'astro';
 import {
-  direDejaRemis,
   direFaitPaiement,
   direRefusPaiement,
+  direSuite,
   estPayeur,
   faireGestePaiement,
   gestePaiementComplet,
   getOrdres,
   getOrdresVacataires,
   paiementRemplace,
+  refusPayeur,
   RefusServeur,
   repondre,
   SANS_CONFIRMATION,
@@ -76,7 +77,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
     // Le droit d'abord : la relecture qui suit répondrait à sa place.
-    if (!(await estPayeur())) return repondre({ error: 'Ce geste revient à la personne qui paie.' }, 403);
+    if (!(await estPayeur()))
+      return repondre({ error: refusPayeur(lu.geste, 'Ce geste revient à la personne qui paie.') }, 403);
     if (await paiementRemplace(lu.geste, corps))
       return repondre(
         {
@@ -99,7 +101,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     // Déjà payé : le serveur rend une liste. Une seule écriture : c'est elle qu'on annulerait.
     const ecriture = rep.journal_entry ?? (rep.journal_entries?.length === 1 ? rep.journal_entries[0] : undefined);
     // L'annonce s'efface en trois secondes : ce qui décide de remettre des billets ou non reste en tête de la page.
-    const suite = direDejaRemis(rep, { ...corps, geste: lu.geste });
+    const suite = direSuite(lu.geste, rep, corps);
     return repondre({
       dit: suite ? undefined : direFaitPaiement(lu.geste, rep, corps),
       suite,

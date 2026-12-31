@@ -163,7 +163,7 @@ async function approuver(
   return ecran;
 }
 
-test('[P15] 44 000 F oubliés : proposés, demandés, approuvés par une autre personne, lus sur le bulletin', async ({
+test('[P19] 44 000 F oubliés : proposés, demandés, approuvés par une autre personne, lus sur le bulletin', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -248,7 +248,7 @@ test('[P15] 44 000 F oubliés : proposés, demandés, approuvés par une autre p
   await expect(rubrique).toContainText(/44\s000/);
 });
 
-test('[P16] 23 333 F reçus en trop : repris en deux mois, par trois personnes', async ({ browser }) => {
+test('[P19] 23 333 F reçus en trop : repris en deux mois, par trois personnes', async ({ browser }) => {
   test.setTimeout(120_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   // Le responsable RH demande, contre le calcul : l'écran le dit, et laisse faire.
@@ -287,7 +287,7 @@ test('[P16] 23 333 F reçus en trop : repris en deux mois, par trois personnes',
   expect((await vivants())[0]).toMatchObject({ status: 'Solde', remaining_amount: 0 });
 });
 
-test('[P17] coupure, session finie, clavier et 360 px : une demande ne part jamais à moitié', async ({ browser }) => {
+test('[P19] coupure, session finie, clavier et 360 px : une demande ne part jamais à moitié', async ({ browser }) => {
   test.setTimeout(90_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   const ecran = await ouvrir(browser, RH, 'paie');
@@ -318,7 +318,7 @@ test('[P17] coupure, session finie, clavier et 360 px : une demande ne part jama
   expect(await vivants()).toHaveLength(0);
 });
 
-test('[P17] le système ne sait pas : le montant reste vide, rien n’est repris d’une autre saisie, aucun écart inventé', async ({
+test('[P19] le système ne sait pas : le montant reste vide, rien n’est repris d’une autre saisie, aucun écart inventé', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -367,7 +367,7 @@ test('[P17] le système ne sait pas : le montant reste vide, rien n’est repris
   expect((await vivants())[0].approval_reason).toBe('Vérifié avec la feuille de présence');
 });
 
-test('[P18] le mois d’origine refait : l’approbation est refusée, en clair', async ({ browser }) => {
+test('[P19] le mois d’origine refait : l’approbation est refusée, en clair', async ({ browser }) => {
   test.setTimeout(90_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   const paie = await Base.ouvrir('paie');
@@ -393,7 +393,7 @@ test('[P18] le mois d’origine refait : l’approbation est refusée, en clair'
   expect((await vivants())[0].status).toBe('Demande');
 });
 
-test('[P19] deux onglets : valider un mois dont les montants ont bougé est refusé, puis relu', async ({ browser }) => {
+test('[P10] deux onglets : valider un mois dont les montants ont bougé est refusé, puis relu', async ({ browser }) => {
   test.setTimeout(90_000);
   await amenerMois(OCTOBRE, 'Preparation');
   const finance = await ouvrir(browser, RH, 'finance', '/paie?mois=2027-10');
@@ -494,7 +494,7 @@ test('[P20] un contrat suspendu dix jours : la paie les retire, puis en paie la 
   expect(ouverte).toEqual([200, 'application/pdf', PDF.length]);
 });
 
-test('[P23] une réponse perdue après l’écriture : la fiche dit « suspension sans sa pièce »', async ({ browser }) => {
+test('[P20] une réponse perdue après l’écriture : la fiche dit « suspension sans sa pièce »', async ({ browser }) => {
   const rh = await Base.ouvrir('rh');
   await rh.modifier('Localized Contract', contrat, {
     suspensions: [
@@ -515,7 +515,7 @@ test('[P23] une réponse perdue après l’écriture : la fiche dit « suspensio
   await expect(detail.getByRole('link', { name: /^Voir la décision/ })).toHaveCount(0);
 });
 
-test('[P23] une suspension refusée ne laisse pas sa décision au dossier', async ({ browser }) => {
+test('[P20] une suspension refusée ne laisse pas sa décision au dossier', async ({ browser }) => {
   const rh = await ouvrir(browser, RH, 'rh', '/contrats');
   const avant = await pieces(/^decision-suspension-2019-01-01/);
   await rh.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
@@ -533,7 +533,7 @@ test('[P23] une suspension refusée ne laisse pas sa décision au dossier', asyn
   expect((await base.document('Localized Contract', contrat)).suspensions).toHaveLength(0);
 });
 
-test('[P23] le contrat change pendant que la pièce se lit : la suspension part sur le bon', async ({ browser }) => {
+test('[P20] le contrat change pendant que la pièce se lit : la suspension part sur le bon', async ({ browser }) => {
   const rh = await ouvrir(browser, RH, 'rh', '/contrats');
   await rh.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await rh.getByRole('button', { name: 'Suspendre ce contrat' }).click();
@@ -554,7 +554,7 @@ test('[P23] le contrat change pendant que la pièce se lit : la suspension part 
   await expect(rh.locator('.rh-toast.ok')).toContainText('Suspension enregistrée');
 });
 
-test('[P23] une suspension qui touche un mois déjà validé : l’écran nomme le mois et demande un rappel', async ({
+test('[P20] une suspension qui touche un mois déjà validé : l’écran nomme le mois et demande un rappel', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -569,6 +569,7 @@ test('[P23] une suspension qui touche un mois déjà validé : l’écran nomme 
   await t.getByRole('button', { name: 'Enregistrer la suspension' }).click();
   await expect(rh.locator('[data-suite]')).toContainText('Novembre 2027 est déjà validé');
   await expect(rh.locator('[data-suite]')).toContainText('demande un rappel');
+  await expect(rh.locator('[data-suite]')).toBeInViewport(); // le geste est parti du bas de la liste
   // Retirée, ces jours sont dus de nouveau : le même mois se redit.
   await rh.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await rh
@@ -593,7 +594,7 @@ test('[P23] une suspension qui touche un mois déjà validé : l’écran nomme 
   await expect(gestion.locator('[data-suite]')).toContainText('Votre compte ne voit pas tous les mois');
 });
 
-test('[P23] le montant change pendant la lecture : l’approbation est refusée, et dit le nouveau', async ({
+test('[P19] le montant change pendant la lecture : l’approbation est refusée, et dit le nouveau', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -637,7 +638,7 @@ test('[P23] le montant change pendant la lecture : l’approbation est refusée,
   await expect(ligne(ecran, r.name)).not.toContainText('Sera versé');
 });
 
-test('[P23] des heures en retard : un rappel les paie, et plus rien d’autre ne les réclame', async ({ browser }) => {
+test('[P19] des heures en retard : un rappel les paie, et plus rien d’autre ne les réclame', async ({ browser }) => {
   test.setTimeout(120_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   const declarer = async (h_41_48: number): Promise<string> => {
@@ -690,7 +691,7 @@ test('[P23] des heures en retard : un rappel les paie, et plus rien d’autre ne
   ).toHaveCount(1);
 });
 
-test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande pas l’inverse', async ({ browser }) => {
+test('[P19] un trop-perçu demandé à tort : l’écran le nomme, et ne demande pas l’inverse', async ({ browser }) => {
   test.setTimeout(90_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   const rh = await Base.ouvrir('rh');
@@ -728,7 +729,7 @@ test('[P23] un trop-perçu demandé à tort : l’écran le nomme, et ne demande
   await expect(tiroir.locator('#rappel-dit')).not.toContainText('va contre le calcul');
 });
 
-test('[P21] suspendre sans date de reprise, puis reprendre ; une page ancienne n’écrase rien', async ({ browser }) => {
+test('[P20] suspendre sans date de reprise, puis reprendre ; une page ancienne n’écrase rien', async ({ browser }) => {
   test.setTimeout(90_000);
   const aujourdhui = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(new Date());
   const ecran = await ouvrir(browser, RH, 'gestrh', '/contrats');
@@ -758,7 +759,7 @@ test('[P21] suspendre sans date de reprise, puis reprendre ; une page ancienne n
   expect(await base.document('Localized Contract', contrat)).toMatchObject({ status: 'Actif' });
 });
 
-test('[P21] une suspension court, une autre est prévue : « Reprendre » vise celle qui court', async ({ browser }) => {
+test('[P20] une suspension court, une autre est prévue : « Reprendre » vise celle qui court', async ({ browser }) => {
   test.setTimeout(90_000);
   const jour = (n: number) =>
     new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo' }).format(Date.now() + n * 86_400_000);
@@ -785,7 +786,7 @@ test('[P21] une suspension court, une autre est prévue : « Reprendre » vise c
   expect(suspensions.map((s: any) => s.end_date)).toEqual([jour(0), jour(70)]);
 });
 
-test('[P22] la page des rappels et ses gestes : ouverts à qui les fait, fermés aux autres', async ({ browser }) => {
+test('[P19] la page des rappels et ses gestes : ouverts à qui les fait, fermés aux autres', async ({ browser }) => {
   test.setTimeout(90_000);
   for (const [compte, page, geste] of [
     ['direction', 200, 403],
@@ -816,7 +817,7 @@ test('[P22] la page des rappels et ses gestes : ouverts à qui les fait, fermés
   expect(await vivants()).toHaveLength(0);
 });
 
-test('un rejet qui en rend un autre faux le nomme, et y mène', async ({ browser }) => {
+test('[P19] un rejet qui en rend un autre faux le nomme, et y mène', async ({ browser }) => {
   test.setTimeout(60_000);
   await amenerMois(SEPTEMBRE, 'Generee');
   const paie = await Base.ouvrir('paie');

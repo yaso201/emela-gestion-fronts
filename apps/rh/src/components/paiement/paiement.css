@@ -92,6 +92,8 @@
   .bloc-tete .em-btn {
     height: auto;
     min-height: var(--touch-min);
+    line-height: 1.3;
+    text-align: center;
     white-space: normal;
   }
 }
