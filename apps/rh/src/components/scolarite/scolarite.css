@@ -107,3 +107,7 @@
   font-size: var(--text-sm);
   color: var(--text-secondary);
 }
+
+.actions:not(:has(a, button)) {
+  display: none;
+}

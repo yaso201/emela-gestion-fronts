@@ -98,7 +98,7 @@ const texteRecu = async (page: Page, versement: string): Promise<string> => {
   return r.texte;
 };
 
-test('une journée de caisse, du premier versement à la clôture', async ({ browser }) => {
+test('[S05 S06] une journée de caisse, du premier versement à la clôture', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await ouvrir(browser, RH, 'compta', '/scolarite');
 
@@ -642,7 +642,7 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await attendreRefus(page, /aucun tarif en vigueur/);
 });
 
-test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau prix', async ({ browser }) => {
+test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au nouveau prix', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await ouvrir(browser, RH, 'rolechef', '/scolarite/grille');
   await page.getByRole('button', { name: 'Ajouter un prix : Rf-g Licence sans prix' }).click();
@@ -777,7 +777,7 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
   await expect(ancien.getByText('ANNULÉ').first()).toBeVisible();
 });
 
-test('les retards : qui, combien, depuis quand, par programme et par échéance', async ({ browser }) => {
+test('[S08] les retards : qui, combien, depuis quand, par programme et par échéance', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/retards');
   const lu = await base.lire(`${LIRE}.list_overdue`);
   expect(nombre(await page.locator('[data-total] b').textContent())).toBe(lu.late_total);
