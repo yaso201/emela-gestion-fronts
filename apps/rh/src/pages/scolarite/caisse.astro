@@ -35,9 +35,10 @@ let caisse: Caisse | null = null;
 let ouvertes: Page<CaisseOuverte> | null = null;
 let refus = '';
 try {
-  // L'une après l'autre : les deux lisent les mêmes reçus sous verrou, et la base en renverrait une.
-  caisse = await lireCaisse(demande, searchParams.get('caissier') ?? undefined);
-  ouvertes = await lireCaissesOuvertes(pageDemandee(Astro.url));
+  [caisse, ouvertes] = await Promise.all([
+    lireCaisse(demande, searchParams.get('caissier') ?? undefined),
+    lireCaissesOuvertes(pageDemandee(Astro.url)),
+  ]);
 } catch (e) {
   refus = direPanne(e, 'caisse');
 }
