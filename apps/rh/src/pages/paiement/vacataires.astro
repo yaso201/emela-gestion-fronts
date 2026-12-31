@@ -5,7 +5,9 @@ import Layout from '../../layouts/RhLayout.astro';
 import Icon from '../../components/Icon.astro';
 import Vide from '../../components/Vide.astro';
 import Champ from '../../components/paiement/Champ.astro';
+import ChoixTiroir from '../../components/paiement/ChoixTiroir.astro';
 import MotifPaiement from '../../components/paiement/MotifPaiement.astro';
+import RetourCaisse from '../../components/paiement/RetourCaisse.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import TiroirsOrdre from '../../components/paiement/TiroirsOrdre.astro';
 import Avis from '../../components/vacataires/Avis.astro';
@@ -20,6 +22,7 @@ import {
   getNotesSiPermis,
   getOrdresVacataires,
   jourFr,
+  lireTiroirs,
   MODES,
   nomDuMois,
   personnes,
@@ -62,6 +65,7 @@ try {
       ? direRefusVacataire(e, 'lire_paiement').error
       : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
+const tiroirs = payeur ? await lireTiroirs() : [];
 const json = JSON.stringify;
 const mois = (periode: string) => nomDuMois({ annee: periode.slice(0, 4), mois: periode.slice(5, 7) });
 const pour = 'vacataires';
@@ -452,6 +456,7 @@ const DOCUMENT = '/api/vacataires/document';
           bouton="Noter les espèces remises"
         >
           <p class="tiroir-texte avis-lu" data-dit="avis" />
+          <ChoixTiroir tiroirs={tiroirs} />
           <Champ nom="date" libelle="Remis le" sorte="date" />
           <p class="tiroir-texte">Notez d’abord, remettez ensuite : si l’écran refuse, l’argent reste en caisse.</p>
         </Tiroir>
@@ -467,6 +472,7 @@ const DOCUMENT = '/api/vacataires/document';
             payez pas autrement.
           </p>
           <MotifPaiement />
+          <RetourCaisse tiroirs={tiroirs} />
           <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
             <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
             <span>
@@ -487,6 +493,7 @@ const DOCUMENT = '/api/vacataires/document';
           </p>
           <Champ nom="date" libelle="Constaté le" sorte="date" />
           <MotifPaiement />
+          <RetourCaisse tiroirs={tiroirs} />
         </Tiroir>
         <TiroirsOrdre noms={noms} qui="de vacataires" route={DOCUMENT} />
       </>

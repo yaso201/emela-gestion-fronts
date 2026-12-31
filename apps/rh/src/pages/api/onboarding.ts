@@ -103,7 +103,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     if (!vu || !(contrat.base_salary > 0)) return manque('Requête invalide.');
     if (geste === 'activer') {
-      await activerContrat(contrat);
+      await activerContrat({ ...contrat, salary_category: t('categorie_lue') });
       return repondre({ dit: 'Contrat approuvé : la prochaine paie le lit' });
     }
     if (geste === 'rouvrir') {

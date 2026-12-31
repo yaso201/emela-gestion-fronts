@@ -20,7 +20,7 @@ export const prerender = false;
 
 const TEXTES = [
   'campagne', 'mode', 'banque', 'empreinte', 'date', 'reference', 'frais', 'motif', 'ordre', 'operateur', 'ecriture',
-  'bulletin', 'cheque', 'statut', 'numero', 'carnet', 'cas', 'note', 'pour',
+  'bulletin', 'cheque', 'statut', 'numero', 'carnet', 'cas', 'note', 'pour', 'tiroir',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const liste = (v: unknown): any[] => (Array.isArray(v) ? v : []);

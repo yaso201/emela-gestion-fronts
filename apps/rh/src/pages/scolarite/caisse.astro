@@ -7,13 +7,26 @@ import Vide from '../../components/Vide.astro';
 import StatusBadge from '../../components/StatusBadge.astro';
 import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
+import Mouvements from '../../components/scolarite/Mouvements.astro';
+import MouvementsGestes from '../../components/scolarite/MouvementsGestes.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
 import { jourCourant } from '../../components/paiement/jour';
-import { francs } from '@emela/shared/rh-data';
-import { heure, jour, lireCaisse, lireCaissesOuvertes, nomMode, nommer, repereCaisse } from '@emela/shared/scolarite';
-import type { Caisse, CaisseOuverte, ModeCaisse, Page } from '@emela/shared/scolarite';
+import { francs, lireTiroirs } from '@emela/shared/rh-data';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
+import {
+  heure,
+  jour,
+  lireBoite,
+  lireCaisse,
+  lireCaissesOuvertes,
+  lireRetraits,
+  nomMode,
+  nommer,
+  repereCaisse,
+} from '@emela/shared/scolarite';
+import type { Boite, Caisse, CaisseOuverte, ModeCaisse, Page, Retraits } from '@emela/shared/scolarite';
 
 const { searchParams } = Astro.url;
 const jourLu = searchParams.get('jour') ?? '';
@@ -22,12 +35,23 @@ let caisse: Caisse | null = null;
 let ouvertes: Page<CaisseOuverte> | null = null;
 let refus = '';
 try {
-  // L'une après l'autre : les deux lisent les mêmes reçus sous verrou, et la base en renverrait une.
-  caisse = await lireCaisse(demande, searchParams.get('caissier') ?? undefined);
-  ouvertes = await lireCaissesOuvertes(pageDemandee(Astro.url));
+  [caisse, ouvertes] = await Promise.all([
+    lireCaisse(demande, searchParams.get('caissier') ?? undefined),
+    lireCaissesOuvertes(pageDemandee(Astro.url)),
+  ]);
 } catch (e) {
   refus = direPanne(e, 'caisse');
 }
+// L'argent hors guichet se lit à part : sa panne n'empêche personne de compter sa caisse.
+let mouvements: { retraits: Retraits; boite: Boite; tiroirs: TiroirCaisse[] } | null = null;
+let panneMouvements = '';
+if (caisse)
+  try {
+    const [retraits, boite, tiroirs] = await Promise.all([lireRetraits(), lireBoite(), lireTiroirs()]);
+    mouvements = { retraits, boite, tiroirs };
+  } catch (e) {
+    panneMouvements = direPanne(e, 'menues dépenses');
+  }
 const lit = lectureSeule();
 const json = JSON.stringify;
 const vers = (j: string, caissier?: string) =>
@@ -95,7 +119,7 @@ const etat = (m: ModeCaisse) =>
           {caisse.modes.length === 0 && (
             <div class="rh-card entete">
               <Vide title="Rien n’est passé dans cette caisse" icon="i-wallet">
-                Aucun versement reçu ni annulé ce jour-là : rien à compter.
+                Rien n’y est entré ni sorti ce jour-là : rien à compter.
               </Vide>
             </div>
           )}
@@ -106,6 +130,7 @@ const etat = (m: ModeCaisse) =>
                   <h2>{nomMode(m.payment_mode)}</h2>
                   <p>
                     {m.receipts} reçu{m.receipts > 1 && 's'}
+                    {m.lines.some((l) => l.is_move) && `, ${m.lines.filter((l) => l.is_move).length} hors guichet`}
                   </p>
                 </div>
                 <StatusBadge {...etat(m)} sm>
@@ -162,8 +187,9 @@ const etat = (m: ModeCaisse) =>
               )}
               {sortDuJour(m) && m.closing?.status !== 'Clos' && (
                 <p class="bloc-note" data-en-moins>
-                  Ce jour-là, de l’argent sort aussi : un versement d’avant annulé, ou une somme rendue. Il se compte en
-                  moins. S’il en sort plus qu’il n’en entre, le compte est négatif : écrivez-le avec un signe moins.
+                  Ce jour-là, de l’argent sort aussi : une paie, un achat, une somme rendue, un versement d’avant
+                  annulé. Il se compte en moins. S’il en sort plus qu’il n’en entre, le compte est négatif : écrivez-le
+                  avec un signe moins.
                 </p>
               )}
               {m.closing?.status === 'Clos' && m.closing.closed_by && (
@@ -233,21 +259,25 @@ const etat = (m: ModeCaisse) =>
                     <li data-ligne={l.name}>
                       <span class="qui">
                         <b>
-                          {heure(l.at)} · {nommer(l.student_name, l.student_id)}
+                          {heure(l.at)} · {l.is_move ? l.kind : nommer(l.student_name, l.student_id)}
                         </b>
                         <small>
-                          {[l.receipt_number, l.reference, l.kind].filter(Boolean).join(' · ')}
+                          {(l.is_move ? [l.reference, l.by] : [l.receipt_number, l.reference, l.kind])
+                            .filter(Boolean)
+                            .join(' · ')}
                           {l.receipt_amount !== l.amount && ` · écrit sur le reçu : ${francs(l.receipt_amount)}`}
                         </small>
                       </span>
                       {!aveugle(m) && <span class="combien num">{francs(l.amount)}</span>}
-                      <a
-                        class="em-btn em-btn--ghost em-btn--sm"
-                        href={`/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`}
-                        aria-label={`Ouvrir le compte ${l.student_id}`}
-                      >
-                        Compte
-                      </a>
+                      {l.student_id && (
+                        <a
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          href={`/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`}
+                          aria-label={`Ouvrir le compte ${l.student_id}`}
+                        >
+                          Compte
+                        </a>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -320,8 +350,11 @@ const etat = (m: ModeCaisse) =>
         </section>
       )
     }
+    {panneMouvements && <Panne refus={panneMouvements} />}
+    {mouvements && <Mouvements {...mouvements} />}
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
+  {mouvements && <MouvementsGestes {...mouvements} />}
   {
     caisse?.modes.some((m) => m.can_count) && (
       <Tiroir geste="compter" titre="Compter ma caisse" bouton="Enregistrer le compte" route={ROUTE}>

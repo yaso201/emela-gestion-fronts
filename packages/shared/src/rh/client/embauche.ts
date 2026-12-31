@@ -80,7 +80,9 @@ export const embaucher = (e: {
   writeMethod(`${EMBAUCHE}.create_employee_from_request`, { ...e });
 
 type Lu = { name: string; base_salary: number; modified: string };
-export const activerContrat = (c: Lu): Promise<unknown> => writeMethod(`${EMBAUCHE}.activate_contract`, { ...c });
+/** `salary_category` : celle que la page a montrée, car elle ouvre des primes. */
+export const activerContrat = (c: Lu & { salary_category: string }): Promise<unknown> =>
+  writeMethod(`${EMBAUCHE}.activate_contract`, { ...c });
 export const rouvrirContrat = (c: Lu): Promise<unknown> => writeMethod(`${EMBAUCHE}.reopen_contract`, { ...c });
 export const corrigerContrat = (c: Lu & { terms: TermesContrat }): Promise<unknown> =>
   writeMethod(`${EMBAUCHE}.correct_contract`, { ...c });

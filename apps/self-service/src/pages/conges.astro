@@ -5,10 +5,19 @@ import StatusBadge from '../components/StatusBadge.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import CongeDrawer from '../components/CongeDrawer.astro';
-import { getLeaveBalances, getLeaveRequests, LEAVE_TONE, LEAVE_STATUS, pct } from '@emela/shared/data';
+import { LEAVE_TONE, LEAVE_STATUS, pct } from '@emela/shared/data';
+import { direCompteConges, getMesComptesConges, getMesConges } from '@emela/shared/rh-data';
 
-const balances = await getLeaveBalances();
-const leaveReqs = await getLeaveRequests();
+// Un compte par sorte de congé, le même que sur le bulletin ; une demande par ligne, même à cheval sur deux années.
+const [comptes, leaveReqs] = await Promise.all([getMesComptesConges(), getMesConges()]);
+const balances = comptes.map((c, i) => ({
+  id: c.leave_type,
+  label: c.leave_type,
+  remaining: c.remaining_days,
+  total: c.total_days,
+  tone: i === 0 ? ('accent' as const) : ('ink' as const),
+  note: direCompteConges(c),
+}));
 const jour = new Date();
 const aujourdhui = jour.toISOString().slice(0, 10);
 const enClair = jour.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -69,6 +78,11 @@ const aVenir = leaveReqs
       margin-top: var(--space-4);
       overflow: hidden;
     }
+    .lb-note {
+      margin: var(--space-4) 0 0;
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+    }
     .lb-bar i {
       display: block;
       height: 100%;
@@ -111,7 +125,7 @@ const aVenir = leaveReqs
               <div class="lb-card">
                 <div class="lb-top">
                   <span class="lb-name">{b.label}</span>
-                  <span class:list={['em-badge', `em-badge--${tone.badge}`, 'em-badge--sm']}>{b.total} j alloués</span>
+                  <span class:list={['em-badge', `em-badge--${tone.badge}`, 'em-badge--sm']}>{b.total} j en tout</span>
                 </div>
                 <div class="lb-val">
                   {b.remaining} <span>/ {b.total} j</span>
@@ -119,6 +133,7 @@ const aVenir = leaveReqs
                 <div class="lb-bar">
                   <i style={`width:${pct(b.remaining, b.total)}%;background:${tone.color}`} />
                 </div>
+                <p class="lb-note">{b.note}.</p>
               </div>
             );
           })}

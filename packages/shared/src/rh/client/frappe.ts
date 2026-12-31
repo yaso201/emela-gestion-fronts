@@ -9,8 +9,8 @@
    • Doctypes REST /api/resource (permissions back appliquées) :
        Employee, Localized Contract, Payroll Run, Payroll Slip, Payroll Parameter.
    Getters sans source back native = « BACK-GAP » (repli typé vide + TODO),
-   au lieu d'appels fictifs (l'ancien stub visait get_rh_kpis, list_declarations,
-   separation.list_separations… qui N'EXISTENT PAS).
+   au lieu d'appels fictifs (l'ancien stub visait get_rh_kpis, list_declarations…
+   qui N'EXISTENT PAS).
    ============================================================ */
 import type {
   RhDataSource,
@@ -22,7 +22,6 @@ import type {
   ValidationItem,
   Declaration,
   RhEvaluation,
-  Separation,
   DocumentTemplate,
   PayrollParameter,
   EmployeeStatus,
@@ -220,10 +219,6 @@ export const updatePayrollParameter = (
   parameter_value: string,
 ): Promise<{ parameter_key: string; parameter_value: string }> =>
   writeMethod('benin_hr.api.config.update_payroll_parameter', { parameter_key, parameter_value });
-
-/** Simulateur de séparation (lecture : préavis + indemnité + cas protégés). */
-export const previewSeparation = (employee: string, separation_type: string, reason = ''): Promise<any> =>
-  method('benin_hr.api.separation.preview_separation', { employee_name: employee, separation_type, reason });
 
 // ---- Retraite (Lot 3 / 3.6) : suivi HR-administré (lecture) ----
 // Le SIRH SUIT (âge, mois cotisés, éligibilité, relevé) ; la CNSS CALCULE la
@@ -1004,23 +999,22 @@ export const frappeSource: RhDataSource = {
   // BACK-GAP : évaluations = `teaching_eval`, pas benin_hr.
   getEvaluations: async (): Promise<RhEvaluation[]> => [],
 
-  // Pas de doctype/historique de séparations persistées (separation.py ne persiste rien).
-  // F1 a exposé `separation.preview_separation(employee, type, reason)` (whitelisté, RH) :
-  // l'écran RH devient un SIMULATEUR (préavis + indemnité + cas protégés, lecture seule)
-  // câblé en F3 via une méthode dédiée. La liste d'historique reste sans source (vide).
-  getSeparations: async (): Promise<Separation[]> => [],
-
   // Les modèles vivent dans `HR Letter Template` : voir getHrLetterTemplates().
   getDocumentTemplates: async (): Promise<DocumentTemplate[]> => [],
 
+  // Une clé a une ligne par période : seule celle d'aujourd'hui est en vigueur.
   getPayrollParameters: async () => {
+    const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Porto-Novo' });
     const rows = await resource<any[]>(
       'Payroll Parameter',
-      ['parameter_key', 'parameter_value'],
+      ['parameter_key', 'parameter_value', 'effective_from', 'effective_to'],
       { is_active: 1 },
-      'parameter_key asc',
+      'parameter_key asc, effective_from desc',
     );
-    return rows.map(
+    const valables = rows.filter(
+      (p) => p.effective_from <= aujourdhui && (!p.effective_to || p.effective_to >= aujourdhui),
+    );
+    return valables.map(
       (p): PayrollParameter => ({
         key: p.parameter_key,
         label: p.parameter_key,
