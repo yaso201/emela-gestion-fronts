@@ -12,6 +12,7 @@
     "./scolarite": "./src/scolarite/index.ts",
     "./ajustements": "./src/ajustements/index.ts",
     "./en-ligne": "./src/en-ligne/index.ts",
+    "./liaisons": "./src/liaisons/index.ts",
     "./session": "./src/session.ts"
   },
   "files": [

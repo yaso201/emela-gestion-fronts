@@ -105,6 +105,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   '/parametres': ['admin', 'gestion_sm'],
+  // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
+  '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
   '/audit-acces': ['admin', 'dir'],
   // La direction y marque « à retirer » ; elle ne retire rien.
   '/comptes': ['admin', 'gestion_sm', 'dir'],
@@ -125,6 +127,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/contrats/suspendre': ['gest_rh', 'admin'],
   '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/liaisons/geste': ['finance', 'gest_rh', 'admin'], // le serveur tranche selon ce qui se rejoue
   '/api/audit-acces/revue': ['admin', 'dir'],
   '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
   '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
@@ -180,6 +183,7 @@ const API_FERMEES = [
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',
+  '/api/liaisons/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {
