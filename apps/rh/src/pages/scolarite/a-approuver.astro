@@ -1,0 +1,155 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/ajustements/ajustements.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
+import Decision from '../../components/ajustements/Decision.astro';
+import TiroirsDecision from '../../components/ajustements/TiroirsDecision.astro';
+import SansVous from '../../components/ajustements/SansVous.astro';
+import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { ilYaJours, ROUTE } from '../../components/ajustements/lire';
+import { jourCourant } from '../../components/paiement/jour';
+import { francs } from '@emela/shared/rh-data';
+import {
+  lireDemandes,
+  lireFaitSansMoi,
+  lireMoi,
+  lireRemboursements,
+  parMode,
+  pourquoiPasApprouver,
+} from '@emela/shared/ajustements';
+import type { Demande, FaitSeul, Moi, Remboursement } from '@emela/shared/ajustements';
+import { jour, nommer } from '@emela/shared/scolarite';
+
+let moi: Moi | null = null;
+let demandes: Demande[] = [];
+let rendus: Remboursement[] = [];
+const DEPUIS = 30;
+let faits: FaitSeul[] | null = null;
+let refus = '';
+try {
+  const [m, d, r] = await Promise.all([lireMoi(), lireDemandes(), lireRemboursements()]);
+  moi = m;
+  demandes = d;
+  rendus = r.refunds.filter((x) => x.status === 'Pending Approval');
+  if (m.direction) faits = await lireFaitSansMoi(ilYaJours(jourCourant(), DEPUIS), m.compte);
+} catch (e) {
+  refus = direPanne(e, 'a-approuver');
+}
+const json = JSON.stringify;
+const total = demandes.length + rendus.length;
+const sujet = (r: Remboursement) =>
+  `Rendre ${francs(r.refund_amount)} à ${nommer(r.student_name ?? null, r.student_id)}`;
+---
+
+<Layout title="À approuver" page="scolarite-a-approuver">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>À approuver</h1>
+        <p class="sub">Une personne demande, une autre approuve. Avant l’accord, rien ne change pour l’étudiant.</p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      moi && total === 0 && (
+        <div class="rh-card">
+          <Vide title="Rien n’attend d’accord" icon="i-check">
+            Les demandes au-dessus du seuil, les bourses et les arrêts paraîtront ici.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      moi && demandes.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-frais">
+          <div class="bloc-tete">
+            <h2 id="t-frais">Ce qui change un frais</h2>
+          </div>
+          <ul class="lignes">
+            {demandes.map((d) => (
+              <Decision demande={d} moi={moi!} />
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      moi && rendus.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-rendus">
+          <div class="bloc-tete">
+            <h2 id="t-rendus">L’argent à rendre</h2>
+          </div>
+          <ul class="lignes">
+            {rendus.map((r) => {
+              const pourquoi = pourquoiPasApprouver(moi!, r.created_by_user, r.approver_roles);
+              return (
+                <li class="demande" data-remboursement={r.name}>
+                  <span class="qui">
+                    <b>{nommer(r.student_name ?? null, r.student_id)}</b>
+                    <small>
+                      {r.student_id}, {r.name}
+                    </small>
+                    <ul class="faits">
+                      <li>
+                        À rendre {parMode(r.payment_mode)}, sur l’avoir {r.credit_note}
+                      </li>
+                      <li>
+                        Demandé par {r.created_by_user}, le {jour(r.created_at)}
+                      </li>
+                      <li>
+                        Déjà rendu ou demandé pour cet étudiant : {francs(r.student_total ?? 0)}. Demandé seul par la
+                        même personne : {francs(r.requester_total ?? 0)}. Seuil de la direction :{' '}
+                        {francs(r.threshold ?? 0)}.
+                      </li>
+                    </ul>
+                  </span>
+                  <span class="combien num">{francs(r.refund_amount)}</span>
+                  <span class="etat">
+                    {!pourquoi && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="approuver_rendu"
+                        data-valeurs={json({ remboursement: r.name })}
+                        data-sujet={sujet(r)}
+                        aria-label={`Approuver : ${sujet(r)}`}
+                      >
+                        Approuver
+                      </button>
+                    )}
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="annuler_rendu"
+                      data-valeurs={json({ remboursement: r.name })}
+                      data-sujet={sujet(r)}
+                      aria-label={`Annuler la demande : ${sujet(r)}`}
+                    >
+                      Annuler la demande
+                    </button>
+                  </span>
+                  {pourquoi && <small class="pourquoi">{pourquoi}</small>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )
+    }
+    {faits && <SansVous faits={faits} jours={DEPUIS} />}
+  </main>
+  <TiroirsDecision />
+  <Tiroir
+    geste="approuver_rendu"
+    titre="Approuver ce remboursement ?"
+    sous="L’argent ne sort pas encore : la finance le remet ensuite."
+    bouton="Approuver"
+    route={ROUTE}
+  >
+    <p class="tiroir-texte">Vous êtes la seconde personne. Une fois approuvé, il passe à payer.</p>
+  </Tiroir>
+  <AnnulerRendu />
+</Layout>

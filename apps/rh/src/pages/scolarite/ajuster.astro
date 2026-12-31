@@ -1,0 +1,315 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/ajustements/ajustements.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import DateLibre from '../../components/vacataires/Date.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import Defaire from '../../components/ajustements/Defaire.astro';
+import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
+import ParMatricule from '../../components/ajustements/ParMatricule.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
+import { francs } from '@emela/shared/rh-data';
+import {
+  boursesPour,
+  ETAT_AJUSTEMENT,
+  lireBourses,
+  lireCompteAjuste,
+  lireDemandes,
+  lireMoi,
+  lireSeuil,
+  matriculeDuFrais,
+  nomSorte,
+  vuDuFrais,
+} from '@emela/shared/ajustements';
+import type { Bourse, CompteAjuste, Demande, FraisAjuste, Moi } from '@emela/shared/ajustements';
+import { cursus, ETAT_FRAIS, jour, nomFrais, nommer } from '@emela/shared/scolarite';
+
+const demande = (Astro.url.searchParams.get('frais') ?? '').trim();
+let matricule = matriculeDemande(Astro.url);
+let compte: CompteAjuste | null = null;
+let gestes: Demande[] = [];
+let bourses: Bourse[] = [];
+let seuil: number | null = null;
+let moi: Moi | null = null;
+let refus = '';
+try {
+  if (!matricule && demande) matricule = (await matriculeDuFrais(demande)) ?? '';
+  if (matricule)
+    [moi, compte, gestes, bourses, seuil] = await Promise.all([
+      lireMoi(),
+      lireCompteAjuste(matricule),
+      lireDemandes({ matricule }),
+      lireBourses(),
+      lireSeuil(),
+    ]);
+} catch (e) {
+  refus = direPanne(e, 'ajuster');
+}
+const json = JSON.stringify;
+const vivants = (compte?.fees ?? []).filter((f) => f.financial_status !== 'ANN');
+// Le frais demandé d'abord ; les autres restent en dessous.
+const frais = [...vivants].sort((a, b) => Number(b.name === demande) - Number(a.name === demande));
+const qui = nommer(compte?.student_name ?? null, matricule);
+const DROITS = "Droits d'inscription";
+const nom = (f: FraisAjuste) => `${nomFrais(f.fee_category)} ${f.academic_year}`;
+const siens = (f: FraisAjuste) => gestes.filter((g) => g.student_fee === f.name);
+const arrete = (f: FraisAjuste) => siens(f).some((g) => g.kind === 'Arrêt' && g.status === 'Appliqué');
+const auDessus = seuil
+  ? `Au-dessus de ${francs(seuil)}, la direction approuve d’abord. Ce qui a déjà été accordé à cet étudiant, ou par vous, compte aussi.`
+  : 'Au-dessus du seuil, la direction approuve d’abord. Ce qui a déjà été accordé à cet étudiant, ou par vous, compte aussi.';
+const page = `/scolarite/arrets?matricule=${encodeURIComponent(matricule)}`;
+const boursables = frais.filter(
+  (f) => f.fee_category === 'Scolarite' && !arrete(f) && boursesPour(bourses, f).length > 0,
+);
+---
+
+<Layout title="Réduire un frais" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Réduire ou augmenter un frais</h1>
+        {
+          compte ? (
+            <p class="sub">
+              {qui} · {matricule}
+            </p>
+          ) : (
+            <p class="sub">Remise, exonération, bourse, pénalité : chaque geste porte un motif et une pièce.</p>
+          )
+        }
+      </div>
+      {
+        compte && (
+          <a class="em-btn em-btn--secondary" href={`/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`}>
+            Son compte
+          </a>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      !refus && !matricule && (
+        <>
+          {demande && (
+            <p class="bloc-note entete">Ce frais ne s’ouvre pas seul : écrivez le matricule de l’étudiant.</p>
+          )}
+          <ParMatricule />
+        </>
+      )
+    }
+    {
+      compte && frais.length === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun frais à ce matricule" icon="i-search">
+            Vérifiez le matricule, ou <a href="/scolarite">cherchez l’étudiant par son nom</a>.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      compte &&
+        moi &&
+        frais.map((f) => (
+          <section class="rh-card bloc" id={f.name} data-frais={f.name} aria-label={nom(f)}>
+            <div class="bloc-tete">
+              <div>
+                <h2>{nom(f)}</h2>
+                <p>
+                  {cursus(f)} · {f.name}
+                </p>
+              </div>
+              <StatusBadge variant={ETAT_FRAIS[f.financial_status].variant} sm>
+                {ETAT_FRAIS[f.financial_status].label}
+              </StatusBadge>
+            </div>
+            <dl class="sommes">
+              <div>
+                <dt>Dû</dt>
+                <dd class="num" data-du>
+                  {francs(f.grand_total)}
+                </dd>
+              </div>
+              <div>
+                <dt>Reste à payer</dt>
+                <dd class="num" data-reste>
+                  {francs(f.outstanding_amount)}
+                </dd>
+              </div>
+            </dl>
+            {!moi!.finance ? (
+              <p class="bloc-note">La finance demande ces gestes. Vous approuvez ceux qui dépassent le seuil.</p>
+            ) : arrete(f) ? (
+              <p class="bloc-note">
+                Ce frais est arrêté : il ne se réduit plus, et ne s’augmente plus. L’étudiant revient ?{' '}
+                <a href={page}>Défaites l’arrêt</a>.
+              </p>
+            ) : (
+              <>
+                {f.fee_category === DROITS && (
+                  <p class="bloc-note">
+                    Les droits d’inscription ne se réduisent jamais. Seule une pénalité s’y ajoute.
+                  </p>
+                )}
+                <div class="actions">
+                  {f.fee_category !== DROITS && (
+                    <button
+                      class="em-btn em-btn--primary"
+                      data-ouvre="reduire"
+                      data-valeurs={json({ frais: f.name, matricule, vu: vuDuFrais(f) })}
+                      data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
+                      aria-label={`Réduire : ${nom(f)}`}
+                    >
+                      Réduire
+                    </button>
+                  )}
+                  {f.fee_category === 'Scolarite' && boursesPour(bourses, f).length > 0 && (
+                    <button
+                      class="em-btn em-btn--secondary"
+                      data-ouvre={`bourse-${f.name}`}
+                      data-valeurs={json({ frais: f.name, matricule, vu: vuDuFrais(f) })}
+                      data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
+                      aria-label={`Ajouter une bourse : ${nom(f)}`}
+                    >
+                      Ajouter une bourse
+                    </button>
+                  )}
+                  <button
+                    class="em-btn em-btn--secondary"
+                    data-ouvre="penalite"
+                    data-valeurs={json({ frais: f.name, genre: 'Pénalité', matricule, vu: vuDuFrais(f) })}
+                    data-sujet={`${qui} : ${nom(f)}, reste ${francs(f.outstanding_amount)}`}
+                    aria-label={`Ajouter une pénalité : ${nom(f)}`}
+                  >
+                    Ajouter une pénalité
+                  </button>
+                  {f.fee_category === 'Scolarite' && (
+                    <a class="em-btn em-btn--ghost" href={page}>
+                      Il s’en va
+                    </a>
+                  )}
+                </div>
+                {f.fee_category === 'Scolarite' && boursesPour(bourses, f).length === 0 && (
+                  <p class="bloc-note">Aucune bourse validée ne vaut pour ce programme et cette année.</p>
+                )}
+              </>
+            )}
+            {siens(f).length > 0 && (
+              <>
+                <h3>Déjà fait sur ce frais</h3>
+                <ul class="lignes">
+                  {siens(f).map((g) => (
+                    <li class="demande" data-ajustement={g.name} data-statut={g.status}>
+                      <span class="qui">
+                        <b>{nomSorte(g.kind)}</b>
+                        <ul class="faits">
+                          <li>
+                            « {g.reason} »{g.document && `, pièce ${g.document}`}
+                          </li>
+                          <li>
+                            {suivre(
+                              g.applied_on ? `Appliqué le ${jour(g.applied_on)}` : `Demandé le ${jour(g.requested_on)}`,
+                              g.requested_by && `par ${g.requested_by}`,
+                              g.approved_by && g.status !== 'Refusé' && `approuvé par ${g.approved_by}`,
+                            )}
+                          </li>
+                          {(g.status === 'Refusé' || g.status === 'Défait') && (
+                            <li>
+                              {g.status}
+                              {g.undone_on && ` le ${jour(g.undone_on)}`} : « {g.undo_reason} »
+                            </li>
+                          )}
+                        </ul>
+                      </span>
+                      <span class="combien num">{francs(g.amount)}</span>
+                      <span class="etat">
+                        <StatusBadge variant={ETAT_AJUSTEMENT[g.status].variant} sm>
+                          {ETAT_AJUSTEMENT[g.status].label}
+                        </StatusBadge>
+                        {moi!.finance && g.status === 'Appliqué' && g.kind !== 'Arrêt' && !arrete(f) && (
+                          <BoutonDefaire geste={g} qui={qui} />
+                        )}
+                        {['À approuver', 'Retrait à approuver'].includes(g.status) && (
+                          <a href="/scolarite/a-approuver">Voir la demande</a>
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        ))
+    }
+  </main>
+  {
+    boursables.map((f) => (
+      <Tiroir
+        geste="bourse"
+        id={`bourse-${f.name}`}
+        titre="Ajouter une bourse"
+        sous="Une autre personne la valide toujours, quel que soit le montant."
+        bouton="Demander la bourse"
+        route={ROUTE}
+      >
+        <Cle compte={moi?.compte} />
+        <div class="em-field">
+          <label class="em-field-label" for={`b-${f.name}`}>
+            Bourse
+          </label>
+          <select class="em-select" id={`b-${f.name}`} name="bourse" data-libelle="Bourse" data-obligatoire>
+            <option value="">Choisir…</option>
+            {boursesPour(bourses, f).map((b) => (
+              <option value={b.name}>{b.scholarship_name}</option>
+            ))}
+          </select>
+        </div>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+        <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />
+        <p class="tiroir-texte">
+          Le serveur calcule la réduction : il compte les bourses déjà données, et leur plafond. Elle s’affiche après
+          l’envoi, et le frais ne bouge pas avant l’accord.
+        </p>
+      </Tiroir>
+    ))
+  }
+  <Tiroir geste="ajuster" id="reduire" titre="Réduire ce frais" bouton="Réduire le frais" route={ROUTE}>
+    <Cle compte={moi?.compte} />
+    <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="remise ou exonération">
+      <legend>Que faites-vous ?</legend>
+      <label class="choix">
+        <input type="radio" name="genre" value="Remise" />
+        <span><b>Une remise</b><small>Un geste sur le prix.</small></span>
+      </label>
+      <label class="choix">
+        <input type="radio" name="genre" value="Exonération" />
+        <span><b>Une exonération</b><small>Une règle le dispense de cette somme.</small></span>
+      </label>
+    </fieldset>
+    <Champ nom="montant" libelle="Montant à retirer" chiffres aide="En francs entiers." />
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+    <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />
+    <p class="tiroir-texte">{auDessus}</p>
+    <p class="tiroir-texte">
+      Le nouveau reste s’affichera après. S’il avait déjà payé plus, le surplus devient un avoir à son compte.
+    </p>
+  </Tiroir>
+  <Tiroir geste="ajuster" id="penalite" titre="Ajouter une pénalité" bouton="Ajouter la pénalité" route={ROUTE}>
+    <Cle compte={moi?.compte} />
+    <Champ nom="montant" libelle="Montant à ajouter" chiffres aide="En francs entiers." />
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+    <Champ nom="piece" libelle="Pièce" aide="La référence de la décision, telle qu’elle est écrite." />
+    <DateLibre nom="date" libelle="À payer avant le" facultatif aide="Sans date : dans trente jours." />
+    <p class="tiroir-texte">
+      Elle s’applique tout de suite. Si l’étudiant a un avoir sur ce frais, elle se paie d’abord dessus.
+    </p>
+  </Tiroir>
+  <Defaire />
+</Layout>
