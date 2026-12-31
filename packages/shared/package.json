@@ -9,6 +9,7 @@
     "./data": "./src/data/index.ts",
     "./rh-types": "./src/rh/types.ts",
     "./rh-data": "./src/rh/data/index.ts",
+    "./scolarite": "./src/scolarite/index.ts",
     "./session": "./src/session.ts"
   },
   "files": [

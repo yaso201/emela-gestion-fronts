@@ -1,0 +1,12 @@
+---
+import Vide from '../Vide.astro';
+// La lecture n'a pas abouti : la page le dit, et ne montre aucun chiffre à la place.
+interface Props {
+  refus: string;
+}
+const { refus } = Astro.props;
+---
+
+<div class="rh-card">
+  <Vide title="Rien à lire pour l’instant" icon="i-warning">{refus}</Vide>
+</div>

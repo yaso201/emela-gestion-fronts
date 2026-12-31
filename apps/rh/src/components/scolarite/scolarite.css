@@ -1,0 +1,113 @@
+/* Les pages de la scolarité. Les blocs et les lignes viennent de la paie et du paiement. */
+.recherche {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+.recherche .em-field {
+  flex: 1 1 220px;
+  margin: 0;
+}
+.sommes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: 0 0 var(--space-5);
+}
+.sommes dt {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.sommes dd {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bloc h3 {
+  font-size: var(--text-base);
+  margin: var(--space-5) 0 var(--space-2);
+}
+.combien.moins {
+  color: var(--text-secondary);
+}
+.barre {
+  text-decoration: line-through;
+}
+.un-choix {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.un-choix legend {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: var(--space-2);
+}
+.choix small {
+  color: var(--text-secondary);
+}
+.recap {
+  background: var(--ink-50);
+  border-radius: var(--radius-md);
+  padding: var(--space-5);
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+.recap b {
+  font-size: var(--text-xl);
+  display: block;
+}
+.rh-drawer [hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .sommes dd {
+    font-size: var(--text-md);
+  }
+  .sommes {
+    gap: var(--space-3);
+  }
+  .recherche .em-btn {
+    min-height: var(--touch-min);
+  }
+}
+@media (max-width: 420px) {
+  .sommes {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+  .sommes div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+  }
+}
+/* En tête d'une carte, une liste n'a rien au-dessus d'elle à séparer. */
+.bloc > .lignes:first-child > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+/* Un lien dans une phrase se voit sans la couleur. */
+.em-empty-desc a,
+.bloc-note a,
+.recit p a {
+  text-decoration: underline;
+}
+
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-top: var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.actions:not(:has(a, button)) {
+  display: none;
+}

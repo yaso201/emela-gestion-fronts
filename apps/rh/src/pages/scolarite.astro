@@ -1,0 +1,138 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
+import Layout from '../layouts/RhLayout.astro';
+import Vide from '../components/Vide.astro';
+import Panne from '../components/scolarite/Panne.astro';
+import { direPanne } from '../components/scolarite/lire';
+import { chercherEtudiants, cursus } from '@emela/shared/scolarite';
+import type { Etudiant, Page } from '@emela/shared/scolarite';
+
+// Un nom, un téléphone ne vont pas dans l'adresse : les serveurs la notent, et le poste la garde.
+const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+const cherche = String(envoi?.get('q') ?? '').trim();
+let trouves: Page<Etudiant> | null = null;
+let refus = '';
+if (cherche) {
+  try {
+    trouves = await chercherEtudiants(cherche, Math.max(Number(envoi?.get('page')) || 1, 1));
+  } catch (e) {
+    refus = direPanne(e, 'recherche');
+  }
+}
+const sansNom = trouves?.rows.some((e) => !e.student_name);
+---
+
+<Layout title="Guichet" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Guichet</h1>
+        <p class="sub">Trouvez l’étudiant : son compte s’ouvre avec ce qu’il doit, et ce qu’il a payé.</p>
+      </div>
+    </div>
+    <form class="rh-card bloc recherche" id="recherche" method="POST" role="search">
+      <div class="em-field">
+        <label class="em-field-label" for="q">Matricule, nom ou téléphone</label>
+        <input
+          class="em-input"
+          id="q"
+          name="q"
+          type="search"
+          value={cherche}
+          autocomplete="off"
+          minlength="3"
+          required
+          autofocus={!cherche}
+        />
+      </div>
+      <button class="em-btn em-btn--primary">Chercher</button>
+    </form>
+    <div id="trouves" aria-live="polite">
+      {refus && <Panne refus={refus} />}
+      {
+        trouves && (
+          <section class="rh-card bloc" aria-label="Étudiants trouvés">
+            {trouves.count === 0 ? (
+              <Vide title="Aucun étudiant trouvé" icon="i-search">
+                Beaucoup d’étudiants n’ont pas encore de nom dans la gestion : cherchez par matricule. S’il ne se trouve
+                pas non plus, son inscription n’est pas arrivée : voyez « <a href="/scolarite/a-traiter">À traiter</a>{' '}
+                ».
+              </Vide>
+            ) : (
+              <>
+                <ul class="lignes">
+                  {trouves.rows.map((e) => (
+                    <li data-etudiant={e.student_id}>
+                      <span class="qui">
+                        <b>{e.student_name ?? 'Nom inconnu'}</b>
+                        <small>
+                          {e.student_id} · {cursus(e)}
+                          {e.phone && ` · ${e.phone}`}
+                        </small>
+                      </span>
+                      <a
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        href={`/scolarite/etudiant?matricule=${encodeURIComponent(e.student_id)}`}
+                        aria-label={`Ouvrir le compte : ${e.student_name ?? 'nom inconnu'}, ${e.student_id}`}
+                      >
+                        Ouvrir le compte
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {sansNom && (
+                  <p class="bloc-note">
+                    « Nom inconnu » : la gestion n’a pas encore reçu le nom. Vérifiez sa carte, et cherchez par
+                    matricule.
+                  </p>
+                )}
+                {trouves.pages > 1 && (
+                  <nav class="pages" aria-label="Pages">
+                    {trouves.page > 1 && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        form="recherche"
+                        name="page"
+                        value={trouves.page - 1}
+                      >
+                        Page précédente
+                      </button>
+                    )}
+                    <span>{`Page ${trouves.page} sur ${trouves.pages}, ${trouves.count} étudiants`}</span>
+                    {trouves.page < trouves.pages && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        form="recherche"
+                        name="page"
+                        value={trouves.page + 1}
+                      >
+                        Page suivante
+                      </button>
+                    )}
+                  </nav>
+                )}
+              </>
+            )}
+          </section>
+        )
+      }
+    </div>
+  </main>
+</Layout>
+
+<script>
+  // Sans quitter la page : « Précédent », depuis un compte, n'en redemande pas l'envoi. Sans script, le formulaire part seul.
+  const form = document.querySelector<HTMLFormElement>('#recherche')!;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bouton = form.querySelector('button')!;
+    const rep = await fetch(form.action, { method: 'POST', body: new FormData(form, e.submitter) }).catch(() => null);
+    if (!rep) return window.EmelaEnvoi.afficherRefus(bouton, 'Pas de réponse du serveur. Réessayez.');
+    if (rep.redirected || !rep.ok) return location.reload(); // la session est finie : la page le dit
+    const page = new DOMParser().parseFromString(await rep.text(), 'text/html');
+    window.EmelaEnvoi.effacerRefus(bouton);
+    document.querySelector('#trouves')!.replaceChildren(...page.querySelector('#trouves')!.childNodes);
+  });
+</script>

@@ -1,0 +1,300 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChampsTarif from '../../components/scolarite/ChampsTarif.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { ETAT_TARIF, jour, lireGrille } from '@emela/shared/scolarite';
+import type { Grille, Tarif } from '@emela/shared/scolarite';
+
+let grille: Grille | null = null;
+let refus = '';
+try {
+  grille = await lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url));
+} catch (e) {
+  refus = direPanne(e, 'grille');
+}
+const json = JSON.stringify;
+const annee = grille?.academic_year ?? '';
+const nom = (t: Tarif) => `${t.program_name ?? t.program}, ${t.academic_level || 'tous niveaux'}`;
+const corrige = Boolean(grille?.can_edit);
+---
+
+<Layout title="Grille des prix" page="scolarite-grille">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Grille des prix</h1>
+        <p class="sub">
+          {
+            corrige
+              ? 'Un prix corrigé vaut pour les prochaines inscriptions. Les frais déjà facturés ne bougent pas.'
+              : 'Corriger un prix revient au responsable de la finance.'
+          }
+        </p>
+      </div>
+      {
+        corrige && (
+          <button class="em-btn em-btn--secondary" data-ouvre="preremplir" data-remplis={json({ annee })}>
+            Préremplir une année
+          </button>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      grille && grille.years.length > 0 && (
+        <form class="rh-card bloc recherche" method="GET">
+          <div class="em-field">
+            <label class="em-field-label" for="annee">
+              Année
+            </label>
+            <select class="em-select" id="annee" name="annee">
+              {grille.years.map((a) => (
+                <option value={a} selected={a === annee}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button class="em-btn em-btn--secondary">Voir cette année</button>
+          <a class="em-btn em-btn--ghost" href={`/scolarite/mauvais-prix?annee=${encodeURIComponent(annee)}`}>
+            Frais à un autre prix
+          </a>
+        </form>
+      )
+    }
+    {
+      grille && grille.count === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun prix" icon="i-list">
+            Sans prix, une inscription est refusée, et attend dans « <a href="/scolarite/a-traiter">À traiter</a> ».
+          </Vide>
+        </div>
+      )
+    }
+    {
+      grille && grille.missing_programs.length > 0 && (
+        <section class="rh-card bloc" aria-label="Programmes sans prix">
+          <h2>Sans prix{annee && ` en ${annee}`}</h2>
+          <p class="bloc-note seul">Un étudiant de ces programmes ne peut pas être facturé.</p>
+          <ul class="lignes">
+            {grille.missing_programs.map((p) => (
+              <li>
+                <span class="qui">
+                  <b>{p.program_name}</b>
+                  <small>{p.program}</small>
+                </span>
+                {corrige && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="ajouter_tarif"
+                    data-valeurs={json({ programme: p.program })}
+                    data-remplis={json({ annee })}
+                    data-sujet={p.program_name}
+                    aria-label={`Ajouter un prix : ${p.program_name}`}
+                  >
+                    Ajouter un prix
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      grille?.rows.map((t) => (
+        <section class="rh-card bloc" data-tarif={t.name} aria-label={nom(t)}>
+          <div class="bloc-tete">
+            <div>
+              <h2>{nom(t)}</h2>
+              <p>
+                {annee}, depuis le {jour(t.effective_from)}
+                {t.effective_to && `, jusqu’au ${jour(t.effective_to)}`}
+              </p>
+            </div>
+            <StatusBadge variant={ETAT_TARIF[t.state].variant} sm>
+              {ETAT_TARIF[t.state].label}
+            </StatusBadge>
+          </div>
+          <dl class="chiffres">
+            <div>
+              <dt>Droits d’inscription</dt>
+              <dd class="num">{t.no_registration_fee ? 'Aucun, c’est voulu' : francs(t.registration_fee)}</dd>
+            </div>
+            <div>
+              <dt>Scolarité de l’année</dt>
+              <dd class="num">{francs(t.tuition_fee)}</dd>
+            </div>
+            {t.instalments.map((e) => (
+              <div class="echeance">
+                <dt>Échéance du {jour(e.due_date)}</dt>
+                <dd class="num">{francs(e.amount)}</dd>
+              </div>
+            ))}
+          </dl>
+          {t.schedule_error && <p class="bloc-note">Échéances impossibles : {t.schedule_error}</p>}
+          {t.notes && <p class="bloc-note">{t.notes}</p>}
+          {corrige && (
+            <div class="actions">
+              {!t.is_active && (
+                <button
+                  class="em-btn em-btn--primary"
+                  data-ouvre="activer_tarif"
+                  data-valeurs={json({ tarif: t.name, lu: t.modified })}
+                  data-textes={json({
+                    droits: t.no_registration_fee ? 'aucun' : francs(t.registration_fee),
+                    scolarite: francs(t.tuition_fee),
+                    debut: jour(t.effective_from),
+                  })}
+                  data-sujet={`${nom(t)}, ${annee}`}
+                  aria-label={`Activer : ${nom(t)}`}
+                >
+                  Activer
+                </button>
+              )}
+              <button
+                class="em-btn em-btn--secondary"
+                data-ouvre="corriger_tarif"
+                data-valeurs={json({ tarif: t.name, lu: t.modified })}
+                data-remplis={json({
+                  droits: t.registration_fee || '',
+                  scolarite: t.tuition_fee,
+                  debut: t.effective_from,
+                  fin: t.effective_to ?? '',
+                })}
+                data-coches={t.no_registration_fee ? 'sans_droits' : ''}
+                data-sujet={`${nom(t)}, ${annee}`}
+                aria-label={`Corriger : ${nom(t)}`}
+              >
+                Corriger
+              </button>
+              <button
+                class="em-btn em-btn--ghost"
+                data-ouvre="ajouter_tarif"
+                data-valeurs={json({ programme: t.program })}
+                data-remplis={json({ annee })}
+                data-sujet={t.program_name ?? t.program}
+                aria-label={`Ajouter un autre prix : ${nom(t)}`}
+              >
+                Ajouter un autre prix
+              </button>
+              {Boolean(t.is_active) && (
+                <button
+                  class="em-btn em-btn--ghost"
+                  data-ouvre="retirer_tarif"
+                  data-valeurs={json({ tarif: t.name, lu: t.modified })}
+                  data-sujet={`${nom(t)}, ${annee}`}
+                  aria-label={`Retirer : ${nom(t)}`}
+                >
+                  Retirer
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+      ))
+    }
+    {grille && <Pages {...grille} de="prix" />}
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    corrige && (
+      <>
+        <Tiroir geste="preremplir" titre="Préremplir une année" bouton="Préremplir" route={ROUTE}>
+          <Champ nom="annee" libelle="Année" aide="Comme 2027-2028." />
+          <div class="em-field">
+            <label class="em-field-label" for="p-debut">
+              À partir du
+            </label>
+            <input
+              class="em-input"
+              type="date"
+              id="p-debut"
+              name="debut"
+              data-libelle="la date de début"
+              data-obligatoire
+            />
+          </div>
+          <p class="tiroir-texte">
+            Les montants viennent des paramètres. Chaque ligne naît à activer : rien ne change avant votre relecture.
+          </p>
+        </Tiroir>
+        <Tiroir geste="ajouter_tarif" titre="Ajouter un prix" bouton="Ajouter la ligne" route={ROUTE}>
+          <Champ nom="annee" libelle="Année" aide="Comme 2026-2027." />
+          <Champ nom="niveau" libelle="Niveau" facultatif aide="L1, L2, M1. Vide : tous les niveaux." />
+          <ChampsTarif id="a" />
+          <p class="tiroir-texte">
+            La ligne ne sert pas avant d’être activée. Deux prix du même niveau ne se chevauchent pas : donnez d’abord
+            une date de fin à l’ancien.
+          </p>
+        </Tiroir>
+        <Tiroir geste="corriger_tarif" titre="Corriger un prix" bouton="Corriger le prix" route={ROUTE}>
+          <ChampsTarif id="c" />
+          <p class="tiroir-texte">
+            Les frais déjà facturés gardent leur ancien prix. « Frais à un autre prix » les montre, et les refait.
+          </p>
+          <label class="choix" data-si-refus="PrixAVerifier" hidden>
+            <input type="checkbox" name="vu" />
+            <span>C’est bien le nouveau prix.</span>
+          </label>
+        </Tiroir>
+        <Tiroir geste="activer_tarif" titre="Activer un prix" bouton="Activer ce prix" route={ROUTE}>
+          <dl class="chiffres">
+            <div>
+              <dt>Droits d’inscription</dt>
+              <dd class="num" data-dit="droits" />
+            </div>
+            <div>
+              <dt>Scolarité</dt>
+              <dd class="num" data-dit="scolarite" />
+            </div>
+            <div>
+              <dt>À partir du</dt>
+              <dd class="num" data-dit="debut" />
+            </div>
+          </dl>
+          <p class="tiroir-texte">
+            Chaque inscription qui arrive ensuite se facture à ce prix. L’admission le lit aussi.
+          </p>
+        </Tiroir>
+        <Tiroir geste="retirer_tarif" titre="Retirer un prix" bouton="Retirer ce prix" route={ROUTE} defait>
+          <p class="tiroir-texte">
+            Sans prix, les inscriptions de ce programme sont refusées, et attendent. Les frais déjà facturés ne bougent
+            pas.
+          </p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .seul {
+    margin: 0 0 var(--space-3);
+  }
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-2);
+  }
+  .echeance dt {
+    padding-left: var(--space-4);
+    color: var(--text-secondary);
+  }
+  .echeance dd {
+    font-weight: 400;
+  }
+</style>
