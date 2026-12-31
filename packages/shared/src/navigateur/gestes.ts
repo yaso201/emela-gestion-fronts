@@ -47,6 +47,8 @@ function lireSuite(): void {
   } catch {
     /* stockage refusé */
   }
+  // Un avis à lire : le navigateur ne redescend pas là où l'on était. Il attend la fin du chargement pour le faire.
+  history.scrollRestoration = suite ? 'manual' : 'auto';
   const tete = suite && document.querySelector('main .rh-pagehead, main .hr-pagehead');
   if (!suite || !tete) return;
   const alerte = document.createElement('div');
@@ -70,6 +72,13 @@ function lireSuite(): void {
     }
   alerte.append(corps);
   tete.after(alerte);
+  alerte.tabIndex = -1;
+  const montrer = () => {
+    alerte.scrollIntoView({ block: 'center' });
+    alerte.focus({ preventScroll: true });
+  };
+  if (document.readyState === 'complete') montrer();
+  else window.addEventListener('load', montrer, { once: true });
 }
 lireSuite();
 

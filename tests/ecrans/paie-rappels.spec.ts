@@ -569,6 +569,7 @@ test('[P20] une suspension qui touche un mois déjà validé : l’écran nomme 
   await t.getByRole('button', { name: 'Enregistrer la suspension' }).click();
   await expect(rh.locator('[data-suite]')).toContainText('Novembre 2027 est déjà validé');
   await expect(rh.locator('[data-suite]')).toContainText('demande un rappel');
+  await expect(rh.locator('[data-suite]')).toBeInViewport(); // le geste est parti du bas de la liste
   // Retirée, ces jours sont dus de nouveau : le même mois se redit.
   await rh.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await rh
