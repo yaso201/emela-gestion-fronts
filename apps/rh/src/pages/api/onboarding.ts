@@ -138,11 +138,15 @@ async function creerCompte(lu: any): Promise<Response> {
       }),
     );
   } catch (e) {
-    console.error('[api/onboarding]', e);
-    const denied = e instanceof RefusServeur && e.status === 403;
-    return repondre(
-      { error: denied ? 'Non autorisé pour ce provisioning.' : 'Échec du provisioning.' },
-      denied ? 403 : 400,
-    );
+    // La phrase du serveur dit ce qui manque : l'adresse du dossier, le matricule, un métier qu'on ne peut pas donner.
+    if (e instanceof RefusServeur && e.status < 500) {
+      console.error('[api/onboarding] compte', e.status, e.type);
+      return repondre(
+        { error: `${e.raison || 'Le serveur a refusé.'} Aucun compte n’est ouvert.` },
+        e.status === 403 ? 403 : 400,
+      );
+    }
+    console.error('[api/onboarding] compte', e instanceof Error ? e.message : 'erreur inconnue');
+    return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
   }
 }

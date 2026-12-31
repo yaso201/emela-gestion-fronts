@@ -235,9 +235,15 @@ test('ouvrir un compte : chaque métier dit ce qu’il permet, et la RH ne voit 
   const page = await ouvrir(browser, RH, 'admin', '/onboarding');
   const metiers = page.locator('.ob-metier:visible');
   await expect(metiers).toHaveCount(9);
-  await expect(metiers.filter({ hasText: 'Prépare et émet la paie' })).toContainText('Pas la même personne');
-  await expect(metiers.filter({ hasText: 'Valide et paie' })).toContainText('Pas la même personne');
+  for (const m of ['Payment User', 'Payment Manager'])
+    await expect(metiers.filter({ has: page.locator(`[value="${m}"]`) })).toContainText('Pas la même personne');
   for (const m of await metiers.all()) await expect(m.locator('.ob-permet')).not.toBeEmpty();
+  // Un refus dit ce qui manque, pas « échec ».
+  await page.getByLabel('Nom complet').fill('Rf-g Sans dossier');
+  await page.getByLabel('E-mail (identifiant)').fill('rf-g-sans-dossier@lanem.bj');
+  await page.getByRole('checkbox', { name: /^Comptable/ }).check();
+  await page.getByRole('button', { name: 'Créer le compte' }).click();
+  await expect(page.getByText(/indiquez le matricule.*Aucun compte n’est ouvert/)).toBeVisible();
 
   const rh = await ouvrir(browser, RH, 'gestion', '/onboarding');
   await expect(rh.locator('.ob-metier:visible')).toHaveCount(3);

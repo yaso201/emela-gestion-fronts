@@ -26,7 +26,7 @@ if (embauche)
         : 'Le serveur n’a pas rendu les embauches. Rechargez la page dans un instant.';
   }
 
-// Le serveur tient la vraie liste (`provisioning.py`) : la RH donne les trois premiers, l'administrateur tous.
+// Le serveur tient la vraie liste (`provisioning.py`) : la RH donne les trois premiers, l'administrateur tous. On ne montre à chacun que les siens.
 const METIERS = [
   { role: 'Employee', permet: 'Son espace personnel : ses bulletins, ses congés, ses demandes.' },
   { role: 'HR User', permet: 'Les dossiers, les contrats, les congés. Ne voit pas les bulletins.' },
@@ -95,8 +95,8 @@ const METIERS = [
             <div class="em-field">
               <label class="em-field-label">Ses métiers</label>
               <div class="ob-roles">
-                {METIERS.map(({ role, permet, admin }) => (
-                  <label class="em-check ob-metier" data-roles={admin && 'admin'}>
+                {METIERS.filter(({ admin }) => !admin || getProfiles().includes('admin')).map(({ role, permet }) => (
+                  <label class="em-check ob-metier">
                     <>
                       <input type="checkbox" class="em-check-input ob-role" value={role} />
                       <span>
