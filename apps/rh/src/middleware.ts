@@ -21,7 +21,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/demandes': ['manager', 'gest_rh', 'dir', 'admin'],
   '/contrats': ['gest_rh', 'paie', 'dir', 'admin'],
   '/recrutement': ['manager', 'gest_rh', 'dir', 'admin'],
-  '/separations': ['gest_rh', 'dir', 'admin'],
+  // Les départs : la RH demande, la direction décide, la paie solde.
+  '/separations': ['gest_rh', 'paie', 'dir', 'admin'],
   '/evaluations': ['gest_rh', 'dir', 'admin'],
   '/paie': ['paie', 'finance', 'dir', 'admin'],
   '/paie/controle': ['paie', 'finance', 'dir'],

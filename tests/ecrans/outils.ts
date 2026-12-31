@@ -28,6 +28,7 @@ export type Compte =
   | 'compta2'
   | 'paye'
   | 'retenu'
+  | 'partant'
   | 'collegue'
   | 'drh'
   | 'chefcompta'
@@ -121,6 +122,15 @@ export class Base {
   async supprimer(doctype: string, nom: string): Promise<void> {
     const r = await this.api.delete(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`);
     expect(r.ok(), `suppression ${doctype} : ${r.status()}`).toBeTruthy();
+  }
+
+  /** Dépose un fichier privé, et rend son adresse : le serveur refuse une pièce qu'aucun fichier ne porte. */
+  async deposer(nom: string): Promise<string> {
+    const r = await this.api.post('/api/method/upload_file', {
+      multipart: { is_private: '1', file: { name: nom, mimeType: 'application/pdf', buffer: PDF } },
+    });
+    expect(r.ok(), `dépôt de ${nom} : ${r.status()}`).toBeTruthy();
+    return (await r.json()).message.file_url;
   }
 
   async appeler(methode: string, data: Record<string, unknown> = {}): Promise<any> {

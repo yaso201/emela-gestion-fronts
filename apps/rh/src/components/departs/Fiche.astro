@@ -1,0 +1,434 @@
+---
+import Icon from '../Icon.astro';
+import {
+  direAttentes,
+  direConges,
+  direImpot,
+  direMois,
+  direProtection,
+  direSuiteDepart,
+  ETAT_SOLDE,
+  etatDepart,
+  francs,
+  jourFr,
+  PAYROLL_STATUS,
+} from '@emela/shared/rh-data';
+import type { DepartLu, GesteDepart, PayrollRunStatus } from '@emela/shared/rh-data';
+
+// Un départ, lu en entier : ce qu'il faut savoir avant de décider, son solde, ses documents.
+interface Props {
+  d: DepartLu;
+  noms: Record<string, string>;
+}
+const { d, noms } = Astro.props;
+const json = JSON.stringify;
+const nom = d.employee_name ?? d.employee;
+const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre personne';
+const peut = (g: GesteDepart) => d.allowed_actions.includes(g);
+const vu = json({ depart: d.name, vu: d.modified });
+const lien = (sorte: string) => `/api/separations/piece?${new URLSearchParams({ depart: d.name, sorte })}`;
+const etat = etatDepart(d);
+const vivant = ['Demande', 'Approuve'].includes(d.status);
+const attentes = vivant ? direAttentes(d) : [];
+const protection = vivant ? direProtection(d.protection) : '';
+const total = d.lines.reduce((s, l) => s + (l.amount ?? 0), 0);
+const sujetSolde = `${nom}, ${d.lines.length ? (d.sees_amounts ? `${francs(total)} brut` : 'solde') : 'rien à ajouter au dernier salaire'}`;
+// Le solde déjà saisi se corrige : ses montants reviennent dans le tiroir.
+const remplis = json({
+  source: d.lines[0]?.source ?? '',
+  beneficiaire: d.payee_name ?? '',
+  ...Object.fromEntries(
+    d.lines.flatMap((l) => [
+      [`${l.kind}_montant`, l.amount ?? ''],
+      [`${l.kind}_exonere`, l.exempt_amount || ''],
+      ...(l.kind === 'Autre' ? [['Autre_libelle', l.label]] : []),
+      ...(l.kind === 'Conges' ? [['Conges_jours', l.days || '']] : []),
+    ]),
+  ),
+});
+const coches = d.lines
+  .flatMap((l) => [l.taxable && `${l.kind}_impose`, l.social && `${l.kind}_cotise`])
+  .filter(Boolean);
+const regime = (l: DepartLu['lines'][number]) =>
+  [
+    l.taxable ? (l.exempt_amount ? `imposé au-delà de ${francs(l.exempt_amount)}` : 'imposé') : 'non imposé',
+    l.social ? 'soumis à la CNSS' : 'hors CNSS',
+  ].join(', ');
+const pieceSolde = d.sees_amounts ? d.lines[0]?.name : undefined;
+const DOCUMENTS = [
+  {
+    cle: 'certificat',
+    kind: 'certificate',
+    titre: 'Certificat de travail',
+    fait: d.certificate_on,
+    geste: 'issue_certificate',
+    lisible: true,
+    quand: 'Il se remet au dernier jour.',
+  },
+  {
+    cle: 'recu',
+    kind: 'receipt',
+    titre: 'Reçu pour solde de tout compte',
+    fait: d.receipt_on,
+    geste: 'issue_receipt',
+    lisible: d.sees_amounts,
+    quand: 'Il se fait quand le solde est sur un bulletin émis.',
+  },
+  {
+    cle: 'lettre',
+    kind: 'claim',
+    titre: 'Lettre : sommes à rendre',
+    fait: d.claim_on,
+    geste: 'issue_claim',
+    lisible: d.sees_amounts,
+    quand: '',
+  },
+] as const;
+const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
+---
+
+<section class="rh-card bloc" aria-labelledby="le-depart">
+  <div class="bloc-tete">
+    <h2 id="le-depart">{d.type_label}, dernier jour le {jourFr(d.last_day)}</h2>
+    <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>{etat.label}</span>
+  </div>
+  <p class="mois-suite">{direSuiteDepart(d)}</p>
+  {
+    protection && (
+      <div class="em-alert em-alert--warning avis-depart">
+        <div class="em-alert-body">
+          <div class="em-alert-text">{protection}</div>
+        </div>
+      </div>
+    )
+  }
+  <dl class="fiche">
+    <div><dt>Motif</dt><dd>{d.reason}</dd></div>
+    <div><dt>Demandé par</dt><dd>{qui(d.requested_by)}</dd></div>
+    {
+      d.decided_by && (
+        <div>
+          <dt>{d.status === 'Rejete' ? 'Refusé par' : 'Accordé par'}</dt>
+          <dd>
+            {qui(d.decided_by)}
+            {d.decision_reason && ` : « ${d.decision_reason} »`}
+          </dd>
+        </div>
+      )
+    }
+    {
+      d.cancel_reason && (
+        <div>
+          <dt>Annulation</dt>
+          <dd>
+            « {d.cancel_reason} »{d.cancel_requested_by && `, demandée par ${qui(d.cancel_requested_by)}`}
+          </dd>
+        </div>
+      )
+    }
+  </dl>
+  <p class="mois-liens">
+    {
+      d.document && (
+        <a href={lien('document')} target="_blank" aria-label="Voir la pièce du départ (nouvel onglet)">
+          Voir la pièce du départ
+        </a>
+      )
+    }
+    {
+      d.authorization && (
+        <a href={lien('authorization')} target="_blank" aria-label="Voir l’autorisation (nouvel onglet)">
+          Voir l’autorisation de l’inspection
+        </a>
+      )
+    }
+  </p>
+  <div class="actions">
+    {
+      peut('decide') && (
+        <>
+          <button
+            class="em-btn em-btn--primary"
+            data-ouvre="accorder"
+            data-valeurs={vu}
+            data-sujet={`${nom}, dernier jour le ${jourFr(d.last_day)}`}
+          >
+            Accorder ce départ
+          </button>
+          <button class="em-btn em-btn--secondary" data-ouvre="refuser" data-valeurs={vu} data-sujet={nom}>
+            Refuser
+          </button>
+        </>
+      )
+    }
+    {
+      peut('decide_cancellation') && (
+        <>
+          <button class="em-btn em-btn--primary" data-ouvre="annulation_accorder" data-valeurs={vu} data-sujet={nom}>
+            Annuler ce départ
+          </button>
+          <button class="em-btn em-btn--secondary" data-ouvre="annulation_refuser" data-valeurs={vu} data-sujet={nom}>
+            Le maintenir
+          </button>
+        </>
+      )
+    }
+    {
+      (peut('cancel_request') || peut('request_cancellation')) && (
+        <button class="em-btn em-btn--secondary" data-ouvre="annuler" data-valeurs={vu} data-sujet={nom}>
+          {d.status === 'Demande' ? 'Annuler cette demande' : 'La personne reste : annuler'}
+        </button>
+      )
+    }
+    {
+      peut('reopen_contract') && (
+        <button class="em-btn em-btn--secondary" data-ouvre="reprendre" data-valeurs={vu} data-sujet={nom}>
+          La personne revient
+        </button>
+      )
+    }
+  </div>
+</section>
+
+{
+  vivant && (
+    <section class="rh-card bloc" aria-labelledby="avant">
+      <div class="bloc-tete">
+        <h2 id="avant">{d.closed_on ? 'À savoir' : 'À régler avant son dernier jour'}</h2>
+      </div>
+      <ul class="attentes">
+        <li>{direConges(d)}. Le compteur ne dit pas ce qu’un jour vaut.</li>
+        {attentes.map((a) => (
+          <li>{a}</li>
+        ))}
+        {attentes.length === 0 && !d.closed_on && <li>Rien d’autre ne l’attend.</li>}
+      </ul>
+    </section>
+  )
+}
+
+{
+  d.status === 'Approuve' && (
+    <section class="rh-card bloc" aria-labelledby="solde">
+      <div class="bloc-tete">
+        <h2 id="solde">Solde de tout compte</h2>
+        <span class={`em-badge em-badge--${ETAT_SOLDE[d.settlement_status].variant} em-badge--sm`}>
+          {ETAT_SOLDE[d.settlement_status].label}
+        </span>
+      </div>
+      {d.settlement_reason && (
+        <p class="mois-suite">
+          {d.settlement_status === 'A saisir' ? 'Renvoyé' : 'Remarque'} : « {d.settlement_reason} »
+        </p>
+      )}
+      {d.lines.length > 0 ? (
+        <ul class="lignes">
+          {d.lines.map((l) => (
+            <li>
+              <div class="qui">
+                <b>{l.label}</b>
+                <small>
+                  {l.days > 0 && `${l.days.toLocaleString('fr-FR')} jours, `}
+                  {regime(l)}
+                </small>
+                {l.source && <small>D’après : {l.source}</small>}
+                {l.passed_in && <small>Sur le bulletin de {direMois(l.passed_in)}</small>}
+              </div>
+              {l.amount != null && <span class="combien num">{francs(l.amount)}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p class="mois-suite">
+          {d.settlement_status === 'A saisir'
+            ? 'Rien n’est encore saisi. Le dernier salaire, lui, se calcule tout seul.'
+            : 'Rien ne s’ajoute au dernier salaire.'}
+        </p>
+      )}
+      {d.payee_name && <p class="mois-suite">À verser à {d.payee_name}.</p>}
+      <p class="mois-liens">
+        {pieceSolde && (
+          <a href={lien(pieceSolde)} target="_blank" aria-label="Voir le calcul du solde (nouvel onglet)">
+            Voir le calcul joint
+          </a>
+        )}
+        {d.payee_document && d.sees_amounts && (
+          <a href={lien('payee_document')} target="_blank" aria-label="Voir la pièce du bénéficiaire (nouvel onglet)">
+            Voir la pièce du bénéficiaire
+          </a>
+        )}
+      </p>
+      {d.tax && <p class="bloc-note">{direImpot(d.tax)}</p>}
+      <div class="actions">
+        {peut('approve_settlement') && (
+          <button class="em-btn em-btn--primary" data-ouvre="approuver_solde" data-valeurs={vu} data-sujet={sujetSolde}>
+            Approuver ce solde
+          </button>
+        )}
+        {peut('settle') && (
+          <button
+            class={`em-btn em-btn--${d.settlement_status === 'A saisir' ? 'primary' : 'secondary'}`}
+            data-ouvre="saisir_solde"
+            data-valeurs={vu}
+            data-sujet={nom}
+            data-remplis={remplis}
+            data-coches={[...coches, d.settlement_status === 'Demande' && !d.lines.length && 'rien']
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {d.settlement_status === 'A saisir' ? 'Saisir le solde' : 'Corriger ce solde'}
+          </button>
+        )}
+        {peut('reject_settlement') && (
+          <button
+            class="em-btn em-btn--secondary"
+            data-ouvre="renvoyer_solde"
+            data-valeurs={vu}
+            data-sujet={sujetSolde}
+          >
+            Renvoyer ce solde
+          </button>
+        )}
+        {peut('reopen_settlement') && (
+          <button class="em-btn em-btn--secondary" data-ouvre="rouvrir_solde" data-valeurs={vu} data-sujet={sujetSolde}>
+            Reprendre ce solde
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+{
+  d.slips && d.slips.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="paies">
+      <div class="bloc-tete">
+        <h2 id="paies">Ses dernières paies</h2>
+      </div>
+      <ul class="lignes">
+        {d.slips.map((s) => (
+          <li>
+            <div class="qui">
+              <b>{direMois(s.month)}</b>
+              <small>
+                {PAYROLL_STATUS[s.status as PayrollRunStatus]?.label}
+                {s.date_paiement && `, ${s.date_paiement[0].toLowerCase()}${s.date_paiement.slice(1)}`}
+              </small>
+            </div>
+            <span class="combien num">{francs(s.net)} net</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+{
+  d.owed && d.owed.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="reste">
+      <div class="bloc-tete">
+        <h2 id="reste">Ce que la personne doit encore</h2>
+        <p>{francs(d.owed.reduce((s, o) => s + o.amount, 0))}</p>
+      </div>
+      <ul class="lignes">
+        {d.owed.map((o) => (
+          <li>
+            <div class="qui">
+              <b>{o.what}</b>
+              <small>{o.piece}</small>
+            </div>
+            <span class="combien num">{francs(o.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="bloc-note">
+        {d.slips?.some((s) => !['Generee', 'Transmise ERPNext'].includes(s.status)) || !d.closed_on
+          ? 'La dernière paie en reprend ce qu’elle peut. Le reste, aucune paie ne le reprendra : il se réclame par écrit.'
+          : 'Aucune paie ne le reprendra : il se réclame par écrit. La lettre ci-dessous le dit à la personne.'}
+      </p>
+    </section>
+  )
+}
+
+{
+  d.status === 'Approuve' && (
+    <section class="rh-card bloc" aria-labelledby="documents">
+      <div class="bloc-tete">
+        <h2 id="documents">Documents à remettre</h2>
+      </div>
+      <ul class="lignes">
+        {documents.map((x) => (
+          <li>
+            <div class="qui">
+              <b>{x.titre}</b>
+              <small>{x.fait ? `Fait le ${jourFr(x.fait)}` : peut(x.geste) ? 'Prêt à faire' : x.quand}</small>
+            </div>
+            <div class="etat">
+              {x.fait && x.lisible && (
+                <a
+                  class="em-btn em-btn--secondary em-btn--sm"
+                  href={lien(x.kind)}
+                  target="_blank"
+                  aria-label={`Ouvrir : ${x.titre} (nouvel onglet)`}
+                >
+                  <Icon name="i-download" cls="ico-sm" />
+                  Ouvrir
+                </a>
+              )}
+              {peut(x.geste) && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="imprimer"
+                  data-valeurs={json({ depart: d.name, vu: d.modified, document: x.cle })}
+                  data-sujet={`${x.titre}, ${nom}`}
+                  aria-label={`Faire : ${x.titre}`}
+                >
+                  Faire ce document
+                </button>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+<style>
+  .avis-depart {
+    margin: var(--space-4) 0 0;
+  }
+  .fiche {
+    margin-top: var(--space-4);
+  }
+  .attentes {
+    margin: 0;
+    padding-left: var(--space-5);
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+    max-width: 72ch;
+  }
+</style>
+<style is:global>
+  .fiche {
+    margin: 0;
+  }
+  .fiche div {
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .fiche div:first-child {
+    border-top: 0;
+  }
+  .fiche dt {
+    color: var(--text-secondary);
+  }
+  .fiche dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -252,7 +252,7 @@ test('un mauvais compte se corrige à deux personnes, et son versement s’annul
     employee: retenu,
     kind: 'Pension',
     monthly_amount: 5000,
-    document: '/private/files/acte-essai.pdf',
+    document: await base.deposer('acte-essai.pdf'),
     first_month: '2027-12',
     reason: MOTIF,
     payee_name: BENEFICIAIRE,
@@ -278,6 +278,11 @@ test('un mauvais compte se corrige à deux personnes, et son versement s’annul
   await tiroir.getByLabel('Banque du bénéficiaire').fill('Banque d’essai');
   await tiroir.getByLabel('Numéro de compte').fill('ESSAI-0002');
   await tiroir.getByLabel('Pourquoi ?').fill(MOTIF);
+  await tiroir.getByRole('button', { name: 'Demander cette correction' }).click();
+  await attendreRefus(paie, /Joignez le papier qui porte ce compte/);
+  await tiroir
+    .getByLabel('Papier qui porte ce compte')
+    .setInputFiles({ name: 'releve.pdf', mimeType: 'application/pdf', buffer: PDF });
   await tiroir.getByRole('button', { name: 'Demander cette correction' }).dblclick();
   await expect.poll(async () => (await vivante()).steps.map((e: any) => e.status)).toEqual(['Demande']);
   await expect(paie.locator('[data-suite]')).toContainText('ne versez pas à l’ancien compte');
@@ -296,8 +301,10 @@ test('un mauvais compte se corrige à deux personnes, et son versement s’annul
   const finance = await ouvrir(browser, RH, 'finance', '/paie/retenues');
   const due = finance.locator('[data-versement]', { hasText: BENEFICIAIRE });
   await expect(due).toContainText('ESSAI-0002');
+  await expect(due).toContainText(/Compte changé le .* Avant : .*ESSAI-0001/);
   await due.getByRole('button', { name: /^Noter le versement/ }).click();
   tiroir = finance.getByRole('dialog', { name: 'Noter un versement' });
+  await expect(tiroir).toContainText('ESSAI-0001');
   await tiroir.getByLabel('Référence').fill(`VIR-${PASSAGE}`);
   await tiroir.getByRole('button', { name: 'Noter ce versement' }).click();
   await expect(due).toHaveCount(0);

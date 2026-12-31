@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import {
   affecterPrime,
+  finDeMois,
   getEffetPrime,
   RefusServeur,
   repondre,
@@ -65,6 +66,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       ? { amount_type: 'Pourcentage' as const, percent: valeur }
       : { amount_type: 'Fixe' as const, amount: valeur }),
     ...(entiere ? { paid_whole: 1 as const, whole_reason: motif } : {}),
+    // « Ce mois-là seulement » : elle finit au dernier jour du mois, sans que personne ait à y penser.
+    ...(entiere && lu.unique === true ? { effective_to: finDeMois(lu.depuis) } : {}),
   };
   try {
     const effets = lu.vu === true ? [] : await getEffetPrime(prime);

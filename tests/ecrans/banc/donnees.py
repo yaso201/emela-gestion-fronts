@@ -287,6 +287,21 @@ if not frappe.db.exists("Localized Contract", {"employee": retenu}):
     )
     contrat.status = "Actif"
     contrat.save(ignore_permissions=True)
+# Part et revient à chaque passage de departs.spec.ts.
+partant = salarie("partant", "Partant", 36, responsable=direction)
+frappe.db.set_value("Employee", partant, "salary_mode", "Cash")
+if not frappe.db.exists("Localized Contract", {"employee": partant}):
+    contrat = creer(
+        "Localized Contract",
+        employee=partant,
+        contract_type="CDI",
+        start_date="2026-01-05",
+        base_salary=300000,
+        payroll_profile="Administratif",
+        status="Brouillon",
+    )
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
 if not frappe.db.exists("Prime Group", "Rf-g Encadrement"):
     creer("Prime Group", group_name="Rf-g Encadrement", members=[{"employee": payes["collegue"]}])
 # Les primes posées par paie-primes.spec.ts : une par passage, elles s'empileraient.

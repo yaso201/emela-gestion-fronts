@@ -1,164 +1,252 @@
 ---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
-import { getDirectory } from '@emela/shared/rh-data';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import Fiche from '../components/departs/Fiche.astro';
+import Tiroirs from '../components/departs/Tiroirs.astro';
+import {
+  CONTRACT_TYPE,
+  estRegle,
+  ETAT_SOLDE,
+  etatDepart,
+  getDepart,
+  getDeparts,
+  getNomsComptes,
+  jourFr,
+} from '@emela/shared/rh-data';
+import type { DepartListe, DepartLu, FinDeContrat } from '@emela/shared/rh-data';
 
-// Le back sait simuler une séparation ; il n'en enregistre aucune. La page est donc
-// un simulateur : ni dossiers, ni étapes, ni compteurs.
-const directory = (await getDirectory())
-  .filter((e) => e.status === 'Active')
-  .sort((x, y) => x.employeeName.localeCompare(y.employeeName, 'fr'));
-const choisi = Astro.url.searchParams.get('id');
+// Les départs : la RH demande, la direction décide, la paie solde. La liste, ou un départ (`?depart=`).
+const voulu = Astro.url.searchParams.get('depart');
+const personne = Astro.url.searchParams.get('id');
+let lu: Awaited<ReturnType<typeof getDeparts>> | null = null;
+let d: DepartLu | null = null;
+let refus = '';
+try {
+  if (voulu) d = await getDepart(voulu);
+  else lu = await getDeparts();
+} catch (e) {
+  const status = (e as { status?: number }).status;
+  refus =
+    status === 403
+      ? 'Votre compte n’a pas le droit de lire les départs. Demandez-le à l’administrateur.'
+      : status === 404
+        ? 'Ce départ n’existe pas. Revenez à la liste.'
+        : 'Le serveur n’a pas rendu les départs. Rechargez la page dans un instant.';
+}
+const noms = d
+  ? await getNomsComptes([d.requested_by, d.decided_by, d.cancel_requested_by, d.settlement_requested_by])
+  : {};
+const departs = lu?.departures ?? [];
+const aDecider = departs.filter((x) => x.status === 'Demande' || (x.status === 'Approuve' && x.cancel_requested_by));
+const enCours = departs.filter((x) => !aDecider.includes(x) && !estRegle(x));
+const regles = departs.filter((x) => !aDecider.includes(x) && estRegle(x));
+const groupes: [string, string, DepartListe[]][] = [
+  ['a-decider', 'À décider', aDecider],
+  ['en-cours', 'En cours', enCours],
+];
+const fins: [string, string, FinDeContrat[]][] = [
+  ['finis', 'Contrats finis sans départ enregistré', lu?.ended ?? []],
+  ['bientot', 'Contrats qui finissent dans les trente jours', lu?.ending_soon ?? []],
+];
+const manque = (x: DepartListe) =>
+  x.status !== 'Approuve'
+    ? []
+    : [
+        x.settlement_status !== 'Approuve' && ETAT_SOLDE[x.settlement_status].label.toLowerCase(),
+        x.closed_on && !x.certificate_on && 'certificat à remettre',
+        x.closed_on && x.settlement_status === 'Approuve' && !x.receipt_on && 'reçu à remettre',
+      ].filter(Boolean);
+const json = JSON.stringify;
 ---
 
-<Layout title="Séparations — emela RH" page="separations">
+<Layout title="Départs — emela RH" page="separations">
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Séparations</h1><p class="sub">
-          Simulation d'une fin de contrat : cas protégés, préavis et indemnité estimée. Rien n'est enregistré.
-        </p>
+        {
+          d ? (
+            <>
+              <h1>{d.employee_name ?? d.employee}</h1>
+              <p class="sub">
+                <a href="/separations">Tous les départs</a>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Départs</h1>
+              <p class="sub">
+                Du dernier jour au certificat : démission, fin de contrat, licenciement, retraite, décès.
+              </p>
+            </>
+          )
+        }
       </div>
+      {
+        lu?.can_request && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--primary" data-ouvre="demander" id="nouveau-depart" data-valeurs="{}">
+              <Icon name="i-plus" cls="ico-sm" />
+              Enregistrer un départ
+            </button>
+          </div>
+        )
+      }
     </div>
 
-    <div class="rh-rolebar readonly" data-roles="dir">
-      <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
-      <span>La simulation relève du gestionnaire RH.</span>
-    </div>
+    {
+      refus && (
+        <div class="rh-card">
+          <Vide title="Départs non visibles" icon="i-lock">
+            {refus} {voulu && <a href="/separations">Voir tous les départs</a>}
+          </Vide>
+        </div>
+      )
+    }
+    {d && <Fiche d={d} noms={noms} />}
 
-    <div class="rh-grid-2">
-      <div class="rh-card" data-roles="gest_rh admin">
-        <div class="rh-card-head">
-          <span class="rh-card-title"
-            ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-door"></use></svg>Simuler une
-            séparation</span
-          >
-        </div>
-        <div style="padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-5)">
-          <div class="em-field">
-            <label class="em-field-label" for="sep-emp">Salarié</label>
-            <select class="em-select" id="sep-emp">
-              <option value="">Choisir un salarié…</option>
-              {
-                directory.map((e) => (
-                  <option value={e.id} selected={e.id === choisi}>
-                    {e.employeeName} — {e.id}
-                  </option>
-                ))
-              }
-            </select>
-          </div>
-          <div class="em-field">
-            <label class="em-field-label" for="sep-type">Motif de séparation</label>
-            <select class="em-select" id="sep-type">
-              <option value="demission">Démission</option>
-              <option value="fin_contrat">Fin de contrat à durée déterminée</option>
-              <option value="licenciement">Licenciement</option>
-              <option value="rupture_amiable">Rupture amiable</option>
-            </select>
-          </div>
-          <div>
-            <button class="em-btn em-btn--primary" id="sep-run"
-              ><svg class="ico-sm"><use href="#i-play"></use></svg>Simuler</button
-            >
-          </div>
-          <div id="sep-result" role="status"></div>
-        </div>
-      </div>
+    {
+      lu && (
+        <>
+          {groupes.map(
+            ([id, titre, liste]) =>
+              (liste.length > 0 || id === 'en-cours') && (
+                <section class="rh-card bloc" aria-labelledby={id}>
+                  <div class="bloc-tete">
+                    <h2 id={id}>{titre}</h2>
+                    <span class="em-badge em-badge--neutral em-badge--sm">{liste.length}</span>
+                  </div>
+                  {liste.length === 0 ? (
+                    <Vide title="Aucun départ en cours" icon="i-check">
+                      {lu.can_request
+                        ? 'Quelqu’un s’en va ? Enregistrez son départ avant la paie du mois : elle s’arrêtera au bon jour.'
+                        : 'Les ressources humaines enregistrent les départs.'}
+                    </Vide>
+                  ) : (
+                    <ul class="lignes">
+                      {liste.map((x) => (
+                        <li data-depart={x.name}>
+                          <div class="qui">
+                            <b>
+                              <a href={`/separations?depart=${encodeURIComponent(x.name)}`}>
+                                {x.employee_name ?? x.employee}
+                              </a>
+                            </b>
+                            <small>
+                              {x.type_label}, dernier jour le {jourFr(x.last_day)}
+                            </small>
+                            {manque(x).length > 0 && <small>Il reste : {manque(x).join(', ')}.</small>}
+                            {x.late && (
+                              <small>
+                                Sa fiche aurait dû se clore cette nuit. Si c’est encore écrit demain, dites-le à
+                                l’administrateur.
+                              </small>
+                            )}
+                          </div>
+                          <div class="etat">
+                            <span class={`em-badge em-badge--${etatDepart(x).variant} em-badge--sm`}>
+                              {etatDepart(x).label}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              ),
+          )}
 
-      <div class="rh-card" data-roles="gest_rh dir admin">
-        <div class="rh-card-head">
-          <span class="rh-card-title"
-            ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-doc"></use></svg>Suites d'une
-            séparation</span
-          >
-        </div>
-        <div style="padding:var(--space-6);display:flex;flex-direction:column;gap:var(--space-5)">
-          <p style="font-size:var(--text-sm);color:var(--text-secondary);margin:0">
-            Le certificat de travail, le solde de tout compte et la clôture du dossier se traitent encore hors de cette
-            application.
-          </p>
-          <Bientot icon="i-download">Documents de sortie</Bientot>
-          <Bientot icon="i-check">Finaliser la séparation</Bientot>
-        </div>
-      </div>
-    </div>
+          {fins.map(
+            ([id, titre, liste]) =>
+              liste.length > 0 && (
+                <section class="rh-card bloc" aria-labelledby={id}>
+                  <div class="bloc-tete">
+                    <h2 id={id}>{titre}</h2>
+                    <span class="em-badge em-badge--neutral em-badge--sm">{liste.length}</span>
+                  </div>
+                  <p class="mois-suite">
+                    La paie s’arrête toute seule à cette date. Mais sans départ enregistré, ni congés soldés, ni
+                    certificat. La personne reste ? Prolongez son contrat à la page « Contrats ».
+                  </p>
+                  <ul class="lignes">
+                    {liste.map((c) => (
+                      <li>
+                        <div class="qui">
+                          <b>{c.employee_name}</b>
+                          <small>
+                            {CONTRACT_TYPE[c.contract_type as keyof typeof CONTRACT_TYPE] ?? c.contract_type},{' '}
+                            {id === 'finis' ? 'fini' : 'finit'} le {jourFr(c.end_date)}
+                          </small>
+                        </div>
+                        <div class="etat">
+                          {lu.can_request && (
+                            <button
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              data-ouvre="demander"
+                              data-valeurs={json({ employee: c.employee })}
+                              data-remplis={json({ sorte: 'Fin de contrat', dernier_jour: c.end_date })}
+                              data-sujet={c.employee_name}
+                              aria-label={`Enregistrer le départ de ${c.employee_name}`}
+                            >
+                              Enregistrer ce départ
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ),
+          )}
+
+          {regles.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="regles">
+              <div class="bloc-tete">
+                <h2 id="regles">Réglés</h2>
+                <span class="em-badge em-badge--neutral em-badge--sm">{regles.length}</span>
+              </div>
+              <details class="groupe">
+                <summary>{regles.length > 1 ? `Voir les ${regles.length} départs` : 'Voir ce départ'}</summary>
+                <ul class="lignes">
+                  {regles.map((x) => (
+                    <li>
+                      <div class="qui">
+                        <b>
+                          <a href={`/separations?depart=${encodeURIComponent(x.name)}`}>
+                            {x.employee_name ?? x.employee}
+                          </a>
+                        </b>
+                        <small>
+                          {x.type_label}, dernier jour le {jourFr(x.last_day)}
+                        </small>
+                      </div>
+                      <div class="etat">
+                        <span class={`em-badge em-badge--${etatDepart(x).variant} em-badge--sm`}>
+                          {etatDepart(x).label}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          )}
+        </>
+      )
+    }
   </main>
-
-  <script is:inline>
-    // Simulateur : POST /api/separations/preview (lecture seule, droits gardés par le back).
-    (function () {
-      var $ = function (id) {
-        return document.getElementById(id);
-      };
-      var esc = function (s) {
-        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-        });
-      };
-      var liste = function (valeurs) {
-        if (!valeurs || !valeurs.length) return '';
-        return (
-          '<ul style="margin:var(--space-2) 0 0;padding-left:var(--space-5)"><li>' +
-          valeurs.map(esc).join('</li><li>') +
-          '</li></ul>'
-        );
-      };
-      var encadre = function (ton, icone, titre, corps) {
-        return (
-          '<div class="em-alert em-alert--' +
-          ton +
-          '" style="margin:0"><span class="em-alert-icon"><svg class="ico-sm"><use href="#' +
-          icone +
-          '"/></svg></span><div class="em-alert-body"><div class="em-alert-title">' +
-          titre +
-          '</div><div class="em-alert-text">' +
-          corps +
-          '</div></div></div>'
-        );
-      };
-      // Une réponse ne vaut que pour le salarié et le motif simulés.
-      ['sep-emp', 'sep-type'].forEach(function (id) {
-        $(id).addEventListener('change', function () {
-          $('sep-result').innerHTML = '';
-        });
-      });
-      $('sep-run').addEventListener('click', async function () {
-        var bouton = $('sep-run');
-        $('sep-result').innerHTML = '';
-        if (!$('sep-emp').value) {
-          EmelaEnvoi.afficherRefus(bouton, 'Choisissez un salarié.');
-          return;
-        }
-        var rep = await EmelaEnvoi.envoyer(bouton, '/api/separations/preview', {
-          employee: $('sep-emp').value,
-          separation_type: $('sep-type').value,
-        });
-        if (!rep.ok) return;
-        var d = rep.data;
-        if (d.status === 'blocked') {
-          $('sep-result').innerHTML = encadre(
-            'error',
-            'i-warning',
-            'Cas protégé : séparation impossible en l’état',
-            liste(d.blocking_reasons) + liste(d.alerts),
-          );
-          return;
-        }
-        var indemnite = d.severance_estimate || {};
-        var montant = indemnite.estimated_severance != null ? indemnite.estimated_severance : indemnite.severance;
-        $('sep-result').innerHTML = encadre(
-          'info',
-          'i-shieldcheck',
-          'Estimation',
-          '<div>Préavis : <b>' +
-            esc(d.notice_period_days) +
-            ' jour(s)</b></div><div>Indemnité estimée : <b>' +
-            Math.round(Number(montant) || 0).toLocaleString('fr-FR') +
-            ' F</b></div>' +
-            liste(d.alerts),
-        );
-      });
-    })();
-  </script>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {(d || lu?.can_request) && <Tiroirs demander={Boolean(lu?.can_request)} d={d ?? undefined} />}
 </Layout>
+
+<script is:inline define:vars={{ personne }}>
+  // Venu de la fiche d'une personne : son départ, tout de suite.
+  const bouton = document.getElementById('nouveau-depart');
+  if (personne && bouton) {
+    bouton.dataset.valeurs = JSON.stringify({ employee: personne });
+    bouton.dataset.sujet = personne;
+    window.addEventListener('load', () => bouton.click(), { once: true });
+  }
+</script>

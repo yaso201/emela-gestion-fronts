@@ -37,6 +37,8 @@ export type CompteRendu = {
   /** Depuis G14. */
   arrears?: Signalement[];
   duplicate_primes?: { prime_type: string; target: string; effective_from: string; primes: string[] }[];
+  /** Versées sans compter les jours. `partial` : la personne n'a pas fait tout le mois. */
+  whole_primes?: { employee: string; employee_name: string; label: string; partial: boolean }[];
   previous_month: { payroll_run: string; status: string; gaps: Ecart[] } | null;
 };
 
@@ -245,7 +247,12 @@ export type Prime = {
   whole_reason: string | null;
 };
 export type NouvellePrime = Pick<Prime, 'prime_type' | 'target_type' | 'amount_type' | 'effective_from'> &
-  Partial<Pick<Prime, 'target_employee' | 'target_group' | 'amount' | 'percent' | 'paid_whole' | 'whole_reason'>>;
+  Partial<
+    Pick<
+      Prime,
+      'target_employee' | 'target_group' | 'amount' | 'percent' | 'paid_whole' | 'whole_reason' | 'effective_to'
+    >
+  >;
 
 /** Le premier mois plein qui la verse, « 2027-06 » : le serveur la compte si elle est en vigueur le premier jour payé. */
 export const premierMois = (p: Pick<Prime, 'effective_from'>): string => {

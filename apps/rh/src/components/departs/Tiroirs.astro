@@ -1,0 +1,338 @@
+---
+import ChoixPersonne from '../paie/ChoixPersonne.astro';
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Piece from '../retenues/Piece.astro';
+import PieceEnPlus from './PieceEnPlus.astro';
+import { SORTES_DEPART, SORTES_SOLDE } from '@emela/shared/rh-data';
+import type { DepartLu } from '@emela/shared/rh-data';
+
+// Les gestes d'un départ. `d` : le départ ouvert ; sans lui, la liste, où l'on ne fait que demander.
+interface Props {
+  demander?: boolean;
+  d?: DepartLu;
+}
+const { demander = false, d } = Astro.props;
+const route = '/api/separations/geste';
+const deces = d?.departure_type === 'Deces';
+---
+
+{
+  demander && (
+    <Tiroir
+      geste="demander"
+      titre="Enregistrer un départ"
+      sous="Rien ne change avant l’accord de la direction."
+      bouton="Enregistrer ce départ"
+      route={route}
+    >
+      <div id="depart-choix">
+        <ChoixPersonne libelle="Qui part ?" id="depart-personne" />
+      </div>
+      <input type="hidden" name="employee" />
+      <div class="em-field">
+        <label class="em-field-label" for="depart-sorte">
+          Sorte de départ
+        </label>
+        <select class="em-select" id="depart-sorte" name="sorte" data-libelle="sorte de départ" data-obligatoire>
+          <option value="">Choisir…</option>
+          {Object.entries(SORTES_DEPART).map(([valeur, libelle]) => (
+            <option value={valeur}>{libelle}</option>
+          ))}
+        </select>
+      </div>
+      <Champ
+        nom="dernier_jour"
+        libelle="Dernier jour de travail"
+        sorte="date"
+        aEcrire
+        futur
+        aide="Ce jour-là compte encore dans la paie."
+      />
+      <div id="depart-avant" role="status" />
+      <Champ nom="motif" libelle="Motif" sorte="long" aide="Il reste au dossier." />
+      <Piece
+        libelle="Pièce du départ"
+        aide="La lettre, le contrat, la décision ou l’acte de décès. PDF ou photo, 5 Mo au plus. La direction la lit."
+      />
+      <div id="depart-autorisation" hidden>
+        <PieceEnPlus
+          nom="autorisation"
+          libelle="Autorisation de l’inspection du travail (facultatif)"
+          aide="Obligatoire si la personne représente le personnel."
+        />
+      </div>
+    </Tiroir>
+  )
+}
+
+{
+  d && (
+    <>
+      <Tiroir geste="accorder" titre="Accorder ce départ" bouton="Accorder ce départ" route={route}>
+        <p class="tiroir-texte">
+          Le dernier jour s’écrit au contrat : la paie s’arrête là. La nuit d’après, la fiche se clôt, le compte se
+          ferme, et le campus reprend le badge.
+        </p>
+        <p class="tiroir-texte">Après la première paie émise, ce départ ne s’annule plus.</p>
+        <label class="choix">
+          <input type="checkbox" name="fermer" />
+          <span>
+            <b>Fermer son compte tout de suite</b>
+            Sans attendre le dernier jour : la personne est déconnectée maintenant.
+          </span>
+        </label>
+        <label class="choix">
+          <input type="checkbox" name="prets" />
+          <span>
+            <b>Reprendre tout ce qui reste de ses prêts sur la dernière paie</b>
+            Seulement si le contrat de prêt le dit. Sinon, une seule mensualité part, et le reste se réclame.
+          </span>
+        </label>
+        <Champ nom="motif" libelle="Remarque" sorte="long" facultatif={!d.is_director} aide="Elle reste au dossier." />
+      </Tiroir>
+      <Tiroir geste="refuser" titre="Refuser ce départ" bouton="Refuser ce départ" route={route} defait>
+        <p class="tiroir-texte">La personne reste, et rien ne change.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+
+      <Tiroir
+        geste="saisir_solde"
+        titre="Saisir le solde de tout compte"
+        sous="Une autre personne approuvera ces montants."
+        bouton="Saisir ce solde"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          Le dernier salaire se calcule tout seul : ne l’écrivez pas ici. Écrivez ce qui s’y ajoute, en brut.{' '}
+          <b>Ce logiciel ne calcule aucun de ces montants</b> : ils viennent de votre calcul, que vous joignez.
+        </p>
+        <label class="choix">
+          <input type="checkbox" name="rien" />
+          <span>
+            <b>Rien à ajouter au dernier salaire</b>
+            Les congés ont été pris, et aucune indemnité n’est due.
+          </span>
+        </label>
+        {Object.entries(SORTES_SOLDE).map(([sorte, nom]) => (
+          <fieldset class="somme" data-somme>
+            <legend>{nom}</legend>
+            {d.unknown[sorte as keyof typeof d.unknown] && (
+              <p class="em-field-help">{d.unknown[sorte as keyof typeof d.unknown]}</p>
+            )}
+            <Champ nom={`${sorte}_montant`} libelle="Montant brut, en francs" chiffres facultatif />
+            <div class="somme-suite" data-somme-suite hidden>
+              {sorte === 'Autre' && (
+                <Champ nom="Autre_libelle" libelle="Son nom" aide="Il s’imprime au bulletin et au reçu." />
+              )}
+              {sorte === 'Conges' && <Champ nom="Conges_jours" libelle="Nombre de jours payés" facultatif />}
+              <label class="choix">
+                <input type="checkbox" name={`${sorte}_impose`} data-impose />
+                <span>
+                  <b>Imposé</b>
+                  L’impôt sur les salaires se calcule dessus.
+                </span>
+              </label>
+              <div data-exonere hidden>
+                <Champ
+                  nom={`${sorte}_exonere`}
+                  libelle="Dont part exonérée, en francs"
+                  chiffres
+                  facultatif
+                  aide="Vide : la somme entière est imposée."
+                />
+              </div>
+              <label class="choix">
+                <input type="checkbox" name={`${sorte}_cotise`} />
+                <span>
+                  <b>Soumis à la CNSS</b>
+                  La cotisation se retient dessus.
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        ))}
+        <Champ
+          nom="source"
+          libelle="D’après quoi ces montants sont-ils calculés ?"
+          sorte="long"
+          facultatif
+          aide="La règle suivie, et qui l’a confirmée. Le reçu le dit à la personne. Obligatoire dès qu’il y a une somme."
+        />
+        <Piece
+          libelle={d.lines.length ? 'Votre calcul (déjà joint : ne le joignez que s’il a changé)' : 'Votre calcul'}
+          aide="PDF ou photo, 5 Mo au plus. La personne qui approuve le lit."
+        />
+        {deces && (
+          <>
+            <Champ
+              nom="beneficiaire"
+              libelle="À qui verser"
+              aide="Le nom à écrire sur le chèque. Rien ne part au compte de la personne décédée."
+            />
+            <PieceEnPlus
+              nom="piece_beneficiaire"
+              libelle={d.payee_document ? 'Pièce qui le prouve (déjà jointe)' : 'Pièce qui le prouve'}
+              aide="Le certificat d’héritiers ou la procuration. PDF ou photo, 5 Mo au plus."
+            />
+          </>
+        )}
+      </Tiroir>
+      <Tiroir geste="approuver_solde" titre="Approuver ce solde" bouton="Approuver ce solde" route={route}>
+        <p class="tiroir-texte">
+          Comparez chaque montant au calcul joint, et ce qui est imposé ou soumis à la CNSS. Ils partiront sur la
+          dernière paie, ou sur la première encore ouverte. Après, seule une reprise les corrige.
+        </p>
+        {deces && (
+          <p class="tiroir-texte">
+            <b>Vérifiez le bénéficiaire sur sa pièce</b> : l’argent ira à {d.payee_name}.
+          </p>
+        )}
+      </Tiroir>
+      <Tiroir geste="renvoyer_solde" titre="Renvoyer ce solde" bouton="Renvoyer ce solde" route={route} defait>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="La personne qui l’a saisi le lit." />
+      </Tiroir>
+      <Tiroir geste="rouvrir_solde" titre="Reprendre ce solde" bouton="Reprendre ce solde" route={route} defait>
+        <p class="tiroir-texte">
+          Il était approuvé : la paie le saisira de nouveau, et une autre personne l’approuvera.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+
+      <Tiroir geste="annuler" titre="Annuler ce départ" bouton="Demander l’annulation" route={route} defait>
+        <p class="tiroir-texte">
+          {d.status === 'Demande'
+            ? 'La direction n’a encore rien décidé : le départ s’annule tout de suite.'
+            : 'La direction décide. Ensuite le contrat, la fiche et le compte reviennent ; les congés annulés, eux, se redemandent.'}
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+      <Tiroir geste="annulation_accorder" titre="Garder la personne" bouton="Annuler ce départ" route={route}>
+        <p class="tiroir-texte">
+          Le contrat, la fiche et le compte reviennent comme avant. Les congés annulés se redemandent.
+        </p>
+        <Champ nom="motif" libelle="Remarque" sorte="long" facultatif={!d.is_director} aide="Elle reste au dossier." />
+      </Tiroir>
+      <Tiroir geste="annulation_refuser" titre="Maintenir le départ" bouton="Maintenir ce départ" route={route} defait>
+        <p class="tiroir-texte">Le départ tient, au même jour.</p>
+      </Tiroir>
+      <Tiroir geste="reprendre" titre="La personne revient" bouton="Ouvrir un contrat neuf" route={route}>
+        <p class="tiroir-texte">
+          Son départ est déjà payé : il ne s’efface pas. Un contrat neuf s’ouvre, en brouillon, aux conditions de
+          l’ancien. Une autre personne le relit et le signe : c’est alors que sa fiche et son compte reviennent.
+        </p>
+        <Champ nom="debut" libelle="Premier jour du nouveau contrat" sorte="date" aEcrire futur />
+      </Tiroir>
+      <Tiroir geste="imprimer" titre="Faire ce document" bouton="Faire ce document" route={route}>
+        <p class="tiroir-texte">
+          Il se fait une seule fois, à votre nom et à la date d’aujourd’hui. Il porte un code qui permet de le vérifier.
+          <b>Relisez le départ et le solde avant</b> : ensuite, il ne change plus.
+        </p>
+      </Tiroir>
+    </>
+  )
+}
+
+<script>
+  const demande = document.getElementById('t-demander');
+  if (demande) {
+    const un = <T extends HTMLElement>(s: string) => demande.querySelector<T>(s)!;
+    const [qui, jour] = [un<HTMLInputElement>('[name="employee"]'), un<HTMLInputElement>('[name="dernier_jour"]')];
+    const [sorte, avis] = [un<HTMLSelectElement>('[name="sorte"]'), un('#depart-avant')];
+    let tour = 0;
+    /** Ce que ce départ rencontrerait : une aide, qui se tait si le serveur ne répond pas. */
+    const lire = async () => {
+      const ici = ++tour;
+      avis.replaceChildren();
+      if (!qui.value) return;
+      const rep = await fetch('/api/separations/avant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ employee: qui.value, dernier_jour: jour.value }),
+      }).catch(() => null);
+      const lu = await rep?.json().catch(() => null);
+      if (ici !== tour || !lu?.lignes) return;
+      const liste = document.createElement('ul');
+      liste.className = 'avant';
+      liste.append(...lu.lignes.map((l: string) => Object.assign(document.createElement('li'), { textContent: l })));
+      avis.append(liste);
+    };
+    const regler = () => (un('#depart-autorisation').hidden = sorte.value !== 'Licenciement');
+    demande.addEventListener('ouvert', () => {
+      const personne = un<HTMLInputElement>('#depart-personne');
+      const connue = Boolean(qui.value);
+      un('#depart-choix').hidden = connue;
+      if (!connue) {
+        personne.value = '';
+        personne.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      regler();
+      void lire();
+    });
+    demande.addEventListener('choisi', (e) => {
+      qui.value = (e as CustomEvent).detail.employee;
+      void lire();
+    });
+    demande.addEventListener('efface', () => {
+      if (un('#depart-choix').hidden) return;
+      qui.value = '';
+      void lire();
+    });
+    jour.addEventListener('change', () => void lire());
+    sorte.addEventListener('change', regler);
+  }
+
+  const solde = document.getElementById('t-saisir_solde');
+  if (solde) {
+    /** Une somme écrite montre ce qu'il faut en dire ; vide, elle ne demande rien. */
+    const regler = () =>
+      solde.querySelectorAll<HTMLElement>('[data-somme]').forEach((bloc) => {
+        const montant = bloc.querySelector<HTMLInputElement>('[name$="_montant"]')!;
+        const suite = bloc.querySelector<HTMLElement>('[data-somme-suite]')!;
+        const exonere = bloc.querySelector<HTMLElement>('[data-exonere]')!;
+        suite.hidden = !montant.value.trim();
+        suite.querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.disabled = suite.hidden));
+        exonere.hidden = suite.hidden || !bloc.querySelector<HTMLInputElement>('[data-impose]')!.checked;
+        exonere.querySelector('input')!.disabled = exonere.hidden;
+      });
+    solde.addEventListener('input', regler);
+    solde.addEventListener('ouvert', regler);
+  }
+</script>
+
+<style is:global>
+  .somme {
+    border: 0;
+    border-top: 1px solid var(--border-subtle);
+    margin: 0;
+    padding: var(--space-4) 0 0;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-3);
+  }
+  .somme legend {
+    float: left;
+    width: 100%;
+    font-weight: 600;
+    padding: 0;
+  }
+  .somme p {
+    margin: 0;
+  }
+  .somme-suite {
+    display: grid;
+    gap: var(--space-3);
+  }
+  .somme-suite[hidden] {
+    display: none;
+  }
+  .avant {
+    margin: 0;
+    padding: var(--space-4) var(--space-5) var(--space-4) var(--space-7);
+    background: var(--ink-50);
+    border-radius: var(--radius-md);
+    font-size: var(--text-sm);
+    display: grid;
+    gap: var(--space-2);
+  }
+</style>
