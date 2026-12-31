@@ -155,7 +155,7 @@ const json = JSON.stringify;
                     Retirer
                   </button>
                 )}
-                {validee && exercice.can_approve && !exercice.closed && (
+                {validee && exercice.can_approve && !piece.approved_by_me && !exercice.closed && (
                   <button
                     class="em-btn em-btn--ghost"
                     data-ouvre="annuler_exercice"
