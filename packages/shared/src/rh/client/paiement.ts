@@ -9,6 +9,7 @@ import { method, writeMethod } from './frappe';
 
 const PAIEMENT = 'benin_hr.api.payroll_payment';
 const PIECES = 'benin_hr.api.payment_documents';
+const VACATAIRES = 'benin_hr.api.vacation_payment';
 
 export type ModePaiement = 'Bank' | 'Cheque' | 'Cash' | 'Mobile Money';
 type Coordonnees = {
@@ -78,7 +79,8 @@ export type AcompteAVerser = Coordonnees & {
   repayment_year: string;
 };
 export type PropositionCheques = {
-  fingerprint: string | null;
+  /** Une chaîne pour la paie ; pour des notes, une empreinte par note. */
+  fingerprint: string | Record<string, string> | null;
   count: number;
   total: number;
   /** Vide : aucun chèque n'est connu sur ce compte, la personne donne le premier numéro. */
@@ -113,8 +115,11 @@ export type Carnet = {
   }[];
 };
 /** Ce que le chèque paie : les bulletins d'une campagne, ou des acomptes. */
-export type CibleCheques = { campagne: string } | { acomptes: string[] };
-const cible = (c: CibleCheques) => ('campagne' in c ? { payroll_run: c.campagne } : { acomptes: c.acomptes });
+/** Les notes des vacataires passent par le même carnet que la paie : le serveur les reconnaît à ce mot. */
+const NOTE = 'Facture Externe';
+export type CibleCheques = { campagne: string } | { acomptes: string[] } | { vacataires: true };
+const cible = (c: CibleCheques) =>
+  'campagne' in c ? { payroll_run: c.campagne } : 'acomptes' in c ? { acomptes: c.acomptes } : { piece_type: NOTE };
 
 export const getNets = (campagne: string): Promise<Nets> =>
   writeMethod(`${PAIEMENT}.get_net_payment_list`, { payroll_run: campagne });
@@ -146,6 +151,7 @@ export const getTableurNets = (campagne: string): Promise<Document> =>
 export type Motive = { number: string; reason: string };
 /** Ce que l'écran envoie. Chaque geste n'en prend que sa part. */
 export type CorpsPaiement = {
+  geste?: string;
   campagne?: string;
   acomptes?: string[];
   mode?: string;
@@ -172,6 +178,10 @@ export type CorpsPaiement = {
   cheques?: { piece: string; number: string }[];
   sautes?: Motive[];
   carnets?: Motive[];
+  /** `vacataires` : ces paiements sont des notes, pas des salaires. */
+  pour?: string;
+  notes?: string[];
+  note?: string;
 };
 export type ReponsePaiement = {
   status: string;
@@ -182,6 +192,8 @@ export type ReponsePaiement = {
   count?: number;
   payroll_slips?: number;
   acomptes?: number;
+  /** Le bulletin, l'acompte ou la note que le chèque annulé payait. */
+  piece?: string;
 };
 
 /** Un geste de l'écran → la fonction du serveur, et ce qu'il doit porter pour partir. */
@@ -220,6 +232,7 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
       payment_date: c.date,
       skipped: c.sautes,
       new_books: c.carnets,
+      piece_type: c.pour === 'vacataires' ? NOTE : undefined,
     }),
   ],
   gacher: [
@@ -270,6 +283,27 @@ const GESTES: Record<string, [string, (keyof CorpsPaiement)[], (c: CorpsPaiement
     `${PAIEMENT}.release_slip_payment`,
     ['campagne', 'bulletin', 'ecriture', 'motif'],
     (c) => ({ payroll_slip: c.bulletin, reason: c.motif, rejection_date: c.date, expected_entry: c.ecriture ?? '' }),
+  ],
+  // Les vacataires : une note, une personne, une facture.
+  remettre_note: [
+    `${VACATAIRES}.record_note_cash`,
+    ['note', 'empreinte'],
+    (c) => ({ note: c.note, fingerprint: c.empreinte, payment_date: c.date }),
+  ],
+  preparer_notes: [
+    `${VACATAIRES}.prepare_note_order`,
+    ['notes', 'empreinte'],
+    (c) => ({ notes: c.notes, fingerprint: c.empreinte, order_date: c.date, operator: c.operateur }),
+  ],
+  annuler_note: [
+    `${VACATAIRES}.cancel_note_payment`,
+    ['ecriture', 'motif'],
+    (c) => ({ journal_entry: c.ecriture, reason: c.motif, on_statement: c.releve ? 1 : 0 }),
+  ],
+  rejeter_note: [
+    `${VACATAIRES}.release_note_payment`,
+    ['note', 'ecriture', 'motif'],
+    (c) => ({ note: c.note, expected_entry: c.ecriture ?? '', reason: c.motif, rejection_date: c.date }),
   ],
 };
 /** Un bulletin ou un chèque se défait par son nom, et ce nom survit au paiement : rejeté puis repayé, ou rendu puis resservi,

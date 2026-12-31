@@ -92,15 +92,19 @@ export const getBulletins = async (campagne: string): Promise<LigneBulletin[]> =
 /** Ce que la personne a sous les yeux : statut, date de la génération, nombre de bulletins. Un geste le porte ; s'il a changé, il ne part pas. */
 export const repereDuMois = (c: Campagne): string => [c.status, c.last_generation?.at ?? '', c.slips_count].join('|');
 
-async function aUnRole(...roles: string[]): Promise<boolean> {
+/** Les rôles de la personne connectée. Illisibles, elle n'en a aucun : l'écran ne montre alors aucun bouton. */
+export async function getMesRoles(): Promise<string[]> {
   try {
     const uid = await method<string>('frappe.auth.get_logged_user');
-    const siens = await method<string[]>('frappe.core.doctype.user.user.get_roles', { uid });
-    return roles.some((r) => siens.includes(r));
+    return await method<string[]>('frappe.core.doctype.user.user.get_roles', { uid });
   } catch {
-    return false;
+    return [];
   }
 }
+const aUnRole = async (...roles: string[]): Promise<boolean> => {
+  const siens = await getMesRoles();
+  return roles.some((r) => siens.includes(r));
+};
 
 /** La personne qui paie : elle seule écrit un paiement. Le serveur le vérifie à chaque geste. */
 export const estPayeur = (): Promise<boolean> => aUnRole('Payment Manager');

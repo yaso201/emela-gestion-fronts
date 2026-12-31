@@ -5,6 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import './connexion.test.mjs'; // joués par la même commande
 import './dehors.test.mjs'; // joué par la même commande
 import { analyser, inventorier } from './succes-sinceres.mjs';
 

@@ -4,6 +4,7 @@ import {
   deMois,
   demandeATort,
   demanderRappel,
+  direARevoir,
   deposerPiece,
   direMontantRappel,
   direProposition,
@@ -139,8 +140,10 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     try {
       if (geste === 'rejeter') {
-        await rejeterRappel(rappel, motif);
-        return repondre({ dit: 'Rappel rejeté' });
+        const { to_review = [] } = await rejeterRappel(rappel, motif);
+        // Le rejet est fait : une relecture qui manque n'en fait pas un échec.
+        const connus = to_review.length ? await getRappels().catch(() => []) : [];
+        return repondre({ dit: 'Rappel rejeté', suite: direARevoir(to_review, connus) });
       }
       const { amount } = await approuverRappel(rappel, lue, motif || undefined);
       return repondre({ dit: `Rappel approuvé : ${direMontantRappel(amount)}, au prochain bulletin généré` });

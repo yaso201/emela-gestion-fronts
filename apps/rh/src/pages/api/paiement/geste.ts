@@ -2,11 +2,14 @@ import type { APIRoute } from 'astro';
 import {
   direFaitPaiement,
   direRefusPaiement,
+  direSuite,
   estPayeur,
   faireGestePaiement,
   gestePaiementComplet,
   getOrdres,
+  getOrdresVacataires,
   paiementRemplace,
+  refusPayeur,
   RefusServeur,
   repondre,
   SANS_CONFIRMATION,
@@ -17,7 +20,7 @@ export const prerender = false;
 
 const TEXTES = [
   'campagne', 'mode', 'banque', 'empreinte', 'date', 'reference', 'frais', 'motif', 'ordre', 'operateur', 'ecriture',
-  'bulletin', 'cheque', 'statut', 'numero', 'carnet', 'cas',
+  'bulletin', 'cheque', 'statut', 'numero', 'carnet', 'cas', 'note', 'pour',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const liste = (v: unknown): any[] => (Array.isArray(v) ? v : []);
@@ -48,6 +51,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   corps.malgre = lu?.malgre === true;
   corps.releve = lu?.releve === true;
   corps.acomptes = liste(lu?.acomptes).map(texte).filter(Boolean);
+  corps.notes = liste(lu?.notes).map(texte).filter(Boolean);
   corps.cheques = liste(lu?.cheques).map((c) => ({ piece: texte(c?.piece), number: texte(c?.number) }));
   corps.sautes = [];
   corps.carnets = [];
@@ -73,7 +77,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
   try {
     // Le droit d'abord : la relecture qui suit répondrait à sa place.
-    if (!(await estPayeur())) return repondre({ error: 'Ce geste revient à la personne qui paie.' }, 403);
+    if (!(await estPayeur()))
+      return repondre({ error: refusPayeur(lu.geste, 'Ce geste revient à la personne qui paie.') }, 403);
     if (await paiementRemplace(lu.geste, corps))
       return repondre(
         {
@@ -90,16 +95,26 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       corps.ordre = ordres?.find((o) => o.journal_entry === corps.ecriture)?.transfer_order;
       if (!ordres) corps.campagne = undefined; // on ne sait pas : le message le dira
     }
+    if (lu.geste === 'annuler_note')
+      corps.ordre = (await getOrdresVacataires()).find((o) => o.journal_entry === corps.ecriture)?.transfer_order;
     const rep = await faireGestePaiement(lu.geste, corps);
     // Déjà payé : le serveur rend une liste. Une seule écriture : c'est elle qu'on annulerait.
     const ecriture = rep.journal_entry ?? (rep.journal_entries?.length === 1 ? rep.journal_entries[0] : undefined);
-    return repondre({ dit: direFaitPaiement(lu.geste, rep, corps), ecriture, statut: rep.status });
+    // L'annonce s'efface en trois secondes : ce qui décide de remettre des billets ou non reste en tête de la page.
+    const suite = direSuite(lu.geste, rep, corps);
+    return repondre({
+      dit: suite ? undefined : direFaitPaiement(lu.geste, rep, corps),
+      suite,
+      ecriture,
+      statut: rep.status,
+    });
   } catch (e) {
     if (e instanceof RefusServeur && e.status < 500) {
       console.error('[api/paiement/geste]', lu.geste, e.message, e.type);
-      return repondre(direRefusPaiement(e), e.status === 403 ? 403 : 400);
+      return repondre(direRefusPaiement(e, lu.geste), e.status === 403 ? 403 : 400);
     }
     console.error('[api/paiement/geste]', lu.geste, e instanceof Error ? e.message : 'erreur inconnue');
-    return repondre({ error: SANS_CONFIRMATION, recharger: true }, 502);
+    const debut = lu.geste === 'remettre_note' ? 'Ne remettez pas d’argent avant d’avoir vérifié. ' : '';
+    return repondre({ error: debut + SANS_CONFIRMATION, recharger: true }, 502);
   }
 };

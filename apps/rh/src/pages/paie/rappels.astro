@@ -104,7 +104,7 @@ const ici = moisCourant();
           const liste = (
             <ul class="lignes">
               {b.lignes.map((r) => (
-                <li data-rappel={r.name}>
+                <li data-rappel={r.name} id={`rappel-${r.name}`}>
                   <div class="qui">
                     <b>{nom(r)}</b>
                     <small>

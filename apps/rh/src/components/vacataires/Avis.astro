@@ -1,0 +1,31 @@
+---
+import type { Avis } from '@emela/shared/rh-data';
+// Ce que le serveur signale sans rien empêcher. À côté du geste, et avant lui.
+interface Props {
+  avis: Avis[];
+  /** Ce que la personne risque de croire refusé. */
+  titre?: string;
+}
+const { avis, titre = 'À vérifier avant de continuer. Ce n’est pas un refus.' } = Astro.props;
+const textes = [...new Set(avis.map((a) => a.text))];
+---
+
+{
+  textes.length > 0 && (
+    <div class="em-alert em-alert--warning avis" data-avis={avis.map((a) => a.code).join(' ')}>
+      <div class="em-alert-body">
+        <div class="em-alert-title">{titre}</div>
+        {textes.map((t) => (
+          <div class="em-alert-text">{t}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+<style>
+  .avis {
+    margin: 0 0 var(--space-4);
+    flex: 1 1 100%;
+  }
+</style>

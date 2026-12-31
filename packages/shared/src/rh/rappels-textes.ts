@@ -2,7 +2,7 @@
    @emela/shared — Ce que l'écran des rappels dit aux personnes.
    ============================================================ */
 import { RefusServeur } from '../erreurs';
-import type { Proposition, Rappel, StatutRappel } from './client/rappels';
+import type { ARevoir, Proposition, Rappel, StatutRappel } from './client/rappels';
 import { nomDuMois } from './mois';
 import { DERNIERE_PAIE } from './paie-textes';
 import type { RefusDit, Texte } from './paie-textes';
@@ -37,6 +37,27 @@ export const PROPOSITIONS: Record<string, { texte?: string; formulaire: boolean 
     formulaire: false,
   },
 };
+/** Après un rejet, ou rien : les rappels du même mois que le serveur dit à revoir, et où ils sont dans la page. */
+export function direARevoir(liste: ARevoir[], connus: Rappel[]) {
+  if (!liste.length) return undefined;
+  return {
+    texte: 'D’autres rappels du même mois ne tiennent plus depuis ce rejet. Relisez-les.',
+    lignes: liste.map((r) => {
+      const verse = r.status === 'Solde' || connus.find((c) => c.name === r.name)?.passed_amount;
+      const calcul =
+        r.proposed_now === null
+          ? 'le calcul ne sait plus dire combien'
+          : r.proposed_now
+            ? `le calcul dit maintenant ${direMontantRappel(r.proposed_now)}`
+            : 'le calcul dit maintenant qu’il ne reste rien';
+      return {
+        texte: `${direMontantRappel(r.amount)} : ${calcul}. ${verse ? 'Déjà passé en paie : il se corrige par un autre rappel.' : 'S’il est faux, rejetez-le aussi.'}`,
+        vers: `#rappel-${r.name}`,
+      };
+    }),
+  };
+}
+
 /** Un rappel demandé ou approuvé, dont rien n'est encore passé, dans l'autre sens que le calcul : c'est lui qui se
  *  trompe. On le rejette, on n'en ajoute pas : l'argent partirait pour rien. */
 export const demandeATort = (p: Proposition, connus: Rappel[]): boolean =>

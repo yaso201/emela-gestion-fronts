@@ -1,29 +1,23 @@
 import type { APIRoute } from 'astro';
-import { transmettreFacture } from '@emela/shared/rh-data';
+import { repondre, repondreRefus, transmettreFacture } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
-/** Transmission d'une facture « A transmettre » vers UF (DEC-38). Le back crée
- *  la Purchase Invoice en BROUILLON et s'arrête (STOP avant paiement) ; en cas
- *  d'échec/UF indisponible il renvoie ok:false et la facture reste rejouable —
- *  on relaie tel quel pour que l'UI affiche la dégradation propre. */
+/** Transmettre une facture à la comptabilité (DEC-38) : un brouillon, que la finance valide. */
 export const POST: APIRoute = async ({ request }) => {
-  let body: any;
+  const body = await request.json().catch(() => null);
+  if (!body?.name) return repondre({ error: 'Requête invalide.' }, 400);
   try {
-    body = await request.json();
-  } catch {
-    return json({ error: 'Corps de requête invalide.' }, 400);
-  }
-  if (!body?.name) return json({ error: 'name est requis.' }, 400);
-  try {
-    const res = await transmettreFacture(String(body.name));
-    return json(res, 200);
+    const rep = await transmettreFacture(String(body.name));
+    if (!rep.ok)
+      return repondre(
+        { error: rep.reason || 'La comptabilité n’a pas pris la facture : elle reste à transmettre.' },
+        400,
+      );
+    return repondre({
+      dit: `Transmise à la comptabilité${rep.purchase_invoice ? ` : facture ${rep.purchase_invoice}, en brouillon` : ''}`,
+    });
   } catch (e) {
-    console.error('[api/factures/transmission]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de la transmission.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/factures/transmission', 'La facture n’a pas été transmise.');
   }
 };
-
-const json = (data: unknown, status: number) =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });

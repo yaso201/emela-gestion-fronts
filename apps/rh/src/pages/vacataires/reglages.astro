@@ -1,0 +1,300 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChampDate from '../../components/vacataires/Date.astro';
+import Liste from '../../components/vacataires/Liste.astro';
+import { jourCourant } from '../../components/paiement/jour';
+import {
+  francs,
+  getFilieres,
+  getMandats,
+  getMesRoles,
+  getNomsComptes,
+  getPersonnesAvecCompte,
+  getReglagesTypes,
+  getTarifs,
+  jourFr,
+  nomFiliere,
+} from '@emela/shared/rh-data';
+import type { Mandat, Tarif, TypeSeance } from '@emela/shared/rh-data';
+
+// Ce que tient la direction RH : combien vaut une heure, ce que paie chaque type de séance, qui certifie quoi.
+let tarifs: Tarif[] = [];
+let types: TypeSeance[] = [];
+let mandats: Mandat[] = [];
+let filieres: [string, string][] = [];
+let personnes: [string, string][] = [];
+let noms: Record<string, string> = {};
+let regle = false;
+let panne = false;
+try {
+  const roles = await getMesRoles();
+  regle = roles.includes('HR Manager');
+  [tarifs, types, mandats] = await Promise.all([getTarifs(), getReglagesTypes(), getMandats()]);
+  if (regle) {
+    const [f, p] = await Promise.all([getFilieres(), getPersonnesAvecCompte()]);
+    filieres = f.map((x) => [x.name, x.department_name]);
+    personnes = p.map((x) => [x.user_id, `${x.employee_name} (${x.user_id})`]);
+    noms = Object.fromEntries(p.map((x) => [x.user_id, x.employee_name]));
+  }
+  noms = { ...(await getNomsComptes(mandats.map((m) => m.person))), ...noms };
+} catch {
+  panne = true;
+}
+const jour = jourCourant();
+const json = JSON.stringify;
+const meme = (t: Tarif) => `${t.session_kind}|${t.grade.trim().toLowerCase()}`;
+/** Le serveur prend, pour une séance, le dernier tarif posé avant elle : la liste arrive du plus récent au plus ancien. */
+const courants = new Set(
+  tarifs
+    .filter((t) => t.effective_from <= jour)
+    .filter((t, i, tous) => tous.findIndex((x) => meme(x) === meme(t)) === i)
+    .map((t) => t.name),
+);
+const etatTarif = (t: Tarif) =>
+  t.effective_from > jour
+    ? { variant: 'info', label: 'À venir' }
+    : courants.has(t.name)
+      ? { variant: 'success', label: 'En vigueur' }
+      : { variant: 'neutral', label: 'Remplacé' };
+const etatMandat = (m: Mandat) =>
+  m.from_date > jour
+    ? { variant: 'info', label: 'À venir' }
+    : m.to_date && m.to_date < jour
+      ? { variant: 'neutral', label: 'Fini' }
+      : { variant: 'success', label: 'En cours' };
+const NATURES: [string, string][] = [
+  ['CM', 'CM'],
+  ['TD', 'TD'],
+  ['TP', 'TP'],
+];
+const vides = types.filter((t) => !t.session_kind);
+const ROUTE = '/api/vacataires/geste';
+---
+
+<Layout title="Réglages des vacataires — emela RH" page="vacataires-reglages">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Réglages des vacataires</h1>
+        <p class="sub">Tenus par la direction RH. Ce qui a servi ne change plus : on ajoute, à partir d’une date.</p>
+      </div>
+    </div>
+    {!regle && !panne && <p class="bloc-note entete">Changer ces réglages revient à la direction RH.</p>}
+    {
+      panne ? (
+        <div class="rh-card">
+          <Vide title="Réglages indisponibles" icon="i-warning">
+            Le serveur n’a pas répondu. Rechargez la page dans un instant.
+          </Vide>
+        </div>
+      ) : (
+        <>
+          <section class="rh-card bloc" aria-labelledby="tarifs-titre" data-tarifs>
+            <div class="bloc-tete">
+              <h2 id="tarifs-titre">Tarifs de l’heure</h2>
+              {regle && (
+                <button class="em-btn em-btn--secondary em-btn--sm" data-ouvre="poser_tarif">
+                  <Icon name="i-plus" cls="ico-sm" />
+                  Nouveau tarif
+                </button>
+              )}
+            </div>
+            {tarifs.length === 0 && (
+              <p class="bloc-note">Aucun tarif : aucune heure de vacataire ne peut être certifiée.</p>
+            )}
+            <ul class="lignes">
+              {tarifs.map((t) => {
+                const etat = etatTarif(t);
+                return (
+                  <li data-tarif={t.name}>
+                    <span class="qui">
+                      <b>
+                        {t.session_kind}, {t.grade}
+                      </b>
+                      <small>À partir du {jourFr(t.effective_from)}</small>
+                    </span>
+                    <span class="combien num">{francs(t.hourly_rate)} l’heure</span>
+                    <span class="etat">
+                      <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>
+                        <span class="em-badge-dot" />
+                        {etat.label}
+                      </span>
+                      {regle && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="retirer_tarif"
+                          data-valeurs={json({ nom: t.name, lu: t.modified })}
+                          data-sujet={`${t.session_kind}, ${t.grade}, ${francs(t.hourly_rate)} à partir du ${jourFr(t.effective_from)}`}
+                          aria-label={`Retirer le tarif ${t.session_kind}, ${t.grade}, du ${jourFr(t.effective_from)}`}
+                        >
+                          Retirer
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section class="rh-card bloc" aria-labelledby="types-titre" data-types>
+            <div class="bloc-tete">
+              <h2 id="types-titre">Types de séance</h2>
+              {vides.length > 0 && <span class="em-badge em-badge--warning">{vides.length} à compléter</span>}
+            </div>
+            <ul class="lignes">
+              {[...vides, ...types.filter((t) => t.session_kind)].map((t) => (
+                <li data-type={t.course_type}>
+                  <span class="qui">
+                    <b>{t.course_type}</b>
+                    <small>
+                      {t.session_kind
+                        ? `Payé comme un ${t.session_kind}`
+                        : 'Aucune heure de ce type ne passe, tant qu’on ne sait pas s’il se paie comme un CM, un TD ou un TP.'}
+                    </small>
+                  </span>
+                  {regle && (
+                    <span class="etat">
+                      <button
+                        class={`em-btn em-btn--${t.session_kind ? 'ghost' : 'secondary'} em-btn--sm`}
+                        data-ouvre="regler_type"
+                        data-valeurs={json({ type: t.course_type, lu: t.modified })}
+                        data-remplis={json({ nature: t.session_kind })}
+                        data-sujet={`Séances « ${t.course_type} »`}
+                        aria-label={`${t.session_kind ? 'Changer' : 'Choisir'} : ${t.course_type}`}
+                      >
+                        {t.session_kind ? 'Changer' : 'Choisir'}
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="rh-card bloc" aria-labelledby="responsables-titre" data-responsables>
+            <div class="bloc-tete">
+              <h2 id="responsables-titre">Responsables de filière</h2>
+              {regle && (
+                <button class="em-btn em-btn--secondary em-btn--sm" data-ouvre="nommer">
+                  <Icon name="i-plus" cls="ico-sm" />
+                  Nommer un responsable
+                </button>
+              )}
+            </div>
+            <p class="bloc-note en-tete">
+              Le responsable certifie les heures de sa filière, dans son espace personnel, à « Heures de vacation ». Il
+              n’y voit aucun montant.
+            </p>
+            {mandats.length === 0 && <p class="bloc-note">Personne : aucune heure ne peut être certifiée.</p>}
+            <ul class="lignes">
+              {mandats.map((m) => {
+                const etat = etatMandat(m);
+                return (
+                  <li data-mandat={m.name}>
+                    <span class="qui">
+                      <b>{nomFiliere(m.department)}</b>
+                      <small>
+                        {noms[m.person] ?? m.person}, depuis le {jourFr(m.from_date)}
+                        {m.to_date && `, jusqu’au ${jourFr(m.to_date)}`}
+                      </small>
+                    </span>
+                    <span class="etat">
+                      <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>
+                        <span class="em-badge-dot" />
+                        {etat.label}
+                      </span>
+                      {regle && etat.label !== 'Fini' && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="finir_mandat"
+                          data-valeurs={json({ nom: m.name, lu: m.modified })}
+                          data-remplis={json({ fin: m.to_date ?? jour })}
+                          data-sujet={`${nomFiliere(m.department)} : ${noms[m.person] ?? m.person}`}
+                          aria-label={`Mettre fin : ${nomFiliere(m.department)}, ${noms[m.person] ?? m.person}`}
+                        >
+                          Mettre fin
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    regle && (
+      <>
+        <Tiroir geste="poser_tarif" titre="Nouveau tarif" bouton="Enregistrer ce tarif" route={ROUTE}>
+          <Liste nom="nature" libelle="Pour les séances payées comme" choix={NATURES} />
+          <Champ
+            nom="grade"
+            libelle="Grade ou diplôme"
+            aide="Écrit comme sur les fiches des vacataires : c’est lui qui choisit le tarif."
+          />
+          <Champ nom="tarif" libelle="Tarif de l’heure, en francs" chiffres />
+          <ChampDate
+            nom="debut"
+            libelle="À partir du"
+            valeur={jour}
+            aide="Il remplace le précédent dès ce jour. Les séances d’avant gardent l’ancien."
+          />
+        </Tiroir>
+        <Tiroir geste="retirer_tarif" titre="Retirer un tarif" bouton="Retirer ce tarif" route={ROUTE} defait>
+          <p class="tiroir-texte">
+            Pour une erreur de saisie. Un tarif qui a déjà servi à certifier ne se retire pas : le serveur le refuse.
+            Posez alors un nouveau tarif, à partir d’une autre date.
+          </p>
+        </Tiroir>
+        <Tiroir geste="regler_type" titre="Comment se paie ce type ?" bouton="Enregistrer" route={ROUTE}>
+          <Liste
+            nom="nature"
+            libelle="Payé comme"
+            choix={[...NATURES, ['aucun', 'Il ne se paie pas : refuser ses heures']]}
+          />
+        </Tiroir>
+        <Tiroir geste="nommer" titre="Nommer un responsable" bouton="Nommer" route={ROUTE}>
+          <Liste nom="filiere" libelle="Filière" choix={filieres} />
+          <Liste
+            nom="compte"
+            libelle="Personne"
+            choix={personnes}
+            aide="Seules les personnes qui ont un dossier actif et un compte. L’administrateur donne d’abord le rôle « Responsable de filiere »."
+          />
+          <ChampDate nom="debut" libelle="À partir du" valeur={jour} />
+          <ChampDate nom="fin" libelle="Jusqu’au" facultatif />
+        </Tiroir>
+        <Tiroir geste="finir_mandat" titre="Mettre fin à un mandat" bouton="Mettre fin" route={ROUTE} defait>
+          <ChampDate nom="fin" libelle="Dernier jour" />
+          <p class="tiroir-texte">
+            Nommez aussi la personne qui suit : sans responsable, les heures de la filière attendent.
+          </p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .en-tete {
+    margin: 0 0 var(--space-4);
+  }
+</style>

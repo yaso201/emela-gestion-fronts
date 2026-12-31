@@ -371,7 +371,9 @@ export type FactureExterne = {
   date_facture?: string;
   reference_piece?: string;
   piece_jointe?: string;
-  statut: 'Soumise' | 'A transmettre' | 'Transmise' | 'Rejetee';
+  statut: 'Soumise' | 'A transmettre' | 'Transmise' | 'Payee' | 'Rejetee' | 'Annulee';
+  /** Les heures certifiées dont vient la note d'un vacataire ; vide pour un prestataire. */
+  service_fait?: string;
   validated_by?: string;
   integration_log?: string;
   transmis_le?: string;
@@ -406,6 +408,7 @@ export const getFacturesExternes = async (): Promise<FactureExterne[]> => {
       'validated_by',
       'integration_log',
       'transmis_le',
+      'service_fait',
       'creation',
     ],
     {},
@@ -453,6 +456,7 @@ export type BeneficiaireExterne = {
   reference_supplier_uf?: string;
   statut_beneficiaire: 'Actif' | 'Archive' | string;
   creation?: string;
+  modified?: string;
 };
 export type BeneficiaireInput = {
   name?: string;
@@ -464,6 +468,8 @@ export type BeneficiaireInput = {
   contact_tel?: string;
   composante?: string;
   discipline?: string;
+  /** L'état lu : le serveur refuse l'écriture si la fiche a changé depuis. */
+  modified?: string;
 };
 
 /** Jeton CSRF de la session (même source que writeMethod). */
@@ -543,6 +549,7 @@ export const getBeneficiaires = (): Promise<BeneficiaireExterne[]> =>
       'reference_supplier_uf',
       'statut_beneficiaire',
       'creation',
+      'modified',
     ],
     {},
     'creation desc',
@@ -567,8 +574,9 @@ export const saveBeneficiaire = async (
 export const setBeneficiaireStatut = async (
   name: string,
   statut_beneficiaire: 'Actif' | 'Archive',
+  modified: string,
 ): Promise<{ name: string; statut_beneficiaire: string }> => {
-  const saved = await resourceUpdate<BeneficiaireExterne>(BENEF, name, { statut_beneficiaire });
+  const saved = await resourceUpdate<BeneficiaireExterne>(BENEF, name, { statut_beneficiaire, modified });
   return { name: saved.name, statut_beneficiaire: saved.statut_beneficiaire };
 };
 

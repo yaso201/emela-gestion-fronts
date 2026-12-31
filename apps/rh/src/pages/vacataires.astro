@@ -1,0 +1,506 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import Icon from '../components/Icon.astro';
+import Vide from '../components/Vide.astro';
+import Champ from '../components/paiement/Champ.astro';
+import Tiroir from '../components/paiement/Tiroir.astro';
+import ChampDate from '../components/vacataires/Date.astro';
+import Liste from '../components/vacataires/Liste.astro';
+import { jourCourant } from '../components/paiement/jour';
+import {
+  etatContrat,
+  getFichesPaiement,
+  getFilieres,
+  getMesRoles,
+  getVacataires,
+  jourFr,
+  lireIfu,
+  MODES,
+  periodeContrat,
+} from '@emela/shared/rh-data';
+import type { DossierVacataire, FichePaiement } from '@emela/shared/rh-data';
+
+// Une personne a un dossier (son accès) et une fiche (son argent). La page les montre ensemble, et dit ce qui manque.
+let dossiers: DossierVacataire[] = [];
+let fiches: FichePaiement[] | null = null; // la direction RH seule ne lit pas les fiches de paiement
+let filieres: [string, string][] = [];
+let engage = false;
+let panne = false;
+try {
+  const [lus, roles] = await Promise.all([getVacataires(), getMesRoles()]);
+  dossiers = lus;
+  engage = roles.some((r) => ['HR User', 'System Manager'].includes(r));
+  fiches = await getFichesPaiement().catch(() => null);
+  if (engage) filieres = (await getFilieres()).map((f) => [f.name, f.department_name]);
+} catch {
+  panne = true;
+}
+const jour = jourCourant();
+const ficheDe = (d: DossierVacataire) =>
+  fiches?.find((f) => f.employee === d.name || (d.company_email && f.contact_email === d.company_email)) ?? null;
+/** Ce qui manque à la fiche pour que des heures, puis un paiement, puissent partir. */
+const manques = (f: FichePaiement | null): string => {
+  if (!fiches) return '';
+  if (!f) return 'Pas de fiche de paiement : ni heures, ni note ne peuvent partir.';
+  if (!lireIfu(f.ifu ?? '')) return 'Sans IFU, pas de facture normalisée, donc pas de paiement. Il manque son IFU.';
+  const reste = [!f.grade && 'son grade, qui choisit le tarif', !f.payment_mode && 'comment le payer'].filter(Boolean);
+  return reste.length ? `Il manque ${reste.join(', et ')}.` : '';
+};
+type Point = { nom: string; dossier: DossierVacataire | null; fiche: FichePaiement | null; textes: string[] };
+const relies = new Set(dossiers.map((d) => ficheDe(d)?.name).filter(Boolean));
+const aRegler: Point[] = [
+  ...dossiers
+    .filter((d) => d.status === 'Active')
+    .map((d) => {
+      const fiche = ficheDe(d);
+      return {
+        nom: d.employee_name,
+        dossier: d,
+        fiche,
+        textes: [
+          !d.contract_end_date && 'Pas de date de fin : son accès reste ouvert sans limite.',
+          d.custom_identity_pending && `Identité attendue du campus depuis le ${jourFr(d.creation)}.`,
+          manques(fiche),
+        ].filter((t): t is string => Boolean(t)),
+      };
+    }),
+  // Une fiche d'avant, sans dossier : elle bloque quand même les heures et la note.
+  ...(fiches ?? [])
+    .filter((f) => !relies.has(f.name) && !lireIfu(f.ifu ?? ''))
+    .map((f) => ({ nom: f.nom_complet, dossier: null, fiche: f, textes: [manques(f)] })),
+].filter((p) => p.textes.length);
+
+const json = JSON.stringify;
+const cleDe = (f: FichePaiement | null) => json({ fiche: f?.name ?? '', lu: f?.modified ?? '' });
+const remplis = (d: DossierVacataire | null, f: FichePaiement | null) =>
+  json({
+    nom: f?.nom_complet ?? d?.employee_name,
+    adresse: f?.contact_email ?? d?.company_email,
+    ifu: f?.ifu,
+    filiere: f?.composante,
+    grade: f?.grade,
+    mode: f?.payment_mode,
+    banque: f?.bank_name,
+    compte: f?.bank_ac_no,
+    iban: f?.iban,
+    operateur: f?.mobile_money_operator,
+    numero: f?.mobile_money_number,
+  });
+const finDe = (d: DossierVacataire) => ({
+  'data-ouvre': 'fixer_fin',
+  'data-valeurs': json({ dossier: d.name, lu: d.modified }),
+  'data-remplis': json({ fin: d.contract_end_date }),
+  'data-sujet': `${d.employee_name}, ${periodeContrat(d).toLowerCase()}`,
+});
+const ROUTE = '/api/vacataires/personne';
+---
+
+<Layout title="Vacataires — emela RH" page="vacataires">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Vacataires</h1>
+        <p class="sub">Des personnes engagées pour un temps, payées sur facture, jamais par bulletin.</p>
+      </div>
+      {
+        engage && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--primary" data-ouvre="engager">
+              <Icon name="i-plus" cls="ico-sm" />
+              Engager un vacataire
+            </button>
+          </div>
+        )
+      }
+    </div>
+    {!engage && !panne && <p class="bloc-note qui-peut">Engager et mettre fin reviennent à un gestionnaire RH.</p>}
+
+    {
+      panne ? (
+        <div class="rh-card">
+          <Vide title="Vacataires indisponibles" icon="i-warning">
+            Le serveur n’a pas répondu. Rechargez la page dans un instant.
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {aRegler.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="regler-titre" data-a-regler>
+              <div class="bloc-tete">
+                <h2 id="regler-titre">À régler</h2>
+                <span class="em-badge em-badge--warning">
+                  {aRegler.length} personne{aRegler.length > 1 && 's'}
+                </span>
+              </div>
+              <ul class="lignes">
+                {aRegler.map(({ nom, dossier, fiche, textes }) => (
+                  <li data-personne={dossier?.name ?? fiche?.name}>
+                    <span class="qui">
+                      <b>{nom}</b>
+                      {textes.map((t) => (
+                        <small>{t}</small>
+                      ))}
+                    </span>
+                    {engage && (
+                      <span class="etat">
+                        {dossier && !dossier.contract_end_date && (
+                          <button class="em-btn em-btn--secondary em-btn--sm" {...finDe(dossier)}>
+                            Fixer la fin
+                          </button>
+                        )}
+                        {manques(fiche) && (
+                          <button
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            data-ouvre="fiche"
+                            data-valeurs={cleDe(fiche)}
+                            data-remplis={remplis(dossier, fiche)}
+                            data-sujet={nom}
+                          >
+                            Compléter la fiche
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {dossiers.some((d) => d.status === 'Active' && d.custom_identity_pending) && (
+                <p class="bloc-note">
+                  Une identité attendue ne demande rien : si cela dure, prévenez l’administrateur. N’engagez pas la
+                  personne une seconde fois.
+                </p>
+              )}
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="tous-titre">
+            <div class="bloc-tete">
+              <h2 id="tous-titre">Tous les vacataires</h2>
+            </div>
+            {dossiers.length === 0 ? (
+              <Vide title="Aucun vacataire" icon="i-users">
+                Personne n’est engagé. Si vous attendiez des noms ici, votre compte n’a peut-être pas le droit de les
+                lire.
+              </Vide>
+            ) : (
+              <>
+                <div class="filtre">
+                  <input
+                    class="em-input"
+                    type="search"
+                    placeholder="Nom ou adresse"
+                    aria-label="Chercher"
+                    data-cherche
+                  />
+                  <select class="em-select" aria-label="Montrer" data-montre>
+                    <option value="cours">En cours</option>
+                    <option value="fini">Finis</option>
+                    <option value="">Tous</option>
+                  </select>
+                </div>
+                <ul class="lignes" data-tous>
+                  {dossiers.map((d) => {
+                    const [etat, fiche] = [etatContrat(d, jour), ficheDe(d)];
+                    return (
+                      <li data-cle={etat.cle} data-texte={`${d.employee_name} ${d.company_email ?? ''}`.toLowerCase()}>
+                        <span class="qui">
+                          <b>{d.employee_name}</b>
+                          <small>{[d.company_email, d.name].filter(Boolean).join(' · ')}</small>
+                          <small>
+                            {periodeContrat(d)}
+                            {fiche?.payment_mode && ` · ${MODES[fiche.payment_mode]}`}
+                          </small>
+                        </span>
+                        <span class="etat">
+                          <span class={`em-badge em-badge--${etat.variant} em-badge--sm`}>
+                            <span class="em-badge-dot" />
+                            {etat.label}
+                          </span>
+                          {engage && d.status === 'Active' && (
+                            <>
+                              <button
+                                class="em-btn em-btn--ghost em-btn--sm"
+                                data-ouvre="fiche"
+                                data-valeurs={cleDe(fiche)}
+                                data-remplis={remplis(d, fiche)}
+                                data-sujet={d.employee_name}
+                                aria-label={`Fiche de paiement : ${d.employee_name}`}
+                              >
+                                Fiche de paiement
+                              </button>
+                              <button
+                                class="em-btn em-btn--ghost em-btn--sm"
+                                {...finDe(d)}
+                                aria-label={`${d.contract_end_date ? 'Changer la fin' : 'Fixer la fin'} : ${d.employee_name}`}
+                              >
+                                {d.contract_end_date ? 'Changer la fin' : 'Fixer la fin'}
+                              </button>
+                              {etat.label === 'En cours' && (
+                                <button
+                                  class="em-btn em-btn--ghost em-btn--sm"
+                                  data-ouvre="renvoyer_avis"
+                                  data-valeurs={json({ dossier: d.name })}
+                                  data-sujet={`${d.employee_name}, ${periodeContrat(d).toLowerCase()}`}
+                                  aria-label={`Accès au campus fermé : ${d.employee_name}`}
+                                >
+                                  Accès au campus fermé ?
+                                </button>
+                              )}
+                            </>
+                          )}
+                          {engage && d.status !== 'Active' && (
+                            <button
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              data-ouvre="reengager"
+                              data-valeurs={json({ dossier: d.name })}
+                              data-sujet={`${d.employee_name}, ${periodeContrat(d).toLowerCase()}`}
+                              aria-label={`Réengager : ${d.employee_name}`}
+                            >
+                              Réengager
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p class="bloc-note" data-aucun hidden>
+                  Personne ici. Changez le filtre.
+                </p>
+              </>
+            )}
+            <p class="mois-liens">
+              <a href="/vacataires/heures">Saisir leurs heures</a>
+              <a href="/beneficiaires-externes">Toutes les fiches de paiement, prestataires compris</a>
+            </p>
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    engage && (
+      <>
+        <Tiroir
+          geste="engager"
+          titre="Engager un vacataire"
+          sous="Il sera payé sur facture, jamais par bulletin."
+          bouton="Engager"
+          route={ROUTE}
+        >
+          <Champ nom="prenom" libelle="Prénom" />
+          <Champ nom="nom" libelle="Nom" />
+          <Champ
+            nom="adresse"
+            libelle="Adresse e-mail"
+            aide="Elle sert de compte, et à le reconnaître au campus. Une personne, une adresse."
+          />
+          <Champ
+            nom="ifu"
+            libelle="Numéro IFU"
+            chiffres
+            aide="Treize chiffres, recopiés de son attestation fiscale. Sans IFU, pas de facture normalisée, donc pas de paiement."
+          />
+          <Liste nom="filiere" libelle="Filière" choix={filieres} aide="Son responsable certifiera ses heures." />
+          <Champ
+            nom="grade"
+            libelle="Grade ou diplôme"
+            facultatif
+            aide="Il choisit le tarif de l’heure. Écrivez-le comme dans les réglages."
+          />
+          <Liste
+            nom="genre"
+            libelle="Genre"
+            choix={[
+              ['Female', 'Femme'],
+              ['Male', 'Homme'],
+            ]}
+          />
+          <Champ nom="naissance" libelle="Date de naissance" sorte="date" aEcrire />
+          <Champ nom="telephone" libelle="Téléphone" facultatif />
+          <Champ
+            nom="debut"
+            libelle="Début du contrat"
+            sorte="date"
+            aide="Il commence plus tard ? Engagez-le ce jour-là : son accès s’ouvre aussitôt."
+          />
+          <ChampDate nom="fin" libelle="Dernier jour du contrat" facultatif />
+          <label class="choix">
+            <input type="checkbox" name="sansFin" />
+            <span>
+              <b>La date de fin n’est pas encore connue</b>
+              Son accès resterait ouvert sans limite : ce nom ira dans « À régler » jusqu’à ce que vous la fixiez.
+            </span>
+          </label>
+        </Tiroir>
+
+        <Tiroir
+          geste="fiche"
+          titre="Fiche de paiement"
+          sous="Son IFU, son tarif, et où part l’argent."
+          bouton="Enregistrer la fiche"
+          route={ROUTE}
+        >
+          <Champ nom="nom" libelle="Nom complet" />
+          <Champ
+            nom="adresse"
+            libelle="Adresse e-mail"
+            aide="La même que son dossier : elle empêche une personne de contrôler ses propres heures."
+          />
+          <Champ
+            nom="ifu"
+            libelle="Numéro IFU"
+            chiffres
+            aide="Treize chiffres. Sans IFU, pas de facture normalisée, donc pas de paiement."
+          />
+          <Liste nom="filiere" libelle="Filière" choix={filieres} />
+          <Champ nom="grade" libelle="Grade ou diplôme" facultatif aide="Il choisit le tarif de l’heure." />
+          <Liste nom="mode" libelle="Payé par" choix={Object.entries(MODES)} facultatif vide="Pas encore choisi" />
+          <Champ nom="banque" libelle="Banque" si="banque" facultatif />
+          <Champ nom="compte" libelle="Numéro de compte" si="banque" facultatif />
+          <Champ nom="iban" libelle="IBAN" si="banque" facultatif />
+          <Liste
+            nom="operateur"
+            libelle="Opérateur"
+            choix={[
+              ['MTN', 'MTN'],
+              ['Celtiis', 'Celtiis'],
+            ]}
+            si="mobile"
+          />
+          <Champ
+            nom="numero"
+            libelle="Numéro de mobile money"
+            si="mobile"
+            chiffres
+            aide="Dix chiffres, en commençant par 01."
+          />
+          <p class="tiroir-texte">
+            Déjà payé une fois, un nom ou un compte changé attend qu’une autre personne le confirme.
+          </p>
+        </Tiroir>
+
+        <Tiroir
+          geste="reengager"
+          titre="Réengager un vacataire"
+          sous="Le même dossier, la même fiche, le même compte."
+          bouton="Réengager"
+          route={ROUTE}
+        >
+          <Champ
+            nom="debut"
+            libelle="Début du nouveau contrat"
+            sorte="date"
+            aide="Il commence plus tard ? Réengagez-le ce jour-là : son accès s’ouvre aussitôt."
+          />
+          <ChampDate nom="fin" libelle="Dernier jour du nouveau contrat" />
+          <p class="tiroir-texte">
+            Son compte se rouvre avec le même mot de passe. Ses heures et ses notes d’avant restent les siennes.
+            N’engagez jamais la même personne avec une autre adresse : elle aurait deux dossiers.
+          </p>
+        </Tiroir>
+
+        <Tiroir
+          geste="renvoyer_avis"
+          titre="Son accès au campus reste fermé"
+          sous="Pour une personne réengagée."
+          bouton="Renvoyer l’avis au campus"
+          route={ROUTE}
+        >
+          <p class="tiroir-texte">
+            Son contrat est rouvert ici, mais le campus n’a peut-être pas reçu l’avis. Rien d’autre ne change : ni les
+            dates, ni la fiche.
+          </p>
+        </Tiroir>
+
+        <Tiroir geste="fixer_fin" titre="Fixer la fin du contrat" bouton="Fixer la fin" route={ROUTE}>
+          <ChampDate nom="fin" libelle="Dernier jour du contrat" />
+          <p class="tiroir-texte">
+            Son accès sera coupé tout seul <b data-nuit />, et son dossier passera à « Fini ».
+          </p>
+          <p class="tiroir-texte">
+            Pour arrêter tout de suite, choisissez aujourd’hui : la personne finit sa journée, et l’accès est coupé la
+            nuit prochaine. Une note encore à payer le sera : déposez alors ses pièces pour cette personne.
+          </p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import { montrerTraits } from '../components/paiement/navigateur';
+
+  // Le mode de paiement choisi montre ses champs, et eux seuls.
+  const TRAITS: Record<string, string[]> = { Bank: ['banque'], 'Mobile Money': ['mobile'] };
+  const fiche = document.getElementById('t-fiche');
+  const mode = fiche?.querySelector<HTMLSelectElement>('[name="mode"]');
+  const adapter = () => montrerTraits(fiche!, TRAITS[mode!.value] ?? []);
+  mode?.addEventListener('change', adapter);
+  fiche?.addEventListener('ouvert', adapter);
+
+  // Une date de fin écrite et « pas encore connue » se contredisent : l'une efface l'autre.
+  const engager = document.getElementById('t-engager');
+  const finEngager = engager?.querySelector<HTMLInputElement>('[name="fin"]');
+  const sansFin = engager?.querySelector<HTMLInputElement>('[name="sansFin"]');
+  sansFin?.addEventListener('change', () => {
+    if (sansFin.checked) finEngager!.value = '';
+  });
+  finEngager?.addEventListener('input', () => {
+    if (finEngager.value) sansFin!.checked = false;
+  });
+
+  const tiroirFin = document.getElementById('t-fixer_fin');
+  const fin = tiroirFin?.querySelector<HTMLInputElement>('[name="fin"]');
+  const direNuit = () => {
+    tiroirFin!.querySelector('[data-nuit]')!.textContent = fin!.value
+      ? `dans la nuit qui suit le ${fin!.value.split('-').reverse().join('/')}`
+      : 'dans la nuit qui suit ce jour';
+  };
+  fin?.addEventListener('input', direNuit);
+  tiroirFin?.addEventListener('ouvert', direNuit);
+
+  const cherche = document.querySelector<HTMLInputElement>('[data-cherche]');
+  const montre = document.querySelector<HTMLSelectElement>('[data-montre]');
+  const trier = () => {
+    let vus = 0;
+    document.querySelectorAll<HTMLElement>('[data-tous] > li').forEach((li) => {
+      li.hidden =
+        Boolean(montre!.value && li.dataset.cle !== montre!.value) ||
+        !li.dataset.texte!.includes(cherche!.value.trim().toLowerCase());
+      if (!li.hidden) vus++;
+    });
+    document.querySelector<HTMLElement>('[data-aucun]')!.hidden = vus > 0;
+  };
+  cherche?.addEventListener('input', trier);
+  montre?.addEventListener('change', trier);
+  if (montre) trier();
+</script>
+
+<style>
+  .filtre {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+  .filtre > * {
+    flex: 1 1 200px;
+    width: auto;
+  }
+  .qui-peut {
+    margin: 0 0 var(--space-6);
+  }
+  .lignes > li[hidden] {
+    display: none;
+  }
+  /* L'état et ses trois gestes tiennent sur un rang. */
+  @media (min-width: 1100px) {
+    [data-tous] .etat {
+      flex-basis: auto;
+    }
+  }
+</style>

@@ -24,7 +24,18 @@ export type Compte =
   | 'finance'
   | 'compta'
   | 'paye'
-  | 'collegue';
+  | 'collegue'
+  | 'drh'
+  | 'chefcompta'
+  | 'filiere'
+  | 'filiere2'
+  | 'vacataire'
+  | 'vacvirement'
+  | 'vacmobile'
+  | 'vacespeces'
+  | 'rolepayment'
+  | 'rolepayroll'
+  | 'rolechef';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');

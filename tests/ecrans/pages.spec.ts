@@ -100,6 +100,9 @@ const PAR_COMPTE: [Compte, string[]][] = [
   ['responsable', ['/cockpit', '/demandes', '/validation', '/recrutement']],
   ['gestion', AILLEURS],
   ['paie', ['/paie', '/declarations', '/retraite', '/courriers']],
+  ['rh', ['/vacataires', ...['heures', 'saisie', 'notes', 'comptes'].map((p) => `/vacataires/${p}`)]],
+  ['drh', ['/vacataires/reglages']],
+  ['finance', ['/paiement/vacataires', '/vacataires/notes', '/vacataires/registre', '/vacataires/comptes']],
 ];
 for (const [compte, adresses] of PAR_COMPTE) {
   test(`pages RH sur un téléphone, compte « ${compte} » : largeur, marges, icônes, dates, mots`, async ({

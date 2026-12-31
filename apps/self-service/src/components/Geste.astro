@@ -1,0 +1,30 @@
+---
+import Drawer from './Drawer.astro';
+// Un geste à confirmer. Ses champs nommés partent avec lui (packages/shared/src/navigateur/gestes.ts).
+interface Props {
+  geste: string;
+  titre: string;
+  bouton: string;
+  defait?: boolean;
+  route: string;
+}
+const { geste, titre, bouton, defait, route } = Astro.props;
+---
+
+<Drawer id={`t-${geste}`} title={titre}>
+  <p class="geste-sujet" data-sujet hidden></p>
+  <slot />
+  <Fragment slot="foot">
+    <button class="em-btn em-btn--secondary" data-drawer-close>Revenir</button>
+    <button class={`em-btn em-btn--${defait ? 'destructive' : 'primary'}`} data-envoyer={geste} data-route={route}
+      >{bouton}</button
+    >
+  </Fragment>
+</Drawer>
+
+<style>
+  .geste-sujet {
+    margin: 0;
+    font-weight: 600;
+  }
+</style>

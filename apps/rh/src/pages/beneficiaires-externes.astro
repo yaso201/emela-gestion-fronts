@@ -3,10 +3,11 @@ import Layout from '../layouts/RhLayout.astro';
 import Icon from '../components/Icon.astro';
 import StatusBadge from '../components/StatusBadge.astro';
 import Drawer from '../components/Drawer.astro';
-import { getBeneficiaires, getComposantes } from '@emela/shared/rh-data';
+import { getBeneficiaires, getComposantes, getMesRoles, nomFiliere } from '@emela/shared/rh-data';
 
 // Data-in réel : REST `Beneficiaire Externe` (DocPerm back — HR User r/w/c, Director r).
-const beneficiaires = await getBeneficiaires();
+const [beneficiaires, roles] = await Promise.all([getBeneficiaires(), getMesRoles()]);
+const gere = roles.some((r) => ['HR User', 'System Manager'].includes(r));
 const actifs = beneficiaires.filter((b) => b.statut_beneficiaire === 'Actif').length;
 const archives = beneficiaires.length - actifs;
 
@@ -170,13 +171,13 @@ const COMPOSANTES_EXISTANTES = [
         </p>
       </div>
       <div class="rh-pagehead-actions">
-        <button class="em-btn em-btn--primary" data-roles="gest_rh admin" data-new
+        <button class="em-btn em-btn--primary" hidden={!gere} data-new
           ><svg class="ico-sm"><use href="#i-plus"></use></svg>Nouveau bénéficiaire</button
         >
       </div>
     </div>
 
-    <div class="rh-rolebar readonly" data-roles="dir">
+    <div class="rh-rolebar readonly" hidden={gere}>
       <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
       <span
         >Consultation de l'annuaire des bénéficiaires. La création, la modification et l'archivage relèvent du
@@ -261,7 +262,10 @@ const COMPOSANTES_EXISTANTES = [
                       {b.type_beneficiaire}
                     </span>
                   </td>
-                  <td class="hide-md">{isVac ? b.composante || '—' : <span class="num">IFU {b.ifu || '—'}</span>}</td>
+                  <td class="hide-md">
+                    <span class="num">IFU {b.ifu || 'manquant'}</span>
+                    {isVac && <div class="mono-sm">{nomFiliere(b.composante ?? null)}</div>}
+                  </td>
                   <td class="hide-md">
                     {b.reference_supplier_uf ? (
                       <span class="num">{b.reference_supplier_uf}</span>
@@ -281,27 +285,37 @@ const COMPOSANTES_EXISTANTES = [
                     )}
                   </td>
                   <td>
-                    <div class="row-actions" data-roles="gest_rh admin">
-                      <button class="icon-btn" title="Modifier" data-edit>
+                    <div class="row-actions" hidden={!gere}>
+                      <button class="icon-btn" title="Modifier" aria-label={`Modifier : ${b.nom_complet}`} data-edit>
                         <svg class="ico-sm">
                           <use href="#i-pencil" />
                         </svg>
                       </button>
                       {arch ? (
-                        <button class="icon-btn" title="Réactiver" data-statut-set="Actif">
+                        <button
+                          class="icon-btn"
+                          title="Réactiver"
+                          aria-label={`Réactiver : ${b.nom_complet}`}
+                          data-statut-set="Actif"
+                        >
                           <svg class="ico-sm">
                             <use href="#i-arrowright" />
                           </svg>
                         </button>
                       ) : (
-                        <button class="icon-btn" title="Archiver" data-statut-set="Archive">
+                        <button
+                          class="icon-btn"
+                          title="Archiver"
+                          aria-label={`Archiver : ${b.nom_complet}`}
+                          data-statut-set="Archive"
+                        >
                           <svg class="ico-sm">
                             <use href="#i-folder" />
                           </svg>
                         </button>
                       )}
                     </div>
-                    <div class="row-actions" data-roles="dir">
+                    <div class="row-actions" hidden={gere}>
                       <span class="mono-sm" title="Lecture seule">
                         <svg class="ico-sm" style="vertical-align:-2px">
                           <use href="#i-lock" />
@@ -327,6 +341,7 @@ const COMPOSANTES_EXISTANTES = [
   <div class="rh-scrim" id="rh-scrim"></div>
   <Drawer id="drawer-ben" title="Nouveau bénéficiaire" sub="La référence BENX-… est attribuée automatiquement.">
     <input type="hidden" data-f="name" />
+    <input type="hidden" data-f="modified" />
     <div class="em-field">
       <label class="em-field-label">Type de bénéficiaire <span class="em-required">*</span></label>
       <div class="type-choice">
@@ -360,10 +375,10 @@ const COMPOSANTES_EXISTANTES = [
       <input class="em-input" data-f="nom_complet" placeholder="Prénom Nom, ou raison sociale" />
     </div>
 
-    <div class="em-field" data-when="Prestataire" hidden>
+    <div class="em-field">
       <label class="em-field-label">IFU — identifiant fiscal unique <span class="em-required">*</span></label>
       <input class="em-input" data-f="ifu" inputmode="numeric" placeholder="0000 0000 0000 0" />
-      <span class="em-field-help">Obligatoire pour un prestataire.</span>
+      <span class="em-field-help">Treize chiffres. Sans IFU, pas de facture normalisée, donc pas de paiement.</span>
     </div>
     <div class="em-field" data-when="Vacataire" hidden>
       <label class="em-field-label">Composante de rattachement <span class="em-required">*</span></label>
@@ -414,8 +429,9 @@ const COMPOSANTES_EXISTANTES = [
       <span class="em-alert-icon"><Icon name="i-info" cls="ico-sm" /></span>
       <div class="em-alert-body">
         <span class="em-alert-text"
-          >Ce répertoire ne gère <b>aucun compte ni accès</b> : il sert uniquement à facturer un vacataire ou un prestataire.
-          La référence comptable est renseignée automatiquement à la première transmission de facture.</span
+          >Ce répertoire ne gère <b>aucun compte ni accès</b> : il sert à facturer. Un vacataire s’engage à la page
+          <a href="/vacataires">Vacataires</a>, qui crée son accès et sa fiche ensemble. La référence comptable est
+          renseignée automatiquement à la première transmission de facture.</span
         >
       </div>
     </div>
@@ -489,6 +505,7 @@ const COMPOSANTES_EXISTANTES = [
       var FIELDS = ['nom_complet', 'ifu', 'npi', 'composante', 'discipline', 'contact_email', 'contact_tel'];
       function reset() {
         byF('name').value = '';
+        byF('modified').value = '';
         FIELDS.forEach(function (f) {
           var el = byF(f);
           if (el) el.value = '';
@@ -507,6 +524,7 @@ const COMPOSANTES_EXISTANTES = [
         reset();
         drawer.querySelector('#drawer-ben-title').textContent = 'Nouveau bénéficiaire';
         drawer.querySelector('.rh-drawer-head p').textContent = 'La référence BENX-… est attribuée automatiquement.';
+        window.EmelaEnvoi.effacerRefus(drawer.querySelector('[data-save]'));
         window.RhDrawer.open('drawer-ben');
       }
       function openEdit(b) {
@@ -514,11 +532,13 @@ const COMPOSANTES_EXISTANTES = [
         drawer.querySelector('#drawer-ben-title').textContent = 'Modifier ' + b.name;
         drawer.querySelector('.rh-drawer-head p').textContent = b.nom_complet;
         byF('name').value = b.name;
+        byF('modified').value = b.modified;
         if (b.type_beneficiaire) setType(b.type_beneficiaire);
         FIELDS.forEach(function (f) {
           var el = byF(f);
           if (el) el.value = b[f] || '';
         });
+        window.EmelaEnvoi.effacerRefus(drawer.querySelector('[data-save]'));
         window.RhDrawer.open('drawer-ben');
       }
 
@@ -532,87 +552,44 @@ const COMPOSANTES_EXISTANTES = [
         });
       });
 
-      // ---- Écritures (POST proxy + CSRF géré côté serveur ; reload SSR au succès) ----
-      async function post(url, payload) {
-        var res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        var d = {};
-        try {
-          d = await res.json();
-        } catch (_) {}
-        return { ok: res.ok, data: d };
+      // ---- Écritures : le refus reste près du bouton, le succès se lit sur la page rechargée ----
+      async function envoyer(btn, url, payload) {
+        var rep = await window.EmelaEnvoi.envoyer(btn, url, payload);
+        if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
       }
-
       var saveBtn = document.querySelector('[data-save]');
       if (saveBtn)
-        saveBtn.addEventListener('click', async function () {
+        saveBtn.addEventListener('click', function () {
           var t = drawer.querySelector('input[name="type_beneficiaire"]:checked');
-          if (!t) {
-            rhToast('Choisir un type de bénéficiaire.', false);
-            return;
-          }
-          var nom = byF('nom_complet').value.trim();
-          if (!nom) {
-            rhToast('Le nom / la raison sociale est requis.', false);
-            return;
-          }
-          if (t.value === 'Prestataire' && !byF('ifu').value.trim()) {
-            rhToast('IFU obligatoire pour un prestataire.', false);
-            return;
-          }
-          if (t.value === 'Vacataire' && !byF('composante').value) {
-            rhToast('Composante obligatoire pour un vacataire.', false);
-            return;
-          }
-
-          var payload = { type_beneficiaire: t.value, nom_complet: nom };
+          var refuser = function (texte, champ) {
+            window.EmelaEnvoi.afficherRefus(saveBtn, texte);
+            if (champ) byF(champ).focus();
+          };
+          if (!t) return refuser('Choisissez un type : vacataire ou prestataire.');
+          if (!byF('nom_complet').value.trim()) return refuser('Le nom, ou la raison sociale, manque.', 'nom_complet');
+          if (!byF('ifu').value.trim()) return refuser('L’IFU manque : treize chiffres.', 'ifu');
+          if (t.value === 'Vacataire' && !byF('composante').value.trim())
+            return refuser('Un vacataire a une composante.', 'composante');
+          var payload = {
+            type_beneficiaire: t.value,
+            name: byF('name').value || undefined,
+            modified: byF('modified').value || undefined,
+          };
           FIELDS.forEach(function (f) {
-            if (f !== 'nom_complet') {
-              var el = byF(f);
-              if (el) payload[f] = el.value.trim();
-            }
+            var el = byF(f);
+            if (el) payload[f] = el.value.trim();
           });
-          var name = byF('name').value;
-          if (name) payload.name = name;
-
-          saveBtn.disabled = true;
-          var r = await post('/api/beneficiaires/save', payload);
-          saveBtn.disabled = false;
-          if (!r.ok) {
-            rhToast(r.data.error || "Échec de l'enregistrement", false);
-            return;
-          }
-          window.RhDrawer.close();
-          rhToast(name ? 'Bénéficiaire mis à jour' : 'Bénéficiaire créé', true);
-          setTimeout(function () {
-            location.reload();
-          }, 600);
+          envoyer(saveBtn, '/api/beneficiaires/save', payload);
         });
 
       document.querySelectorAll('[data-statut-set]').forEach(function (btn) {
-        btn.addEventListener('click', async function () {
-          var tr = btn.closest('[data-row]');
-          var b;
-          try {
-            b = JSON.parse(tr.getAttribute('data-ben'));
-          } catch (_) {
-            return;
-          }
-          var statut = btn.getAttribute('data-statut-set');
-          btn.disabled = true;
-          var r = await post('/api/beneficiaires/archive', { name: b.name, statut_beneficiaire: statut });
-          btn.disabled = false;
-          if (!r.ok) {
-            rhToast(r.data.error || 'Échec de la mise à jour', false);
-            return;
-          }
-          rhToast(statut === 'Archive' ? b.name + ' archivé' : b.name + ' réactivé', true);
-          setTimeout(function () {
-            location.reload();
-          }, 600);
+        btn.addEventListener('click', function () {
+          var b = JSON.parse(btn.closest('[data-row]').getAttribute('data-ben'));
+          envoyer(btn, '/api/beneficiaires/archive', {
+            name: b.name,
+            modified: b.modified,
+            statut_beneficiaire: btn.getAttribute('data-statut-set'),
+          });
         });
       });
     })();

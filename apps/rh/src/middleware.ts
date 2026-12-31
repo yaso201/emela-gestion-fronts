@@ -1,7 +1,7 @@
 import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
-import { sessionStore, frappeProfile } from '@emela/shared/session';
+import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
 const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
@@ -30,6 +30,16 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paiement/cheques': VOIENT_LES_MONTANTS,
   '/paiement/carnet': VOIENT_LES_MONTANTS,
   '/paiement/acomptes': VOIENT_LES_MONTANTS,
+  // Les vacataires sont une dépense, pas de la paie : la comptabilité les lit en entier.
+  '/paiement/vacataires': ['paie', 'finance', 'dir'],
+  '/vacataires': ['gest_rh', 'dir', 'admin'],
+  '/vacataires/heures': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/etat': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/saisie': ['gest_rh', 'admin'],
+  '/vacataires/notes': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/comptes': ['gest_rh', 'paie', 'dir'],
+  '/vacataires/reglages': ['gest_rh', 'dir', 'admin'],
+  '/vacataires/registre': ['paie', 'finance', 'dir'],
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -75,6 +85,12 @@ const API_PROFILES: Record<string, string[]> = {
   // Bénéficiaires externes : écriture REST gardée finement par les DocPerm back.
   '/api/beneficiaires/save': ['gest_rh', 'admin'],
   '/api/beneficiaires/archive': ['gest_rh', 'admin'],
+  // Vacataires : le serveur tranche geste par geste, sur le rôle et sur qui a déjà signé.
+  '/api/vacataires/personne': ['gest_rh', 'admin'],
+  '/api/vacataires/heures': ['gest_rh', 'admin'],
+  '/api/vacataires/geste': ['gest_rh', 'paie', 'finance', 'admin'],
+  '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
@@ -94,10 +110,18 @@ const API_PROFILES: Record<string, string[]> = {
 };
 
 /** Là, une route oubliée dans la table est refusée, au lieu de compter sur le serveur seul. */
-const API_FERMEES = ['/api/paie/', '/api/paiement/', '/api/primes/', '/api/contrats/'];
+const API_FERMEES = [
+  '/api/paie/',
+  '/api/paiement/',
+  '/api/primes/',
+  '/api/contrats/',
+  '/api/vacataires/',
+  '/api/factures/',
+  '/api/beneficiaires/',
+];
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const reponse = await garder(context, next);
+  const reponse = await avecAdresse(context, () => garder(context, next));
   // Ni page ni réponse au cache : « Précédent », après la déconnexion, ne remontre rien.
   reponse.headers.set('Cache-Control', 'no-store');
   return reponse;
@@ -110,7 +134,7 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   const path = context.routePattern;
   const isPublic = PUBLIC.includes(path) || (path === '/404' && isAsset(context.url.pathname));
 
-  if (isPublic) return sessionStore.run({ sid }, () => next());
+  if (isPublic) return avecSession({ sid }, () => next());
 
   // Pas de session → connexion.
   if (!sid) return context.redirect('/connexion');
@@ -147,5 +171,5 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   }
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
-  return sessionStore.run({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
+  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
 };

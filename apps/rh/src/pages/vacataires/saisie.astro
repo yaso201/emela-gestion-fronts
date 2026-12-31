@@ -1,0 +1,384 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Icon from '../../components/Icon.astro';
+import Vide from '../../components/Vide.astro';
+import ListesMois from '../../components/paie/ListesMois.astro';
+import Avis from '../../components/vacataires/Avis.astro';
+import {
+  direRefusVacataire,
+  getEtatHeures,
+  getFichesPaiement,
+  getFilieres,
+  getHeures,
+  getTypesSeance,
+  moisCourant,
+  moisDemande,
+  nomDuMois,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { EtatComplet, FichePaiement } from '@emela/shared/rh-data';
+
+// Un vacataire, un mois, ses séances. Un état déjà ouvert pour ce mois se rouvre ici : on n'en crée pas un second.
+let etat: EtatComplet | null = null;
+let deja = '';
+let fiches: FichePaiement[] = [];
+let filieres: [string, string][] = [];
+let types: { course_type: string; session_kind: string }[] = [];
+let refus = '';
+let mois = moisDemande(Astro.url) ?? moisCourant();
+let personne = Astro.url.searchParams.get('vacataire') ?? '';
+try {
+  const nom = Astro.url.searchParams.get('etat');
+  if (nom) {
+    etat = await getEtatHeures(nom);
+    mois = { annee: etat.period_year, mois: etat.period_month };
+    personne = etat.beneficiary;
+  } else if (personne) {
+    const siens = await getHeures({ ...mois, vacataire: personne });
+    const ouvert = siens.find((e) => ['A certifier', 'A corriger', 'Certifie'].includes(e.status));
+    if (ouvert) etat = await getEtatHeures(ouvert.name);
+    else deja = siens.find((e) => e.status === 'Note emise')?.name ?? '';
+  }
+  const [f, d, t] = await Promise.all([getFichesPaiement(), getFilieres(), getTypesSeance()]);
+  fiches = f;
+  filieres = d.map((x) => [x.name, x.department_name]);
+  types = t;
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'saisir').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const fiche = fiches.find((f) => f.name === personne);
+const nomPersonne = etat?.beneficiary_name ?? fiche?.nom_complet ?? '';
+/** Certifié, en tout ou partie : on le rouvre d'abord, avec un motif, sur sa page. */
+const ferme =
+  etat && (!['A certifier', 'A corriger'].includes(etat.status) || etat.lines.some((l) => l.certified)) ? etat : null;
+const premier = `${mois.annee}-${mois.mois}-01`;
+const dernier = `${mois.annee}-${mois.mois}-${new Date(Date.UTC(Number(mois.annee), Number(mois.mois), 0)).getUTCDate()}`;
+const lignes = etat?.lines.length ? etat.lines : [null];
+const sienne = fiche?.composante ?? '';
+const nomSienne = filieres.find(([f]) => f === sienne)?.[1];
+const autres = filieres.filter(([f]) => f !== sienne);
+const leMois = `mois=${mois.annee}-${mois.mois}`;
+---
+
+<Layout title="Saisir des heures — emela RH" page="vacataires-heures">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{nomPersonne ? `Heures de ${nomPersonne}` : 'Saisir des heures'}</h1>
+        <p class="sub">
+          {
+            nomPersonne ? (
+              <>
+                <span class="mois-titre">{nomDuMois(mois)}</span>. Une ligne par séance faite, comme sur la fiche de
+                présence.
+              </>
+            ) : (
+              'Choisissez d’abord la personne et le mois.'
+            )
+          }
+        </p>
+      </div>
+    </div>
+    <p class="mois-liens entete">
+      <a href={`/vacataires/heures?${leMois}`}>Toutes les heures du mois</a>
+      {nomPersonne && <a href={`/vacataires/saisie?${leMois}`}>Changer de personne ou de mois</a>}
+    </p>
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Saisie indisponible" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : !nomPersonne ? (
+        <form class="rh-card bloc choisir" method="get" action="/vacataires/saisie">
+          <div class="em-field">
+            <label class="em-field-label" for="vacataire">
+              Vacataire
+            </label>
+            <select class="em-select" id="vacataire" name="vacataire" required>
+              <option value="">Choisir…</option>
+              {fiches.map((f) => (
+                <option value={f.name}>{[f.nom_complet, f.contact_email].filter(Boolean).join(', ')}</option>
+              ))}
+            </select>
+            <span class="em-field-help">
+              Un nom manque ? Sa fiche de paiement n’est pas faite : complétez-la à <a href="/vacataires">Vacataires</a>
+              .
+            </span>
+          </div>
+          <div class="em-field">
+            <span class="em-field-label">Mois</span>
+            <ListesMois {...mois} />
+          </div>
+          <button class="em-btn em-btn--primary">Continuer</button>
+        </form>
+      ) : ferme ? (
+        <div class="rh-card">
+          <Vide title="Ces heures sont déjà certifiées" icon="i-lock">
+            Pour les changer, <a href={`/vacataires/etat?nom=${encodeURIComponent(ferme.name)}`}>ouvrez-les</a>, puis
+            rouvrez-les avec un motif.
+          </Vide>
+        </div>
+      ) : (
+        <>
+          {deja && (
+            <div class="em-alert em-alert--info entete" data-deja>
+              <div class="em-alert-body">
+                <div class="em-alert-title">Une note existe déjà pour ce mois</div>
+                <div class="em-alert-text">
+                  Ne saisissez ici que les séances oubliées : elles feront une seconde note.{' '}
+                  <a href={`/vacataires/etat?nom=${encodeURIComponent(deja)}`}>Voir les heures déjà notées</a>
+                </div>
+              </div>
+            </div>
+          )}
+          {etat?.reason && etat.status === 'A corriger' && (
+            <div class="em-alert em-alert--warning entete">
+              <div class="em-alert-body">
+                <div class="em-alert-title">À corriger</div>
+                <div class="em-alert-text">{etat.reason}</div>
+              </div>
+            </div>
+          )}
+          {etat && <Avis avis={etat.notices} titre="À savoir. Rien n’est refusé, mais cela bloquera plus loin." />}
+          <form
+            class="rh-card bloc"
+            data-saisie={JSON.stringify({ vacataire: personne, ...mois, etat: etat?.name ?? '', lu: etat?.seen ?? '' })}
+          >
+            <ol data-seances>
+              {lignes.map((l) => (
+                <li data-seance data-id={l?.id}>
+                  <div class="tete">
+                    <b data-rang />
+                    <button type="button" class="em-btn em-btn--ghost em-btn--sm" data-oter>
+                      Ôter
+                    </button>
+                  </div>
+                  <label class="em-field">
+                    <span class="em-field-label">Jour</span>
+                    <input
+                      class="em-input"
+                      type="date"
+                      name="jour"
+                      min={premier}
+                      max={dernier}
+                      value={l?.session_date}
+                    />
+                  </label>
+                  <label class="em-field heure">
+                    <span class="em-field-label">De</span>
+                    <input class="em-input" name="de" placeholder="08:30" autocomplete="off" value={l?.start_time} />
+                  </label>
+                  <label class="em-field heure">
+                    <span class="em-field-label">À</span>
+                    <input class="em-input" name="a" placeholder="10:30" autocomplete="off" value={l?.end_time} />
+                  </label>
+                  <label class="em-field">
+                    <span class="em-field-label">Type</span>
+                    <select class="em-select" name="type">
+                      <option value="">Choisir…</option>
+                      {types.map((t) => (
+                        <option
+                          value={t.course_type}
+                          selected={t.course_type === l?.course_type}
+                          disabled={!t.session_kind}
+                        >
+                          {t.course_type}
+                          {!t.session_kind && ' (à régler)'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label class="em-field matiere">
+                    <span class="em-field-label">Matière</span>
+                    <input class="em-input" name="matiere" autocomplete="off" value={l?.subject} />
+                  </label>
+                  <label class="em-field matiere">
+                    <span class="em-field-label">Filière</span>
+                    <select class="em-select" name="filiere">
+                      <option value="">{nomSienne ?? 'La sienne'}</option>
+                      {autres.map(([v, t]) => (
+                        <option value={v} selected={v === l?.department}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label class="choix commune">
+                    <input type="checkbox" name="commune" checked={l?.shared} />
+                    <span>Commune à plusieurs filières</span>
+                  </label>
+                </li>
+              ))}
+            </ol>
+            <button type="button" class="em-btn em-btn--secondary" data-ajouter>
+              <Icon name="i-plus" cls="ico-sm" />
+              Ajouter une séance
+            </button>
+            <p class="bloc-note">
+              Les heures s’écrivent 08:30. Une séance commune se saisit une fois : le responsable de la filière du
+              vacataire la certifie.
+            </p>
+            <div class="actions" data-zone-refus>
+              <button class="em-btn em-btn--primary" data-enregistrer>
+                Enregistrer les heures
+              </button>
+            </div>
+          </form>
+        </>
+      )
+    }
+  </main>
+</Layout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-saisie]');
+  if (form) {
+    const liste = form.querySelector('[data-seances]')!;
+    const bouton = form.querySelector<HTMLButtonElement>('[data-enregistrer]')!;
+    const rangees = () => [...liste.querySelectorAll<HTMLElement>('[data-seance]')];
+    const champ = (r: Element, nom: string) =>
+      r.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${nom}"]`)!;
+    let touche = false;
+
+    const numeroter = () =>
+      rangees().forEach((r, i, toutes) => {
+        r.querySelector('[data-rang]')!.textContent = `Séance ${i + 1}`;
+        const oter = r.querySelector<HTMLButtonElement>('[data-oter]')!;
+        oter.setAttribute('aria-label', `Ôter la séance ${i + 1}`);
+        oter.hidden = toutes.length === 1;
+      });
+    const effacerMarques = () =>
+      rangees().forEach((r) => {
+        delete r.dataset.enCause;
+      });
+    const marquer = (n: number) => {
+      const r = rangees()[n - 1];
+      if (!r) return;
+      r.dataset.enCause = '';
+      r.scrollIntoView({ block: 'center' });
+      champ(r, 'jour').focus({ preventScroll: true });
+    };
+
+    form.addEventListener('input', () => (touche = true));
+    form.querySelector('[data-ajouter]')!.addEventListener('click', () => {
+      // Une nouvelle séance reprend tout de la précédente, sauf le jour : lui, on l'écrit.
+      const modele = rangees().at(-1)!;
+      const neuve = modele.cloneNode(true) as HTMLElement;
+      delete neuve.dataset.id;
+      delete neuve.dataset.enCause;
+      for (const nom of ['de', 'a', 'type', 'matiere', 'filiere']) champ(neuve, nom).value = champ(modele, nom).value;
+      champ(neuve, 'jour').value = '';
+      liste.append(neuve);
+      numeroter();
+      touche = true;
+      champ(neuve, 'jour').focus();
+    });
+    liste.addEventListener('click', (e) => {
+      const oter = (e.target as Element).closest('[data-oter]');
+      if (!oter) return;
+      const r = oter.closest<HTMLElement>('[data-seance]')!;
+      const voisine = (r.nextElementSibling ?? r.previousElementSibling) as HTMLElement;
+      r.remove();
+      numeroter();
+      touche = true;
+      champ(voisine, 'jour').focus();
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (touche) e.preventDefault();
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      effacerMarques();
+      const seances = rangees().map((r) => ({
+        id: r.dataset.id ?? '',
+        ...Object.fromEntries(
+          ['jour', 'de', 'a', 'type', 'matiere', 'filiere'].map((nom) => [nom, champ(r, nom).value]),
+        ),
+        commune: (champ(r, 'commune') as HTMLInputElement).checked,
+      }));
+      const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/vacataires/heures', {
+        ...JSON.parse(form.dataset.saisie!),
+        seances,
+      });
+      if (!rep.ok) {
+        if (rep.data.seance) marquer(rep.data.seance);
+        return;
+      }
+      touche = false;
+      history.replaceState(null, '', `/vacataires/etat?nom=${encodeURIComponent(rep.data.etat)}`);
+      window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
+    });
+    numeroter();
+  }
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .sub .mois-titre {
+    display: inline-block;
+  }
+  .choisir {
+    display: grid;
+    gap: var(--space-5);
+    max-width: 560px;
+    justify-items: start;
+  }
+  .choisir .em-field {
+    width: 100%;
+  }
+  [data-seances] {
+    list-style: none;
+    margin: 0 0 var(--space-5);
+    padding: 0;
+  }
+  [data-seance] {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  [data-seance][data-en-cause] {
+    background: var(--warning-50);
+    outline: 2px solid var(--warning-700);
+    outline-offset: var(--space-2);
+  }
+  .tete {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: var(--space-7);
+    font-size: var(--text-sm);
+  }
+  [data-seance] .em-field {
+    grid-column: span 4;
+    min-width: 0;
+  }
+  [data-seance] .heure {
+    grid-column: span 2;
+  }
+  .commune {
+    grid-column: span 4;
+    align-self: end;
+  }
+  @media (max-width: 760px) {
+    [data-seance] .em-field,
+    .commune {
+      grid-column: 1 / -1;
+    }
+    [data-seance] .heure {
+      grid-column: span 6;
+    }
+  }
+</style>

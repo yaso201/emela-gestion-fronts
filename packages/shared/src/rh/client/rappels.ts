@@ -91,7 +91,9 @@ export const demanderRappel = (d: DemandeRappel): Promise<Rappel> =>
 /** `expected_amount` : le montant lu par la personne ; le serveur le compare sous son verrou. Avant G15, il ignore les deux. */
 export const approuverRappel = (rappel: string, expected_amount: number, reason?: string): Promise<Rappel> =>
   writeMethod(`${RAPPELS}.approve_rappel`, { rappel, expected_amount, reason });
-export const rejeterRappel = (rappel: string, reason: string): Promise<Rappel> =>
+/** Un rappel du même mois que ce rejet rend faux. `proposed_now` : `null`, le calcul ne sait plus. */
+export type ARevoir = { name: string; status: StatutRappel; amount: number; proposed_now: number | null };
+export const rejeterRappel = (rappel: string, reason: string): Promise<Rappel & { to_review?: ARevoir[] }> =>
   writeMethod(`${RAPPELS}.reject_rappel`, { rappel, reason });
 
 export type PersonneTrouvee = { employee: string; employee_name: string; active: boolean };

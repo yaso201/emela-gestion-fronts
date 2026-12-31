@@ -1,6 +1,6 @@
 /* Les primes, les acomptes et les heures, jusqu'à la ligne du bulletin. */
 import { expect, test } from '@playwright/test';
-import type { Locator, Page } from '@playwright/test';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, RH } from './outils';
 import type { Periode } from './outils';
 
@@ -213,48 +213,58 @@ function moisProchain(): Periode {
   return { period_year: String(d.getFullYear()), period_month: String(d.getMonth() + 1).padStart(2, '0') };
 }
 
-test('[P05] acompte et heures : demandés par le salarié, décidés, puis lus sur son bulletin', async ({ browser }) => {
+/** Le salarié demande, les ressources humaines décident, et le mois suivant en tient compte. */
+async function demanderPuisDecider(
+  browser: Browser,
+  sorte: { type: string; doctype: string; geste: string },
+  remplir: (page: Page) => Promise<unknown>,
+) {
+  const salarie = await ouvrir(browser, ESS, 'paye', '/demandes');
+  await salarie.locator('[data-drawer-open="drawer-demande"]').first().click();
+  await salarie.locator('#dd-type').selectOption(sorte.type);
+  await remplir(salarie);
+  await salarie.locator('#dd-submit').click();
+  await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande déposée');
+  const [piece] = await base.liste(sorte.doctype, { employee: paye, status: ['in', ['Demande', 'Saisie']] });
+  const rh = await ouvrir(browser, RH, 'rh', '/demandes');
+  await rh.locator(`[data-act="${sorte.geste}"][data-name="${piece.name}"][data-approve="true"]`).click();
+  await expect(rh.locator('.rh-toast.ok')).toContainText('Demande validée');
+  return { salarie, piece: piece.name as string };
+}
+
+test('[P05 acompte] demandé par le salarié, décidé, puis repris sur son bulletin', async ({ browser }) => {
   test.setTimeout(90_000);
   const prochain = moisProchain();
   await libererMois(prochain);
-  const salarie = await ouvrir(browser, ESS, 'paye', '/demandes');
-  const deposer = async (type: string, remplir: () => Promise<unknown>) => {
-    await salarie.goto(`${ESS}/demandes`);
-    await salarie.locator('[data-drawer-open="drawer-demande"]').first().click();
-    await salarie.locator('#dd-type').selectOption(type);
-    await remplir();
-    await salarie.locator('#dd-submit').click();
-    await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande déposée');
-  };
-  await deposer('acompte', () => salarie.locator('#dd-amt').fill('30000'));
-  await deposer('heures', async () => {
-    await salarie.locator('#dd-pmonth').selectOption(prochain.period_month);
-    await salarie.locator('#dd-pyear').fill(prochain.period_year);
-    await salarie.locator('#dd-h-4148').fill('4');
-  });
-
-  const rh = await ouvrir(browser, RH, 'rh', '/demandes');
-  const decidees: Record<string, string> = {};
-  for (const [doctype, sorte] of [
-    ['Acompte', 'acompte'],
-    ['Heures Supplementaires', 'heures-sup'],
-  ]) {
-    const [piece] = await base.liste(doctype, { employee: paye, status: ['in', ['Demande', 'Saisie']] });
-    decidees[sorte] = piece.name;
-    await rh.goto(`${RH}/demandes`);
-    await rh.locator(`[data-act="${sorte}"][data-name="${piece.name}"][data-approve="true"]`).click();
-    await expect(rh.locator('.rh-toast.ok')).toContainText('Demande validée');
-    await rh.waitForEvent('load');
-  }
-
-  const campagne = await amenerMois(prochain, 'Generee');
-  const b = await bulletin(campagne);
+  const { salarie, piece } = await demanderPuisDecider(
+    browser,
+    { type: 'acompte', doctype: 'Acompte', geste: 'acompte' },
+    (page) => page.locator('#dd-amt').fill('30000'),
+  );
+  const b = await bulletin(await amenerMois(prochain, 'Generee'));
   expect(b.acompte_deduction).toBe(30000);
-  expect(primes(b).map(([code]: [string]) => code)).toContain('HEURES_SUP');
-  expect(await base.document('Acompte', decidees.acompte)).toMatchObject({ status: 'Retenu', payroll_slip: b.name });
+  expect(await base.document('Acompte', piece)).toMatchObject({ status: 'Retenu', payroll_slip: b.name });
+  await salarie.goto(`${ESS}/bulletin?id=${b.name}`);
+  await expect(salarie.locator('main')).toContainText(/dont 30\s000\sF d’acompte remboursé/);
+  await libererMois(prochain);
+});
 
+test('[P05 heures] saisies par le salarié, décidées, puis payées sur son bulletin', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const prochain = moisProchain();
+  await libererMois(prochain);
+  const { salarie } = await demanderPuisDecider(
+    browser,
+    { type: 'heures', doctype: 'Heures Supplementaires', geste: 'heures-sup' },
+    async (page) => {
+      await page.locator('#dd-pmonth').selectOption(prochain.period_month);
+      await page.locator('#dd-pyear').fill(prochain.period_year);
+      await page.locator('#dd-h-4148').fill('4');
+    },
+  );
+  const b = await bulletin(await amenerMois(prochain, 'Generee'));
+  expect(primes(b).map(([code]: [string]) => code)).toContain('HEURES_SUP');
   await salarie.goto(`${ESS}/bulletin?id=${b.name}`);
   await expect(salarie.locator('main')).toContainText('Heures supplémentaires');
-  await expect(salarie.locator('main')).toContainText(/dont 30\s000\sF d’acompte remboursé/);
   await libererMois(prochain);
 });
