@@ -12,6 +12,7 @@ import {
   francs,
   getAVerser,
   getNomsComptes,
+  etatDit,
   getRetenues,
   jourFr,
   MODES,
@@ -40,7 +41,10 @@ if (lu)
   } catch (e) {
     versementsIllisibles = (e as { status?: number }).status !== 403;
   }
-const retenues = lu?.retenues ?? [];
+const retenues = (lu?.retenues ?? []).map((r) => {
+  const state = etatDit(r);
+  return state === r.state ? r : { ...r, state, allowed_actions: [] };
+});
 const etapes = retenues.flatMap((r) =>
   r.steps.filter((e) => e.status === 'Demande').map((e): [Retenue, EtapeRetenue] => [r, e]),
 );

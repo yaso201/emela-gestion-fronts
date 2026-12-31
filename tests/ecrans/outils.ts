@@ -103,6 +103,13 @@ export class Base {
     expect(r.ok(), `modification ${doctype} : ${r.status()}`).toBeTruthy();
   }
 
+  /** Le code que rend le serveur à une écriture directe sur la fiche. */
+  async tenter(doctype: string, nom: string, data: Record<string, unknown>): Promise<number> {
+    return (
+      await this.api.put(`/api/resource/${encodeURIComponent(doctype)}/${encodeURIComponent(nom)}`, { data })
+    ).status();
+  }
+
   async creer(doctype: string, valeurs: Record<string, unknown>): Promise<string> {
     const r = await this.api.post(`/api/resource/${encodeURIComponent(doctype)}`, { data: valeurs });
     expect(r.ok(), `création ${doctype} : ${r.status()}`).toBeTruthy();

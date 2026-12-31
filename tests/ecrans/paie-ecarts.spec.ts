@@ -6,29 +6,32 @@ import { amenerMois, attendreRefus, Base, libererMois, mois, ouvrir, RH } from '
 
 const MAI = { period_year: '2027', period_month: '05' };
 const ECRAN = '/paie?mois=2027-05';
-let rh: Base;
-const contrats: { nom: string; base: number }[] = [];
+let admin: Base; // la paie ne supprime rien
+const personnes: string[] = [];
 
-/** Change le salaire de base d'un salarié : ce qui est dû n'est plus ce que dit son bulletin. */
-async function changerBase(rang: number, plus: number): Promise<void> {
-  const { nom, base } = contrats[rang];
-  await rh.modifier('Localized Contract', nom, { base_salary: base + plus });
+/** Une prime de mai arrivée trop tard : ce qui est dû n'est plus ce que dit le bulletin. Zéro la retire. */
+async function changerDu(rang: number, plus: number): Promise<void> {
+  const prime = { prime_type: 'TRANSPORT', target_type: 'Salarié', target_employee: personnes[rang] };
+  const mai = { ...prime, effective_from: '2027-05-01', effective_to: '2027-05-31' };
+  for (const { name } of await admin.liste('Prime Assignment', mai)) await admin.supprimer('Prime Assignment', name);
+  if (plus) await admin.creer('Prime Assignment', { ...mai, amount_type: 'Fixe', amount: plus, is_active: 1 });
 }
-const remettre = () => Promise.all([changerBase(0, 0), changerBase(1, 0)]);
+const remettre = async () => {
+  await changerDu(0, 0);
+  await changerDu(1, 0);
+};
 
 test.beforeAll(async () => {
-  rh = await Base.ouvrir('rh');
-  for (const compte of ['paye', 'collegue']) {
-    const [{ name: employee }] = await rh.liste('Employee', { user_id: `rf-g-${compte}@exemple.test` });
-    const [c] = await rh.liste('Localized Contract', { employee, status: 'Actif' }, ['name', 'base_salary']);
-    contrats.push({ nom: c.name, base: Math.floor(c.base_salary / 10000) * 10000 });
-  }
+  admin = await Base.ouvrir('admin');
+  for (const compte of ['paye', 'collegue'])
+    personnes.push((await admin.liste('Employee', { user_id: `rf-g-${compte}@exemple.test` }))[0].name);
+  await libererMois(MAI);
   await remettre();
 });
 test.afterAll(async () => {
-  await remettre();
-  await rh.fermer();
   await libererMois(MAI);
+  await remettre();
+  await admin.fermer();
 });
 
 const valider = async (ecran: Page) => {
@@ -39,9 +42,10 @@ const liste = (ecran: Page) => ecran.locator('[data-ecarts]');
 
 test('[P10] écart avant la validation de la direction : liste, liste changée, motif, accord', async ({ browser }) => {
   test.setTimeout(60_000);
+  await libererMois(MAI);
   await remettre();
   await amenerMois(MAI, 'Validee finance');
-  await changerBase(0, 1111);
+  await changerDu(0, 1111);
   const direction = await ouvrir(browser, RH, 'direction', ECRAN);
   await valider(direction);
   await expect(liste(direction)).toContainText('Rf-g Paye');
@@ -55,7 +59,7 @@ test('[P10] écart avant la validation de la direction : liste, liste changée, 
   await attendreRefus(direction, /motif/);
 
   // La liste change pendant la lecture : la nouvelle est montrée, et rien n'est validé tout seul.
-  await changerBase(1, 2222);
+  await changerDu(1, 2222);
   const envois: string[] = [];
   direction.on('request', (r) => {
     if (r.url().endsWith('/api/paie/geste')) envois.push(r.postData() ?? '');
@@ -87,9 +91,10 @@ test('[P10 P11] écart après la validation : la paie voit et ne peut pas accept
   browser,
 }) => {
   test.setTimeout(60_000);
+  await libererMois(MAI);
   await remettre();
   await amenerMois(MAI, 'Validee direction');
-  await changerBase(0, 3333);
+  await changerDu(0, 3333);
   const paie = await ouvrir(browser, RH, 'paie', ECRAN);
   await paie.locator('[data-geste="issue"]').click();
   await paie
@@ -105,7 +110,7 @@ test('[P10 P11] écart après la validation : la paie voit et ne peut pas accept
   await paie.getByRole('button', { name: 'Vérifier maintenant' }).click();
   await expect(paie.locator('[data-verdict]')).toContainText('Aucun écart');
   await expect(liste(paie)).toBeHidden();
-  await changerBase(0, 3333);
+  await changerDu(0, 3333);
 
   const direction = await ouvrir(browser, RH, 'direction', ECRAN);
   await direction.locator('[data-geste="accept_gaps"]').click();
@@ -126,7 +131,7 @@ test('[P10 P11] écart après la validation : la paie voit et ne peut pas accept
   // Émis, il ne se renvoie plus : l'écran ne le conseille plus.
   await paie.waitForLoadState();
   await expect(paie.locator('[data-mois-paie]')).toContainText('Bulletins émis');
-  await changerBase(1, 4444);
+  await changerDu(1, 4444);
   await paie.reload();
   await paie.getByRole('button', { name: 'Vérifier maintenant' }).click();
   await expect(liste(paie)).toContainText('corrigez sa date ; sinon, annulez tout le mois');

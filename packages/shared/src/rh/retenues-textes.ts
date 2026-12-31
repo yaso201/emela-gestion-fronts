@@ -53,6 +53,16 @@ export const direCompte = (r: Pick<Retenue, 'payee_mode' | 'payee_bank' | 'payee
 export const direBeneficiaire = (r: Pick<Retenue, 'payee_name' | 'payee_mode' | 'payee_bank' | 'payee_account'>) =>
   r.payee_name ? `${r.payee_name}, ${direCompte(r)}` : 'l’université, qui a prêté';
 
+/** Arrêtée avant même sa première paie, elle est finie : rien ne la fera vivre d'ici là. */
+export const etatDit = (r: Retenue): EtatRetenue =>
+  r.state === 'En cours' &&
+  !r.withheld &&
+  r.steps.some(
+    (e) => e.action === 'Arreter' && e.status === 'Approuve' && e.from_month! <= (r.starts_on ?? r.first_month),
+  )
+    ? 'Arretee'
+    : r.state;
+
 /** Où en est la retenue. Les montants sont ceux du serveur. */
 export function direSuiviRetenue(r: Retenue): string {
   if (r.state === 'Demande')
@@ -62,6 +72,7 @@ export function direSuiviRetenue(r: Retenue): string {
     return r.withheld
       ? `À verser de nouveau. ${francs(r.withheld)} ont déjà été retenus : la personne attend son argent.`
       : 'Approuvé, pas encore versé au salarié. La retenue commencera après le versement, jamais avant.';
+  if (r.state === 'Arretee' && !r.withheld) return 'Arrêtée avant sa première paie : rien n’est retenu.';
   const pris = r.withheld ? `${francs(r.withheld)} retenus` : 'Rien n’est encore retenu';
   const reste = r.remaining ? `, reste ${francs(r.remaining)}` : '';
   if (r.state === 'Soldee') return `${pris} : tout est rendu.`;
