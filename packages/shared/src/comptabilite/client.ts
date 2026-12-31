@@ -26,9 +26,11 @@ export type Accueil = {
   today: string;
   expenses: { count: number; total: number; mine: number; late: number; oldest: string | null };
   claims: { count: number; total: number };
-  /** `waiting` : les lignes expliquées qu'une autre personne doit valider. */
+  /** `waiting` : les lignes expliquées qu'une autre personne doit valider ; `undoing` : celles dont l'explication est à défaire. */
   bank: {
     waiting: number;
+    undoing: number;
+    undoing_account: string | null;
     count: number;
     received: number;
     spent: number;
@@ -125,6 +127,9 @@ export type NoteAPayer = {
   amount: number;
   pieces: { name: string; file_name: string }[];
   can_pay: boolean;
+  /** Après un décès : le nom à écrire sur le chèque. `payee_missing` : personne n'est encore désigné. */
+  payee: string | null;
+  payee_missing: boolean;
 };
 export const lireNotes = (): Promise<{ claims: NoteAPayer[]; accounts: CompteArgent[] }> =>
   method(`${NOTES}.list_claims_to_pay`);
@@ -138,6 +143,10 @@ export type PieceDuMois = {
   text: string;
   day: string | null;
   amount: number | null;
+  /** La ligne du relevé que cette pièce explique, tant que l'autre personne ne l'a pas validée. */
+  line?: string;
+  /** Cette explication en défait une autre : elle se lit avec les lignes expliquées. */
+  undoes?: number;
 };
 export type PointDuMois = {
   code: string;

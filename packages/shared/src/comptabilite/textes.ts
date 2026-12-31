@@ -33,9 +33,14 @@ const PAIE: Reglage = { vers: '/paie/controle', texte: 'Voir le contrôle de la 
 const VACATAIRES: Reglage = { vers: '/paiement/vacataires', texte: 'Voir les notes de vacataires' };
 const A_TRAITER: Reglage = { vers: '/scolarite/a-traiter', texte: 'Voir ce que la scolarité doit traiter' };
 const BANQUE: Reglage = { vers: '/comptabilite/banque', texte: 'Donner une explication à chaque ligne du relevé' };
+const FIN_D_EXERCICE: Reglage = { vers: '/cloture', texte: 'Voir la fin de l’exercice' };
 const REGLAGES: Record<string, Reglage> = {
   MONTH_NOT_OVER: { texte: 'Le mois se ferme à partir du premier jour du mois suivant.' },
-  DRAFT: { texte: 'Ces pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.' },
+  DRAFT: {
+    vers: '/comptabilite/banque',
+    texte:
+      'Une explication de banque se valide sur la page « Relevé de banque ». Les autres pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.',
+  },
   ENTRY_FAILED: A_TRAITER,
   RECEIPT_NOT_BOOKED: A_TRAITER,
   REFUND_NOT_BOOKED: A_TRAITER,
@@ -54,19 +59,32 @@ const REGLAGES: Record<string, Reglage> = {
   },
   STATEMENT_LINE_UNEXPLAINED: BANQUE,
   ORDER_NOT_SETTLED: { vers: '/paiement', texte: 'Voir les ordres de virement' },
-  ACOMPTE_NOT_WITHHELD: { vers: '/paiement/acomptes', texte: 'Voir les acomptes' },
+  // La comptabilité ne lit pas la page des acomptes : on dit à qui demander.
+  ACOMPTE_NOT_WITHHELD: {
+    texte: 'Demandez à la personne de la paie sur quel bulletin il se retient, et écrivez sa réponse en fermant.',
+  },
+  ORGANISM_LATE: { vers: '/declarations', texte: 'Voir ce qui est dû aux organismes' },
+  YEAR_END_NOT_DONE: FIN_D_EXERCICE,
+  YEAR_END_PREPARED: FIN_D_EXERCICE,
+  YEAR_END_CHANGED: FIN_D_EXERCICE,
   NOTE_NOT_IN_LEDGER: VACATAIRES,
   NOTE_NOT_PAID: VACATAIRES,
 };
-/** Ce qui règle ce point. Un point que l'on ne connaît pas vient du contrôle de la paie : elle seule en ajoute. */
+/** Ce qui règle ce point. Un point que l'on ne connaît pas vient du contrôle de la paie : les autres ont leur ligne ci-dessus. */
 export const reglageDe = (
-  point: Pick<PointDuMois, 'code'>,
+  point: Pick<PointDuMois, 'code' | 'details'>,
   mois: { month: string; first_open: { month: string; label: string } | null },
 ): Reglage => {
   if (point.code === 'PREVIOUS_MONTH_OPEN' && mois.first_open)
     return {
       vers: `/comptabilite/mois?mois=${mois.first_open.month}`,
       texte: `Fermer d’abord ${mois.first_open.label.toLowerCase()}`,
+    };
+  // Une explication de banque attend l'autre personne : elle se valide sur la page de la banque, et ne se finit pas au bureau.
+  if (point.code === 'DRAFT' && point.details.length > 0 && point.details.every((d) => d.line))
+    return {
+      vers: `/comptabilite/banque${point.details.every((d) => d.undoes) ? '?vue=expliquees' : ''}`,
+      texte: 'Des explications de banque attendent une autre personne : les valider',
     };
   const [annee, numero] = mois.month.split('-');
   const reglage = REGLAGES[point.code] ?? PAIE;

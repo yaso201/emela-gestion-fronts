@@ -565,7 +565,14 @@ test('[C04] des frais que nous n’avions pas écrits : la comptable les expliqu
     await base.essayer(`${API}.bank_matching.validate_explanation`, { line: ligne, due: 3540, read: modified }),
   ).toBe(403);
 
-  const chef = await chez(browser, 'chefcompta', '/comptabilite');
+  // Le mois qui l'attend le dit, et y mène : ce brouillon ne se finit pas ailleurs.
+  const chef = await chez(browser, 'chefcompta', '/comptabilite/mois?mois=2026-06');
+  await chef
+    .locator('[data-point="DRAFT"]')
+    .getByRole('link', { name: /explications de banque attendent/ })
+    .click();
+  await expect(ligneBanque(chef, 'FT-3001').getByRole('button', { name: /^Valider/ })).toBeVisible();
+  await chef.goto(`${RH}/comptabilite`);
   await expect(chef.locator('[data-attente="banque"]')).toContainText('1 est expliquée et attend une autre personne');
   await chef.locator('[data-attente="banque"]').getByRole('link').click();
   await ligneBanque(chef, 'FT-3001')
@@ -833,7 +840,9 @@ test('[C10] on sait de qui, et juin est déjà fermé : une écriture inverse au
   await expect(ligne.locator('[data-attente]')).toContainText(/À défaire : attend une autre personne.*En face : 4712 /);
   await expect(ligne.getByRole('button', { name: /^Valider/ })).toHaveCount(0);
 
-  await chef.goto(`${RH}/comptabilite/banque?vue=expliquees`);
+  // L'accueil le dit à l'autre personne, et la mène à la ligne.
+  await chef.goto(`${RH}/comptabilite`);
+  await chef.getByRole('link', { name: '1 explication à défaire' }).click();
   await ligneBanque(chef, 'VR-4471')
     .getByRole('button', { name: /^Valider/ })
     .click();

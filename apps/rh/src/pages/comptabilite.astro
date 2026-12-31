@@ -88,6 +88,16 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
                   ? `Dernière ligne lue : le ${dateFr(banque.last_day)}.`
                   : 'Aucun relevé n’a encore été lu.'}
               </p>
+              {banque.undoing > 0 && (
+                <p>
+                  <a
+                    href={`/comptabilite/banque?${new URLSearchParams({ vue: 'expliquees', compte: banque.undoing_account ?? '' })}`}
+                  >
+                    {ligne(banque.undoing, 'explication à défaire', 'explications à défaire')}
+                  </a>{' '}
+                  : une autre personne valide.
+                </p>
+              )}
               <a
                 class="em-btn em-btn--secondary em-btn--sm"
                 href={

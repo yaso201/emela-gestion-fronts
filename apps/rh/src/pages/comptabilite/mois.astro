@@ -36,7 +36,11 @@ try {
   // L'exercice du mois demandé ; sinon celui que l'on choisit ; sinon celui d'aujourd'hui.
   const sien = voulu && exercices.find((e) => e.start.slice(0, 7) <= voulu && voulu <= e.end.slice(0, 7))?.name;
   const choisi = exercices.find((e) => e.name === demande('exercice', /^[\w .-]{1,60}$/))?.name;
-  tableau = await lireTableau(sien || choisi || '');
+  // Rien de demandé : l'exercice du plus ancien mois à fermer. En janvier, décembre est souvent dans celui d'avant.
+  const enRetard = exercices
+    .filter((e) => e.open_months.length)
+    .sort((a, b) => a.start.localeCompare(b.start))[0]?.name;
+  tableau = await lireTableau(sien || choisi || enRetard || '');
   const finis = tableau.months.filter((m) => m.month < jourCourant().slice(0, 7));
   // Le mois à regarder d'abord : le premier fini et encore ouvert, sinon le dernier fermé.
   const premier =

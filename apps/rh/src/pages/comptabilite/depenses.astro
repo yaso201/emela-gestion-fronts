@@ -98,7 +98,13 @@ const annule = ({ undone: a }: PaiementFait) =>
     {refus && <Panne refus={refus} />}
     {
       liste && (liste.count > 0 || cherche) && (
-        <form class="rh-card bloc recherche" method="POST" role="search" data-cherche={cherche ? '' : undefined}>
+        <form
+          class="rh-card bloc recherche"
+          method="POST"
+          action={`/comptabilite/depenses?vue=${cle}`}
+          role="search"
+          data-cherche={cherche ? '' : undefined}
+        >
           <div class="em-field">
             <label class="em-field-label" for="q">
               Fournisseur ou numéro de facture
@@ -256,6 +262,7 @@ const annule = ({ undone: a }: PaiementFait) =>
                 <span class="qui">
                   <b>{n.employee_name}</b>
                   <small>Accordée le {dateFr(n.date)}</small>
+                  {n.payee && <small data-payee>Cette personne est décédée. À payer à : {n.payee}</small>}
                 </span>
                 <span class="combien num">{francs(n.amount)}</span>
                 <div class="gestes">
@@ -275,15 +282,25 @@ const annule = ({ undone: a }: PaiementFait) =>
                       class="em-btn em-btn--primary em-btn--sm"
                       data-ouvre="payer_note"
                       data-valeurs={json({ note: n.name, montant: n.amount })}
-                      data-sujet={`${n.employee_name} : ${francs(n.amount)}`}
+                      data-sujet={`${n.employee_name} : ${francs(n.amount)}${n.payee ? `. À payer à : ${n.payee}` : ''}`}
                       aria-label={`Payer la note de frais : ${n.employee_name}, ${francs(n.amount)}`}
                     >
                       Payer
                     </button>
                   )}
                 </div>
-                {!n.can_pay && !lit && (
-                  <small class="autre">Vous l’avez accordée, ou elle vous revient : une autre personne la paie.</small>
+                {n.payee_missing ? (
+                  <small class="autre">
+                    Cette personne est décédée, et personne n’est encore désigné pour recevoir l’argent : la RH le
+                    désigne sur la page « Départs ».
+                  </small>
+                ) : (
+                  !n.can_pay &&
+                  !lit && (
+                    <small class="autre">
+                      Vous l’avez accordée, ou elle vous revient : une autre personne la paie.
+                    </small>
+                  )
                 )}
               </li>
             ))}
