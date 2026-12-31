@@ -127,16 +127,18 @@ const jour = (iso: string) =>
   </style>
 
   <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Paramètres</h1>
+        <p class="sub" data-roles="admin">Taux, barèmes et référentiels en vigueur, lus sur le serveur.</p>
+        <p class="sub" data-roles="gestion_sm dir">
+          Les réglages de la fin de l’exercice. Les taux de la paie restent à l’administration.
+        </p>
+      </div>
+    </div>
+
     <!-- Contenu admin -->
     <div data-roles="admin">
-      <div class="rh-pagehead">
-        <div>
-          <h1>Paramètres &amp; exploitation</h1><p class="sub">
-            Taux, barèmes et référentiels en vigueur, lus sur le serveur.
-          </p>
-        </div>
-      </div>
-
       <div class="em-tabs" id="ptabs" style="margin-bottom:var(--space-7)">
         <button class="em-tab is-active" data-tab="paie">Paramètres de paie</button>
         <button class="em-tab" data-tab="ref">Référentiels</button>
@@ -327,12 +329,6 @@ const jour = (iso: string) =>
 
     <!-- La fin d'exercice : l'administration demande, la direction accorde. -->
     <div data-roles="admin gestion_sm dir" class="fin-exercice">
-      <div class="rh-pagehead" data-roles="gestion_sm dir">
-        <div>
-          <h1>Paramètres</h1>
-          <p class="sub">Les réglages de la fin de l’exercice. Les taux de la paie restent à l’administration.</p>
-        </div>
-      </div>
       <FinExercice lu={reglages} />
     </div>
   </main>

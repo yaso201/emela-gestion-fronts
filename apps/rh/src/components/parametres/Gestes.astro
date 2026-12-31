@@ -32,7 +32,12 @@ const route = '/api/parametres';
     aEcrire
     futur
   />
-  <Champ nom="source" libelle="D’après quoi ?" sorte="long" aide="L’avis de l’expert, une décision, un texte." />
+  <Champ
+    nom="source"
+    libelle="D’après quoi ?"
+    sorte="long"
+    aide="L’avis de l’expert, une décision, un texte : nommez la pièce, en 140 lettres au plus."
+  />
 </Tiroir>
 <Tiroir geste="accorder_reglage" titre="Accorder ce réglage" bouton="Accorder" route={route}>
   <p class="tiroir-texte" data-dit="demande"></p>

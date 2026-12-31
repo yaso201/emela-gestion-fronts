@@ -32,7 +32,9 @@ export const direValeurReglage = (cle: string, valeur: string): string =>
 export function direQuiEtQuand(v: ValeurReglee): string {
   const depuis = `Vaut depuis le ${jour(v.since)}`;
   if (!v.by) return `${depuis}. Valeur livrée avec le logiciel : personne ne l’a changée.`;
-  const qui = v.asked_by ? `Demandé par ${v.asked_by}, accordé par ${v.by}` : `Changé par ${v.by}, le ${jour(v.on)}`;
+  const qui = v.asked_by
+    ? `Demandé par ${v.asked_by} le ${jour(v.on)}, accordé par ${v.by}`
+    : `Changé par ${v.by}, le ${jour(v.on)}`;
   return `${qui}. ${depuis}${v.first_month ? ` ; premier mois payé avec : ${mois(v.first_month)}` : ''}.`;
 }
 

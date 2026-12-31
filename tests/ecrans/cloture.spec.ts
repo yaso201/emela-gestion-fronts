@@ -98,7 +98,7 @@ test('le prix d’un jour de congé se change à deux : demandé, accordé par l
     await expect(tiroir(direction)).toContainText('Le mois divisé par 26');
     await envoyer(direction, 'accorder_reglage');
     await expect(prix(direction).locator('[data-qui]')).toContainText(
-      'Demandé par Rf-g Admin, accordé par Rf-g Direction. Vaut depuis le 31/08/2026',
+      /Demandé par Rf-g Admin le \d\d\/\d\d\/\d{4}, accordé par Rf-g Direction\. Vaut depuis le 31\/08\/2026/,
     );
     await expect(direction.locator('[data-fin-exercice]')).toContainText('À confirmer par l’expert');
 
