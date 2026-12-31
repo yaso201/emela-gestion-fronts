@@ -2,9 +2,10 @@
 import ChoixPersonne from '../paie/ChoixPersonne.astro';
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
+import Compte from './Compte.astro';
 import Mois from './Mois.astro';
 import Piece from './Piece.astro';
-import { MODES, SORTES_RETENUE } from '@emela/shared/rh-data';
+import { SORTES_RETENUE } from '@emela/shared/rh-data';
 
 // Les gestes d'une retenue : saisir, approuver, changer, verser. Chacun part avec ce que la personne a lu.
 interface Props {
@@ -52,47 +53,8 @@ const route = '/api/paie/retenue';
             libelle="À qui l’argent est versé"
             aide="Le nom à écrire sur le chèque ou le virement."
           />
-          <div class="em-field">
-            <label class="em-field-label" for="retenue-mode">
-              Comment le bénéficiaire est payé
-            </label>
-            <select
-              class="em-select"
-              id="retenue-mode"
-              name="mode"
-              data-libelle="comment le bénéficiaire est payé"
-              data-obligatoire
-              data-regle
-            >
-              <option value="">Choisir…</option>
-              {Object.entries(MODES).map(([valeur, libelle]) => (
-                <option value={valeur}>{libelle.replace(/s$/, '')}</option>
-              ))}
-            </select>
-          </div>
         </div>
-        <div class="suite" data-si="banque">
-          <Champ nom="banque" libelle="Banque du bénéficiaire" />
-          <Champ nom="compte" libelle="Numéro de compte" aide="Il ne changera plus une fois approuvé." />
-        </div>
-        <div class="suite" data-si="mobile">
-          <div class="em-field">
-            <label class="em-field-label" for="retenue-operateur">
-              Opérateur
-            </label>
-            <select class="em-select" id="retenue-operateur" name="operateur">
-              {operateurs.map((o) => (
-                <option>{o}</option>
-              ))}
-            </select>
-          </div>
-          <Champ
-            nom="numero_mobile"
-            libelle="Numéro de mobile money"
-            chiffres
-            aide="Dix chiffres, en commençant par 01."
-          />
-        </div>
+        <Compte id="retenue" operateurs={operateurs} />
         <Champ nom="montant" libelle="Montant par mois, en francs" chiffres />
         <div data-si="pret">
           <Champ
@@ -134,7 +96,13 @@ const route = '/api/paie/retenue';
           </label>
         </div>
         <div data-si="verse">
-          <Champ nom="verse_le" libelle="Versé le" sorte="date" aEcrire aide="Personne ne le versera de nouveau." />
+          <Champ
+            nom="verse_le"
+            libelle="Versé le"
+            sorte="date"
+            aEcrire
+            aide="Avant la première paie faite ici. Personne ne le versera de nouveau : ce qui reste à rendre doit être dans le solde repris en comptabilité."
+          />
         </div>
         <Champ
           nom="motif"
@@ -192,6 +160,32 @@ const route = '/api/paie/retenue';
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
         <Piece libelle="Pièce qui le justifie (facultatif)" />
       </Tiroir>
+
+      <Tiroir
+        geste="corriger_compte"
+        titre="Corriger le compte du bénéficiaire"
+        sous="Une autre personne approuvera ce compte."
+        bouton="Demander cette correction"
+        route={route}
+      >
+        <dl class="fiche">
+          <div>
+            <dt>Bénéficiaire</dt>
+            <dd data-dit="beneficiaire" />
+          </div>
+          <div>
+            <dt>Aujourd’hui</dt>
+            <dd data-dit="avant" />
+          </div>
+        </dl>
+        <Compte id="compte" operateurs={operateurs} />
+        <p class="tiroir-texte">
+          Ce qui est déjà versé ne revient pas. L’argent doit aller à une autre personne ? Arrêtez cette retenue, et
+          saisissez-en une autre.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <Piece libelle="Papier qui porte ce compte (facultatif)" />
+      </Tiroir>
     </>
   )
 }
@@ -205,7 +199,8 @@ const route = '/api/paie/retenue';
     <div><dt>Pièce</dt><dd data-dit="piece"></dd></div>
   </dl>
   <p class="tiroir-texte" data-si="tiers">
-    Le bénéficiaire et son compte ne changeront plus. Vérifiez-les sur la pièce, pas sur un message reçu.
+    Vérifiez le bénéficiaire et son compte sur la pièce, pas sur un message reçu. Le nom ne changera plus ; le compte, à
+    deux personnes seulement.
   </p>
   <p class="tiroir-texte" data-si="averser">
     <b>L’argent n’est pas encore donné.</b> Une troisième personne le versera, et la retenue commencera après. Déjà donné
@@ -234,7 +229,13 @@ const route = '/api/paie/retenue';
     <div><dt>Motif</dt><dd data-dit="motif"></dd></div>
     <div><dt>Pièce</dt><dd data-dit="piece"></dd></div>
   </dl>
-  <p class="tiroir-texte">Les paies déjà validées ne bougent pas. Une paie en préparation est à générer de nouveau.</p>
+  <p class="tiroir-texte" data-si="mois">
+    Les paies déjà validées ne bougent pas. Une paie en préparation est à générer de nouveau.
+  </p>
+  <p class="tiroir-texte" data-si="compte">
+    <b>Changer un compte détourne de l’argent, si la demande est fausse.</b> Vérifiez le nouveau sur un papier du bénéficiaire,
+    pas sur un message reçu. Tout ce qui n’est pas encore versé y partira.
+  </p>
 </Tiroir>
 <Tiroir geste="rejeter_etape" titre="Rejeter un changement" bouton="Rejeter ce changement" route={route} defait>
   <p class="tiroir-texte">La retenue continue comme avant.</p>
@@ -300,6 +301,14 @@ const route = '/api/paie/retenue';
           sorte="long"
           aide="Ce motif reste dans l’écriture, que la comptabilité lit. N’écrivez pas de nom."
         />
+        <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
+          <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+          <span>
+            <b>Ce versement est mal saisi, ou la banque l’a rendu.</b>
+            J’ai vu qu’il est au relevé : la banque l’a débité. L’écart restera au contrôle du mois jusqu’à ce que la
+            comptabilité l’explique.
+          </span>
+        </label>
       </Tiroir>
     </>
   )
@@ -341,6 +350,19 @@ const route = '/api/paie/retenue';
     });
     saisir.addEventListener('choisi', (e) => (choisie.value = (e as CustomEvent).detail.employee));
     saisir.addEventListener('efface', () => (choisie.value = ''));
+  }
+
+  const compte = document.getElementById('t-corriger_compte');
+  if (compte) {
+    const mode = compte.querySelector<HTMLSelectElement>('[name="mode"]')!;
+    const regler = () =>
+      montrerTraits(compte, [
+        'tiers',
+        mode.value === 'Bank' ? 'banque' : '',
+        mode.value === 'Mobile Money' ? 'mobile' : '',
+      ]);
+    mode.addEventListener('change', regler);
+    compte.addEventListener('ouvert', regler);
   }
 
   const changer = document.getElementById('t-changer');

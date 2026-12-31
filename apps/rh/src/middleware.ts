@@ -85,7 +85,6 @@ const API_PROFILES: Record<string, string[]> = {
   // (Directeur valide ≠ demandeur, RH crée ≠ validateur).
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],
   '/api/recrutement/validation': ['dir', 'admin'],
-  '/api/recrutement/creation': ['gest_rh', 'admin'],
   '/api/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Contrats : écriture REST gardée finement par les DocPerm back (HR User).
   '/api/contrats/creer': ['gest_rh', 'admin'],

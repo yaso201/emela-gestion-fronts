@@ -246,6 +246,12 @@ const relais = (p: Prime) => {
               Un mois déjà validé ne change pas : la prime y paraîtrait comme un écart.
             </span>
           </fieldset>
+          <label class="entiere" id="vu-bloc" hidden>
+            <input type="checkbox" id="vu" />
+            <span>
+              <b>J’ai lu ce qui change, et c’est bien cette prime-là</b>
+            </span>
+          </label>
           <Fragment slot="foot">
             <button class="em-btn em-btn--secondary" data-drawer-close>
               Revenir
@@ -330,6 +336,13 @@ const relais = (p: Prime) => {
   }
 
   const affecter = id<HTMLButtonElement>('affecter');
+  // Ce qui est confirmé l'est pour cette prime-là : un autre choix redemande.
+  const [vu, vuBloc] = [id<HTMLInputElement>('vu'), id('vu-bloc')];
+  document.getElementById('t-affecter')?.addEventListener('input', (e) => {
+    if (e.target === vu) return;
+    vu.checked = false;
+    vuBloc.hidden = true;
+  });
   affecter?.addEventListener('click', async () => {
     const rep = await window.EmelaEnvoi.envoyer(affecter, '/api/primes/affecter', {
       ...affecter.dataset,
@@ -339,7 +352,9 @@ const relais = (p: Prime) => {
       depuis: moisDe('depuis'),
       entiere: entiere.checked,
       motif: entiere.checked ? id<HTMLInputElement>('motif').value : '',
+      vu: vu.checked,
     });
+    if (rep.data.type === 'PrimeEnPlace') vuBloc.hidden = false;
     if (rep.ok) window.EmelaEnvoi.annoncerEtRecharger('Prime affectée');
   });
 
@@ -433,6 +448,9 @@ const relais = (p: Prime) => {
   }
   .texte {
     margin: 0;
+  }
+  .entiere[hidden] {
+    display: none;
   }
   .entiere {
     display: flex;

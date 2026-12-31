@@ -61,6 +61,16 @@ export const GET: APIRoute = async ({ url, cookies }) => {
   }
 };
 
+/** Où l'argent d'un bénéficiaire est versé : seuls les champs de son mode partent. */
+const leCompte = (t: (cle: string) => string) => {
+  const mode = t('mode');
+  return {
+    payee_mode: mode || undefined,
+    payee_bank: mode === 'Bank' ? t('banque') : mode === 'Mobile Money' ? t('operateur') : undefined,
+    payee_account: mode === 'Bank' ? t('compte') : mode === 'Mobile Money' ? t('numero_mobile') : undefined,
+  };
+};
+
 /** Un geste sur une retenue, ou sur ce qu'on en verse. Le serveur décide de tout ; ici, on traduit. */
 export const POST: APIRoute = async ({ request, cookies }) => {
   if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
@@ -92,7 +102,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (fin === null) return manque('Choisissez le dernier mois en entier, ou laissez-le vide.');
       if (['Pension', 'Saisie'].includes(sorte) && !lu.piece)
         return manque('Joignez le jugement ou l’acte : une pension ou une saisie ne se retient pas sans lui.');
-      const mode = pret ? '' : t('mode');
       const r = await saisirRetenue({
         employee,
         kind: sorte,
@@ -103,9 +112,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         reason: motif,
         document: await joindre(`piece-retenue-${debut}`),
         payee_name: pret ? undefined : t('beneficiaire'),
-        payee_mode: mode || undefined,
-        payee_bank: mode === 'Bank' ? t('banque') : mode === 'Mobile Money' ? t('operateur') : undefined,
-        payee_account: mode === 'Bank' ? t('compte') : mode === 'Mobile Money' ? t('numero_mobile') : undefined,
+        ...(pret ? {} : leCompte(t)),
         takeover_paid_on: pret && lu.deja === true ? t('verse_le') : undefined,
       });
       return repondre({ dit: `Retenue saisie, ${francs(r.monthly_amount)} par mois : une autre personne l’approuve` });
@@ -132,6 +139,21 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       });
     }
 
+    if (geste === 'corriger_compte') {
+      if (!t('retenue')) return manque('Requête invalide.');
+      await changerRetenue({
+        retenue: t('retenue'),
+        action: 'Beneficiaire',
+        reason: t('motif'),
+        document: await joindre('piece-compte'),
+        ...leCompte(t),
+      });
+      return repondre({
+        dit: 'Compte à corriger : une autre personne l’approuve',
+        suite: 'Rien ne change encore. D’ici l’accord, ne versez pas à l’ancien compte.',
+      });
+    }
+
     if (/^(approuver|rejeter)(_etape)?$/.test(geste)) {
       const [nom, vu, motif] = [t('nom'), t('vu'), t('motif')];
       if (!nom || !vu) return manque('Requête invalide.');
@@ -141,12 +163,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (geste.endsWith('_etape')) {
         await deciderEtape(nom, decision, vu, motif || undefined);
         return repondre(
-          oui
-            ? {
-                dit: 'Changement approuvé',
-                suite: 'Une paie en préparation ne le sait pas encore : la paie la génère de nouveau.',
-              }
-            : { dit: 'Changement rejeté : la retenue continue comme avant' },
+          oui && t('compte')
+            ? { dit: 'Compte corrigé : ce qui n’est pas encore versé y partira' }
+            : oui
+              ? {
+                  dit: 'Changement approuvé',
+                  suite: 'Une paie en préparation ne le sait pas encore : la paie la génère de nouveau.',
+                }
+              : { dit: 'Changement rejeté : la retenue continue comme avant' },
         );
       }
       const r = await deciderRetenue(nom, decision, vu, motif || undefined);
@@ -197,7 +221,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const [type, piece, ecriture, motif] = [t('type'), t('fiche'), t('ecriture'), t('motif')];
       if (!type || !piece || !ecriture) return manque('Requête invalide.');
       if (!motif) return manque('Dites pourquoi : le motif reste dans l’écriture.');
-      await annulerVersement({ type, piece, ecriture, motif, date: t('date') || undefined });
+      await annulerVersement({
+        type,
+        piece,
+        ecriture,
+        motif,
+        date: t('date') || undefined,
+        releve: lu.releve === true,
+      });
       return repondre({
         dit: 'Versement annulé',
         suite:

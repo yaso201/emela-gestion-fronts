@@ -389,7 +389,9 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
               paiement
                 ? /^\d/.test(paiement.date_paiement)
                   ? `Payé le ${paiement.date_paiement} : ${paiement.mode}`
-                  : `${paiement.mode}. ${paiement.date_paiement}.`
+                  : paiement.date_paiement === 'Aucune'
+                    ? `${paiement.mode}.`
+                    : `${paiement.mode}. ${paiement.date_paiement}.`
                 : 'Le mode et la date du paiement ne s’affichent pas. Rechargez la page dans un instant.'
             }
           </div>

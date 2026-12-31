@@ -195,6 +195,49 @@ test('[P03] fin d’une prime : l’écran nomme celle qui reprend, et une page 
   expect((await logements()).map((p) => p.effective_to).sort()).toEqual(['2027-07-31', null]);
 });
 
+test('[P03] une prime qui en remplace une autre le dit avant, et une gratification s’ajoute, versée entière', async ({
+  browser,
+}) => {
+  test.setTimeout(90_000);
+  await nettoyer();
+  await base.creer('Prime Assignment', {
+    prime_type: 'RENDEMENT',
+    target_type: 'Salarié',
+    target_employee: paye,
+    amount_type: 'Fixe',
+    amount: 15000,
+    effective_from: '2027-06-01',
+    is_active: 1,
+  });
+  const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${paye}`);
+  await ecran.getByRole('button', { name: 'Affecter une prime' }).click();
+  const tiroir = ecran.getByRole('dialog').filter({ hasText: 'Affecter une prime' });
+  await tiroir.locator('#prime').selectOption('RENDEMENT');
+  await tiroir.getByLabel(/Somme en francs/).fill('40000');
+  await choisirMois(tiroir, /À partir de la paie de/, JUILLET);
+  const envoyer = tiroir.getByRole('button', { name: 'Affecter la prime' });
+  await expect(tiroir.getByLabel(/J’ai lu ce qui change/)).toBeHidden();
+  await envoyer.click();
+  await attendreRefus(ecran, /prendrait la place d’une autre.*15\s000\sF par mois.*Gratification/);
+  await expect(tiroir.getByLabel(/J’ai lu ce qui change/)).toBeVisible();
+  expect(await base.liste('Prime Assignment', { target_employee: paye })).toHaveLength(1);
+
+  // La somme en plus : l'autre continue, et celle-ci ne compte pas les jours.
+  await tiroir.locator('#prime').selectOption('GRATIFICATION');
+  await expect(tiroir.getByLabel(/J’ai lu ce qui change/)).toBeHidden();
+  await tiroir.getByLabel(/La verser entière/).check();
+  await envoyer.click();
+  await attendreRefus(ecran, /Dites pourquoi/);
+  await tiroir.getByLabel('Pourquoi entière ?').fill('Gratification de fin d’année');
+  await envoyer.dblclick();
+  await expect(laPrime(ecran, '40 000 F')).toContainText('Versée entière');
+  const juillet = await amenerMois(JUILLET, 'Preparation');
+  expect(primes(await bulletin(juillet)).sort()).toEqual([
+    ['GRATIFICATION', 40000],
+    ['RENDEMENT', 15000],
+  ]);
+});
+
 test('[P03] nul n’affecte une prime à soi-même : le refus est dit, rien n’est en base', async ({ browser }) => {
   const [{ name: moi }] = await base.liste('Employee', { user_id: 'rf-g-gestpaie@exemple.test' });
   const ecran = await ouvrir(browser, RH, 'gestpaie', `/primes?pour=${moi}`);

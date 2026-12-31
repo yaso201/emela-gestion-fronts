@@ -45,7 +45,7 @@ export function etapeEmbauche(e: Embauche): { variant: string; label: string; su
       suite: 'Le contrat attend l’accord d’une autre personne. D’ici là, cette personne n’est pas payée.',
     };
   if (c.status !== 'Actif') return { variant: 'neutral', label: c.status, suite: '' };
-  return e.hire!.missing.length || e.hire!.identity_pending
+  return e.hire!.missing.length || e.hire!.identity_pending || e.hire!.badge_pending
     ? { variant: 'info', label: 'À compléter', suite: '' }
     : { variant: 'success', label: 'Terminée', suite: '' };
 }

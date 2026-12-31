@@ -45,13 +45,13 @@ export const direTermes = (r: Pick<Retenue, 'monthly_amount' | 'total_amount' | 
     .filter(Boolean)
     .join(', ');
 
+const enMode = (m: string | null) => m && (MODES[m as keyof typeof MODES] ?? m).toLowerCase().replace(/s$/, '');
+/** « virement, sa banque, son numéro ». */
+export const direCompte = (r: Pick<Retenue, 'payee_mode' | 'payee_bank' | 'payee_account'>): string =>
+  [enMode(r.payee_mode), r.payee_bank, r.payee_account].filter(Boolean).join(', ');
 /** Où l'argent est versé. */
 export const direBeneficiaire = (r: Pick<Retenue, 'payee_name' | 'payee_mode' | 'payee_bank' | 'payee_account'>) =>
-  r.payee_name
-    ? [r.payee_name, r.payee_mode && MODES[r.payee_mode].toLowerCase().replace(/s$/, ''), r.payee_bank, r.payee_account]
-        .filter(Boolean)
-        .join(', ')
-    : 'l’université, qui a prêté';
+  r.payee_name ? `${r.payee_name}, ${direCompte(r)}` : 'l’université, qui a prêté';
 
 /** Où en est la retenue. Les montants sont ceux du serveur. */
 export function direSuiviRetenue(r: Retenue): string {
@@ -77,17 +77,27 @@ export const direReport = (r: Retenue): string =>
   }`;
 
 const CHANGEMENT: Record<ChangementRetenue, (e: EtapeRetenue) => string> = {
-  Montant: (e) => `${francs(e.monthly_amount)} par mois à partir ${direDeMois(e.from_month)}`,
-  Suspendre: (e) => `Suspendue à partir ${direDeMois(e.from_month)}`,
-  Arreter: (e) => `Arrêtée à partir ${direDeMois(e.from_month)}`,
+  Montant: (e) => `${francs(e.monthly_amount)} par mois à partir ${direDeMois(e.from_month!)}`,
+  Suspendre: (e) => `Suspendue à partir ${direDeMois(e.from_month!)}`,
+  Arreter: (e) => `Arrêtée à partir ${direDeMois(e.from_month!)}`,
+  Beneficiaire: (e) => {
+    const [mode, ...reste] = (e.previous_payee ?? '').split(', ');
+    return `Compte corrigé : ${direCompte(e)}${mode && ` (avant : ${[enMode(mode), ...reste].join(', ')})`}`;
+  },
 };
 export const direEtape = (e: EtapeRetenue): string => CHANGEMENT[e.action](e);
 
+const MA_RETENUE: Partial<Record<EtatRetenue, string>> = {
+  'A verser': 'pas encore versé, rien ne se retient',
+  Suspendue: 'suspendue, plus rien ne se retient pour l’instant',
+  Arretee: 'arrêtée, plus rien ne se retient',
+  Soldee: 'terminée',
+};
 /** L'espace personnel : ma retenue, en une phrase. */
 export const direMaRetenue = (r: MaRetenue): string => {
   const pour = r.kind === 'Pret' ? 'Prêt de l’université' : `${SORTES_RETENUE[r.kind]}, pour ${r.payee_name}`;
   const reste = r.remaining ? ` Il reste ${francs(r.remaining)}.` : '';
-  return `${pour} : ${francs(r.monthly_amount)} par mois. ${francs(r.withheld)} déjà retenus.${reste}`;
+  return `${pour} : ${MA_RETENUE[r.state] ?? `${francs(r.monthly_amount)} par mois`}. ${francs(r.withheld)} déjà retenus.${reste}`;
 };
 
 /** « Pension de janvier 2027 », « prêt à verser ». */

@@ -12,7 +12,7 @@ const RETENUES = 'benin_hr.api.retenues';
 
 export type SorteRetenue = 'Pension' | 'Saisie' | 'Pret' | 'Autre';
 export type EtatRetenue = 'Demande' | 'Rejete' | 'A verser' | 'En cours' | 'Suspendue' | 'Arretee' | 'Soldee';
-export type ChangementRetenue = 'Montant' | 'Suspendre' | 'Arreter';
+export type ChangementRetenue = 'Montant' | 'Suspendre' | 'Arreter' | 'Beneficiaire';
 type Decision = 'approve' | 'reject';
 type Traite = {
   name: string;
@@ -28,9 +28,14 @@ type Traite = {
 export type EtapeRetenue = Traite & {
   withholding: string;
   action: ChangementRetenue;
-  /** « 2027-02 ». */
-  from_month: string;
+  /** « 2027-02 ». `null` quand c'est le compte qui change : il vaut pour tout ce qui n'est pas encore versé. */
+  from_month: string | null;
   monthly_amount: number;
+  payee_mode: ModePaiement | null;
+  payee_bank: string | null;
+  payee_account: string | null;
+  /** Le compte remplacé, « Bank, sa banque, son numéro ». */
+  previous_payee: string | null;
   allowed_actions: Decision[];
 };
 export type Retenue = Traite & {
@@ -57,7 +62,7 @@ export type Retenue = Traite & {
   carried: number;
   months: { month: string; amount: number }[];
   steps: EtapeRetenue[];
-  allowed_actions: (Decision | 'change')[];
+  allowed_actions: (Decision | 'change' | 'change_payee')[];
   first_open_month: string;
 };
 export type MaRetenue = Pick<
@@ -134,10 +139,13 @@ export const deciderRetenue = (retenue: string, decision: Decision, seen: string
 export const changerRetenue = (c: {
   retenue: string;
   action: string;
-  from_month: string;
+  from_month?: string;
   reason: string;
   monthly_amount?: number;
   document?: string;
+  payee_mode?: string;
+  payee_bank?: string;
+  payee_account?: string;
 }): Promise<Retenue> => writeMethod(`${RETENUES}.request_etape`, { ...c });
 export const deciderEtape = (etape: string, decision: Decision, seen: string, reason?: string): Promise<Retenue> =>
   writeMethod(`${RETENUES}.decide_etape`, { etape, decision, seen, reason });
@@ -178,6 +186,8 @@ export const annulerVersement = (v: {
   ecriture: string;
   motif: string;
   date?: string;
+  /** La personne sait que la banque l'a débité, et confirme. */
+  releve?: boolean;
 }): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.cancel_withheld_payment`, {
     piece_type: v.type,
@@ -185,6 +195,7 @@ export const annulerVersement = (v: {
     expected_entry: v.ecriture,
     reason: v.motif,
     cancel_date: v.date,
+    on_statement: v.releve ? 1 : 0,
   });
 /** Le numéro que le carnet attend, ou `null`. Une aide : le serveur vérifie celui qu'on écrit. */
 export const prochainCheque = (type: TypeVersement): Promise<string | null> =>

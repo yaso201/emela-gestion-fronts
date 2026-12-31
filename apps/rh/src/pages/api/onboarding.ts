@@ -60,8 +60,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (!t('fiche')) return manque('Requête invalide.');
       await demanderNumero(t('fiche'));
       return repondre({
-        dit: 'Numéro redemandé au campus',
-        suite: 'Il arrive en quelques minutes. La paie ne l’attend pas.',
+        dit: 'Redemandé au campus',
+        suite: 'La réponse arrive en quelques minutes. La paie ne l’attend pas.',
       });
     }
     if (!nom) return manque('Requête invalide.');

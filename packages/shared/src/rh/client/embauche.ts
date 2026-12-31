@@ -39,6 +39,8 @@ export type Embauche = OnboardingRequest & {
   hire?: {
     person_id: string | null;
     identity_pending: boolean;
+    /** Son numéro est arrivé, pas son badge. */
+    badge_pending: boolean;
     missing: Manque[];
     salary_category: string | null;
     contract: ContratEmbauche | null;

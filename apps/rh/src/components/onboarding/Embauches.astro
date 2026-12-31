@@ -2,14 +2,12 @@
 import '../paie/blocs.css';
 import '../paiement/paiement.css';
 import Vide from '../Vide.astro';
-import Tiroirs from './Tiroirs.astro';
 import {
   direCategorie,
   direContrat,
   direTypeContrat,
   etapeEmbauche,
   francs,
-  getEmbauches,
   getNomsComptes,
   jourFr,
   MANQUES,
@@ -17,16 +15,11 @@ import {
 import type { ContexteEmbauche, Embauche } from '@emela/shared/rh-data';
 
 // Ce qui reste à faire pour chaque personne acceptée, jusqu'à son contrat actif. Les boutons sont ceux du serveur.
-let lu: ContexteEmbauche | null = null;
-let refus = '';
-try {
-  lu = await getEmbauches();
-} catch (e) {
-  refus =
-    (e as { status?: number }).status === 403
-      ? 'Votre compte n’a pas le droit de lire les embauches. Demandez-le à l’administrateur.'
-      : 'Le serveur n’a pas rendu les embauches. Rechargez la page dans un instant.';
+interface Props {
+  lu: ContexteEmbauche | null;
+  refus: string;
 }
+const { lu, refus } = Astro.props;
 const demandes = lu?.requests ?? [];
 const aCreer = demandes.filter((d) => d.status === 'Validee');
 const creees = demandes.filter((d): d is Embauche & { hire: NonNullable<Embauche['hire']> } => Boolean(d.hire));
@@ -105,7 +98,7 @@ const groupes = [
         const liste = (
           <ul class="lignes">
             {g.lignes.map((e) => {
-              const { contract: c, missing, identity_pending: attend, file } = e.hire;
+              const { contract: c, missing, identity_pending: attend, badge_pending: badge, file } = e.hire;
               const etape = etapeEmbauche(e);
               return (
                 <li data-embauche={e.name}>
@@ -122,6 +115,7 @@ const groupes = [
                       </ul>
                     )}
                     {attend && <small>Son numéro du campus n’est pas encore arrivé. La paie se fait quand même.</small>}
+                    {badge && <small>Son badge du campus n’est pas encore confirmé. La paie se fait quand même.</small>}
                   </div>
                   <div class="etat">
                     <span class={`em-badge em-badge--${etape.variant} em-badge--sm`}>{etape.label}</span>
@@ -185,15 +179,15 @@ const groupes = [
                         Compléter la fiche
                       </button>
                     )}
-                    {attend && lu!.can_create && (
+                    {(attend || badge) && lu!.can_create && (
                       <button
                         class="em-btn em-btn--secondary em-btn--sm"
                         data-ouvre="numero"
                         data-valeurs={json({ fiche: e.created_employee })}
                         data-sujet={e.candidate_name}
-                        aria-label={`Redemander le numéro du campus de ${e.candidate_name}`}
+                        aria-label={`Redemander au campus ${badge ? 'le badge' : 'le numéro'} de ${e.candidate_name}`}
                       >
-                        Redemander le numéro
+                        {badge ? 'Redemander le badge' : 'Redemander le numéro'}
                       </button>
                     )}
                     {e.hire.can_reopen && (
@@ -230,7 +224,6 @@ const groupes = [
           </section>
         );
       })}
-      <Tiroirs genres={lu!.genders} fonctions={lu!.affiliation_types} />
     </>
   )
 }

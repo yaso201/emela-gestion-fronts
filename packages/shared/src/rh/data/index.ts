@@ -46,7 +46,6 @@ export {
   getOnboardingRequests,
   createOnboardingRequest,
   decideOnboardingRequest,
-  createEmployeeFromRequest,
   getAccessAudit,
   getAccessReview,
   recordAccessReview,

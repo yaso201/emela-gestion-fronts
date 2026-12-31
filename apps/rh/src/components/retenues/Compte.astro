@@ -1,0 +1,39 @@
+---
+import Champ from '../paiement/Champ.astro';
+import { MODES } from '@emela/shared/rh-data';
+
+// Où l'argent d'un bénéficiaire est versé : à la saisie, et quand son compte se corrige.
+interface Props {
+  id: string;
+  operateurs: string[];
+}
+const { id, operateurs } = Astro.props;
+---
+
+<div class="em-field" data-si="tiers">
+  <label class="em-field-label" for={`${id}-mode`}>Comment le bénéficiaire est payé</label>
+  <select
+    class="em-select"
+    id={`${id}-mode`}
+    name="mode"
+    data-libelle="comment le bénéficiaire est payé"
+    data-obligatoire
+    data-regle
+  >
+    <option value="">Choisir…</option>
+    {Object.entries(MODES).map(([valeur, libelle]) => <option value={valeur}>{libelle.replace(/s$/, '')}</option>)}
+  </select>
+</div>
+<div class="suite" data-si="banque">
+  <Champ nom="banque" libelle="Banque du bénéficiaire" />
+  <Champ nom="compte" libelle="Numéro de compte" aide="Recopiez-le d’un papier de sa banque." />
+</div>
+<div class="suite" data-si="mobile">
+  <div class="em-field">
+    <label class="em-field-label" for={`${id}-operateur`}>Opérateur</label>
+    <select class="em-select" id={`${id}-operateur`} name="operateur">
+      {operateurs.map((o) => <option>{o}</option>)}
+    </select>
+  </div>
+  <Champ nom="numero_mobile" libelle="Numéro de mobile money" chiffres aide="Dix chiffres, en commençant par 01." />
+</div>

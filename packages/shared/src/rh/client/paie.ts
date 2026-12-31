@@ -305,6 +305,23 @@ export const getGroupesPrime = async (): Promise<string[]> =>
   (await resource<{ name: string }[]>('Prime Group', ['name'], {}, 'name')).map((g) => g.name);
 export const affecterPrime = (prime: NouvellePrime): Promise<{ name: string }> =>
   resourceCreate('Prime Assignment', { ...prime, is_active: 1 });
+/** Les personnes qui ont déjà une prime de ce type ce mois-là : la nouvelle la remplace, ou ne leur sera pas versée. */
+export type EffetPrime = {
+  employee: string;
+  employee_name: string;
+  replaced: boolean;
+  current: Pick<
+    Prime,
+    'name' | 'target_type' | 'target_group' | 'amount_type' | 'amount' | 'percent' | 'effective_from' | 'effective_to'
+  >;
+};
+export const getEffetPrime = (p: NouvellePrime): Promise<EffetPrime[]> =>
+  method('benin_hr.api.primes.preview_prime', {
+    prime_type: p.prime_type,
+    target_type: p.target_type,
+    target: p.target_group ?? p.target_employee ?? '',
+    effective_from: p.effective_from,
+  });
 export const getPrime = async (name: string): Promise<Prime | undefined> => (await lirePrimes({ name }))[0];
 /** Dernier jour d'un mois « 2027-06 ». */
 export const finDeMois = (mois: string): string => {

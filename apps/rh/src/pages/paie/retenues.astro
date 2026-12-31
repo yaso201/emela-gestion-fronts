@@ -52,7 +52,7 @@ const VIVANTES = ['A verser', 'En cours', 'Suspendue'];
 const demandes = retenues.filter((r) => r.state === 'Demande');
 const vivantes = retenues.filter((r) => VIVANTES.includes(r.state));
 const finies = retenues.filter((r) => ['Arretee', 'Soldee', 'Rejete'].includes(r.state));
-// Un prêt versé s'annule tant qu'aucune paie validée ne l'a retenu : le serveur le vérifie.
+// Annulé, un prêt cesse de se retenir jusqu'à son nouveau versement.
 const pretsVerses = retenues.filter((r) => r.kind === 'Pret' && r.payment_journal_entry && VIVANTES.includes(r.state));
 
 const payeur = Boolean(aVerser?.can_pay);

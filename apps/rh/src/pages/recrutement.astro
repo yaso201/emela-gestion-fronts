@@ -234,14 +234,9 @@ const me = ctx.current_user;
                       {r.status === 'Validee' &&
                         (ctx.can_create && !validatedByMe ? (
                           <div class="ob-act">
-                            <button
-                              class="em-btn em-btn--primary em-btn--sm"
-                              data-open-create
-                              data-name={r.name}
-                              data-candidate={r.candidate_name}
-                            >
+                            <a class="em-btn em-btn--primary em-btn--sm" href="/onboarding">
                               Créer le dossier
-                            </button>
+                            </a>
                           </div>
                         ) : (
                           <span class="ob-hint">
@@ -260,63 +255,6 @@ const me = ctx.current_user;
       )
     }
   </main>
-
-  {/* Drawer — création du dossier salarié (RH) */}
-  <Drawer
-    id="drawer-create"
-    title="Créer le dossier salarié"
-    sub="Depuis une demande validée. Le créateur ne peut pas être le validateur."
-  >
-    <div class="em-field">
-      <label class="em-field-label" for="cr-candidate">Candidat</label><input
-        class="em-input"
-        id="cr-candidate"
-        readonly
-      />
-    </div>
-    <input type="hidden" id="cr-name" />
-    <div class="em-field">
-      <label class="em-field-label" for="cr-person">Matricule (identifiant personne)</label>
-      <input class="em-input" id="cr-person" placeholder="PERS-90001" />
-      <span class="em-field-help">Identifiant unique du dossier.</span>
-    </div>
-    <div class="em-field">
-      <label class="em-field-label" for="cr-gender">Genre</label>
-      <select class="em-select" id="cr-gender">
-        <option value="">Sélectionner…</option>
-        {ctx.genders.map((g) => <option value={g}>{g}</option>)}
-      </select>
-    </div>
-    <div class="em-field">
-      <label class="em-field-label" for="cr-dob">Date de naissance</label><input
-        class="em-input"
-        id="cr-dob"
-        type="date"
-      />
-    </div>
-    <div class="em-field">
-      <label class="em-field-label" for="cr-doj"
-        >Date d'embauche <span class="em-field-label-opt">(défaut : aujourd'hui)</span></label
-      ><input class="em-input" id="cr-doj" type="date" />
-    </div>
-    <div class="em-field">
-      <label class="em-field-label" for="cr-company">Société</label>
-      <select class="em-select" id="cr-company">
-        {
-          ctx.companies.map((c) => (
-            <option value={c} selected={c === ctx.default_company}>
-              {c}
-            </option>
-          ))
-        }
-      </select>
-    </div>
-    <div slot="foot">
-      <button class="em-btn em-btn--secondary" data-drawer-close>Annuler</button>
-      <button class="em-btn em-btn--primary" id="cr-submit"><Icon name="i-check" cls="ico-sm" />Créer le dossier</button
-      >
-    </div>
-  </Drawer>
 
   {/* Drawer — refus d'une demande (Directeur) */}
   <Drawer id="drawer-reject" title="Refuser la demande" sub="Indiquez le motif du refus (transmis au demandeur).">
@@ -423,41 +361,6 @@ const me = ctx.current_user;
             },
             'Demande refusée',
             rj,
-          );
-        });
-
-      // --- Création (drawer) ---
-      document.querySelectorAll('[data-open-create]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          document.getElementById('cr-name').value = b.getAttribute('data-name');
-          document.getElementById('cr-candidate').value = b.getAttribute('data-candidate') || '';
-          document.getElementById('cr-person').value = '';
-          document.getElementById('cr-dob').value = '';
-          window.RhDrawer.open('drawer-create');
-        });
-      });
-      var cr = document.getElementById('cr-submit');
-      if (cr)
-        cr.addEventListener('click', function () {
-          var person = v('cr-person'),
-            gender = v('cr-gender'),
-            dob = v('cr-dob');
-          if (!person || !gender || !dob) {
-            rhToast('Matricule, genre et date de naissance requis.', false);
-            return;
-          }
-          post(
-            '/api/recrutement/creation',
-            {
-              name: document.getElementById('cr-name').value,
-              person_id: person,
-              gender: gender,
-              date_of_birth: dob,
-              date_of_joining: v('cr-doj') || undefined,
-              company: v('cr-company') || undefined,
-            },
-            'Dossier salarié créé',
-            cr,
           );
         });
     })();

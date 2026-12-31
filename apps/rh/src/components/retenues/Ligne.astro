@@ -1,6 +1,7 @@
 ---
 import {
   direBeneficiaire,
+  direCompte,
   direDeMois,
   direEtape,
   direMois,
@@ -29,8 +30,9 @@ const json = JSON.stringify;
 const quoi = etape ? direEtape(etape) : direTermes(r);
 const sujet = `${nom}, ${SORTES_RETENUE[r.kind].toLowerCase()}`;
 const etapes = etape ? [] : r.steps.filter((e) => e.status === 'Approuve');
+const leCompte = etape?.action === 'Beneficiaire';
 const pretApprouve = r.state === 'A verser';
-const vu = json({ nom: objet.name, vu: objet.modified });
+const vu = json({ nom: objet.name, vu: objet.modified, ...(leCompte ? { compte: 'oui' } : {}) });
 const [annee, mois] = r.first_open_month.split('-');
 const LIEN = '/api/paie/retenue?piece=';
 ---
@@ -39,7 +41,11 @@ const LIEN = '/api/paie/retenue?piece=';
   <div class="qui">
     <b>{nom}</b>
     <small>{SORTES_RETENUE[r.kind]}, pour {direBeneficiaire(r)}</small>
-    <small>{etape ? `Aujourd’hui : ${direTermes(r)}.` : direSuiviRetenue(r)}</small>
+    <small
+      >{
+        leCompte ? 'Le compte où verser changerait.' : etape ? `Aujourd’hui : ${direTermes(r)}.` : direSuiviRetenue(r)
+      }</small
+    >
     {!etape && r.carried > 0 && <small class="report">{direReport(r)}</small>}
     {
       etapes.map((e) => (
@@ -95,13 +101,23 @@ const LIEN = '/api/paie/retenue?piece=';
           data-textes={json({
             quoi,
             pour: direBeneficiaire(r),
-            debut: direMois(etape ? etape.from_month : r.first_month),
+            debut: direMois(r.first_month),
             motif: objet.reason,
             piece: objet.document ? 'Lisez-la dans la liste avant d’approuver.' : 'Aucune.',
-            avant: direTermes(r),
+            avant: leCompte ? direBeneficiaire(r) : direTermes(r),
             verse: r.takeover_paid_on ? jourFr(r.takeover_paid_on) : '',
           })}
-          data-traits={r.kind !== 'Pret' ? 'tiers' : r.takeover_paid_on ? 'verse' : 'averser'}
+          data-traits={
+            leCompte
+              ? 'compte'
+              : etape
+                ? 'mois'
+                : r.kind !== 'Pret'
+                  ? 'tiers'
+                  : r.takeover_paid_on
+                    ? 'verse'
+                    : 'averser'
+          }
           aria-label={`Approuver : ${sujet}, ${quoi}`}
         >
           Approuver
@@ -123,7 +139,8 @@ const LIEN = '/api/paie/retenue?piece=';
       )
     }
     {
-      !etape && r.allowed_actions.includes('change') && (
+      // Un prêt pas encore versé n'a rien à changer : on le verse, ou on le rejette.
+      !etape && r.allowed_actions.includes('change') && !pretApprouve && (
         <button
           class="em-btn em-btn--secondary em-btn--sm"
           data-ouvre="changer"
@@ -135,6 +152,20 @@ const LIEN = '/api/paie/retenue?piece=';
           aria-label={`Changer ou arrêter : ${sujet}`}
         >
           Changer ou arrêter
+        </button>
+      )
+    }
+    {
+      !etape && r.allowed_actions.includes('change_payee') && (
+        <button
+          class="em-btn em-btn--secondary em-btn--sm"
+          data-ouvre="corriger_compte"
+          data-valeurs={json({ retenue: r.name })}
+          data-sujet={sujet}
+          data-textes={json({ beneficiaire: r.payee_name, avant: direCompte(r) })}
+          aria-label={`Corriger le compte : ${sujet}`}
+        >
+          Corriger le compte
         </button>
       )
     }
