@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
 import { adresse, Base, ESS, motDePasse, RH } from './outils';
+import { ouvrirBoite } from './boite';
 import type { Compte } from './outils';
 
 /** La clé de l'application à codes, tirée par donnees.py : un secret, comme un mot de passe. */
@@ -98,7 +99,8 @@ for (const [application, nom, compte] of [
 test('deux facteurs, la première fois : le serveur envoie un courriel, et la page dit quoi en faire', async ({
   browser,
 }) => {
-  const page = await motDePasseDonne(browser, ESS, 'collegue');
+  const boite = await ouvrirBoite(); // le serveur envoie pendant la connexion
+  const page = await motDePasseDonne(browser, ESS, 'collegue').finally(boite.fermer);
   await expect(page.locator('main')).toContainText('S’il porte un lien, c’est votre première fois');
   await page.getByRole('link', { name: 'Revenir au mot de passe' }).click();
   await expect(page.getByLabel('Mot de passe')).toBeVisible();

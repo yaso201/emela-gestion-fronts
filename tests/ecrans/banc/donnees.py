@@ -1,7 +1,7 @@
 """Données et comptes fictifs des parcours d'écran, pour un bench Frappe de développement.
 
 Depuis le dossier `sites` du bench :
-    ../env/bin/python <dépôt>/tests/ecrans/banc/donnees.py gestion-dev /chemin/hors-depot/comptes.json
+    ../env/bin/python <dépôt>/tests/ecrans/banc/donnees.py gestion-dev /chemin/hors-depot/comptes.json [--courriel]
 
 Le fichier des comptes est celui que lit EMELA_COMPTES. Les mots de passe sont tirés ici, écrits en 600, jamais
 affichés. Relancé, le script garde les comptes et ôte ce que les parcours précédents ont laissé.
@@ -14,9 +14,11 @@ import sys
 from pathlib import Path
 
 import frappe
+from frappe.installer import update_site_config
 from frappe.utils.password import update_password
 
-if len(sys.argv) != 3:
+COURRIEL = "--courriel" in sys.argv
+if len(sys.argv) != 3 + COURRIEL:
     sys.exit(__doc__)
 SITE, COMPTES = sys.argv[1], Path(sys.argv[2]).resolve()
 if not SITE.endswith(("-dev", "-test")):
@@ -163,9 +165,39 @@ if not frappe.db.exists("HR Letter", {"employee": employe}):
     for geste in (valider_lettre, signer_lettre, diffuser_lettre):
         geste(lettre)
 
-# --- Les comptes sans fiche : l'administrateur, et celui qui ouvre les accès ---
-compte("admin", "Admin", "System Manager")
+# --- L'administrateur, et celui qui ouvre les accès ---
+salarie("admin", "Admin", 38, "System Manager")   # rouvrir revient à une autre personne : il y faut deux dossiers
 compte("gestion", "Gestion", "Gestion SM")
+
+# --- comptes.spec.ts : un second administrateur, et trois comptes qu'on retire, ferme et rouvre ---
+salarie("admin2", "Second admin", 39, "System Manager")
+compte("oublieux", "Oublieux", "Payment User")
+compte("partant", "Partant", "HR User", "Payroll User")
+compte("endormi", "Endormi", "HR User")
+for cle in ("oublieux", "partant", "endormi"):
+    frappe.db.set_value("User", adresse(cle), {"enabled": 1, "reset_password_key": ""})
+    frappe.db.delete("Access Review", {"account": adresse(cle)})
+    frappe.clear_cache(user=adresse(cle))
+frappe.db.sql(
+    "update tabUser set creation = '2026-01-05', last_login = null, last_active = null where name = %s", adresse("endormi")
+)
+frappe.cache.delete_keys("mot-de-passe:")
+# Le lien du courriel mène ici. Le courriel, lui, n'est réglé que pendant le parcours, vers une boîte de la machine.
+update_site_config("password_page_url", "http://127.0.0.1:4321/mot-de-passe")
+# Un site « -dev » est muet. Le parcours du mot de passe a besoin d'un vrai départ : `--courriel` lève le silence, si aucun
+# compte ne mène hors de la machine. Sans l'option, le silence revient.
+dehors = frappe.get_all("Email Account", {"enable_outgoing": 1, "smtp_server": ["!=", "127.0.0.1"]}, pluck="name")
+assert not dehors, f"ces comptes de courriel sortent de la machine : {dehors}"
+update_site_config("mute_emails", 0 if COURRIEL else 1)
+for nom in frappe.get_all("Email Account", {"enable_outgoing": 1, "name": ["!=", "Parcours"]}, pluck="name", limit=1):
+    frappe.db.set_value("Email Account", nom, "default_outgoing", 0 if COURRIEL else 1)  # celui du banc ne mène à rien
+if not frappe.db.exists("Email Account", "Parcours"):
+    creer(
+        "Email Account", email_account_name="Parcours", email_id="parcours@exemple.test", enable_outgoing=0,
+        smtp_server="127.0.0.1", smtp_port="8025", no_smtp_authentication=1,
+    )
+# par la base : la fiche vérifierait la boîte, qui n'est ouverte que pendant le parcours
+frappe.db.set_value("Email Account", "Parcours", {"enable_outgoing": COURRIEL, "default_outgoing": COURRIEL})
 
 # --- La paie : ceux qui valident, et quatre salariés payés à part, que les autres parcours ne touchent pas ---
 salarie("finance", "Finance", 30, "Payment Manager", responsable=direction)
