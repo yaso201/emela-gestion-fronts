@@ -52,6 +52,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/retards': SCOLARITE,
   '/scolarite/grille': SCOLARITE,
   '/scolarite/mauvais-prix': SCOLARITE,
+  '/scolarite/banque': SCOLARITE,
+  '/scolarite/inscrits': SCOLARITE,
+  '/scolarite/reprise': SCOLARITE,
   // Réduire, arrêter, rendre : la finance demande, la direction approuve, et chacun lit tout.
   '/scolarite/ajuster': SCOLARITE,
   '/scolarite/arrets': SCOLARITE,
@@ -115,7 +118,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/geste': ['gest_rh', 'paie', 'finance', 'admin'],
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
-  '/api/scolarite/geste': ['finance'],
+  // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
+  '/api/scolarite/geste': ['finance', 'dir'],
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.

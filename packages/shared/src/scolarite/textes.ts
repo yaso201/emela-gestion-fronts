@@ -76,7 +76,8 @@ const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : 
 // ------------------------------------------------------------------ à traiter
 
 /** La cause écrite au journal, sans le code que son message porte pour les développeurs. */
-const cause = (t: Tache): string => (t.cause ? ` La cause : ${t.cause.replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '')}` : '');
+export const direCause = (cause?: string | null): string => (cause ?? '').replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '');
+const cause = (t: Tache): string => (t.cause ? ` La cause : ${direCause(t.cause)}` : '');
 
 /** Ce qui s'est passé, ce qu'on risque, le geste. */
 export const TACHE: Record<
@@ -122,6 +123,24 @@ export const TACHE: Record<
     risque: 'S’il n’est jamais arrivé, l’étudiant doit plus que ce que dit son compte.',
     geste: () => 'Retrouvez-le au relevé ou à la caisse, et notez la pièce. Introuvable : annulez-le depuis le compte.',
   },
+  remise: {
+    titre: 'Argent de caisse, pas à la banque',
+    passe: (t) =>
+      ({
+        porter: `La caisse de ${t.written_by} est close depuis ${pluriel(t.days ?? 0, 'jour')}. Personne n’en a porté l’argent à la banque.`,
+        voir: `${t.written_by} dit l’avoir porté, bordereau ${t.reference}. Cet argent est sorti des caisses depuis ${pluriel(t.days ?? 0, 'jour')}, et personne ne l’a encore vu à la banque.`,
+        ecart: `La banque n’a pas crédité le montant du bordereau ${t.reference}, porté par ${t.written_by}. Personne n’a dit pourquoi.`,
+        relu: `Le bordereau ${t.reference}, porté par ${t.written_by}, est à la banque. Mais son montant a été lu deux fois, et la première fois il n’était pas juste.`,
+      })[t.step ?? 'porter'],
+    risque: 'De l’argent qui n’est ni au coffre ni à la banque ne se retrouve plus après quelques semaines.',
+    geste: (t) =>
+      ({
+        porter: 'Portez-le, et notez le numéro du bordereau.',
+        voir: 'Une autre personne lit le relevé, et tape le montant qu’elle y voit.',
+        ecart: 'Demandez à la banque, puis dites ce que l’écart est devenu.',
+        relu: 'Une autre personne ouvre le relevé, et dit si le montant confirmé est le bon.',
+      })[t.step ?? 'porter'],
+  },
   banque: {
     titre: 'Jamais vu à la banque',
     passe: (t) =>
@@ -129,7 +148,7 @@ export const TACHE: Record<
     risque:
       'Aucune caisse ne l’attend. Si l’étudiant a payé en espèces, ou si le numéro est faux, personne d’autre ne le verra.',
     geste: () =>
-      'Cherchez le numéro sur le relevé, puis rapprochez l’écriture au bureau, dans « Rapprochement bancaire ». Introuvable après quelques jours : demandez son reçu à l’étudiant, et prévenez le responsable.',
+      'Une autre personne que celle qui l’a écrit cherche le numéro sur le relevé, et dit qu’elle l’a vu. Introuvable après quelques jours : demandez son reçu à l’étudiant, et prévenez le responsable.',
   },
   prix: {
     titre: 'Droits payés à un autre prix',
@@ -145,6 +164,7 @@ export const ORDRE_TACHES: SorteTache[] = [
   'non_impute',
   'inscription',
   'acompte',
+  'remise',
   'banque',
   'prix',
 ];
@@ -197,7 +217,64 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
         'Le versement est annulé : il est revenu impayé. Rien n’est à rendre. L’étudiant doit de nouveau cette somme.',
       retire:
         'Le versement est annulé. Ne rendez rien ici : cet argent n’est jamais entré dans une caisse du guichet. L’étudiant doit de nouveau cette somme.',
+      repris:
+        'Le versement est annulé. Ne rendez rien : il venait de l’ancien suivi, aucune caisse d’ici ne l’a reçu. L’étudiant doit de nouveau cette somme.',
     }[c.cause!],
+  }),
+  detacher: () => ({
+    dit: 'Paiement détaché',
+    suite: {
+      texte: 'Ne rendez rien : l’argent est toujours à l’admission. Le paiement attend son vrai étudiant.',
+      lignes: [{ texte: 'Le rattacher maintenant, dans « À traiter »', vers: '/scolarite/a-traiter' }],
+    },
+  }),
+  nommer: (r) => ({ dit: `Nom enregistré : ${r.first_name} ${r.last_name}` }),
+  porter: (r) => ({
+    dit: `${francs(r.amount)} portés à la banque`,
+    suite: `Bordereau ${r.reference}. Une autre personne dira quand elle le voit au relevé.`,
+  }),
+  voir_remise: (r) => ({
+    dit: `${francs(r.credited_amount)} vus à la banque`,
+    suite: r.gap
+      ? `L’écart de ${francs(Math.abs(r.gap))} reste à expliquer, plus bas.`
+      : (r.first_reading ?? r.credited_amount) !== r.credited_amount
+        ? `Vous aviez d’abord lu ${francs(r.first_reading)} : un responsable le lira, plus bas.`
+        : undefined,
+  }),
+  expliquer_ecart: () => ({ dit: 'Écart expliqué' }),
+  retirer_remise: () => ({ dit: 'Bordereau retiré : les caisses attendent de nouveau' }),
+  vu_au_releve: () => ({ dit: 'Vu au relevé' }),
+  relire_repris: (r) => ({
+    dit: `Compte conforme : ${r.checked} ${r.checked > 1 ? 'étudiants relus' : 'étudiant relu'}`,
+  }),
+  annoncer: (r) => ({ dit: `${pluriel(r.announced, 'étudiant')} annoncé${r.announced > 1 ? 's' : ''} au campus` }),
+  annoncer_un: () => ({ dit: 'Étudiant annoncé au campus' }),
+  retirer_repris: () => ({
+    dit: 'Retrait demandé',
+    suite: 'Un autre responsable de la finance le confirme sur cette page. D’ici là, son compte ne change pas.',
+  }),
+  confirmer_retrait: (r) => ({
+    dit: 'Étudiant retiré de la reprise',
+    suite: r.campus_knows
+      ? 'Corrigez sa ligne dans le classeur, puis réimportez-la. Le campus connaît déjà son ancien solde : annoncez-le de nouveau après sa relecture.'
+      : 'Corrigez sa ligne dans le classeur, puis réimportez-la.',
+  }),
+  garder_repris: () => ({ dit: 'Il reste dans la reprise' }),
+  finir_reprise: (r) =>
+    ({
+      ending: { dit: 'Fin demandée', suite: 'Un autre responsable de la finance la confirme sur cette page.' },
+      reopening: {
+        dit: 'Réouverture demandée',
+        suite: 'Un autre responsable de la finance la confirme sur cette page.',
+      },
+      ended: { dit: 'Reprise terminée : plus rien ne s’importe' },
+      open: { dit: 'La reprise est ouverte' },
+    })[r.state as string]!,
+  facturer_inscrit: (r) => ({
+    dit:
+      r.billed?.length === 1
+        ? `Facturé : ${nomFrais(r.billed[0]).toLowerCase()}`
+        : 'Étudiant facturé : son compte est ouvert',
   }),
   compter: (r, c) => ({
     dit: 'Caisse comptée',
@@ -263,11 +340,31 @@ export function sansEffet(geste: string, r: Record<string, any>, c: CorpsScolari
   if (geste === 'rejouer_ecriture' && !r.replayed?.length)
     return 'Il n’y avait rien à repasser : cette écriture n’est plus en échec. Rechargez la page.';
   if (geste === 'rejouer_inscription' && r.status === 'rejected') return r.error ?? 'La demande est encore refusée.';
+  if (geste === 'facturer_inscrit' && r.billed && !r.billed.length)
+    return 'Rien n’est facturé : cet étudiant l’était déjà. Comparez la liste de nouveau.';
   if (geste === 'refacturer' && !r.rebilled?.length)
     return (
       r.refused?.map((l: any) => versCompte(c, l.fee_name, l.cause).texte).join(' ') || 'Aucun frais n’a été refait.'
     );
   return '';
+}
+
+/** Rien n'est écrit : la personne relit, coche, et renvoie. */
+export function aVerifier(geste: string, r: Record<string, any>): RefusDit | null {
+  // La somme attendue ne se dit pas ici : qui lit le relevé la retaperait.
+  if (geste === 'voir_remise' && r.to_reread)
+    return {
+      error: `Ce n’est pas la somme des caisses de ce bordereau. Votre première lecture, ${francs(r.first_reading)}, est gardée avec votre nom. Relisez le relevé. C’est bien le montant que vous venez de taper ? Cochez, puis confirmez. Sinon, corrigez-le.`,
+      type: 'EcartARelire',
+    };
+  if (geste !== 'nommer' || r.is_written !== false) return null;
+  const autres = r.same_person
+    .map((p: any) => [p.student_id ?? 'candidat sans matricule', p.program].filter(Boolean).join(', '))
+    .join(' ; ');
+  return {
+    error: `Même nom, même jour de naissance : ${autres}. Si c’est la même personne, elle a deux matricules : prévenez la scolarité, et n’écrivez rien ici. Sinon, cochez, puis enregistrez.`,
+    type: 'MemePersonne',
+  };
 }
 
 export const COMPTE_CHANGE =
@@ -303,6 +400,13 @@ export const ARGENT_INCERTAIN =
   'Le serveur n’a pas confirmé : le geste est peut-être fait. Rechargez la page avant de recommencer.';
 
 const REVIENT: Record<string, string> = {
+  detacher: 'au responsable de la finance',
+  expliquer_ecart: 'au responsable de la finance',
+  annoncer: 'au responsable de la finance',
+  annoncer_un: 'au responsable de la finance',
+  confirmer_retrait: 'au responsable de la finance',
+  finir_reprise: 'au responsable de la finance',
+  facturer_inscrit: 'au responsable de la finance',
   preremplir: 'au responsable de la finance',
   ajouter_tarif: 'au responsable de la finance',
   corriger_tarif: 'au responsable de la finance',
@@ -320,6 +424,13 @@ export function direRefusScolarite(e: RefusServeur, geste: string): RefusDit {
     return dit(
       raison && !/^Votre (rôle|compte)/.test(raison) ? raison : `Ce geste revient ${REVIENT[geste] ?? 'à la finance'}.`,
     );
+  if (geste === 'facturer_inscrit') {
+    if (/niveau inconnu|aucun tarif pour le niveau/.test(raison))
+      return dit(
+        'La grille a un prix par niveau. Écrivez le sien, comme dans la grille : L1, L2, M1. Rien n’est facturé.',
+      );
+    return dit(raison.replace(/[A-Z]\d+ \([^)]*\)\s*:\s*/g, '') || 'Rien n’est facturé.');
+  }
   if (geste === 'encaisser') {
     if (type === 'DuplicateEntryError')
       return dit(
