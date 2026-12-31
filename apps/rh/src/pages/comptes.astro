@@ -1,0 +1,338 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import PageHead from '../components/PageHead.astro';
+import StatusBadge from '../components/StatusBadge.astro';
+import Vide from '../components/Vide.astro';
+import Champ from '../components/paiement/Champ.astro';
+import Tiroir from '../components/paiement/Tiroir.astro';
+import {
+  dateFr,
+  direDernier,
+  direQuiRouvre,
+  direReste,
+  getCompte,
+  nomMetier,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { Compte } from '@emela/shared/rh-data';
+
+export const prerender = false;
+
+// L'adresse porte un repère, pas l'adresse de la personne : elle reste dans l'historique et dans les journaux.
+const repere = Astro.url.searchParams.get('compte') ?? '';
+let compte: Compte | null = null;
+let refus = '';
+if (repere)
+  try {
+    compte = await getCompte(repere);
+  } catch (e) {
+    refus =
+      e instanceof RefusServeur && e.status < 500
+        ? 'Ce compte n’existe pas. Cherchez la personne par son nom.'
+        : 'Le serveur n’a pas répondu. Rechargez la page.';
+  }
+const ROUTE = '/api/comptes/geste';
+const json = JSON.stringify;
+const reste = (sans: string) => direReste(compte!.roles.map((m) => m.role).filter((r) => r !== sans));
+const enSuspens = compte?.remains.length
+  ? `Il lui reste : ${compte.remains.map((r) => `${r.count} ${r.what}`).join(' ; ')}. Rien n’est donné à un autre : voyez qui prend la suite.`
+  : '';
+const base = compte && { compte: compte.user };
+---
+
+<Layout title="Comptes — emela RH" page="comptes">
+  <main class="rh-page" style="max-width:880px">
+    <PageHead title="Comptes" sub="Ce que chacun peut faire, et ce qui s’arrête quand on le lui retire." />
+
+    <section class="rh-card bloc" aria-labelledby="t-chercher">
+      <div class="bloc-tete"><h2 id="t-chercher">Chercher une personne</h2></div>
+      <form class="chercher" id="chercher">
+        <div class="em-field">
+          <label class="em-field-label" for="texte">Son nom, ou son adresse</label>
+          <input class="em-input" id="texte" autocomplete="off" minlength="2" required />
+        </div>
+        <button class="em-btn em-btn--primary" type="submit">Chercher</button>
+      </form>
+      <div id="trouves" role="status"></div>
+    </section>
+
+    {
+      refus && (
+        <div class="em-alert em-alert--error" role="alert">
+          <div class="em-alert-body">
+            <span class="em-alert-text">{refus}</span>
+          </div>
+        </div>
+      )
+    }
+    {
+      compte && (
+        <>
+          <section class="rh-card bloc" aria-labelledby="t-compte" data-compte={compte.ref}>
+            <div class="bloc-tete">
+              <div>
+                <h2 id="t-compte">{compte.full_name}</h2>
+                <p>
+                  {compte.user}
+                  {compte.employee && ` · dossier ${compte.employee.name}`}
+                </p>
+              </div>
+              <StatusBadge variant={compte.enabled ? 'success' : 'error'}>
+                {compte.enabled ? 'Compte ouvert' : 'Compte fermé'}
+              </StatusBadge>
+            </div>
+            <p class="bloc-note">
+              {compte.is_machine
+                ? 'Ce compte est celui d’une machine : le fermer coupe les échanges entre serveurs.'
+                : compte.last_active || compte.last_login
+                  ? `Dernière activité : ${dateFr((compte.last_active ?? compte.last_login)!.slice(0, 10))}.`
+                  : 'Ne s’est encore jamais connectée.'}
+              {compte.closed_by && ` Fermé par ${compte.closed_by}.`}
+            </p>
+            {compte.itself && (
+              <p class="bloc-note" data-soi>
+                C’est votre compte : personne ne change ses propres droits. Demandez à un autre administrateur.
+              </p>
+            )}
+            <div class="bloc-liste">
+              <h3>Ses métiers</h3>
+              {compte.roles.length === 0 && <p class="bloc-note">Aucun. Ce compte ne donne accès à rien.</p>}
+              <ul class="lignes">
+                {compte.roles.map((m) => (
+                  <li data-metier={m.role}>
+                    <span class="qui">
+                      <b>{nomMetier(m.role)}</b>
+                      {m.marked && (
+                        <small data-marque>
+                          À retirer, dit {m.marked.by} le {dateFr(m.marked.on.slice(0, 10))} : « {m.marked.reason} »
+                        </small>
+                      )}
+                      {direDernier(m) && <small>Personne d’autre ne tient ce métier.</small>}
+                    </span>
+                    <span class="etat">
+                      {compte!.can_mark && !m.can_remove && (
+                        <button
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          data-ouvre={m.marked ? 'maintenir' : 'marquer'}
+                          data-valeurs={json({ ...base, metier: m.role })}
+                          data-sujet={`${compte!.full_name} : ${nomMetier(m.role)}`}
+                          aria-label={`${m.marked ? 'Maintenir' : 'À retirer'} : ${nomMetier(m.role)}`}
+                        >
+                          {m.marked ? 'Maintenir' : 'À retirer'}
+                        </button>
+                      )}
+                      {m.can_remove && (
+                        <button
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          data-ouvre="retirer"
+                          data-valeurs={json({ ...base, metier: m.role })}
+                          data-sujet={`${compte!.full_name} : ${nomMetier(m.role)}`}
+                          data-textes={json({ dernier: direDernier(m), garde: reste(m.role), attend: enSuspens })}
+                          aria-label={`Retirer : ${nomMetier(m.role)}`}
+                        >
+                          Retirer
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div class="bloc-liste">
+              <h3>Ce qui l’attend</h3>
+              {compte.remains.length === 0 ? (
+                <p class="bloc-note">Rien que le système connaisse.</p>
+              ) : (
+                <ul class="lignes">
+                  {compte.remains.map((r) => (
+                    <li data-reste>
+                      <span class="qui">
+                        <b>
+                          {r.count} {r.what}
+                        </b>
+                        <small>
+                          {r.others
+                            ? `${r.others === 1 ? 'Une autre personne peut' : `${r.others} autres personnes peuvent`} le faire.`
+                            : 'Personne d’autre ne peut le faire : réglez cela avant.'}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div class="mois-liens">
+              {compte.can_reset_factor && (
+                <button
+                  class="em-btn em-btn--secondary"
+                  data-ouvre="facteur"
+                  data-valeurs={json(base)}
+                  data-sujet={compte.full_name}
+                >
+                  Téléphone perdu
+                </button>
+              )}
+              {compte.can_close && (
+                <button
+                  class="em-btn em-btn--destructive"
+                  data-ouvre="fermer"
+                  data-valeurs={json(base)}
+                  data-sujet={compte.full_name}
+                  data-textes={json({ rouvre: direQuiRouvre(compte.could_reopen), attend: enSuspens })}
+                >
+                  Fermer le compte
+                </button>
+              )}
+              {compte.can_reopen && (
+                <button
+                  class="em-btn em-btn--primary"
+                  data-ouvre="rouvrir"
+                  data-valeurs={json(base)}
+                  data-sujet={compte.full_name}
+                  data-textes={json({ garde: reste('') })}
+                >
+                  Rouvrir le compte
+                </button>
+              )}
+            </div>
+            {!compte.enabled && !compte.can_reopen && (
+              <p class="bloc-note">Un administrateur le rouvre ; jamais la personne qui l’a fermé.</p>
+            )}
+          </section>
+          <section class="rh-card bloc" aria-labelledby="t-histoire">
+            <div class="bloc-tete">
+              <h2 id="t-histoire">Ce qui a été fait sur ce compte</h2>
+            </div>
+            {compte.history.length === 0 ? (
+              <Vide title="Aucun geste noté" icon="i-clock">
+                Chaque retrait, fermeture ou réouverture s’écrit ici, avec son motif.
+              </Vide>
+            ) : (
+              <ul class="lignes">
+                {compte.history.map((g) => (
+                  <li data-geste-fait={g.kind}>
+                    <span class="qui">
+                      <b>
+                        {g.kind}
+                        {g.role && ` : ${nomMetier(g.role)}`}
+                      </b>
+                      <small>
+                        {dateFr(g.on.slice(0, 10))}, par {g.by} · « {g.reason} »
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+
+  <Tiroir geste="retirer" titre="Retirer ce métier" bouton="Retirer" route={ROUTE} defait>
+    <p class="tiroir-texte dit-fort" data-dit="dernier"></p>
+    <p class="tiroir-texte" data-dit="attend"></p>
+    <p class="tiroir-texte">Tout de suite : ses sessions se ferment, et sa clé d’accès aux programmes s’efface.</p>
+    <p class="tiroir-texte" data-dit="garde"></p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Par exemple : change de poste le 1er janvier." />
+  </Tiroir>
+  <Tiroir geste="fermer" titre="Fermer le compte" bouton="Fermer le compte" route={ROUTE} defait>
+    <p class="tiroir-texte dit-fort" data-dit="rouvre"></p>
+    <p class="tiroir-texte" data-dit="attend"></p>
+    <p class="tiroir-texte">
+      Ses sessions, sa clé et son second facteur tombent tout de suite. Son historique reste.
+      <b>Sa paie ne bouge pas</b> : ce qui lui est dû lui reste dû.
+    </p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Par exemple : a quitté l’université le 31 décembre." />
+  </Tiroir>
+  <Tiroir geste="rouvrir" titre="Rouvrir le compte" bouton="Rouvrir le compte" route={ROUTE}>
+    <p class="tiroir-texte" data-dit="garde"></p>
+    <p class="tiroir-texte">Son mot de passe d’avant sert encore. Retirez ensuite les métiers qu’il ne faut plus.</p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+  </Tiroir>
+  <Tiroir geste="facteur" titre="Téléphone perdu" bouton="Remettre à zéro" route={ROUTE}>
+    <p class="tiroir-texte">
+      Assurez-vous que c’est bien cette personne qui demande : de vive voix, ou en la rappelant à un numéro connu.
+    </p>
+    <p class="tiroir-texte">Ses sessions se ferment. À la prochaine connexion, elle réglera son nouveau téléphone.</p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+  </Tiroir>
+  <Tiroir geste="marquer" titre="À retirer" bouton="Noter « à retirer »" route={ROUTE}>
+    <p class="tiroir-texte">Rien n’est encore retiré : la personne qui tient les comptes le fera.</p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+  </Tiroir>
+  <Tiroir geste="maintenir" titre="Maintenir ce métier" bouton="Maintenir" route={ROUTE}>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+  </Tiroir>
+</Layout>
+
+<style is:global>
+  .chercher {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-4);
+  }
+  .chercher .em-field {
+    flex: 1 1 240px;
+    margin: 0;
+  }
+  .dit-fort {
+    font-weight: 600;
+  }
+  .tiroir-texte:empty {
+    display: none;
+  }
+  #trouves:not(:empty) {
+    margin-top: var(--space-5);
+  }
+  #trouves a {
+    text-decoration: underline;
+    padding: var(--space-3) 0;
+  }
+</style>
+<script>
+  import '../components/paiement/navigateur';
+
+  type Trouve = { ref: string; user: string; full_name: string; enabled: number; roles: string[] };
+  const formulaire = document.getElementById('chercher') as HTMLFormElement;
+  const trouves = document.getElementById('trouves')!;
+  const element = (nom: string, texte: string) => {
+    const e = document.createElement(nom);
+    e.textContent = texte;
+    return e;
+  };
+  formulaire.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bouton = formulaire.querySelector('button')!;
+    const texte = (document.getElementById('texte') as HTMLInputElement).value;
+    trouves.replaceChildren();
+    const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/comptes/chercher', { texte });
+    if (!rep.ok) return;
+    const comptes: Trouve[] = rep.data.comptes;
+    if (!comptes.length) {
+      trouves.textContent = 'Aucun compte à ce nom.';
+      return;
+    }
+    const liste = document.createElement('ul');
+    liste.className = 'lignes';
+    for (const c of comptes) {
+      const ligne = document.createElement('li');
+      const qui = element('span', '');
+      qui.className = 'qui';
+      const lien = element('a', c.full_name) as HTMLAnchorElement;
+      lien.href = `/comptes?compte=${encodeURIComponent(c.ref)}`;
+      qui.append(
+        lien,
+        element('small', [c.user, c.enabled ? '' : 'compte fermé', c.roles.join(', ')].filter(Boolean).join(' · ')),
+      );
+      ligne.append(qui);
+      liste.append(ligne);
+    }
+    trouves.append(liste);
+    if (comptes.length === 30) trouves.append(element('p', 'Trente premiers seulement : précisez le nom.'));
+  });
+</script>

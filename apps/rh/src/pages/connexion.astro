@@ -139,6 +139,9 @@ const { refus, code } = lireConnexion(Astro.url, Astro.cookies.has(ATTENTE));
             <label for="pwd">Mot de passe</label>
             <input id="pwd" name="pwd" type="password" autocomplete="current-password" required />
             <button type="submit">Se connecter</button>
+            <a class="retour" href="/mot-de-passe">
+              Mot de passe oublié ?
+            </a>
           </form>
         )
       }

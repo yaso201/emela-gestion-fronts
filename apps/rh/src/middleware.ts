@@ -4,7 +4,7 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
-const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
+const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 // Gate par page : profils autorisés à charger chaque route (miroir du nav RhLayout).
@@ -61,6 +61,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/onboarding': ['admin', 'gestion_sm'],
   '/parametres': ['admin', 'gestion_sm'],
   '/audit-acces': ['admin', 'dir'],
+  // La direction y marque « à retirer » ; elle ne retire rien.
+  '/comptes': ['admin', 'gestion_sm', 'dir'],
 };
 
 // Défense en profondeur pour les routes API d'ÉCRITURE sensibles : le back gate
@@ -79,6 +81,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/audit-acces/revue': ['admin', 'dir'],
+  '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
+  '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
   '/api/factures/transmission': ['gest_rh', 'dir', 'admin'],
@@ -118,6 +122,8 @@ const API_FERMEES = [
   '/api/vacataires/',
   '/api/factures/',
   '/api/beneficiaires/',
+  '/api/comptes/',
+  '/api/audit-acces/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {

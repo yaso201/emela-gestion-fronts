@@ -30,6 +30,7 @@ import type {
   ContractType,
   PayrollRunStatus,
 } from '../types';
+import type { GesteCompte } from './comptes';
 import { authHeaders } from '../../session';
 import { exigerOk } from '../../erreurs';
 
@@ -744,6 +745,10 @@ export type AccessEvent = {
 };
 export type AccessHolder = {
   user: string;
+  /** Le repère du compte, pour une adresse de page. */
+  ref: string;
+  /** Les métiers notés « à retirer », et pas encore retirés. */
+  marked: string[];
   full_name: string;
   roles: string[];
   enabled: boolean;
@@ -758,6 +763,9 @@ export type AccessReviewContext = {
   overdue: boolean;
   review_interval_days: number;
   sensitive_roles: string[];
+  dormant: { user: string; ref: string; full_name: string; last_login: string | null; last_active: string | null }[];
+  dormant_days: number;
+  gestures: (GesteCompte & { account: string; ref: string })[];
 };
 
 /** Journal des accès privilégiés récents (oversight : Admin SI / Direction). */

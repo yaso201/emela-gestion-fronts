@@ -4,7 +4,7 @@ import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import StatusBadge from '../components/StatusBadge.astro';
-import { getAccessReview, getAccessAudit } from '@emela/shared/rh-data';
+import { dateFr, getAccessReview, getAccessAudit, nomMetier } from '@emela/shared/rh-data';
 import type { AccessReviewContext, AccessEvent } from '@emela/shared/rh-data';
 
 let review: AccessReviewContext | null = null;
@@ -52,6 +52,34 @@ const ACTION_VARIANT: Record<string, string> = {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-2);
+    }
+    .ag-note,
+    .ag-gestes {
+      margin: 0;
+      padding: 0 var(--space-7) var(--space-6);
+      font-size: var(--text-sm);
+      color: var(--text-secondary);
+      list-style: none;
+    }
+    .ag-gestes li {
+      padding: var(--space-3) 0;
+      border-top: 1px solid var(--border-subtle);
+      overflow-wrap: anywhere;
+    }
+    .ag-gestes li:first-child {
+      border-top: 0;
+    }
+    .ag-gestes b,
+    .ag-gestes span {
+      display: block;
+    }
+    .ag-gestes a,
+    .ag-gestes b {
+      color: var(--text-primary);
+    }
+    .ag-gestes a,
+    .em-table a {
+      text-decoration: underline;
     }
     .ag-review-form {
       display: flex;
@@ -137,13 +165,20 @@ const ACTION_VARIANT: Record<string, string> = {
                   {review.holders.map((h) => (
                     <tr>
                       <td>
-                        <b>{h.full_name}</b>
+                        <a href={`/comptes?compte=${h.ref}`}>
+                          <b>{h.full_name}</b>
+                        </a>
                         <div style="font-size:var(--text-xs);color:var(--text-tertiary)">{h.user}</div>
                       </td>
                       <td>
                         <div class="ag-roles">
                           {h.roles.map((r) => (
-                            <span class="em-badge em-badge--neutral em-badge--sm">{r}</span>
+                            <span
+                              class={`em-badge em-badge--${h.marked.includes(r) ? 'warning' : 'neutral'} em-badge--sm`}
+                            >
+                              {nomMetier(r)}
+                              {h.marked.includes(r) && ' : à retirer'}
+                            </span>
                           ))}
                         </div>
                       </td>
@@ -164,6 +199,52 @@ const ACTION_VARIANT: Record<string, string> = {
                 </tbody>
               </table>
             </div>
+          </Card>
+
+          {/* --- Ce que la revue a changé --- */}
+          <Card title="Décidé, puis fait" icon="i-check">
+            {review.gestures.length === 0 ? (
+              <p class="ag-note">
+                Rien encore. Ouvrez le compte d’une personne : la direction y note « à retirer », l’administration
+                retire.
+              </p>
+            ) : (
+              <ul class="ag-gestes" data-gestes>
+                {review.gestures.map((g) => (
+                  <li>
+                    <b>
+                      {g.kind}
+                      {g.role && ` : ${nomMetier(g.role)}`}
+                    </b>
+                    <span>
+                      <a href={`/comptes?compte=${g.ref}`}>{g.account}</a> · {fmtDate(g.on)}, par {g.by} · « {g.reason}{' '}
+                      »
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {/* --- Les comptes que personne n'emploie --- */}
+          <Card title={`Sans connexion depuis ${review.dormant_days} jours (${review.dormant.length})`} icon="i-clock">
+            {review.dormant.length === 0 ? (
+              <p class="ag-note">Aucun : chaque compte ouvert a servi.</p>
+            ) : (
+              <ul class="ag-gestes" data-endormis>
+                {review.dormant.map((c) => (
+                  <li>
+                    <a href={`/comptes?compte=${c.ref}`}>{c.full_name}</a>
+                    <span>
+                      {c.user} ·{' '}
+                      {c.last_active || c.last_login
+                        ? `vu le ${dateFr((c.last_active ?? c.last_login)!.slice(0, 10))}`
+                        : 'jamais connecté'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           {/* --- Journal des accès privilégiés --- */}

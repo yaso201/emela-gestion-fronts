@@ -106,10 +106,12 @@ export * from '../client/rappels';
 export * from '../client/pieces';
 export * from '../client/suspensions';
 export * from '../client/vacataires';
+export * from '../client/comptes';
 export * from '../paie-textes';
 export * from '../paiement-textes';
 export * from '../rappels-textes';
 export * from '../vacataires-textes';
+export * from '../comptes-textes';
 export * from '../mois';
 export { RefusServeur } from '../../erreurs';
 
