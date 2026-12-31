@@ -21,7 +21,7 @@ if (!mien) return Astro.redirect('/bulletins');
 // Le paiement et les retenues se lisent à part. Le serveur ne répond pas : on ne suppose rien, on le dit.
 const [slip, jours, paiement, retenues] = await Promise.all([
   getPayslipDetail(slipId),
-  getJoursDuBulletin(slipId),
+  getJoursDuBulletin(slipId).catch(() => null),
   getPaiementBulletin(slipId).catch(() => null),
   getMesRetenues().catch(() => null),
 ]);
@@ -353,8 +353,9 @@ const cell = (v?: number | null) => (v == null ? '—' : nf(v));
         </table>
       </div>
 
+      {!jours && <p class="absence">Vos jours d’absence ne se lisent pas pour l’instant. Rechargez la page.</p>}
       {
-        jours.length > 0 && (
+        jours && jours.length > 0 && (
           <div class="slip-sec" data-absences>
             <h3>Mes jours d’absence</h3>
             {jours.map((j) => (

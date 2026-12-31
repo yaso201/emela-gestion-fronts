@@ -88,8 +88,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     if (geste === 'refuser') {
       if (!vu.reason) return manque('Dites pourquoi : le motif reste au dossier.');
-      await deciderRevision({ ...vu, decision: 'reject' });
-      return repondre({ dit: 'Augmentation refusée : aucun salaire ne change' });
+      const r = await deciderRevision({ ...vu, decision: 'reject' });
+      return repondre({
+        dit:
+          r.status === 'Refusee'
+            ? 'Augmentation refusée : aucun salaire ne change'
+            : 'Lignes refusées : ces salaires ne changent pas',
+      });
     }
     if (geste === 'rappels') {
       const rows = (Array.isArray(lu.rappels) ? lu.rappels : []).map((x: Record<string, unknown>) => ({

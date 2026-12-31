@@ -22,6 +22,16 @@ const vu = JSON.stringify({ revision: r.name, vu: r.modified });
 const etat = ETAT_REVISION[r.status];
 const lignes = r.lines;
 const aVenir = lignes.some((l) => l.amendments.some((a) => a.status === 'Signe'));
+const arretees = lignes.filter((l) => l.amendments.some((a) => a.stopped));
+type Ligne = RevisionLue['lines'][number];
+const etatLigne = (l: Ligne) =>
+  !l.granted_on
+    ? { variant: 'warning', label: 'À décider' }
+    : l.amendments.some((a) => a.stopped)
+      ? { variant: 'error', label: 'Ne s’appliquera pas' }
+      : l.amendments.some((a) => a.status === 'Signe')
+        ? { variant: 'info', label: 'Signée' }
+        : { variant: 'success', label: 'Appliquée' };
 const demandables = rappels?.can_request ? rappels.rows.filter((x) => x.code === 'PROPOSED' && !x.own) : [];
 const suite =
   r.status === 'Demande'
@@ -42,6 +52,14 @@ const suite =
   </div>
   <p class="mois-suite">{direCout(r)}.</p>
   <p class="mois-suite">{suite}</p>
+  {
+    arretees.length > 0 && (
+      <p class="mois-suite">
+        Le contrat de {arretees.map((l) => l.employee_name).join(', ')} a pris fin avant cette date : l’augmentation ne
+        s’appliquera pas. Demandez-la de nouveau, sur le contrat en cours.
+      </p>
+    )
+  }
   <p class="mois-suite">
     Demandée par {qui(r.requested_by)} : « {r.reason} ».
     {
@@ -81,11 +99,9 @@ const suite =
         >
           Accorder cette augmentation
         </button>
-        {r.status === 'Demande' && (
-          <button class="em-btn em-btn--secondary" data-ouvre="refuser" data-valeurs={vu}>
-            Refuser
-          </button>
-        )}
+        <button class="em-btn em-btn--secondary" data-ouvre="refuser" data-valeurs={vu}>
+          {r.status === 'Demande' ? 'Refuser' : 'Refuser les lignes qui attendent'}
+        </button>
       </div>
     )
   }
@@ -109,11 +125,7 @@ const suite =
           <span class="combien num">{francs(l.annual_cost)} par an</span>
           <div class="etat">
             {r.status === 'Accordee' && (
-              <span
-                class={`em-badge em-badge--${l.granted_on ? (l.amendments.some((a) => a.status === 'Signe') ? 'info' : 'success') : 'warning'} em-badge--sm`}
-              >
-                {l.granted_on ? (l.amendments.some((a) => a.status === 'Signe') ? 'Signée' : 'Appliquée') : 'À décider'}
-              </span>
+              <span class={`em-badge em-badge--${etatLigne(l).variant} em-badge--sm`}>{etatLigne(l).label}</span>
             )}
           </div>
         </li>

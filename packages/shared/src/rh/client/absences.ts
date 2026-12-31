@@ -58,7 +58,11 @@ export type MoisAbsence = {
   lost?: number;
   advanced?: number;
   advanced_too_much?: number;
-  arrears?: number;
+  /** `null` : le système ne sait pas chiffrer ce mois, et `arrears_reason` dit pourquoi. */
+  arrears?: number | null;
+  arrears_reason?: string | null;
+  /** Payé avant ce système : son avance ne part pas d'ici. */
+  paid_elsewhere?: boolean;
 };
 export type VersementCnss = {
   name: string;

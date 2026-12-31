@@ -25,7 +25,11 @@ const route = '/api/augmentations/geste';
         )}
       </Tiroir>
       <Tiroir geste="refuser" titre="Refuser cette augmentation" bouton="Refuser" route={route} defait>
-        <p class="tiroir-texte">Aucun salaire ne change.</p>
+        <p class="tiroir-texte">
+          {r.status === 'Accordee'
+            ? 'Ces lignes ne changent pas. Ce qui est déjà accordé tient.'
+            : 'Aucun salaire ne change.'}
+        </p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
       </Tiroir>
       <Tiroir geste="rappels" titre="Demander ces rappels" bouton="Demander ces rappels" route={route}>

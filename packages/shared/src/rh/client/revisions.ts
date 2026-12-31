@@ -7,6 +7,9 @@
    ============================================================ */
 import { method, writeMethod } from './frappe';
 
+/** Le serveur prend 60 rappels par appel. */
+const PAR_APPEL = 60;
+
 const REVISIONS = 'benin_hr.api.revisions';
 
 export type SorteHausse = 'Pourcentage' | 'Montant';
@@ -51,7 +54,8 @@ export type RevisionLue = Revision & {
   lines: (LigneRevision & {
     own: boolean;
     granted_on: string | null;
-    amendments: { name: string; status: string; amendment_type: string }[];
+    /** `stopped` : signé pour un contrat qui a fini depuis, il ne s'appliquera pas. */
+    amendments: { name: string; status: string; amendment_type: string; stopped: boolean }[];
   })[];
   months: string[];
   allowed_actions: 'decide'[];
@@ -87,14 +91,13 @@ export const getRevisions = (): Promise<{
 export const getRevision = (revision: string): Promise<RevisionLue> =>
   method(`${REVISIONS}.get_revision`, { revision });
 const remplis = (t: object) => Object.fromEntries(Object.entries(t).filter(([, v]) => v));
-/** La liste avant et après. N'écrit rien. */
+/** La liste avant et après. N'écrit rien. Une liste de personnes part dans le corps : tout le personnel ne tient pas dans une adresse. */
 export const preparerRevision = (
   t: Termes & { group: Groupe; group_value?: string; employees?: string[] },
 ): Promise<AvantRevision> =>
-  method(`${REVISIONS}.preview_revision`, {
-    ...remplis(t),
-    ...(t.employees && { employees: JSON.stringify(t.employees) }),
-  });
+  t.employees
+    ? writeMethod(`${REVISIONS}.preview_revision`, remplis(t))
+    : method(`${REVISIONS}.preview_revision`, remplis(t));
 export const getRappelsRevision = (
   revision: string,
 ): Promise<{ rows: RappelRevision[]; total: number; can_request: boolean }> =>
@@ -109,7 +112,20 @@ export const deciderRevision = (r: {
   decision: 'approve' | 'reject';
   reason?: string;
 }): Promise<RevisionLue> => writeMethod(`${REVISIONS}.decide_revision`, { ...r });
-export const demanderRappelsRevision = (
+/** Par paquets, l'un après l'autre. Un paquet refusé laisse les précédents demandés : la page relit et le montre. */
+export async function demanderRappelsRevision(
   revision: string,
   rows: { employee: string; month: string }[],
-): Promise<{ requested: string[] }> => writeMethod(`${REVISIONS}.request_arrears`, { revision, rows });
+): Promise<{ requested: string[] }> {
+  const requested: string[] = [];
+  for (let i = 0; i < rows.length; i += PAR_APPEL)
+    requested.push(
+      ...(
+        await writeMethod<{ requested: string[] }>(`${REVISIONS}.request_arrears`, {
+          revision,
+          rows: rows.slice(i, i + PAR_APPEL),
+        })
+      ).requested,
+    );
+  return { requested };
+}

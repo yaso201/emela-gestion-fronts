@@ -65,20 +65,23 @@ export const direDu = (a: Absence): string =>
         ? `La CNSS a versé ${francs(-a.owed!)} de plus que l’avance.`
         : 'La CNSS ne doit plus rien.';
 
-/** Ce qu'il reste à faire sur ce mois ; vide quand il est juste. */
-export function direMoisAbsence(m: MoisAbsence): string {
+/** Ce qu'il reste à faire sur ce mois ; vide quand il est juste. `owed` : ce que la CNSS doit encore sur toute l'absence. */
+export function direMoisAbsence(m: MoisAbsence, owed: number | null | undefined): string {
   const emis = m.slip_status && m.slip_status !== 'Preparation';
   return [
-    !m.slip_status && 'Pas encore payé.',
+    m.paid_elsewhere
+      ? 'Ce mois s’est payé avant ce système : son avance ne part pas d’ici.'
+      : !m.slip_status && 'Pas encore payé.',
     m.slip_status === 'Preparation' && 'En préparation : générez de nouveau ce mois.',
-    emis && !m.arrears && !m.advanced_too_much && 'Payé.',
+    emis && !m.arrears && !m.arrears_reason && !m.advanced_too_much && 'Payé.',
+    emis && m.arrears_reason ? `À vérifier à la main. ${m.arrears_reason}.` : '',
     emis && m.arrears
       ? m.arrears > 0
         ? `Payé avec ${francs(m.arrears)} de moins : demandez ce rappel.`
         : `Payé avec ${francs(-m.arrears)} de trop : demandez d’abord leur reprise. L’avance de la CNSS passe ensuite.`
       : '',
     m.advanced_too_much
-      ? `La CNSS ne remboursera pas ${francs(m.advanced_too_much)} de cette avance : demandez-en la reprise.`
+      ? `La CNSS ne remboursera pas ${francs(m.advanced_too_much)} de cette avance. La personne les a déjà : ils comptent dans ce que ce mois lui doit.${owed && owed > 0 ? ' Acceptez-les en écart, plus bas.' : ''}`
       : '',
   ]
     .filter(Boolean)

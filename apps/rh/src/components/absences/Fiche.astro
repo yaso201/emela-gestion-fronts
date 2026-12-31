@@ -34,7 +34,9 @@ const corrige = a.new_cancelled
   : `La dater ${direDates({ first_day: a.new_first_day ?? '', last_day: a.new_last_day ?? '' })}`;
 // D'une absence annulée ne se lisent plus que les mois où il reste quelque chose à faire.
 const moisLus =
-  a.status === 'Annulee' ? a.months.filter((m) => m.arrears || m.advanced_too_much || m.advanced) : a.months;
+  a.status === 'Annulee'
+    ? a.months.filter((m) => m.arrears || m.arrears_reason || m.advanced_too_much || m.advanced)
+    : a.months;
 const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled_by);
 ---
 
@@ -166,8 +168,8 @@ const attendUnVersement = a.receipts.some((v) => !v.confirmed_on && !v.cancelled
               <small>
                 {m.days.toLocaleString('fr-FR')} jour{m.days >= 2 ? 's' : ''} sur trente
               </small>
-              {a.status !== 'Demande' && <small>{direMoisAbsence(m)}</small>}
-              {!!m.arrears && (
+              {a.status !== 'Demande' && <small>{direMoisAbsence(m, a.owed)}</small>}
+              {!!(m.arrears || m.arrears_reason) && (
                 <small>
                   <a href="/paie/rappels">Aller aux rappels</a>
                 </small>
