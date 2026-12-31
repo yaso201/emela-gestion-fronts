@@ -128,7 +128,7 @@ export const TACHE: Record<
     passe: (t) =>
       ({
         porter: `La caisse de ${t.written_by} est close depuis ${pluriel(t.days ?? 0, 'jour')}. Personne n’en a porté l’argent à la banque.`,
-        voir: `${t.written_by} dit l’avoir porté il y a ${pluriel(t.days ?? 0, 'jour')}, bordereau ${t.reference}. Personne ne l’a encore vu à la banque.`,
+        voir: `${t.written_by} dit l’avoir porté, bordereau ${t.reference}. Cet argent est sorti des caisses depuis ${pluriel(t.days ?? 0, 'jour')}, et personne ne l’a encore vu à la banque.`,
         ecart: `La banque n’a pas crédité le montant du bordereau ${t.reference}, porté par ${t.written_by}. Personne n’a dit pourquoi.`,
         relu: `Le bordereau ${t.reference}, porté par ${t.written_by}, est à la banque. Mais son montant a été lu deux fois, et la première fois il n’était pas juste.`,
       })[t.step ?? 'porter'],
@@ -358,7 +358,9 @@ export function aVerifier(geste: string, r: Record<string, any>): RefusDit | nul
       type: 'EcartARelire',
     };
   if (geste !== 'nommer' || r.is_written !== false) return null;
-  const autres = r.same_person.map((p: any) => [p.student_id, p.program].filter(Boolean).join(', ')).join(' ; ');
+  const autres = r.same_person
+    .map((p: any) => [p.student_id ?? 'candidat sans matricule', p.program].filter(Boolean).join(', '))
+    .join(' ; ');
   return {
     error: `Même nom, même jour de naissance : ${autres}. Si c’est la même personne, elle a deux matricules : prévenez la scolarité, et n’écrivez rien ici. Sinon, cochez, puis enregistrez.`,
     type: 'MemePersonne',
@@ -422,6 +424,13 @@ export function direRefusScolarite(e: RefusServeur, geste: string): RefusDit {
     return dit(
       raison && !/^Votre (rôle|compte)/.test(raison) ? raison : `Ce geste revient ${REVIENT[geste] ?? 'à la finance'}.`,
     );
+  if (geste === 'facturer_inscrit') {
+    if (/niveau inconnu|aucun tarif pour le niveau/.test(raison))
+      return dit(
+        'La grille a un prix par niveau. Écrivez le sien, comme dans la grille : L1, L2, M1. Rien n’est facturé.',
+      );
+    return dit(raison.replace(/[A-Z]\d+ \([^)]*\)\s*:\s*/g, '') || 'Rien n’est facturé.');
+  }
   if (geste === 'encaisser') {
     if (type === 'DuplicateEntryError')
       return dit(

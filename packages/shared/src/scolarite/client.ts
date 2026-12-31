@@ -128,7 +128,7 @@ export type Identite = {
   gap: string | null;
   can_name: boolean;
   documents: string[];
-  same_name: { student_id: string; date_of_birth: string | null; program: string | null }[];
+  same_name: { student_id: string | null; date_of_birth: string | null; program: string | null }[];
 };
 export type Compte = {
   student_id: string;
@@ -296,7 +296,10 @@ export async function lireRepris(tous: boolean, page = 1): Promise<ListeRepris> 
     page_length: String(PAR_PAGE),
   });
   const count = tous ? lu.total : lu.open;
-  return { ...lu, count, page, pages: Math.max(Math.ceil(count / PAR_PAGE), 1) };
+  const pages = Math.max(Math.ceil(count / PAR_PAGE), 1);
+  // Le dernier compte de la dernière page vient d'être relu : elle n'existe plus, et les autres attendent toujours.
+  if (page > pages) return lireRepris(tous, pages);
+  return { ...lu, count, page, pages };
 }
 export type Annonce = {
   students: number;

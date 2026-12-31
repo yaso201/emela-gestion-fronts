@@ -142,13 +142,22 @@ const recus = comptes.flatMap((f) => f.payments);
                   : `${fiche.same_name.length + 1} personnes portent ce nom.`}
               </b>{' '}
               Comparez la date de naissance avec sa carte avant d’encaisser.
-              {fiche.same_name.map((p) => (
-                <a class="homonyme" href={`/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`}>
-                  {[p.student_id, p.date_of_birth && `naissance le ${jour(p.date_of_birth)}`, p.program]
-                    .filter(Boolean)
-                    .join(', ')}
-                </a>
-              ))}
+              {fiche.same_name.map((p) => {
+                const dit = [
+                  p.student_id ?? 'Candidat sans matricule',
+                  p.date_of_birth && `naissance le ${jour(p.date_of_birth)}`,
+                  p.program,
+                ]
+                  .filter(Boolean)
+                  .join(', ');
+                return p.student_id ? (
+                  <a class="homonyme" href={`/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`}>
+                    {dit}
+                  </a>
+                ) : (
+                  <span class="homonyme">{dit}</span>
+                );
+              })}
             </span>
           </div>
         </div>
@@ -617,7 +626,10 @@ const recus = comptes.flatMap((f) => f.payments);
               <input type="radio" name="cause" value="repris" />
               <span>
                 <b>Il était faux dans l’ancien suivi</b>
-                <small>Ne rendez rien : aucune caisse d’ici ne l’a reçu.</small>
+                <small>
+                  Ne rendez rien : aucune caisse d’ici ne l’a reçu. Il était seulement mal recopié ? Sur la page «
+                  Reprise », « C’est faux » retire l’étudiant, et sa ligne corrigée se réimporte.
+                </small>
               </span>
             </label>
           </div>

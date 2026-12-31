@@ -1,6 +1,9 @@
 /* Choisir plusieurs caisses du même mode, puis les porter sur un seul bordereau. */
 import '../paiement/navigateur';
 
+// « J'ai relu » vaut pour le montant tapé : un autre montant redemande.
+document.querySelector<HTMLElement>('#t-voir_remise [name="montant"]')?.setAttribute('data-redemande', '');
+
 document.querySelectorAll<HTMLElement>('[data-a-porter]').forEach((bloc) => {
   const cases = [...bloc.querySelectorAll<HTMLInputElement>('[data-porte]')];
   const porter = bloc.querySelector<HTMLButtonElement>('[data-porter]');

@@ -104,7 +104,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/geste': ['gest_rh', 'paie', 'finance', 'admin'],
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
-  '/api/scolarite/geste': ['finance'],
+  // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
+  '/api/scolarite/geste': ['finance', 'dir'],
   '/api/scolarite/recu': SCOLARITE,
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair

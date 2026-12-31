@@ -6,6 +6,7 @@ const GARDE = 'emela:inscrits';
 const form = document.querySelector<HTMLFormElement>('#liste')!;
 const lignes = form.querySelector<HTMLTextAreaElement>('[name="lignes"]')!;
 const annee = form.querySelector<HTMLSelectElement>('[name="annee"]')!;
+const du = form.querySelector<HTMLInputElement>('[name="du"]')!;
 const bouton = form.querySelector<HTMLButtonElement>('button')!;
 
 async function comparer(): Promise<void> {
@@ -16,7 +17,7 @@ async function comparer(): Promise<void> {
   if (!rep) return window.EmelaEnvoi.afficherRefus(bouton, 'Pas de réponse du serveur. Réessayez.');
   if (rep.redirected || !rep.ok) return location.reload(); // la session est finie : la page le dit
   try {
-    sessionStorage.setItem(GARDE, JSON.stringify([lignes.value, annee.value]));
+    sessionStorage.setItem(GARDE, JSON.stringify([lignes.value, annee.value, du.value]));
   } catch {
     /* stockage refusé, ou liste trop longue : elle se recolle après un geste */
   }
@@ -42,10 +43,11 @@ form.querySelector<HTMLInputElement>('#fichier')!.addEventListener('change', asy
 });
 
 try {
-  const [liste, an] = JSON.parse(sessionStorage.getItem(GARDE) ?? '[]');
+  const [liste, an, jour] = JSON.parse(sessionStorage.getItem(GARDE) ?? '[]');
   if (liste && !lignes.value) {
     lignes.value = liste;
     annee.value = an;
+    du.value = jour ?? '';
     void comparer();
   }
 } catch {

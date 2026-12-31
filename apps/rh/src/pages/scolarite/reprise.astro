@@ -282,7 +282,7 @@ const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student
                         class="em-btn em-btn--primary"
                         data-ouvre="finir_reprise"
                         data-valeurs={json({ issue: 'confirm' })}
-                        data-traits={finie ? 'rouvrir' : 'finir'}
+                        data-traits={finie ? 'rouvrir' : `finir ${liste.left ? 'reste' : ''}`}
                       >
                         Confirmer
                       </button>
@@ -429,8 +429,9 @@ const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student
   .autre {
     flex: 1 1 100%;
   }
-  .etat {
-    flex-wrap: wrap;
+  .lignes .etat {
+    flex-basis: 440px;
+    gap: var(--space-2);
   }
   .retrait {
     display: flex;
@@ -451,5 +452,15 @@ const qui = (r: Repris) => `${nommer(r.student_name, r.student_id)}, ${r.student
     font-family: var(--font-sans, inherit);
     font-weight: 400;
     color: var(--text-secondary);
+  }
+  @media (max-width: 760px) {
+    .lignes .etat {
+      flex-basis: 100%;
+    }
+    .combien,
+    .combien small {
+      display: inline;
+      text-align: left;
+    }
   }
 </style>

@@ -146,7 +146,7 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
                 </p>
               )}
             </section>
-            {vu.missing.length === 0 && (
+            {vu.missing.length === 0 && vu.listed > 0 && vu.faults.length === 0 && (
               <div class="rh-card">
                 <Vide title="Tous sont facturés" icon="i-check">
                   Chaque étudiant de la liste a sa scolarité {vu.academic_year}.
@@ -171,6 +171,15 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
                           {m.program} · {manque(m)}
                         </small>
                       </span>
+                      {(m.lacks || m.is_cancelled) && (
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={compte(m.student_id)}
+                          aria-label={`Ouvrir le compte : ${m.student_id}`}
+                        >
+                          Ouvrir le compte
+                        </a>
+                      )}
                       {vu!.can_bill && m.log && (
                         <button
                           class="em-btn em-btn--primary em-btn--sm"
