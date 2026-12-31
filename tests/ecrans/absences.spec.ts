@@ -11,7 +11,12 @@ const NOM = 'Rf-g Sortant';
 const JOUR = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Porto-Novo' });
 const MOIS: Periode = { period_year: JOUR.slice(0, 4), period_month: JOUR.slice(5, 7) };
 const [DEBUT, FIN] = [`${JOUR.slice(0, 7)}-11`, `${JOUR.slice(0, 7)}-20`];
-const piece = (name: string) => ({ name, mimeType: 'application/pdf', buffer: PDF });
+// Un contenu par pièce : deux fichiers identiques n'ont qu'une adresse, et un certificat n'est pas l'avis d'un versement.
+const piece = (name: string) => ({
+  name,
+  mimeType: 'application/pdf',
+  buffer: Buffer.concat([PDF, Buffer.from(`\n% ${name} ${Date.now()}\n`)]),
+});
 let rh: Base;
 let paie: Base;
 let absent: string;

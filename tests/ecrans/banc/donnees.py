@@ -91,6 +91,7 @@ for nom in frappe.get_all("Leave Application", {"description": ESSAI_CONGE}, plu
 for nom in frappe.get_all(
     "Localized Contract", {"payroll_profile": ["like", ESSAI_CONTRAT]}, order_by="creation desc", pluck="name"
 ):
+    frappe.db.delete("Avenant", {"contract": nom})  # le numéro du contrat resservira : ses avenants passeraient au suivant
     frappe.delete_doc("Localized Contract", nom, force=1, ignore_permissions=True)
 
 # --- L'équipe ---
