@@ -1,0 +1,42 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import { nomSorte } from '@emela/shared/ajustements';
+import type { Demande, Paye, Remboursement } from '@emela/shared/ajustements';
+import { jour } from '@emela/shared/scolarite';
+
+// Défaire un geste appliqué. Un arrêt défait dit d'abord l'argent déjà sorti, et les demandes qu'il emporte.
+interface Props {
+  geste: Demande;
+  qui: string;
+  /** Ce qui a été rendu à cet étudiant, et ce qui attend de l'être. */
+  payes?: Paye[];
+  attendent?: Remboursement[];
+}
+const { geste: g, qui, payes = [], attendent = [] } = Astro.props;
+const arret = g.kind === 'Arrêt';
+const sorti = arret && payes.length > 0;
+const attend = arret && attendent.length > 0;
+const EFFET: Record<string, string> = {
+  Arrêt: `L’étudiant revient : le frais repasse de ${francs(g.due_after)} à ${francs(g.due_before)}.`,
+  Pénalité: `L’étudiant ne doit plus cette pénalité de ${francs(g.amount)}.`,
+  "Usage d'un avoir": `Ce frais redoit ${francs(g.amount)}, et l’avoir ${g.credit_note} les retrouve.`,
+};
+const texte = EFFET[g.kind] ?? `L’étudiant doit de nouveau ces ${francs(g.amount)}.`;
+const sujet = `${nomSorte(g.kind)} de ${francs(g.amount)}, ${qui}`;
+---
+
+<button
+  class="em-btn em-btn--ghost em-btn--sm"
+  data-ouvre="defaire"
+  data-valeurs={JSON.stringify({ demande: g.name, matricule: g.student_id })}
+  data-sujet={sujet}
+  data-textes={JSON.stringify({
+    effet: texte,
+    sorti: payes.map((p) => `${francs(p.refund_amount)} rendus le ${jour(p.paid_at)}`).join(' ; ') + '.',
+    attend: attendent.map((r) => `${r.name}, ${francs(r.refund_amount)}`).join(' ; '),
+  })}
+  data-traits={[g.kind === 'Pénalité' && 'penalite', sorti && 'sorti', attend && 'attend'].filter(Boolean).join(' ')}
+  aria-label={`${arret ? 'Il revient' : 'Défaire'} : ${sujet}`}
+>
+  {arret ? 'Il revient' : 'Défaire'}
+</button>

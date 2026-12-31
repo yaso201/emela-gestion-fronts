@@ -48,6 +48,10 @@ const recu = comptes
   .flatMap((f) => f.payments.map((v) => ({ f, v })))
   .find(({ v }) => v.name === nomRecu && v.payment_status === 'Confirmed');
 const page = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
+const vers = (ou: string, f?: Frais) =>
+  `/scolarite/${ou}?matricule=${encodeURIComponent(matricule)}${f ? `&frais=${encodeURIComponent(f.name)}#${encodeURIComponent(f.name)}` : ''}`;
+const nomComplet = (f: Frais) => `${nomFrais(f.fee_category)} ${f.academic_year}`;
+const arrete = (f: Frais) => f.adjustments.some((a) => a.kind === 'Arrêt' && a.status === 'Appliqué');
 const lienRecu = (v: Versement) => `/api/scolarite/recu?versement=${encodeURIComponent(v.name)}`;
 /** Ce qui a pu se passer pour ce versement-là : la page ne propose rien d'autre. */
 const traits = (v: Versement): string =>
@@ -319,7 +323,28 @@ const recus = comptes.flatMap((f) => f.payments);
               </button>
             )}
             {/* Soldé ou non : chaque frais a ses gestes. */}
-            <span data-gestes-frais={f.name} />
+            <span class="gestes" data-gestes-frais={f.name}>
+              {!lit && (
+                <>
+                  <a
+                    class="em-btn em-btn--secondary"
+                    href={vers('ajuster', f)}
+                    aria-label={`Réduire ou augmenter : ${nomComplet(f)}`}
+                  >
+                    Réduire ou augmenter
+                  </a>
+                  {f.fee_category === 'Scolarite' && (
+                    <a
+                      class="em-btn em-btn--ghost"
+                      href={vers('arrets', f)}
+                      aria-label={`${arrete(f) ? 'Il revient' : 'Il s’en va'} : ${nomComplet(f)}`}
+                    >
+                      {arrete(f) ? 'Il revient' : 'Il s’en va'}
+                    </a>
+                  )}
+                </>
+              )}
+            </span>
           </div>
 
           {f.instalments.length > 0 && (
@@ -452,7 +477,28 @@ const recus = comptes.flatMap((f) => f.payments);
                       <small>Il en reste {francs(a.available)}</small>
                     </span>
                     <span class="combien num">{francs(a.credit_amount)}</span>
-                    <span class="etat" data-gestes-avoir={a.name} />
+                    <span class="etat" data-gestes-avoir={a.name}>
+                      {!lit && a.available > 0 && (
+                        <>
+                          {a.credit_type === 'refund' && (
+                            <a
+                              class="em-btn em-btn--secondary em-btn--sm"
+                              href={vers('rembourser')}
+                              aria-label={`Rembourser l’avoir ${a.name}`}
+                            >
+                              Rembourser
+                            </a>
+                          )}
+                          <a
+                            class="em-btn em-btn--ghost em-btn--sm"
+                            href={vers('avoirs')}
+                            aria-label={`Utiliser l’avoir ${a.name}`}
+                          >
+                            Utiliser l’avoir
+                          </a>
+                        </>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -695,6 +741,9 @@ const recus = comptes.flatMap((f) => f.payments);
   }
   .homonyme {
     display: block;
+  }
+  .gestes {
+    display: contents;
   }
   .seul {
     margin-top: 0;

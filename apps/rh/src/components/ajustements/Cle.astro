@@ -1,0 +1,20 @@
+---
+// La clé du geste, et l'avis qui paraît quand le dernier envoi n'a pas eu de réponse.
+// Le compte : sur un poste partagé, l'envoi d'Afi ne se propose pas à Bio.
+const { compte } = Astro.props as { compte?: string };
+---
+
+<input type="hidden" name="cle" data-compte={compte} />
+<div class="em-alert em-alert--warning" data-attente hidden>
+  <div class="em-alert-body">
+    <span class="em-alert-text">
+      Votre dernier envoi n’a pas eu de réponse. Il est peut-être passé : regardez la page d’abord. Les mêmes valeurs
+      sont remises ici, sauf le motif : écrivez-le de nouveau. Les renvoyer telles quelles ne fera pas le geste deux
+      fois.
+    </span>
+    <button type="button" class="em-btn em-btn--secondary em-btn--sm" data-oublier>C’est vu : partir de zéro</button>
+  </div>
+</div>
+<script>
+  import './cles';
+</script>

@@ -1,0 +1,26 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from './Tiroir.astro';
+import { ROUTE } from './lire';
+---
+
+<Tiroir
+  geste="approuver"
+  titre="Approuver cette demande ?"
+  sous="Vous êtes la seconde personne : lisez le motif et la pièce."
+  bouton="Approuver"
+  route={ROUTE}
+>
+  <p class="tiroir-texte" data-dit="effet"></p>
+  <p class="tiroir-texte" data-si="arret">
+    L’étudiant est noté parti. Ce qu’il a payé en trop devient à rendre, mais rien ne part tout seul : son remboursement
+    se demande ensuite.
+  </p>
+</Tiroir>
+<Tiroir geste="refuser" titre="Refuser, ou retirer, cette demande ?" bouton="Refuser la demande" defait route={ROUTE}>
+  <p class="tiroir-texte">Le frais ne bouge pas. La demande est close : une nouvelle se refait depuis le frais.</p>
+  <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+</Tiroir>
+<script>
+  import '../paiement/navigateur';
+</script>
