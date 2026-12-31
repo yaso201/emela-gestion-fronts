@@ -8,6 +8,7 @@ const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/ap
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
 // Gate par page : profils autorisés à charger chaque route (miroir du nav RhLayout).
@@ -81,6 +82,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   // La finance y paie la CNSS et les impôts ; le serveur ne lui rend aucun état nominatif.
   '/declarations': DECLARATIONS,
+  // La fin de l'exercice, et le relevé de chacun : la finance n'y lit que des totaux, le serveur tranche.
+  '/cloture': CLOTURE,
   // Factures externes (DEC-38) : sans `paie` — Payroll User n'a pas de DocPerm
   // read sur Facture Externe (la page serait vide) ; l'enforcement reste back.
   '/factures-externes': ['gest_rh', 'dir', 'admin'],
@@ -96,7 +99,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
-  '/parametres': ['admin', 'gestion_sm'],
+  // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
+  '/parametres': ['admin', 'gestion_sm', 'dir'],
   '/audit-acces': ['admin', 'dir'],
   // La direction y marque « à retirer » ; elle ne retire rien.
   '/comptes': ['admin', 'gestion_sm', 'dir'],
@@ -106,7 +110,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
 // déjà le rôle (403), mais on refuse aussi en amont au middleware pour ne pas
 // dépendre uniquement du back. Miroir du gate de page correspondant.
 const API_PROFILES: Record<string, string[]> = {
-  '/api/parametres': ['admin', 'gestion_sm'],
+  '/api/parametres': ['admin', 'gestion_sm', 'dir'],
   // Recrutement : gate grossier au middleware ; le back fait le four-eyes fin
   // (Directeur valide ≠ demandeur, RH crée ≠ validateur).
   '/api/recrutement/demande': ['manager', 'gest_rh', 'dir', 'admin'],
@@ -152,6 +156,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/declarations/generate': DECLARATIONS,
   '/api/declarations/download': DECLARATIONS,
   '/api/declarations/geste': DECLARATIONS,
+  '/api/cloture/geste': CLOTURE,
+  '/api/cloture/releve': VOIENT_LES_MONTANTS,
   '/api/declarations/fichier': DECLARATIONS,
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
@@ -185,6 +191,7 @@ const API_FERMEES = [
   '/api/factures/',
   '/api/scolarite/',
   '/api/declarations/',
+  '/api/cloture/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',

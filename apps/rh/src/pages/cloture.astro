@@ -1,0 +1,243 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import Layout from '../layouts/RhLayout.astro';
+import Gestes from '../components/cloture/Gestes.astro';
+import Lignes from '../components/cloture/Lignes.astro';
+import Personnes from '../components/cloture/Personnes.astro';
+import Releves from '../components/cloture/Releves.astro';
+import {
+  direExercice,
+  direResultat,
+  francs,
+  getExercice,
+  getPersonnesExercice,
+  getReleves,
+  moisCourant,
+  quand,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { Exercice } from '@emela/shared/rh-data';
+
+// La fin de l'exercice : ce que l'année doit porter avant de se fermer, à deux personnes. Puis le relevé de chacun.
+const siPermis = <T,>(lecture: Promise<T>) =>
+  lecture.catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const)));
+const demande = (nom: string, forme: RegExp) => {
+  const valeur = Astro.url.searchParams.get(nom) ?? '';
+  return forme.test(valeur) ? valeur : '';
+};
+const cetteAnnee = Number(moisCourant().annee);
+const annees = [0, 1, 2, 3].map((n) => String(cetteAnnee - n));
+const annee = demande('annee', /^\d{4}$/) || annees[0];
+let refus = '';
+let exercice: Exercice | null = null;
+try {
+  exercice = await getExercice(demande('exercice', /^[\w .-]{1,40}$/));
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500 && e.raison
+      ? e.raison
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const [personnes, releves] = await Promise.all([
+  exercice ? siPermis(getPersonnesExercice(exercice.fiscal_year)) : null,
+  siPermis(getReleves(annee)),
+]);
+const piece = exercice?.piece ?? null;
+const validee = piece?.status === 'Validée';
+const jour = (iso: string) => quand(iso.slice(0, 10));
+const ouvert = Boolean(exercice?.over && !exercice.closed && !piece && exercice.can_prepare);
+const json = JSON.stringify;
+---
+
+<Layout title="Fin de l’exercice — emela RH" page="cloture">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Fin de l’exercice</h1>
+        <p class="sub">
+          Ce que l’année doit porter avant de se fermer : congés dus, heures pas encore facturées, charges à venir. L’un
+          prépare, un autre valide.
+        </p>
+      </div>
+      {
+        exercice && exercice.years.length > 1 && (
+          <form method="get" class="choisir">
+            <input type="hidden" name="annee" value={annee} />
+            <select class="em-select" name="exercice" aria-label="Exercice">
+              {exercice.years.map((y) => (
+                <option value={y} selected={y === exercice!.fiscal_year}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <button class="em-btn em-btn--secondary">Voir</button>
+          </form>
+        )
+      }
+    </div>
+
+    {
+      refus && (
+        <div class="em-alert em-alert--error" role="alert">
+          <div class="em-alert-body">
+            <div class="em-alert-text">{refus}</div>
+          </div>
+        </div>
+      )
+    }
+    {
+      exercice && (
+        <section class="rh-card bloc" aria-labelledby="exercice-titre" data-etat-exercice={piece?.status ?? 'aucune'}>
+          <h2 id="exercice-titre">
+            Exercice {exercice.fiscal_year}, au {jour(exercice.closing_date)}
+          </h2>
+          <p class="bloc-note seul" data-ou-en-est-on>
+            {direExercice(exercice)}
+          </p>
+          {piece?.changed && piece.changes.length > 0 && (
+            <ul class="lignes" data-change>
+              {piece.changes.map((c) => (
+                <li>
+                  <span class="qui">
+                    <b>{c.label}</b>
+                    <small>
+                      Proposé alors : {francs(c.was)}. Aujourd’hui : {francs(c.now)}.
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {exercice.notices.map((n) => (
+            <div class={`em-alert em-alert--${n.blocking ? 'error' : 'warning'} avis`} data-avis={n.code}>
+              <div class="em-alert-body">
+                <div class="em-alert-text">{n.message}</div>
+              </div>
+            </div>
+          ))}
+          <dl class="chiffres totaux-exercice">
+            <div>
+              <dt>Charges ajoutées</dt>
+              <dd class="num">{francs(exercice.charges)}</dd>
+            </div>
+            {exercice.prepaid > 0 && (
+              <div>
+                <dt>Charges reportées à l’exercice suivant</dt>
+                <dd class="num">{francs(exercice.prepaid)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>{piece ? 'Effet' : 'Effet, tel que proposé'}</dt>
+              <dd class="effet">{direResultat(exercice)}</dd>
+            </div>
+          </dl>
+          {exercice.lines.length === 0 && !ouvert && <p class="bloc-note">Rien n’est à porter à cette date.</p>}
+          {(exercice.lines.length > 0 || ouvert) && <Lignes exercice={exercice} ouvert={ouvert} />}
+          {piece && (
+            <>
+              {validee && (
+                <p class="bloc-note" data-ecritures>
+                  Écriture du {jour(exercice.closing_date)} : {piece.closing_entry}. Reprise du{' '}
+                  {jour(exercice.opening_date)} : {piece.opening_entry}.
+                </p>
+              )}
+              <div class="actions">
+                {!validee && exercice.can_approve && !piece.mine && !piece.changed && (
+                  <button
+                    class="em-btn em-btn--primary"
+                    data-ouvre="valider_exercice"
+                    data-valeurs={json({ regularisation: piece.name, lu: exercice.seen })}
+                    data-textes={json({
+                      charges: francs(exercice.charges),
+                      avance: francs(exercice.prepaid),
+                      resultat: `${direResultat(exercice)}.`,
+                      dates: `Une écriture au ${jour(exercice.closing_date)}, et son retour au ${jour(exercice.opening_date)}.`,
+                    })}
+                    data-sujet={`Exercice ${exercice.fiscal_year}`}
+                  >
+                    Valider
+                  </button>
+                )}
+                {!validee && exercice.can_prepare && (
+                  <button
+                    class="em-btn em-btn--ghost"
+                    data-ouvre="retirer_exercice"
+                    data-valeurs={json({ regularisation: piece.name })}
+                    data-sujet={`Exercice ${exercice.fiscal_year}`}
+                  >
+                    Retirer
+                  </button>
+                )}
+                {validee && exercice.can_approve && !piece.approved_by_me && !exercice.closed && (
+                  <button
+                    class="em-btn em-btn--ghost"
+                    data-ouvre="annuler_exercice"
+                    data-valeurs={json({ regularisation: piece.name })}
+                    data-sujet={`Exercice ${exercice.fiscal_year}`}
+                  >
+                    Annuler
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+          {exercice.history.length > 0 && (
+            <details class="groupe" data-avant>
+              <summary>Ce qui a été défait ({exercice.history.length})</summary>
+              <ul class="lignes">
+                {exercice.history.map((h) => (
+                  <li>
+                    <span class="qui">
+                      <b>
+                        {h.status} par {h.by}, le {quand(h.on)}
+                      </b>
+                      <small>{h.reason}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )
+    }
+    <Personnes lu={personnes} />
+    <Releves lu={releves} annee={annee} annees={annees} exercice={exercice?.fiscal_year ?? ''} />
+  </main>
+  {piece && <Gestes prepare={exercice!.can_prepare} valide={exercice!.can_approve} />}
+</Layout>
+
+<script>
+  import '../components/paiement/navigateur';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .avis {
+    margin-bottom: var(--space-3);
+  }
+  .totaux-exercice {
+    margin-bottom: var(--space-5);
+  }
+  .totaux-exercice .effet {
+    white-space: normal;
+    text-align: right;
+  }
+  .choisir {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .choisir .em-select {
+    width: auto;
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>

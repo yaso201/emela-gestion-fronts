@@ -305,6 +305,20 @@ for cle, base, fin in (("paye", 300000, None), ("collegue", 420000, None), ("fin
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# Payés en août 2027 seulement, calcul.spec.ts : arrivée le 12, partie le 20, trois jours sans solde,
+# et une personne dont le départ se demande à l'écran. Tous à 300 000 F.
+for cle, nom, rang, debut, fin in (("entree", "Entree", 70, "2027-08-12", "2027-08-31"), ("sortie", "Sortie", 71, "2027-08-01", "2027-08-20"),
+                                   ("absente", "Absente", 72, "2027-08-01", "2027-08-31"), ("partante", "Partante", 73, "2027-08-01", "2027-08-31")):
+    fiche = salarie(cle, nom, rang, responsable=direction)
+    frappe.db.set_value("Employee", fiche, "date_of_joining", debut)
+    if not frappe.db.exists("Localized Contract", {"employee": fiche}):
+        contrat = creer("Localized Contract", employee=fiche, contract_type="CDD", start_date=debut, end_date=fin, base_salary=300000,
+                        payroll_profile="Administratif", status="Brouillon")
+        contrat.status = "Actif"
+        contrat.save(ignore_permissions=True)
+    if cle == "absente" and not frappe.db.exists("Leave Application", {"employee": fiche, "docstatus": 1}):
+        creer("Leave Application", employee=fiche, leave_type="Leave Without Pay", from_date="2027-08-10", to_date="2027-08-12", status="Approved",
+              leave_approver=adresse("direction"), description="RF-G26").submit()
 # Payé à partir de décembre 2027 seulement : paie-retenues.spec.ts lui retient une pension et un prêt.
 retenu = salarie("retenu", "Retenu", 35, responsable=direction)
 frappe.db.set_value("Employee", retenu, "salary_mode", "Cash")

@@ -248,11 +248,15 @@ test('l’archive du mois : préparée d’un geste, téléchargée, et vérifi�
   const page = await ouvrir(browser, RH, 'gestpaie', PAGE);
   const ligne = page.locator('[data-archive="paie:2026-10"]');
   await expect(page.locator('[data-archive^="comptabilite"]')).toHaveCount(0); // l'argent des étudiants n'est pas à la paie
-  await ligne.getByRole('button', { name: /^Préparer l’archive/ }).click();
+  // Rejoué, le mois a déjà une archive : elle se refait, et c'est la nouvelle qu'on attend.
+  const lien = ligne.getByRole('link', { name: /^Télécharger/ });
+  const ancienne = (await lien.count()) ? await lien.getAttribute('href') : null;
+  await ligne.getByRole('button', { name: /^(Préparer|Refaire) l’archive/ }).click();
   await envoyer(page, 'archiver_mois');
   await expect(async () => {
     await page.goto(RH + PAGE);
-    await expect(ligne.getByRole('link', { name: /^Télécharger/ })).toBeVisible({ timeout: 1000 });
+    await expect(lien).toBeVisible({ timeout: 1000 });
+    expect(await lien.getAttribute('href')).not.toBe(ancienne);
   }).toPass({ timeout: 180_000 });
   const [fichier] = await Promise.all([
     page.waitForEvent('download'),

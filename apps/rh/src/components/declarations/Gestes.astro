@@ -2,14 +2,15 @@
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 import Piece from '../retenues/Piece.astro';
-import type { Archives, Obligations } from '@emela/shared/rh-data';
+import type { Archives, MoisAib, Obligations } from '@emela/shared/rh-data';
 
 // Les gestes des organismes et des archives, à poser hors de <main> : ouvert, un tiroir rend la page derrière lui inerte.
 interface Props {
   organismes: Obligations | 'panne' | null;
   archives: Archives | 'panne' | null;
+  aib: MoisAib | 'panne' | null;
 }
-const { organismes, archives } = Astro.props;
+const { organismes, archives, aib } = Astro.props;
 const route = '/api/declarations/geste';
 const paie = organismes && organismes !== 'panne' && organismes.can_pay;
 const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
@@ -153,6 +154,22 @@ const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
         </label>
       </Tiroir>
     </>
+  )
+}
+{
+  paie && aib && aib !== 'panne' && aib.others.some((o) => !o.reason) && (
+    <Tiroir
+      geste="expliquer_aib"
+      titre="Expliquer cette écriture"
+      bouton="Garder l’explication"
+      route="/api/cloture/geste"
+    >
+      <p class="tiroir-texte">
+        Elle porte de l’AIB sans facture. Expliquée, elle entre dans ce qui se paie ce mois-là. L’explication ne se
+        change plus.
+      </p>
+      <Champ nom="motif" libelle="D’où vient cet AIB ?" sorte="long" aide="De dix à cent quarante lettres." />
+    </Tiroir>
   )
 }
 {
