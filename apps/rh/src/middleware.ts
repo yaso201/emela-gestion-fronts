@@ -173,6 +173,7 @@ const API_FERMEES = [
   '/api/factures/',
   '/api/scolarite/',
   '/api/declarations/',
+  '/api/cloture/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',
