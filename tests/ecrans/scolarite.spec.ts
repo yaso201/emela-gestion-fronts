@@ -802,6 +802,20 @@ test('le guichet au clavier, et le téléphone', async ({ browser }) => {
     expect(deborde, chemin).toBeLessThanOrEqual(0);
   }
   await page.goto(RH + compteDe('06'));
+  // Qui écrit déjà plus loin n'est pas ramené au premier champ : son montant finirait dans la mauvaise case.
+  const ouTape = await bloc(page)
+    .getByRole('button', { name: /^Encaisser/ })
+    .evaluate(async (bouton: HTMLElement) => {
+      bouton.click();
+      const suivant = [...document.querySelectorAll<HTMLInputElement>('.rh-drawer.is-open input[type="radio"]')].find(
+        (c) => !c.disabled,
+      )!;
+      suivant.focus();
+      await new Promise((fini) => setTimeout(fini, 200));
+      return document.activeElement === suivant;
+    });
+  expect(ouTape).toBe(true);
+  await page.reload();
   await bloc(page)
     .getByRole('button', { name: /^Encaisser/ })
     .focus();
