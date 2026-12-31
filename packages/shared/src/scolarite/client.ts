@@ -415,7 +415,7 @@ const GESTES: Record<string, Geste> = {
 const prix = (c: CorpsScolarite) => ({
   effective_from: c.debut,
   effective_to: c.fin ?? null,
-  registration_fee: c.sans_droits ? 0 : Number(c.droits ?? 0),
+  registration_fee: Number(c.droits ?? 0), // un montant et la case cochée se contredisent : le serveur le dit
   no_registration_fee: c.sans_droits ? 1 : 0,
   tuition_fee: Number(c.scolarite),
 });

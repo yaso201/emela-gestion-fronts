@@ -166,7 +166,9 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
   await attendreRefus(collegue, /À choisir : ce qui s’est passé/);
   await tiroir.getByLabel(/Saisi par erreur, ou deux fois/).check();
   await tiroir.getByRole('button', { name: 'Annuler le versement' }).click();
-  await expect(collegue.locator('[data-suite]')).toContainText('Aucun argent n’est à rendre');
+  await expect(collegue.locator('[data-suite]')).toContainText(
+    /aucun argent n’est à rendre.*encaissez-le maintenant au bon endroit/,
+  );
   await egalites(collegue, '02');
   const annule = (await scolarite('02')).payments.find((v: any) => v.name === double);
   expect([annule.payment_status, annule.is_unpaid]).toEqual(['Cancelled', 0]);
@@ -202,6 +204,7 @@ test('une journée de caisse, du premier versement à la clôture', async ({ bro
   await expect(especes.locator('[data-somme="ecart"]')).toHaveText(/-500.F/);
   await expect(especes.getByRole('button', { name: /^Clore/ })).toHaveCount(0);
   await especes.getByRole('button', { name: /^Recompter/ }).click();
+  await expect(compter.getByLabel(/pourquoi/)).toHaveValue('');
   await compter.getByLabel('Ce que vous comptez, en francs').fill('919500');
   await compter.getByLabel(/pourquoi/).fill('Une pièce de 500 F rendue en trop');
   await compter.getByRole('button', { name: 'Enregistrer le compte' }).click();
@@ -433,6 +436,11 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await envoyer.click();
   await attendreRefus(page, /irait à Ismael Rf-g Essai/);
   await rattacher.getByLabel('C’est bien cette personne.').check();
+  await rattacher.getByLabel(/L’année/).fill('2026-2027'); // une autre année, d'autres droits : on relit
+  await expect(rattacher.getByLabel('C’est bien cette personne.')).toBeHidden();
+  await envoyer.click();
+  await attendreRefus(page, /irait à Ismael Rf-g Essai/);
+  await rattacher.getByLabel('C’est bien cette personne.').check();
   await envoyer.click();
   await expect(ligne('non_impute')).toHaveCount(0);
   const { fees } = await base.lire(`${LIRE}.read_account`, { student_id: 'ETU-RFG-10' });
@@ -462,12 +470,24 @@ test('la grille : ajouter, activer, corriger, puis refaire les frais au nouveau 
   await ajouter.getByLabel('Droits d’inscription, en francs').fill('30 000');
   await ajouter.getByLabel('Scolarité de l’année, en francs').fill('450 000');
   await ajouter.getByLabel('À partir du').fill('2026-09-01');
+  await ajouter.getByLabel('Ce programme n’a pas de droits d’inscription').check();
+  await ajouter.getByRole('button', { name: 'Ajouter la ligne' }).click();
+  await attendreRefus(page, /est coché, mais un montant est saisi/);
+  await ajouter.getByLabel('Ce programme n’a pas de droits d’inscription').uncheck();
   await ajouter.getByRole('button', { name: 'Ajouter la ligne' }).click();
   const neuve = page.locator('[data-tarif]').filter({ hasText: 'sans prix' });
   await expect(neuve).toContainText('À activer');
   await neuve.getByRole('button', { name: /^Activer/ }).click();
   await page.getByRole('dialog', { name: 'Activer un prix' }).getByRole('button', { name: 'Activer ce prix' }).click();
   await expect(neuve).toContainText('En vigueur');
+  // Un programme qui a déjà son prix en reçoit un autre, pour un niveau.
+  await neuve.getByRole('button', { name: /^Ajouter un autre prix/ }).click();
+  await ajouter.getByLabel(/^Niveau/).fill('L2');
+  await ajouter.getByLabel('Droits d’inscription, en francs').fill('30000');
+  await ajouter.getByLabel('Scolarité de l’année, en francs').fill('470000');
+  await ajouter.getByLabel('À partir du').fill('2026-09-01');
+  await ajouter.getByRole('button', { name: 'Ajouter la ligne' }).click();
+  await expect(neuve.filter({ hasText: 'sans prix, L2' })).toContainText('À activer');
 
   // L'inscription refusée passe, au prix d'aujourd'hui.
   await page.goto(`${RH}/scolarite/a-traiter`);

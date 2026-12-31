@@ -153,7 +153,8 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
   annuler_versement: (r, c) => ({
     dit: 'Versement annulé',
     suite: {
-      erreur: 'Le versement est annulé. Aucun argent n’est à rendre : celui-là n’est jamais entré.',
+      erreur:
+        'Le versement est annulé. S’il était saisi deux fois, aucun argent n’est à rendre. Si l’argent est bien là, mais pour un autre étudiant ou un autre montant, encaissez-le maintenant au bon endroit : sans cela, il n’a pas de reçu.',
       rendu:
         'Le versement est annulé. Rendez maintenant son argent à l’étudiant, depuis la caisse de la personne qui l’a encaissé.',
       impaye:

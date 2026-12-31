@@ -207,7 +207,13 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
               Le paiement ira à ses droits d’inscription. La page vous montre d’abord son nom.
             </span>
           </div>
-          <Champ nom="annee" libelle="L’année" facultatif aide="Seulement s’il en doit plusieurs : 2026-2027." />
+          <div class="em-field">
+            <label class="em-field-label" for="i-annee">
+              L’année (facultatif)
+            </label>
+            <input class="em-input" id="i-annee" name="annee" autocomplete="off" data-redemande />
+            <span class="em-field-help">Seulement s’il en doit plusieurs : 2026-2027.</span>
+          </div>
           <label class="choix" data-si-refus="PersonneAVerifier" hidden>
             <input type="checkbox" name="vu" />
             <span>C’est bien cette personne.</span>
