@@ -2,29 +2,36 @@
    Contrat : corpus, gestion/G19/CONTRAT-API-DEPARTS.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererMois, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH } from './outils';
 import type { Periode } from './outils';
 
 const API = 'benin_hr.api.departs';
 const MOTIF = 'Parcours d’écran';
-const NOM = 'Rf-g Partant';
+const NOM = 'Rf-g Sortant';
 const JOUR = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Porto-Novo' });
 const MOIS: Periode = { period_year: JOUR.slice(0, 4), period_month: JOUR.slice(5, 7) };
 const piece = (name: string) => ({ name, mimeType: 'application/pdf', buffer: PDF });
 let rh: Base;
 let paie: Base;
-let partant: string;
+let sortant: string;
 
 const departs = async (): Promise<any[]> =>
-  (await rh.lire(`${API}.list_departures`)).departures.filter((d: any) => d.employee === partant);
+  (await rh.lire(`${API}.list_departures`)).departures.filter((d: any) => d.employee === sortant);
 const vivant = async () => (await departs()).find((d) => ['Demande', 'Approuve'].includes(d.status));
 const lu = async (nom: string) => paie.lire(`${API}.get_departure`, { depart: nom });
 
 /** La personne revient par les gestes du serveur : le mois est annulé, puis le départ, à deux. */
 async function nettoyer(): Promise<void> {
-  await libererMois(MOIS);
+  await libererPaiements(MOIS);
   const d = await vivant();
   if (!d) return;
+  // Un autre parcours a pu émettre un mois d'après : payé sans elle, il tient ce départ.
+  const cle = (m: Periode) => `${m.period_year}-${m.period_month.padStart(2, '0')}`;
+  for (const m of await paie.liste('Payroll Run', { status: ['not in', ['Annulee', 'Preparation']] }, [
+    'period_year',
+    'period_month',
+  ]))
+    if (cle(m) > cle(MOIS)) await libererPaiements({ period_year: m.period_year, period_month: m.period_month });
   if (!d.cancel_requested_by)
     await rh.appeler(`${API}.request_cancellation`, { depart: d.name, reason: MOTIF, seen: d.modified });
   const reste = await vivant();
@@ -40,7 +47,7 @@ async function nettoyer(): Promise<void> {
 }
 test.beforeAll(async () => {
   [rh, paie] = [await Base.ouvrir('gestrh'), await Base.ouvrir('gestpaie')];
-  [{ name: partant }] = await rh.liste('Employee', { last_name: 'Partant' });
+  [{ name: sortant }] = await rh.liste('Employee', { last_name: 'Sortant' });
   await nettoyer();
 });
 test.afterEach(nettoyer);
@@ -48,6 +55,21 @@ test.afterAll(async () => {
   await rh.fermer();
   await paie.fermer();
 });
+
+/** Le net de cette personne, versé par la personne qui paie. */
+async function payer(payroll_run: string): Promise<void> {
+  const finance = await Base.ouvrir('finance');
+  const { groups } = await finance.appeler('benin_hr.api.payroll_payment.get_net_payment_list', { payroll_run });
+  const g = groups.find((x: any) => x.lines.some((l: any) => l.employee === sortant));
+  await finance.appeler('benin_hr.api.payroll_payment.record_payroll_payment', {
+    payroll_run,
+    payment_mode: g.payment_mode,
+    bank_name: g.bank_name,
+    fingerprint: g.fingerprint,
+    reference: `ESSAI-${payroll_run}`,
+  });
+  await finance.fermer();
+}
 
 const page = (nom: string) => `/separations?depart=${nom}`;
 async function agir(
@@ -67,7 +89,7 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
   const gestrh = await ouvrir(browser, RH, 'gestrh', '/separations');
   let tiroir = await agir(gestrh, 'Enregistrer un départ', 'Enregistrer un départ', async (t) => {
     await t.getByLabel('Qui part ?').fill(NOM);
-    await t.getByRole('button', { name: new RegExp(partant) }).click();
+    await t.getByRole('button', { name: new RegExp(sortant) }).click();
     await t.getByLabel('Sorte de départ').selectOption('Demission');
     await t.getByLabel('Dernier jour de travail').fill(JOUR);
     await t.getByLabel('Motif', { exact: true }).fill(MOTIF);
@@ -91,7 +113,7 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
   tiroir = await agir(direction, 'Accorder ce départ', 'Accorder ce départ');
   await tiroir.getByRole('button', { name: 'Accorder ce départ' }).dblclick();
   await expect.poll(async () => (await vivant())?.status).toBe('Approuve');
-  const { contract } = await rh.document('Depart Salarie', nom);
+  const { contract } = await lu(nom);
   expect((await rh.document('Localized Contract', contract)).termination_date).toBe(JOUR);
 
   // Le solde : le logiciel ne calcule rien, la pièce le dit, une autre personne l'approuve.
@@ -127,8 +149,8 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
   await expect.poll(async () => (await lu(nom)).settlement_status).toBe('Approuve');
 
   // La paie du mois porte le solde, ligne à ligne.
-  const campagne = await amenerMois(MOIS, 'Generee');
-  const [{ name: bulletin }] = await paie.liste('Payroll Slip', { payroll_run: campagne, employee: partant });
+  const campagne = await amenerMois(MOIS, 'Transmise ERPNext');
+  const [{ name: bulletin }] = await paie.liste('Payroll Slip', { payroll_run: campagne, employee: sortant });
   const { components, gross_salary } = await paie.document('Payroll Slip', bulletin);
   expect(components.filter((c: any) => c.amount === 90000)).toHaveLength(1);
   expect(gross_salary).toBeGreaterThan(90000);
@@ -140,6 +162,11 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
   tiroir = gestrh.getByRole('dialog', { name: 'Faire ce document' });
   await tiroir.getByRole('button', { name: 'Faire ce document' }).click();
   await expect.poll(async () => Boolean((await lu(nom)).certificate_on)).toBe(true);
+  // Le reçu se signe quand l'argent est là : avant, il ne se fait pas.
+  await gestpaie.reload();
+  await expect(gestpaie.locator('main')).toContainText('Il se fait quand chaque net de ce départ est payé');
+  await expect(gestpaie.getByRole('button', { name: /Reçu pour solde/ })).toHaveCount(0);
+  await payer(campagne);
   await gestpaie.reload();
   await gestpaie.getByRole('button', { name: /Reçu pour solde/ }).click();
   tiroir = gestpaie.getByRole('dialog', { name: 'Faire ce document' });
@@ -151,9 +178,13 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
     [gestpaie, 'receipt', 200],
     [gestrh, 'receipt', 403],
   ] as const) {
-    const r = await ecran.request.get(`${RH}/api/separations/piece?depart=${nom}&sorte=${sorte}`);
-    expect(r.status(), sorte).toBe(status);
-    if (status === 200) expect((await r.body()).subarray(0, 5).toString()).toBe('%PDF-');
+    // Par la page : le témoin de session ne part que d'elle.
+    const r = await ecran.evaluate(async (adresse) => {
+      const rendu = await fetch(adresse);
+      return { status: rendu.status, debut: (await rendu.text()).slice(0, 5) };
+    }, `/api/separations/piece?depart=${nom}&sorte=${sorte}`);
+    expect(r.status, sorte).toBe(status);
+    if (status === 200) expect(r.debut).toBe('%PDF-');
   }
 });
 
@@ -161,7 +192,7 @@ test('la direction refuse avec un motif ; un départ accordé s’annule à deux
   test.setTimeout(120_000);
   const demander = async () => {
     await rh.appeler(`${API}.request_departure`, {
-      employee: partant,
+      employee: sortant,
       departure_type: 'Demission',
       last_day: JOUR,
       reason: MOTIF,
@@ -183,7 +214,7 @@ test('la direction refuse avec un motif ; un départ accordé s’annule à deux
   tiroir = await agir(direction, 'Accorder ce départ', 'Accorder ce départ');
   await tiroir.getByRole('button', { name: 'Accorder ce départ' }).click();
   await expect.poll(async () => (await vivant())?.status).toBe('Approuve');
-  const { contract } = await rh.document('Depart Salarie', second);
+  const { contract } = await lu(second);
 
   const gestrh = await ouvrir(browser, RH, 'gestrh', page(second));
   tiroir = await agir(gestrh, 'La personne reste : annuler', 'Annuler ce départ', (t) =>
@@ -198,14 +229,66 @@ test('la direction refuse avec un motif ; un départ accordé s’annule à deux
   expect((await rh.document('Localized Contract', contract)).termination_date).toBeFalsy();
 });
 
+test('après un décès, le nom à qui verser se corrige à deux, et rien ne se paie en attendant', async ({ browser }) => {
+  test.setTimeout(120_000);
+  await rh.appeler(`${API}.request_departure`, {
+    employee: sortant,
+    departure_type: 'Deces',
+    last_day: JOUR,
+    reason: MOTIF,
+    document: await rh.deposer('acte-essai.pdf'),
+  });
+  const { name: nom, modified } = await vivant();
+  const chef = await Base.ouvrir('direction');
+  await chef.appeler(`${API}.decide_departure`, { depart: nom, decision: 'approve', seen: modified });
+  await chef.fermer();
+  await paie.appeler(`${API}.save_settlement`, {
+    depart: nom,
+    lines: [],
+    seen: (await lu(nom)).modified,
+    payee_name: 'Persone mal écrite',
+    payee_document: await paie.deposer('heritiers-essai.pdf'),
+  });
+  const argent = await Base.ouvrir('finance');
+  await argent.appeler(`${API}.decide_settlement`, {
+    depart: nom,
+    decision: 'approve',
+    seen: (await lu(nom)).modified,
+  });
+  await argent.fermer();
+
+  const gestpaie = await ouvrir(browser, RH, 'gestpaie', page(nom));
+  await expect(gestpaie.locator('main')).toContainText('À verser à Persone mal écrite.');
+  let tiroir = await agir(gestpaie, 'Corriger à qui verser', 'Corriger à qui verser', (t) =>
+    t.getByLabel('À qui verser').fill('Personne bien écrite'),
+  );
+  await tiroir.getByRole('button', { name: 'Demander cette correction' }).click();
+  await attendreRefus(gestpaie, /pièce/);
+  await tiroir.getByLabel('Pièce qui le prouve').setInputFiles(piece('heritiers.pdf'));
+  await tiroir.getByRole('button', { name: 'Demander cette correction' }).click();
+  await expect(gestpaie.locator('main')).toContainText('Rien ne se paie avant');
+  await expect(gestpaie.getByRole('button', { name: 'Accorder ce nom' })).toHaveCount(0);
+
+  const finance = await ouvrir(browser, RH, 'finance', page(nom));
+  tiroir = await agir(finance, 'Accorder ce nom', 'Accorder ce nom');
+  await expect(tiroir).toContainText('Personne bien écrite');
+  await tiroir.getByRole('button', { name: 'Accorder ce nom' }).click();
+  await expect(finance.locator('main')).toContainText('À verser à Personne bien écrite.');
+  expect(await lu(nom)).toMatchObject({ payee_name: 'Personne bien écrite', new_payee_by: null });
+});
+
 test('les départs sont fermés à qui n’y a pas droit', async ({ browser }) => {
   for (const compte of ['salarie', 'compta'] as const) {
     const ecran = await ouvrir(browser, RH, compte, '/separations');
     await expect(ecran.getByRole('heading', { name: 'Départs', exact: true })).toHaveCount(0);
-    const r = await ecran.request.post(`${RH}/api/separations/geste`, {
-      data: { geste: 'accorder', depart: 'X', vu: 'X' },
-      headers: { Origin: RH },
+    const status = await ecran.evaluate(async () => {
+      const r = await fetch('/api/separations/geste', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ geste: 'accorder', depart: 'X', vu: 'X' }),
+      });
+      return r.redirected ? 303 : r.status;
     });
-    expect(r.status()).toBeGreaterThanOrEqual(400);
+    expect([303, 401, 403], compte).toContain(status);
   }
 });

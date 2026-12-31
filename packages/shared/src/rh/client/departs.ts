@@ -24,7 +24,10 @@ export type GesteDepart =
   | 'reopen_contract'
   | 'issue_certificate'
   | 'issue_receipt'
-  | 'issue_claim';
+  | 'issue_claim'
+  | 'change_payee'
+  | 'approve_payee'
+  | 'reject_payee';
 type Conge = { name: string; from_date: string; to_date: string };
 
 export type Depart = {
@@ -52,8 +55,14 @@ export type Depart = {
   settlement_requested_by: string | null;
   settlement_decided_by: string | null;
   settlement_reason: string | null;
+  /** Un mois payé au-delà du dernier jour, et la raison de ne pas le reprendre. */
+  overpaid_reason: string | null;
   payee_name: string | null;
   payee_document: string | null;
+  /** Un autre nom est demandé, et pas encore accordé : rien ne se paie en attendant. */
+  new_payee_name: string | null;
+  new_payee_document: string | null;
+  new_payee_by: string | null;
   certificate_on: string | null;
   receipt_on: string | null;
   claim_on: string | null;
@@ -67,6 +76,8 @@ export type FinDeContrat = {
   employee_name: string;
   contract_type: string;
   end_date: string;
+  /** Résilié à la main : la paie s'est arrêtée, et rien d'autre. */
+  is_terminated?: 1;
 };
 export type LigneSolde = {
   name: string;
@@ -97,11 +108,14 @@ export type DepartLu = Depart &
     deciders: string[];
     is_director: boolean;
     sees_amounts: boolean;
+    account_stays_closed: boolean;
     allowed_actions: GesteDepart[];
     protection: string | null;
     unknown: Partial<Record<SorteSolde, string>>;
     lines: LigneSolde[];
     receipt_done: boolean;
+    /** Un reçu a été remis, et ne vaut plus rien : le mois a été refait, ou son paiement annulé. */
+    receipt_replaced: boolean;
     claim_done: boolean;
     slips?: {
       payroll_slip: string;
@@ -112,6 +126,8 @@ export type DepartLu = Depart &
       date_paiement: string;
     }[];
     owed?: { what: string; piece: string; amount: number }[];
+    /** Arrêtés : la personne les rend autrement, et la paie ne sait pas ce qui l'est déjà. */
+    stopped_loans?: { piece: string; amount: number }[];
     tax?: {
       last_month: string;
       pays_in: string;
@@ -179,6 +195,11 @@ export const saisirSolde = (
 ): Promise<DepartLu> => writeMethod(`${DEPARTS}.save_settlement`, { ...d });
 export const deciderSolde = (d: Geste & { decision: 'approve' | 'reject' | 'reopen' }): Promise<DepartLu> =>
   writeMethod(`${DEPARTS}.decide_settlement`, { ...d });
+/** Après un décès : le nom à qui verser se corrige à deux. */
+export const demanderBeneficiaire = (d: Geste & { payee_name: string; payee_document?: string }): Promise<DepartLu> =>
+  writeMethod(`${DEPARTS}.request_payee`, { ...d });
+export const deciderBeneficiaire = (d: Geste & Decision): Promise<DepartLu> =>
+  writeMethod(`${DEPARTS}.decide_payee`, { ...d });
 export const demanderAnnulation = (d: Geste): Promise<DepartLu> =>
   writeMethod(`${DEPARTS}.request_cancellation`, { ...d });
 export const deciderAnnulation = (d: Geste & Decision): Promise<DepartLu> =>

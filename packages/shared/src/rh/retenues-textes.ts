@@ -150,11 +150,16 @@ export const direObjet = (l: LigneAVerser): string =>
 
 /** À lire avant d'envoyer l'argent : le compte n'est peut-être pas celui de la dernière fois. */
 export const direComptes = (l: LigneAVerser): string =>
-  l.two_accounts
-    ? 'Sa fiche porte un IBAN et un autre numéro de compte. L’argent part à l’IBAN : vérifiez que c’est le bon.'
-    : l.payee_changed
-      ? `Compte changé le ${jourFr(l.payee_changed.on)}. Avant : ${direAncien(l.payee_changed.before)}.`
-      : '';
+  [
+    l.stopped &&
+      'Ce prêt était arrêté. Si vous le versez, il se retient de nouveau, dès la première paie encore ouverte.',
+    l.two_accounts
+      ? 'Sa fiche porte un IBAN et un autre numéro de compte. L’argent part à l’IBAN : vérifiez que c’est le bon.'
+      : l.payee_changed &&
+        `Compte changé le ${jourFr(l.payee_changed.on)}. Avant : ${direAncien(l.payee_changed.before)}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** Ce clic n'a rien écrit. Des espèces se notent d'abord et se donnent ensuite : peut-être ne sont-elles pas encore données. */
 export const direDejaNote = (ecriture: string, especes: boolean): string =>

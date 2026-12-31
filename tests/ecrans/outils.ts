@@ -28,7 +28,7 @@ export type Compte =
   | 'compta2'
   | 'paye'
   | 'retenu'
-  | 'partant'
+  | 'sortant'
   | 'collegue'
   | 'drh'
   | 'chefcompta'

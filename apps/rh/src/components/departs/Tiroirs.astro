@@ -4,7 +4,7 @@ import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 import Piece from '../retenues/Piece.astro';
 import PieceEnPlus from './PieceEnPlus.astro';
-import { SORTES_DEPART, SORTES_SOLDE } from '@emela/shared/rh-data';
+import { direTropVerse, SORTES_DEPART, SORTES_SOLDE } from '@emela/shared/rh-data';
 import type { DepartLu } from '@emela/shared/rh-data';
 
 // Les gestes d'un départ. `d` : le départ ouvert ; sans lui, la liste, où l'on ne fait que demander.
@@ -15,6 +15,7 @@ interface Props {
 const { demander = false, d } = Astro.props;
 const route = '/api/separations/geste';
 const deces = d?.departure_type === 'Deces';
+const trop = d ? direTropVerse(d) : '';
 ---
 
 {
@@ -188,6 +189,20 @@ const deces = d?.departure_type === 'Deces';
             <b>Vérifiez le bénéficiaire sur sa pièce</b> : l’argent ira à {d.payee_name}.
           </p>
         )}
+        {trop && (
+          <>
+            <p class="tiroir-texte">
+              <b>Payé après le dernier jour, et personne ne le reprend : {trop}.</b> Demandez d’abord le rappel, à la
+              page « Rappels ». Ou dites pourquoi cette somme lui reste.
+            </p>
+            <Champ
+              nom="motif"
+              libelle="Pourquoi ne pas la reprendre ?"
+              sorte="long"
+              aide="Ce motif reste au dossier."
+            />
+          </>
+        )}
       </Tiroir>
       <Tiroir geste="renvoyer_solde" titre="Renvoyer ce solde" bouton="Renvoyer ce solde" route={route} defait>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="La personne qui l’a saisi le lit." />
@@ -199,17 +214,55 @@ const deces = d?.departure_type === 'Deces';
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
       </Tiroir>
 
+      {deces && (
+        <>
+          <Tiroir
+            geste="beneficiaire"
+            titre="Corriger à qui verser"
+            sous="Une autre personne accordera ce nom. D’ici là, rien ne se paie."
+            bouton="Demander cette correction"
+            route={route}
+          >
+            <Champ
+              nom="beneficiaire"
+              libelle="À qui verser"
+              aide="Le nom à écrire sur le chèque, comme sur sa pièce."
+            />
+            <PieceEnPlus
+              nom="piece_beneficiaire"
+              libelle="Pièce qui le prouve"
+              aide="Le certificat d’héritiers ou la procuration. PDF ou photo, 5 Mo au plus."
+            />
+          </Tiroir>
+          <Tiroir geste="beneficiaire_accorder" titre="Accorder ce nom" bouton="Accorder ce nom" route={route}>
+            <p class="tiroir-texte">
+              <b>Comparez le nom à la pièce jointe.</b> Tout ce qui reste à payer ira à {d.new_payee_name}.
+            </p>
+          </Tiroir>
+          <Tiroir
+            geste="beneficiaire_refuser"
+            titre="Garder l’ancien nom"
+            bouton="Garder l’ancien nom"
+            route={route}
+            defait
+          >
+            <p class="tiroir-texte">L’argent ira à {d.payee_name}, comme avant.</p>
+          </Tiroir>
+        </>
+      )}
+
       <Tiroir geste="annuler" titre="Annuler ce départ" bouton="Demander l’annulation" route={route} defait>
         <p class="tiroir-texte">
           {d.status === 'Demande'
             ? 'La direction n’a encore rien décidé : le départ s’annule tout de suite.'
-            : 'La direction décide. Ensuite le contrat, la fiche et le compte reviennent ; les congés annulés, eux, se redemandent.'}
+            : 'La direction décide. Ensuite le contrat, la fiche, le compte et l’équipe reviennent ; les congés annulés, eux, se redemandent.'}
         </p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
       </Tiroir>
       <Tiroir geste="annulation_accorder" titre="Garder la personne" bouton="Annuler ce départ" route={route}>
         <p class="tiroir-texte">
-          Le contrat, la fiche et le compte reviennent comme avant. Les congés annulés se redemandent.
+          Le contrat, la fiche, le compte et l’équipe reviennent comme avant. Les congés annulés se redemandent.
+          {d.certificate_on && ' Le certificat déjà remis ne vaudra plus : reprenez-le.'}
         </p>
         <Champ nom="motif" libelle="Remarque" sorte="long" facultatif={!d.is_director} aide="Elle reste au dossier." />
       </Tiroir>
@@ -219,13 +272,14 @@ const deces = d?.departure_type === 'Deces';
       <Tiroir geste="reprendre" titre="La personne revient" bouton="Ouvrir un contrat neuf" route={route}>
         <p class="tiroir-texte">
           Son départ est déjà payé : il ne s’efface pas. Un contrat neuf s’ouvre, en brouillon, aux conditions de
-          l’ancien. Une autre personne le relit et le signe : c’est alors que sa fiche et son compte reviennent.
+          l’ancien. Une autre personne le relit et le signe. Sa fiche et son compte reviennent au premier jour de ce
+          contrat.
         </p>
         <Champ nom="debut" libelle="Premier jour du nouveau contrat" sorte="date" aEcrire futur />
       </Tiroir>
       <Tiroir geste="imprimer" titre="Faire ce document" bouton="Faire ce document" route={route}>
         <p class="tiroir-texte">
-          Il se fait une seule fois, à votre nom et à la date d’aujourd’hui. Il porte un code qui permet de le vérifier.
+          Il se fait une seule fois, à votre nom et à la date d’aujourd’hui. Il porte un code qui permet de le vérifier.{' '}
           <b>Relisez le départ et le solde avant</b> : ensuite, il ne change plus.
         </p>
       </Tiroir>
@@ -234,6 +288,8 @@ const deces = d?.departure_type === 'Deces';
 }
 
 <script>
+  import '../paiement/navigateur';
+
   const demande = document.getElementById('t-demander');
   if (demande) {
     const un = <T extends HTMLElement>(s: string) => demande.querySelector<T>(s)!;

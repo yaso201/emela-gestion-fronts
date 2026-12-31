@@ -115,6 +115,8 @@ export type LigneAVerser = {
   payee_changed: { on: string; before: string } | null;
   /** Un prêt abandonné : c'est ce qui en était retenu qu'on rend. */
   returned: boolean;
+  /** Un prêt arrêté, versé de nouveau : l'arrêt tombe, il se retiendra de nouveau. */
+  stopped?: boolean;
   mine: boolean;
   /** Pourquoi la personne connectée ne peut pas la payer. */
   blocked: string | null;

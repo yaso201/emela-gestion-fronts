@@ -69,10 +69,10 @@ const DOCUMENTS = [
     cle: 'recu',
     kind: 'receipt',
     titre: 'Reçu pour solde de tout compte',
-    fait: d.receipt_on,
+    fait: d.receipt_replaced ? null : d.receipt_on,
     geste: 'issue_receipt',
     lisible: d.sees_amounts,
-    quand: 'Il se fait quand le solde est sur un bulletin émis.',
+    quand: 'Il se fait quand chaque net de ce départ est payé : la personne signe qu’elle a reçu l’argent.',
   },
   {
     cle: 'lettre',
@@ -84,7 +84,7 @@ const DOCUMENTS = [
     quand: '',
   },
 ] as const;
-const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
+const documents = DOCUMENTS.filter((x) => x.fait || (d.status === 'Approuve' && (peut(x.geste) || x.quand)));
 ---
 
 <section class="rh-card bloc" aria-labelledby="le-depart">
@@ -245,7 +245,16 @@ const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
             : 'Rien ne s’ajoute au dernier salaire.'}
         </p>
       )}
+      {d.overpaid_reason && <p class="mois-suite">Payé en trop, et laissé : « {d.overpaid_reason} »</p>}
       {d.payee_name && <p class="mois-suite">À verser à {d.payee_name}.</p>}
+      {d.new_payee_by && (
+        <p class="mois-suite">
+          <b>
+            {qui(d.new_payee_by)} demande de verser plutôt à {d.new_payee_name}.
+          </b>{' '}
+          Rien ne se paie avant qu’une autre personne ne l’accorde.
+        </p>
+      )}
       <p class="mois-liens">
         {pieceSolde && (
           <a href={lien(pieceSolde)} target="_blank" aria-label="Voir le calcul du solde (nouvel onglet)">
@@ -255,6 +264,15 @@ const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
         {d.payee_document && d.sees_amounts && (
           <a href={lien('payee_document')} target="_blank" aria-label="Voir la pièce du bénéficiaire (nouvel onglet)">
             Voir la pièce du bénéficiaire
+          </a>
+        )}
+        {d.new_payee_document && d.sees_amounts && (
+          <a
+            href={lien('new_payee_document')}
+            target="_blank"
+            aria-label="Voir la pièce du nouveau bénéficiaire (nouvel onglet)"
+          >
+            Voir la pièce du nouveau nom
           </a>
         )}
       </p>
@@ -287,6 +305,36 @@ const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
             data-sujet={sujetSolde}
           >
             Renvoyer ce solde
+          </button>
+        )}
+        {peut('approve_payee') && (
+          <button
+            class="em-btn em-btn--primary"
+            data-ouvre="beneficiaire_accorder"
+            data-valeurs={vu}
+            data-sujet={`${d.new_payee_name}, au lieu de ${d.payee_name}`}
+          >
+            Accorder ce nom
+          </button>
+        )}
+        {peut('reject_payee') && (
+          <button
+            class="em-btn em-btn--secondary"
+            data-ouvre="beneficiaire_refuser"
+            data-valeurs={vu}
+            data-sujet={`${d.payee_name}, et non ${d.new_payee_name}`}
+          >
+            Garder l’ancien nom
+          </button>
+        )}
+        {peut('change_payee') && (
+          <button
+            class="em-btn em-btn--secondary"
+            data-ouvre="beneficiaire"
+            data-valeurs={vu}
+            data-sujet={d.payee_name}
+          >
+            Corriger à qui verser
           </button>
         )}
         {peut('reopen_settlement') && (
@@ -350,7 +398,28 @@ const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
 }
 
 {
-  d.status === 'Approuve' && (
+  d.stopped_loans && d.stopped_loans.length > 0 && (
+    <section class="rh-card bloc" aria-labelledby="arretes">
+      <div class="bloc-tete">
+        <h2 id="arretes">Prêts dont la retenue est arrêtée</h2>
+      </div>
+      <ul class="lignes">
+        {d.stopped_loans.map((p) => (
+          <li>
+            <div class="qui">
+              <b>{p.piece}</b>
+              <small>La paie ne sait pas ce qui en est déjà rendu : la lettre ne le réclame pas.</small>
+            </div>
+            <span class="combien num">{francs(p.amount)} pas retenus</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+{
+  (d.status === 'Approuve' || (d.status === 'Annule' && d.certificate_on)) && (
     <section class="rh-card bloc" aria-labelledby="documents">
       <div class="bloc-tete">
         <h2 id="documents">Documents à remettre</h2>
@@ -361,6 +430,15 @@ const documents = DOCUMENTS.filter((x) => x.fait || peut(x.geste) || x.quand);
             <div class="qui">
               <b>{x.titre}</b>
               <small>{x.fait ? `Fait le ${jourFr(x.fait)}` : peut(x.geste) ? 'Prêt à faire' : x.quand}</small>
+              {x.kind === 'receipt' && d.receipt_replaced && (
+                <small>
+                  Celui du {jourFr(d.receipt_on!)} ne vaut plus rien : un mois a été refait, ou son paiement annulé.
+                  Reprenez-le à la personne, et remettez-lui le nouveau.
+                </small>
+              )}
+              {x.kind === 'certificate' && d.status === 'Annule' && x.fait && (
+                <small>Ce départ est annulé : reprenez ce certificat à la personne.</small>
+              )}
             </div>
             <div class="etat">
               {x.fait && x.lisible && (

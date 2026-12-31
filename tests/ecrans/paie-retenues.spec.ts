@@ -237,8 +237,7 @@ test('[P21] un prêt : sa retenue ne commence qu’après son versement, par une
     .getByRole('dialog', { name: 'Approuver un changement' })
     .getByRole('button', { name: 'Approuver ce changement' })
     .click();
-  await expect.poll(async () => (await vivante()).steps[0].status).toBe('Approuve');
-  await direction.reload();
+  // La page se recharge seule après ce geste : on attend ce qu'elle montre, pas la base (A-274).
   await expect(ligne(direction, r.name).locator('.combien')).toContainText(/^10\s000\sF par mois/);
   await amenerMois(DECEMBRE, 'Preparation');
   expect(

@@ -37,7 +37,13 @@ try {
         : 'Le serveur n’a pas rendu les départs. Rechargez la page dans un instant.';
 }
 const noms = d
-  ? await getNomsComptes([d.requested_by, d.decided_by, d.cancel_requested_by, d.settlement_requested_by])
+  ? await getNomsComptes([
+      d.requested_by,
+      d.decided_by,
+      d.cancel_requested_by,
+      d.settlement_requested_by,
+      d.new_payee_by,
+    ])
   : {};
 const departs = lu?.departures ?? [];
 const aDecider = departs.filter((x) => x.status === 'Demande' || (x.status === 'Approuve' && x.cancel_requested_by));
@@ -177,7 +183,7 @@ const json = JSON.stringify;
                           <b>{c.employee_name}</b>
                           <small>
                             {CONTRACT_TYPE[c.contract_type as keyof typeof CONTRACT_TYPE] ?? c.contract_type},{' '}
-                            {id === 'finis' ? 'fini' : 'finit'} le {jourFr(c.end_date)}
+                            {c.is_terminated ? 'résilié' : id === 'finis' ? 'fini' : 'finit'} le {jourFr(c.end_date)}
                           </small>
                         </div>
                         <div class="etat">
@@ -186,7 +192,10 @@ const json = JSON.stringify;
                               class="em-btn em-btn--secondary em-btn--sm"
                               data-ouvre="demander"
                               data-valeurs={json({ employee: c.employee })}
-                              data-remplis={json({ sorte: 'Fin de contrat', dernier_jour: c.end_date })}
+                              data-remplis={json({
+                                sorte: c.is_terminated ? '' : 'Fin de contrat',
+                                dernier_jour: c.end_date,
+                              })}
                               data-sujet={c.employee_name}
                               aria-label={`Enregistrer le départ de ${c.employee_name}`}
                             >

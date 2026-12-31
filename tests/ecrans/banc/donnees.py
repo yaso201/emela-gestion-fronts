@@ -320,12 +320,12 @@ if not frappe.db.exists("Localized Contract", {"employee": retenu}):
     contrat.status = "Actif"
     contrat.save(ignore_permissions=True)
 # Part et revient à chaque passage de departs.spec.ts.
-partant = salarie("partant", "Partant", 36, responsable=direction)
-frappe.db.set_value("Employee", partant, "salary_mode", "Cash")
-if not frappe.db.exists("Localized Contract", {"employee": partant}):
+sortant = salarie("sortant", "Sortant", 36, responsable=direction)
+frappe.db.set_value("Employee", sortant, "salary_mode", "Cash")
+if not frappe.db.exists("Localized Contract", {"employee": sortant}):
     contrat = creer(
         "Localized Contract",
-        employee=partant,
+        employee=sortant,
         contract_type="CDI",
         start_date="2026-01-05",
         base_salary=300000,

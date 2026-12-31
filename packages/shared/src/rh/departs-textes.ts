@@ -44,7 +44,10 @@ export function direSuiteDepart(d: DepartLu): string {
   if (d.status === 'Demande')
     return `Rien ne change avant l’accord de la direction : ${d.deciders.join(', ')}. La paie compte encore cette personne.`;
   if (d.status === 'Rejete') return 'La direction a refusé : la personne reste.';
-  if (d.status === 'Annule') return 'Ce départ est annulé : la personne reste.';
+  if (d.status === 'Annule')
+    return d.account_stays_closed
+      ? 'Ce départ est annulé : la personne reste. Son compte, lui, reste fermé : un administrateur l’avait fermé, un autre le rouvre.'
+      : 'Ce départ est annulé : la personne reste.';
   if (d.cancel_requested_by)
     return `Son annulation est demandée : ${d.deciders.join(', ')} décide. D’ici là, le départ tient.`;
   const quand = d.closed_on
@@ -83,10 +86,17 @@ export function direAttentes(a: Attentes): string[] {
     a.team.length
       ? `${a.team.length > 1 ? `${a.team.length} personnes dépendent` : 'Une personne dépend'} d’elle (${a.team.map((t) => t.employee_name).join(', ')}) : son équipe passera à son propre responsable.`
       : '',
-    ...a.waiting.map((w) => `${w.what[0].toUpperCase()}${w.what.slice(1)} : ${w.count}.`),
+    ...a.waiting.map((w) => {
+      const quoi = `${w.what[0].toUpperCase()}${w.what.slice(1)}`;
+      return /^Ordre de virement/.test(quoi)
+        ? `${quoi} : l’argent ne doit plus partir à ce compte ? Annulez-le avant que la banque ne le paie.`
+        : `${quoi} : ${w.count}.`;
+    }),
     ...a.paid_beyond.map(
       (p) =>
-        `La paie ${direDeMois(p.month)} est déjà validée, et paie des jours d’après son départ${p.amount ? ` : ${francs(-p.amount)} de trop` : ''}. Demandez-en la reprise à la page « Rappels ».`,
+        `La paie ${direDeMois(p.month)} est déjà validée, et paie des jours d’après son départ${p.amount ? ` : ${francs(-p.amount)} de trop` : ''}. ${
+          p.amount === 0 ? 'Sa reprise est déjà demandée.' : 'Demandez-en la reprise à la page « Rappels ».'
+        }`,
     ),
   ].filter(Boolean);
 }
@@ -108,6 +118,13 @@ export function direAvant(a: AvantDepart): string[] {
   ].filter(Boolean);
 }
 
+/** Des jours payés après le départ, et que personne ne reprend : l'accord du solde demande pourquoi. */
+export const direTropVerse = (a: Attentes): string =>
+  a.paid_beyond
+    .filter((p) => (p.amount ?? 0) < 0)
+    .map((p) => `${francs(-p.amount!)} en ${direMois(p.month)}`)
+    .join(', ');
+
 /** L'impôt du solde, avec le dernier mois ou à part : l'expert n'a pas encore tranché. */
 export const direImpot = (t: NonNullable<DepartLu['tax']>): string =>
   `Payé en ${direMois(t.pays_in)}, le solde s’impose sur ce mois-là : ${francs(t.tax_apart)} d’impôt sur les deux mois, au lieu de ${francs(t.tax_together)} s’il s’imposait avec ${direMois(t.last_month)}. La personne touche ${francs(Math.abs(t.difference))} de ${t.difference >= 0 ? 'plus' : 'moins'}. L’expert-comptable n’a pas encore dit laquelle est la règle.`;
@@ -117,7 +134,7 @@ export function direRefusDepart(e: RefusServeur, geste: string): RefusDit {
   if (type === 'PermissionError' && (!raison || /^Votre (rôle|compte)/.test(raison)))
     return {
       type,
-      error: /solde/.test(geste)
+      error: /solde|beneficiaire/.test(geste)
         ? 'Ce geste revient à la paie, puis à la personne qui paie ou à la direction.'
         : /^(accorder|refuser|annulation)/.test(geste)
           ? 'Ce geste revient à la direction.'

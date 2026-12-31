@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
 import {
   deciderAnnulation,
+  deciderBeneficiaire,
   deciderDepart,
   deciderSolde,
   demanderAnnulation,
+  demanderBeneficiaire,
   demanderDepart,
   deposerPiece,
   direRefusDepart,
@@ -141,6 +143,24 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return repondre({ dit: 'Solde à reprendre : la paie le saisit de nouveau' });
     }
 
+    if (geste === 'beneficiaire') {
+      if (!t('beneficiaire') || !t('piece_beneficiaire')) return manque('Écrivez à qui verser, et joignez sa pièce.');
+      await demanderBeneficiaire({
+        ...vu,
+        payee_name: t('beneficiaire'),
+        payee_document: await joindre(t('piece_beneficiaire'), 'piece-beneficiaire'),
+      });
+      return repondre({
+        dit: 'Correction demandée : une autre personne l’accorde',
+        suite: 'D’ici là, rien ne se paie.',
+      });
+    }
+    if (geste === 'beneficiaire_accorder' || geste === 'beneficiaire_refuser') {
+      const oui = geste === 'beneficiaire_accorder';
+      const d = await deciderBeneficiaire({ ...vu, decision: oui ? 'approve' : 'reject' });
+      return repondre({ dit: `À verser à ${d.payee_name}` });
+    }
+
     if (geste === 'annuler') {
       if (!vu.reason) return manque('Dites pourquoi : le motif reste au dossier.');
       const d = await demanderAnnulation(vu);
@@ -154,7 +174,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return repondre({
         dit: oui ? 'Départ annulé : la personne reste' : 'Le départ tient',
         suite: oui
-          ? 'Le contrat, la fiche et le compte sont revenus. Les congés annulés, eux, se redemandent. Une paie en préparation est à générer de nouveau.'
+          ? 'Le contrat, la fiche, le compte et l’équipe sont revenus. Les congés annulés, eux, se redemandent. Une paie en préparation est à générer de nouveau.'
           : undefined,
       });
     }
