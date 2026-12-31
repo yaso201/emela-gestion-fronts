@@ -151,6 +151,12 @@ const etat = (m: ModeCaisse) =>
                   {caisse!.is_mine ? 'son caissier, vous' : caisse!.cashier_name} : « {m.closing.absence_reason} »
                 </p>
               )}
+              {m.closing?.former && (
+                <p class="bloc-note" data-compte-avant>
+                  Un premier compte existait : <b>{francs(m.closing.former.amount)}</b>
+                  {m.closing.former.by && `, par ${m.closing.former.by}`}. Comparez les deux avant de clore.
+                </p>
+              )}
               {m.closing?.is_stale && (
                 <p class="bloc-note">Un versement a bougé depuis le compte. À recompter avant de clore.</p>
               )}

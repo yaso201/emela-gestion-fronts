@@ -179,6 +179,8 @@ export type Arrete = {
   closed_by: string | null;
   /** Comptée par un responsable, parce que son caissier n'est pas là. */
   absence_reason: string | null;
+  /** Le compte d'avant, quand une autre personne a recompté. */
+  former?: { amount: number; by: string | null } | null;
   /** Un versement est passé depuis le compte. */
   is_stale: boolean;
 };

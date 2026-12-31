@@ -88,7 +88,10 @@ def encaisser(rang, montant, par):
 
 
 encaisser(1, 300000, CAISSIER)  # il change de filière
-encaisser(5, 40000, ABSENTE)  # sa caissière ne vient pas compter
+encaisser(5, 40000, ABSENTE)  # sa caissière a compté trop vite, puis n'est pas revenue
+frappe.set_user(ABSENTE)
+cash_desk.count_cash("Especes", 35000, difference_reason="Compté trop vite")
+frappe.set_user("Administrator")
 # Le quatrième est en retard de vingt jours : on l'appelle.
 retard = frappe.db.get_value("Student Fee", {"student_id": "RF-G21-04", "fee_category": "Scolarite"})
 frappe.db.set_value("Fee Schedule Item", {"fee_reference": retard, "installment_number": 1}, "due_date", add_days(today(), -20))

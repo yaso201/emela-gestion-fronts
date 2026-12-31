@@ -246,6 +246,7 @@ test('[S18] la caisse d’une absente, comptée par un responsable et close par 
   await chef.getByRole('button', { name: /^Compter à sa place/ }).click();
   await faire(chef, 'compter_absent', { absence: 'Hospitalisée', montant: '40 000' });
   await expect(chef.locator('[data-absence]')).toContainText('« Hospitalisée »');
+  await expect(chef.locator('[data-compte-avant]')).toContainText(/35.000.F/); // ce qu'elle avait compté avant de partir
   await expect(chef.getByRole('button', { name: /^Clore/ })).toHaveCount(0);
   await simple.reload();
   await simple.getByRole('button', { name: /^Clore/ }).click();

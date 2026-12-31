@@ -47,6 +47,8 @@ try {
   refus = direPanne(e, 'a-approuver');
 }
 const json = JSON.stringify;
+/** Un départ, une bourse : la part de l'étudiant est dans la demande ; celle de son payeur baisse aussi. */
+const partDuTiers = (d: Demande): number => (d as { third_amount?: number }).third_amount ?? 0;
 const total = demandes.length + rendus.length + changements.length + prises.length;
 const sujet = (r: Remboursement) =>
   `Rendre ${francs(r.refund_amount)} à ${nommer(r.student_name ?? null, r.student_id)}`;
@@ -78,7 +80,16 @@ const sujet = (r: Remboursement) =>
           </div>
           <ul class="lignes">
             {demandes.map((d) => (
-              <Decision demande={d} moi={moi!} />
+              <>
+                <Decision demande={d} moi={moi!} />
+                {partDuTiers(d) > 0 && (
+                  <li class="bloc-note" data-part-du-tiers>
+                    Pour {nommer(d.student_name ?? null, d.student_id)}, son payeur devra aussi{' '}
+                    <b>{francs(partDuTiers(d))}</b> de moins : {francs(d.amount + partDuTiers(d))} de moins en tout pour
+                    l’université. Le seuil se juge sur ce total.
+                  </li>
+                )}
+              </>
             ))}
           </ul>
         </section>
