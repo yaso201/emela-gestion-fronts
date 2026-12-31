@@ -75,6 +75,21 @@ export function direMoisAbsence(m: MoisAbsence, owed: number | null | undefined)
     m.slip_status === 'Preparation' && 'En préparation : générez de nouveau ce mois.',
     emis && !m.arrears && !m.arrears_reason && !m.advanced_too_much && 'Payé.',
     emis && m.arrears_reason ? `À vérifier à la main. ${m.arrears_reason}.` : '',
+    m.by_hand !== undefined
+      ? `${
+          m.by_hand < 0
+            ? `Des rappels ont déjà repris ${francs(-m.by_hand)} pour ce mois.`
+            : m.by_hand > 0
+              ? `Des rappels ont déjà versé ${francs(m.by_hand)} pour ce mois.`
+              : 'Aucun rappel n’a encore rien repris pour ce mois.'
+        } ${
+          m.settled === 'Confirme'
+            ? 'Il est réglé : l’avance de la CNSS passe au prochain bulletin.'
+            : m.settled
+              ? 'Une autre personne doit confirmer qu’il est réglé.'
+              : 'L’avance de la CNSS attend que la paie le dise réglé.'
+        }`
+      : '',
     emis && m.arrears
       ? m.arrears > 0
         ? `Payé avec ${francs(m.arrears)} de moins : demandez ce rappel.`
@@ -91,15 +106,21 @@ export const etatVersement = (v: VersementCnss): Etat =>
   v.cancelled_by
     ? { variant: 'neutral', label: v.confirmed_on ? 'Annulé' : 'Refusé' }
     : v.confirmed_on
-      ? { variant: 'success', label: v.kind === 'Ecart' ? 'Écart accepté' : 'Reçu' }
+      ? { variant: 'success', label: { Versement: 'Reçu', Ecart: 'Écart accepté', 'Mois regle': 'Confirmé' }[v.kind] }
       : { variant: 'warning', label: 'À confirmer' };
+export const direVersement = (v: VersementCnss): string =>
+  v.kind === 'Ecart'
+    ? 'Écart que l’on ne réclame plus'
+    : v.kind === 'Mois regle'
+      ? `Paie réglée pour ${direMois(v.received_on)}`
+      : `Versement du ${jourFr(v.received_on)}`;
 
 export function direRefusAbsence(e: RefusServeur, geste: string): RefusDit {
   const { type, raison } = e;
   if (type === 'PermissionError' && (!raison || /^Votre (rôle|compte)/.test(raison)))
     return {
       type,
-      error: /versement|ecart/.test(geste)
+      error: /versement|ecart|mois/.test(geste)
         ? 'Ce geste revient à la paie, puis à la personne qui paie ou à la direction.'
         : /accorder|refuser/.test(geste)
           ? 'Ce geste revient à la direction.'

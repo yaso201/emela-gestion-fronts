@@ -30,7 +30,8 @@ export type Absence = Parts &
     kind_label: string;
     first_day: string;
     last_day: string;
-    reason: string;
+    /** `null` pour la paie et la finance : le motif, les pièces et les parts disent la santé de la personne. */
+    reason: string | null;
     document: string | null;
     share_document: string | null;
     advance: number;
@@ -61,12 +62,17 @@ export type MoisAbsence = {
   /** `null` : le système ne sait pas chiffrer ce mois, et `arrears_reason` dit pourquoi. */
   arrears?: number | null;
   arrears_reason?: string | null;
+  /** Le système ne chiffre pas ce mois et son avance attend. `by_hand` : ce que des rappels ont déjà versé, ou repris. */
+  by_hand?: number;
+  settled?: 'Demande' | 'Confirme' | null;
+  can_settle?: boolean;
   /** Payé avant ce système : son avance ne part pas d'ici. */
   paid_elsewhere?: boolean;
 };
 export type VersementCnss = {
   name: string;
-  kind: 'Versement' | 'Ecart';
+  /** « Mois regle » : une personne dit ce mois d'avant réglé (`received_on`, son premier jour), une autre le confirme. */
+  kind: 'Versement' | 'Ecart' | 'Mois regle';
   amount: number | null;
   received_on: string;
   reference: string | null;
@@ -143,7 +149,7 @@ export const deciderCorrection = (a: Geste & Decision): Promise<AbsenceLue> =>
   writeMethod(`${ABSENCES}.decide_change`, { ...a });
 export const saisirVersement = (
   a: Geste & {
-    kind: 'Versement' | 'Ecart';
+    kind: VersementCnss['kind'];
     amount: string;
     received_on?: string;
     reference?: string;
@@ -151,5 +157,5 @@ export const saisirVersement = (
   },
 ): Promise<AbsenceLue> => writeMethod(`${ABSENCES}.record_receipt`, { ...a });
 export const deciderVersement = (
-  a: Geste & { receipt: string; decision: 'approve' | 'reject' | 'cancel' },
+  a: Geste & { receipt: string; decision: 'approve' | 'reject' | 'cancel'; on_statement?: number },
 ): Promise<AbsenceLue> => writeMethod(`${ABSENCES}.decide_receipt`, { ...a });

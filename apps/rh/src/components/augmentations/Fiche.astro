@@ -21,13 +21,14 @@ const qui = (compte: string | null) => (compte && noms[compte]) || 'une autre pe
 const vu = JSON.stringify({ revision: r.name, vu: r.modified });
 const etat = ETAT_REVISION[r.status];
 const lignes = r.lines;
-const aVenir = lignes.some((l) => l.amendments.some((a) => a.status === 'Signe'));
+const aVenir = lignes.some((l) => l.amendments.some((a) => a.status === 'Signe' && !a.stopped && !a.moved));
 const arretees = lignes.filter((l) => l.amendments.some((a) => a.stopped));
+const depassees = lignes.filter((l) => l.amendments.some((a) => a.moved));
 type Ligne = RevisionLue['lines'][number];
 const etatLigne = (l: Ligne) =>
   !l.granted_on
     ? { variant: 'warning', label: 'À décider' }
-    : l.amendments.some((a) => a.stopped)
+    : l.amendments.some((a) => a.stopped || a.moved)
       ? { variant: 'error', label: 'Ne s’appliquera pas' }
       : l.amendments.some((a) => a.status === 'Signe')
         ? { variant: 'info', label: 'Signée' }
@@ -42,7 +43,11 @@ const suite =
         ? `${r.waiting > 1 ? `${r.waiting} lignes attendent` : 'Une ligne attend'} une autre personne de la direction : nul ne décide de la sienne.`
         : aVenir
           ? 'Chaque avenant est signé. Il s’applique la nuit où sa date arrive.'
-          : 'Chaque ligne est devenue un avenant, déjà appliqué au contrat.';
+          : lignes.every((l) => arretees.includes(l) || depassees.includes(l))
+            ? 'Aucune ligne ne s’appliquera.'
+            : arretees.length || depassees.length
+              ? 'Les autres lignes sont déjà au contrat.'
+              : 'Chaque ligne est devenue un avenant, déjà appliqué au contrat.';
 ---
 
 <section class="rh-card bloc" aria-labelledby="la-revision">
@@ -57,6 +62,15 @@ const suite =
       <p class="mois-suite">
         Le contrat de {arretees.map((l) => l.employee_name).join(', ')} a pris fin avant cette date : l’augmentation ne
         s’appliquera pas. Demandez-la de nouveau, sur le contrat en cours.
+      </p>
+    )
+  }
+  {
+    depassees.length > 0 && (
+      <p class="mois-suite">
+        Depuis l’accord, le salaire, la catégorie ou le poste de {depassees.map((l) => l.employee_name).join(', ')} a
+        changé : l’augmentation ne s’appliquera pas, et rien ne redescend. Demandez-en une autre, sur ce que la personne
+        a aujourd’hui.
       </p>
     )
   }

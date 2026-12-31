@@ -287,6 +287,10 @@ export async function attendreRefus(page: Page, raison: RegExp): Promise<void> {
 /** Le tiroir, arrivé à sa place : un clic pendant qu'il glisse tombe à côté, et n'envoie rien. */
 export async function tiroirPose(tiroir: Locator): Promise<Locator> {
   await expect(tiroir).toBeVisible();
-  await tiroir.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => null))));
+  await tiroir.evaluate(async (e) => {
+    // Visible, il n'a pas toujours commencé à glisser : deux images plus tard, si.
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    await Promise.all(e.getAnimations().map((a) => a.finished.catch(() => null)));
+  });
   return tiroir;
 }
