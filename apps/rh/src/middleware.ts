@@ -114,7 +114,6 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
-  '/parametres': ['admin', 'gestion_sm'],
   // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
   '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
   // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
