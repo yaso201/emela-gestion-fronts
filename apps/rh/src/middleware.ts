@@ -4,7 +4,21 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
-const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
+const PUBLIC = [
+  '/connexion',
+  '/mot-de-passe',
+  '/api/login',
+  '/api/logout',
+  '/api/mot-de-passe',
+  // Payer en ligne : le payeur n'a pas de compte, son lien parle pour lui. Éteint, ces portes disent « introuvable ».
+  '/payer',
+  '/payer/retour',
+  '/api/en-ligne/lien',
+  '/api/en-ligne/payer',
+  '/api/en-ligne/suivi',
+  '/api/en-ligne/recu',
+  '/api/en-ligne/avis',
+];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
@@ -69,6 +83,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/tiers': SCOLARITE,
   '/scolarite/relances': SCOLARITE,
   '/scolarite/grille-suivante': SCOLARITE,
+  '/scolarite/en-ligne': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -130,6 +145,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
+  '/api/en-ligne/geste': SCOLARITE,
+  '/api/en-ligne/copier': ['finance'],
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
@@ -159,6 +176,7 @@ const API_FERMEES = [
   '/api/vacataires/',
   '/api/factures/',
   '/api/scolarite/',
+  '/api/en-ligne/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',

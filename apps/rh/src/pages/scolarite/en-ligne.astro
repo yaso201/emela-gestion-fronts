@@ -1,0 +1,579 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import { jourCourant } from '../../components/paiement/jour';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { heure, jour } from '@emela/shared/scolarite';
+import { direCommission, direSens, etatPaiement, lireEnLigne } from '@emela/shared/en-ligne';
+import type { EnLigne, Paiement, VirementPrestataire } from '@emela/shared/en-ligne';
+
+const ROUTE = '/api/en-ligne/geste';
+const demande = Astro.url.searchParams.get('jour') ?? '';
+let vu: EnLigne | null = null;
+let refus = '';
+try {
+  vu = await lireEnLigne(/^\d{4}-\d{2}-\d{2}$/.test(demande) ? demande : '');
+  // Éteint, cette page n'existe pas.
+  if (!vu) return Astro.redirect('/');
+} catch (e) {
+  refus = direPanne(e, 'en-ligne');
+}
+const json = JSON.stringify;
+const ecrit = Boolean(vu?.can_write);
+const nom = (p: Paiement) => p.who ?? 'Nom inconnu';
+const sujet = (p: Paiement) => `${nom(p)}, ${francs(p.aside_amount || p.provider_amount)}, payé le ${jour(p.paid_on)}`;
+const compte = (p: Paiement) =>
+  p.payer
+    ? `/scolarite/payeur?payeur=${encodeURIComponent(p.payer)}`
+    : p.student_id && `/scolarite/etudiant?matricule=${encodeURIComponent(p.student_id)}`;
+const ecart = (v: VirementPrestataire) =>
+  v.gap_outcome ? `${direSens(v.gap)} : ${v.gap_outcome.toLowerCase()}, « ${v.gap_reason} »` : direSens(v.gap);
+const aExpliquer = vu?.payouts.filter((v) => v.to_explain) ?? [];
+const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length && !vu.running.length && !vu.owed.length;
+---
+
+<Layout title="Paiement en ligne" page="scolarite-en-ligne">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Paiement en ligne</h1>
+        <p class="sub">Ce que les étudiants ont payé, ce qui attend quelqu’un, et ce que le prestataire doit encore.</p>
+      </div>
+      <div class="actions">
+        {
+          ecrit && (
+            <button class="em-btn em-btn--ghost" data-ouvre="couper">
+              Couper des liens
+            </button>
+          )
+        }
+        {
+          vu?.can_close && (
+            <button class="em-btn em-btn--secondary" data-ouvre="fermer">
+              Arrêter les paiements
+            </button>
+          )
+        }
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      vu && (
+        <>
+          {vu.state === 'FERME' && (
+            <div class="em-alert em-alert--warning" data-ferme>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  Arrêté : plus aucun nouveau paiement. Ceux qui sont déjà partis se comptent encore. Le rouvrir demande
+                  deux personnes, dans les réglages.
+                </span>
+              </div>
+            </div>
+          )}
+          {vu.lacks.length > 0 && (
+            <div class="em-alert em-alert--warning" data-manque>
+              <div class="em-alert-body">
+                <span class="em-alert-text">Il manque, pour encaisser : {vu.lacks.join(' ; ')}.</span>
+              </div>
+            </div>
+          )}
+          {vu.ledger_gap !== 0 && (
+            <div class="em-alert em-alert--warning" data-ecart-compta>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  La comptabilité et cette page diffèrent de {francs(Math.abs(vu.ledger_gap))}. Prévenez la comptable :
+                  quelqu’un a écrit à la main sur le compte d’attente.
+                </span>
+              </div>
+            </div>
+          )}
+          <form class="rh-card bloc recherche" method="GET">
+            <div class="em-field">
+              <label class="em-field-label" for="jour">
+                Jour
+              </label>
+              <input class="em-input" type="date" id="jour" name="jour" value={vu.day} max={jourCourant()} />
+            </div>
+            <button class="em-btn em-btn--secondary">Voir ce jour</button>
+          </form>
+          <section class="rh-card bloc" aria-label="En trois chiffres">
+            <dl class="sommes">
+              <div>
+                <dt>Compté le {jour(vu.day)}</dt>
+                <dd class="num" data-somme="jour">
+                  {francs(vu.day_total)}
+                </dd>
+              </div>
+              <div>
+                <dt>À part</dt>
+                <dd class="num" data-somme="a-part">
+                  {francs(vu.aside_total)}
+                </dd>
+              </div>
+              <div>
+                <dt>Le prestataire nous doit</dt>
+                <dd class="num" data-somme="du">
+                  {francs(vu.owed_net)}
+                </dd>
+              </div>
+            </dl>
+            {vu.owed_unknown > 0 && (
+              <p class="bloc-note">
+                Pour {vu.owed_unknown} paiement{vu.owed_unknown > 1 && 's'}, sa commission n’est pas encore connue : il
+                nous devra un peu moins.
+              </p>
+            )}
+          </section>
+          {rien && (
+            <div class="rh-card">
+              <Vide title="Aucun paiement ce jour-là" icon="i-wallet">
+                Et rien n’attend personne. Le lien de paiement se copie depuis la fiche d’un étudiant, ou la liste des
+                retards.
+              </Vide>
+            </div>
+          )}
+          {vu.aside.length > 0 && (
+            <section class="rh-card bloc" aria-label="À part, à régler">
+              <h2>À part : cet argent est arrivé, mais n’est compté pour personne</h2>
+              <ul class="lignes">
+                {vu.aside.map((p) => (
+                  <li data-a-part={p.name}>
+                    <span class="qui">
+                      <b>
+                        {nom(p)} : {(p.aside_cause ?? '').toLowerCase()}
+                      </b>
+                      <small>
+                        Payé le {jour(p.paid_on)} · n° {p.provider_id}
+                      </small>
+                      <small>{p.aside_note}</small>
+                      {p.aside_error && <small>Pas encore en comptabilité : {p.aside_error}</small>}
+                      {p.proposed_label && (
+                        <small data-propose>
+                          {p.proposed_by_me ? 'Vous proposez' : `${p.proposed_by} propose`} : {p.proposed_label}, «{' '}
+                          {p.proposed_reason} ».
+                          {p.proposed_by_me && ' Une autre personne l’accorde.'}
+                        </small>
+                      )}
+                    </span>
+                    <span class="combien num">{p.aside_amount ? francs(p.aside_amount) : 'à demander'}</span>
+                    {p.can_attach && (
+                      <div class="gestes">
+                        {p.proposed_label && !p.proposed_by_me && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="rattacher"
+                            data-valeurs={json({ paiement: p.name, frais: p.proposed_fee })}
+                            data-sujet={`${sujet(p)} → ${p.proposed_label}`}
+                            aria-label={`J’accorde : ${sujet(p)}`}
+                          >
+                            J’accorde
+                          </button>
+                        )}
+                        {(p.fees ?? []).map((f) => (
+                          <button
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            data-ouvre="rattacher"
+                            data-valeurs={json({ paiement: p.name, frais: f.fee })}
+                            data-sujet={`${sujet(p)} → ${f.label}, il reste ${francs(f.remaining)}`}
+                          >
+                            Compter sur {f.label}
+                          </button>
+                        ))}
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="rattacher"
+                          data-valeurs={json({ paiement: p.name })}
+                          data-traits="autre"
+                          data-sujet={sujet(p)}
+                          aria-label={`Un autre frais : ${sujet(p)}`}
+                        >
+                          Un autre frais
+                        </button>
+                      </div>
+                    )}
+                    {!p.can_attach && ecrit && (
+                      <small class="autre">
+                        Voyez avec le prestataire ce qui nous en revient. Il se saisit au guichet quand la banque l’a
+                        reçu.
+                      </small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vu.warned.length > 0 && (
+            <section class="rh-card bloc" aria-label="Le prestataire a changé d’avis">
+              <h2>Le prestataire a changé d’avis</h2>
+              <ul class="lignes">
+                {vu.warned.map((p) => (
+                  <li data-averti={p.name}>
+                    <span class="qui">
+                      <b>{nom(p)}</b>
+                      <small>
+                        Payé le {jour(p.paid_on)} · n° {p.provider_id}
+                        {p.receipt_number && ` · reçu ${p.receipt_number}`}
+                      </small>
+                      <small>{p.warning}</small>
+                    </span>
+                    <span class="combien num">{francs(p.provider_amount)}</span>
+                    <div class="gestes">
+                      {compte(p) && (
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={compte(p)}
+                          aria-label={`Ouvrir le compte : ${nom(p)}`}
+                        >
+                          Ouvrir le compte
+                        </a>
+                      )}
+                      {ecrit && (
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-redemander={p.name}
+                          data-route={ROUTE}
+                          aria-label={`Redemander au prestataire : ${nom(p)}`}
+                        >
+                          Redemander
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {aExpliquer.length > 0 && (
+            <section class="rh-card bloc" aria-label="Écarts à expliquer">
+              <h2>Virements dont le compte n’est pas juste</h2>
+              <ul class="lignes">
+                {aExpliquer.map((v) => (
+                  <li data-ecart={v.name}>
+                    <span class="qui">
+                      <b>
+                        Virement {v.reference} : {direSens(v.gap)}
+                      </b>
+                      <small>
+                        Reçu le {jour(v.received_on)} · {v.payments} paiement{v.payments > 1 && 's'} de{' '}
+                        {francs(v.gross_amount)}, commission {francs(v.commission_amount)}, banque{' '}
+                        {francs(v.net_amount)}
+                      </small>
+                      <small>Pointé par {v.matched_by}</small>
+                    </span>
+                    {v.can_settle ? (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="expliquer"
+                        data-valeurs={json({ virement: v.name })}
+                        data-sujet={`Virement ${v.reference} : ${direSens(v.gap)}`}
+                        aria-label={`Expliquer l’écart du virement ${v.reference}`}
+                      >
+                        Expliquer
+                      </button>
+                    ) : (
+                      <small class="autre">
+                        {v.needs_direction
+                          ? 'Cet écart dépasse le seuil : la direction l’explique.'
+                          : 'Un responsable de la finance l’explique, s’il ne l’a pas pointé.'}
+                      </small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vu.of_day.length > 0 && (
+            <section class="rh-card bloc" aria-label="Les paiements du jour">
+              <h2>Payés le {jour(vu.day)}</h2>
+              <ul class="lignes">
+                {vu.of_day.map((p) => (
+                  <li data-paiement={p.name}>
+                    <span class="qui">
+                      <b>{nom(p)}</b>
+                      <small>
+                        {[p.fee_label, `à ${heure(p.paid_on)}`, p.receipt_number && `reçu ${p.receipt_number}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                      {p.posted_on && p.posted_on.slice(0, 10) !== p.paid_on?.slice(0, 10) && (
+                        <small>Écrit au {jour(p.posted_on)} : le mois du paiement était fermé.</small>
+                      )}
+                    </span>
+                    <span class="combien num">{francs(p.status === 'Payé' ? p.amount : p.provider_amount)}</span>
+                    <span class="etat">
+                      <StatusBadge variant={etatPaiement(p).variant}>{etatPaiement(p).label}</StatusBadge>
+                      {compte(p) && (
+                        <a
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          href={compte(p)}
+                          aria-label={`Ouvrir le compte : ${nom(p)}`}
+                        >
+                          Ouvrir le compte
+                        </a>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vu.owed.length > 0 && (
+            <section class="rh-card bloc" data-a-verser aria-label="Ce que le prestataire doit encore verser">
+              <div class="bloc-tete">
+                <div>
+                  <h2>Ce que le prestataire doit encore verser</h2>
+                  <p>Son virement est au relevé ? Cochez les paiements qu’il porte.</p>
+                </div>
+              </div>
+              <ul class="lignes">
+                {vu.owed.map((p) => (
+                  <li data-du={p.name}>
+                    {ecrit && (
+                      <input
+                        type="checkbox"
+                        data-porte={p.name}
+                        data-somme={p.provider_amount - (p.commission_known ? p.commission : 0)}
+                        aria-label={`Dans ce virement : ${nom(p)}, ${francs(p.provider_amount)}`}
+                      />
+                    )}
+                    <span class="qui">
+                      <b>{nom(p)}</b>
+                      <small>
+                        Payé le {jour(p.paid_on)} · n° {p.provider_id} · {direCommission(p)}
+                      </small>
+                    </span>
+                    <span class="combien num">{francs(p.provider_amount)}</span>
+                  </li>
+                ))}
+              </ul>
+              {ecrit && (
+                <div class="actions">
+                  <button class="em-btn em-btn--primary" data-pointer>
+                    Son virement est arrivé
+                  </button>
+                  <button class="em-btn em-btn--ghost" data-tous>
+                    Tout choisir
+                  </button>
+                  {/* Ouvert par le premier bouton, une fois les paiements choisis. */}
+                  <button hidden data-ouvre="pointer" data-traits="taper sans-reference" />
+                </div>
+              )}
+            </section>
+          )}
+          {vu.running.length > 0 && (
+            <section class="rh-card bloc" aria-label="Partis, pas encore confirmés">
+              <h2>Partis, pas encore confirmés</h2>
+              <p class="bloc-note seul">
+                Le prestataire n’a pas dit si l’argent est arrivé. Nous le lui redemandons toutes les heures.
+              </p>
+              <ul class="lignes">
+                {vu.running.map((p) => (
+                  <li data-en-route={p.name}>
+                    <span class="qui">
+                      <b>{nom(p)}</b>
+                      <small>
+                        {[p.fee_label, `parti le ${jour(p.creation)} à ${heure(p.creation)}`, `n° ${p.provider_id}`]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </small>
+                      {p.check_note && <small>{p.check_note}</small>}
+                    </span>
+                    <span class="combien num">{francs(p.total_amount)}</span>
+                    {ecrit && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-redemander={p.name}
+                        data-route={ROUTE}
+                        aria-label={`Redemander au prestataire : ${nom(p)}`}
+                      >
+                        Redemander
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {vu.payouts.length > 0 && (
+            <details class="rh-card bloc groupe" data-virements>
+              <summary>Virements du prestataire depuis deux mois ({vu.payouts.length})</summary>
+              <ul class="lignes">
+                {vu.payouts.map((v) => (
+                  <li data-virement={v.name}>
+                    <span class="qui">
+                      <b>Virement {v.reference}</b>
+                      <small>
+                        Reçu le {jour(v.received_on)} · {v.payments} paiement{v.payments > 1 && 's'} · pointé par{' '}
+                        {v.matched_by}
+                      </small>
+                      {v.status === 'Annulé' && <small>Annulé : {v.cancellation_reason}</small>}
+                      {v.gap !== 0 && v.status !== 'Annulé' && <small>{ecart(v)}</small>}
+                    </span>
+                    <span class={`combien num ${v.status === 'Annulé' ? 'barre' : ''}`}>{francs(v.net_amount)}</span>
+                    {v.can_cancel && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="annuler_virement"
+                        data-valeurs={json({ virement: v.name })}
+                        data-sujet={`Virement ${v.reference}, ${francs(v.net_amount)}`}
+                        aria-label={`Annuler le virement ${v.reference}`}
+                      >
+                        Annuler
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    vu?.aside.some((p) => p.can_attach) && (
+      <Tiroir geste="rattacher" titre="Compter cet argent" bouton="Compter" route={ROUTE}>
+        <p class="tiroir-texte">
+          Il devient un versement sur ce frais, avec son reçu. S’il dépasse ce qui reste, le surplus reste au compte de
+          l’étudiant.
+        </p>
+        <Champ
+          si="autre"
+          nom="frais"
+          libelle="Numéro du frais"
+          aide="Il commence par SFEE. On le lit sur le compte de l’étudiant."
+        />
+        <Champ
+          si="autre"
+          nom="motif"
+          libelle="Comment le savez-vous ?"
+          sorte="long"
+          facultatif
+          aide="À écrire si le frais n’est pas au nom de qui a payé : une autre personne devra l’accorder."
+        />
+      </Tiroir>
+    )
+  }
+  {
+    ecrit && vu!.owed.length > 0 && (
+      <Tiroir geste="pointer" titre="Son virement est arrivé" bouton="Pointer ce virement" route={ROUTE}>
+        {vu!.statement_lines.length > 0 && (
+          <div class="em-field">
+            <label class="em-field-label" for="ligne">
+              La ligne du relevé
+            </label>
+            <select class="em-select" id="ligne" name="ligne">
+              <option value="">Je la tape moi-même</option>
+              {vu!.statement_lines.map((l) => (
+                <option value={l.name} data-reference={l.reference_number ?? ''}>
+                  {[jour(l.date), francs(l.deposit), l.reference_number, l.description].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <Champ
+          si="sans-reference"
+          nom="reference"
+          libelle="Référence du virement"
+          aide="Telle que le relevé l’écrit."
+        />
+        <Champ si="taper" nom="jour" libelle="Reçu le" sorte="date" />
+        <Champ
+          si="taper"
+          nom="montant"
+          libelle="Le montant que vous lisez au relevé, en francs"
+          chiffres
+          aide="S’il n’est pas juste, pointez-le quand même : l’écart est nommé, et une autre personne l’explique."
+        />
+      </Tiroir>
+    )
+  }
+  {
+    aExpliquer.some((v) => v.can_settle) && (
+      <Tiroir geste="expliquer" titre="Expliquer un écart" bouton="Enregistrer l’explication" route={ROUTE}>
+        <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qu’est cet écart">
+          <legend>Qu’est-ce que c’est ?</legend>
+          <label class="choix">
+            <input type="radio" name="issue" value="commission" />
+            <span>
+              <b>De la commission</b>
+              <small>Le prestataire a pris plus, ou moins, qu’il ne l’avait dit. L’écart passe en charge.</small>
+            </span>
+          </label>
+          <label class="choix">
+            <input type="radio" name="issue" value="compense" />
+            <span>
+              <b>Un autre virement le rattrape</b>
+              <small>Il a repris un paiement, ou il versera le reste. Rien ne passe en charge.</small>
+            </span>
+          </label>
+        </fieldset>
+        <Champ nom="motif" libelle="Expliquez" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+  {
+    vu?.payouts.some((v) => v.can_cancel) && (
+      <Tiroir geste="annuler_virement" titre="Annuler un virement" bouton="Annuler ce virement" route={ROUTE} defait>
+        <p class="tiroir-texte">Seulement s’il a été mal pointé. Ses paiements attendent de nouveau le leur.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Cette phrase reste au dossier." />
+      </Tiroir>
+    )
+  }
+  {
+    ecrit && (
+      <Tiroir geste="couper" titre="Couper des liens" bouton="Couper ses liens" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Un lien est parti à la mauvaise personne ? Tous ceux de cet étudiant, ou de ce payeur, cessent de servir. Vous
+          pourrez lui en faire un autre.
+        </p>
+        <Champ nom="matricule" libelle="Matricule de l’étudiant, ou numéro du payeur" />
+      </Tiroir>
+    )
+  }
+  {
+    vu?.can_close && (
+      <Tiroir geste="fermer" titre="Arrêter les paiements" bouton="Arrêter maintenant" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          Plus personne ne pourra lancer un paiement en ligne. Ceux qui sont déjà partis se compteront encore. Pour
+          rouvrir, il faudra deux personnes : l’une demande, l’autre accorde.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/en-ligne/finance';
+</script>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-3);
+  }
+  .gestes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  .autre {
+    flex: 1 1 100%;
+  }
+  .sommes {
+    margin-bottom: 0;
+  }
+</style>
