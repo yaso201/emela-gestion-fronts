@@ -36,21 +36,21 @@ def creer(doctype, **champs):
 # --- Ce que le passage précédent a laissé ---
 payeurs = frappe.get_all("Fee Payer", {"payer_name": ["like", "Rf-g%"]}, pluck="name")
 frais = frappe.get_all("Student Fee", {"student_id": ["like", "RF-G21-%"]}, pluck="name")
-frais += frappe.get_all("Student Fee", {"payer": ["in", payeurs or [""]]}, pluck="name")
+frais += frappe.get_all("Student Fee", {"payer": ["in", payeurs or ["—"]]}, pluck="name")
 pieces = []
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Adjustment"):
-    pieces += frappe.get_all(doctype, {"student_fee": ["in", frais or [""]]}, pluck="name")
-pieces += {v for v in frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais or [""]]}, pluck="transfer") if v}
+    pieces += frappe.get_all(doctype, {"student_fee": ["in", frais or ["—"]]}, pluck="name")
+pieces += {v for v in frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais or ["—"]]}, pluck="transfer") if v}
 for ecriture in {e for p in pieces for e in frappe.get_all("Journal Entry", {"cheque_no": ["like", f"%{p}%"]}, pluck="name")}:
     for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("Journal Entry", "name")):
         frappe.db.delete(doctype, {lien: ecriture})
-frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais or [""]]})
+frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais or ["—"]]})
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Credit Note", "Fee Adjustment"):
-    frappe.db.delete(doctype, {"student_fee": ["in", frais or [""]]})
-frappe.db.delete("Student Fee", {"name": ["in", frais or [""]]})
-frappe.db.delete("Integration Log", {"source_name": ["in", frais or [""]]})
+    frappe.db.delete(doctype, {"student_fee": ["in", frais or ["—"]]})
+frappe.db.delete("Student Fee", {"name": ["in", frais or ["—"]]})
+frappe.db.delete("Integration Log", {"source_name": ["in", frais or ["—"]]})
 frappe.db.delete("Fee Reminder", {"student_id": ["like", "RF-G21-%"]})
-frappe.db.delete("Fee Payer", {"name": ["in", payeurs or [""]]})
+frappe.db.delete("Fee Payer", {"name": ["in", payeurs or ["—"]]})
 frappe.db.delete("Cash Closing", {"cashier": ["in", (CAISSIER, ABSENTE)]})
 frappe.db.delete("Fee Tariff", {"program": ["in", list(PROGRAMMES)]})
 frappe.db.delete("Fee Tariff", {"academic_year": ["in", (BASE, SUIVANTE)]})
