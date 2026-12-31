@@ -206,10 +206,37 @@ test('la finance n’y lit aucun nom, et la direction ne prépare rien', async (
   await expect(direction.getByRole('button', { name: 'Préparer la régularisation' })).toHaveCount(0);
 });
 
+/** Une explication ne se retire pas : un passage précédent a la sienne, sa pièce s'annule et la même se réécrit, à deux. */
+async function rendreLEcriture(): Promise<void> {
+  const [ancienne] = await base.liste('Journal Entry', { cheque_no: 'RFG20-4', docstatus: 1 }, ['name', 'aib_reason']);
+  if (ancienne && !ancienne.aib_reason) return;
+  const { company, posting_date, cheque_no, cheque_date, accounts } = await base.document(
+    'Journal Entry',
+    ancienne.name,
+  );
+  const autre = await Base.ouvrir('ajuste2');
+  await autre.appeler('frappe.client.cancel', { doctype: 'Journal Entry', name: ancienne.name });
+  const nouvelle = await base.creer('Journal Entry', {
+    company,
+    posting_date,
+    cheque_no,
+    cheque_date,
+    accounts: accounts.map((l: any) => ({
+      account: l.account,
+      cost_center: l.cost_center,
+      debit_in_account_currency: l.debit_in_account_currency,
+      credit_in_account_currency: l.credit_in_account_currency,
+    })),
+  });
+  await autre.modifier('Journal Entry', nouvelle, { docstatus: 1 });
+  await autre.fermer();
+}
+
 test('[C13] l’AIB du mois : chaque facture dans son sens, une écriture expliquée par une autre personne, puis payé à deux', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
+  await rendreLEcriture();
   const auteur = await ouvrir(browser, RH, 'compta', '/declarations');
   await expect(auteur.locator('[data-aib]')).toContainText('Rf-g Fournitures');
   const chef = await ouvrir(browser, RH, 'chefcompta', '/declarations');
