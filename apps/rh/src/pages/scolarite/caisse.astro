@@ -153,8 +153,8 @@ const etat = (m: ModeCaisse) =>
               )}
               {m.closing?.former && (
                 <p class="bloc-note" data-compte-avant>
-                  Un premier compte existait : <b>{francs(m.closing.former.amount)}</b>
-                  {m.closing.former.by && `, par ${m.closing.former.by}`}. Comparez les deux avant de clore.
+                  {m.closing.former.by ?? 'Une autre personne'} avait d’abord compté{' '}
+                  <b>{francs(m.closing.former.amount)}</b>. Comparez les deux avant de clore.
                 </p>
               )}
               {m.closing?.is_stale && (

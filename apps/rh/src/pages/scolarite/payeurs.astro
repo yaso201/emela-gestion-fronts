@@ -54,8 +54,8 @@ const retard = payeurs?.reduce((t, p) => t + p.late_amount, 0) ?? 0;
       payeurs && payeurs.length > 0 && (
         <section class="rh-card bloc" aria-label="Les payeurs">
           <p class="bloc-note seul">
-            Il leur reste <b class="num">{francs(reste)}</b> à payer
-            {retard > 0 && `, dont ${francs(retard)} en retard`}.
+            Il leur reste <b class="num">{francs(reste)}</b>
+            {retard > 0 ? `à payer, dont ${francs(retard)} en retard.` : 'à payer.'}
           </p>
           <ul class="lignes">
             {payeurs.map((p) => (
@@ -109,12 +109,5 @@ const retard = payeurs?.reduce((t, p) => t + p.late_amount, 0) ?? 0;
 <style>
   .seul {
     margin: 0 0 var(--space-4);
-  }
-  .combien {
-    text-align: right;
-  }
-  .combien small {
-    display: block;
-    font-weight: 400;
   }
 </style>

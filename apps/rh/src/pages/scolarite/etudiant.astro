@@ -473,13 +473,15 @@ const papier = (quoi: string, de: string) => ({
             <details class="groupe" data-autres-gestes={f.name}>
               <summary>Autres gestes</summary>
               <div class="actions">
-                <button
-                  class="em-btn em-btn--secondary em-btn--sm"
-                  {...papier('attestation', f.name)}
-                  aria-label={`Télécharger l’attestation de paiement : ${nomComplet(f)}`}
-                >
-                  Attestation de paiement
-                </button>
+                {f.paid_amount > 0 && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    {...papier('attestation', f.name)}
+                    aria-label={`Télécharger l’attestation de paiement : ${nomComplet(f)}`}
+                  >
+                    Attestation de paiement
+                  </button>
+                )}
                 {!lit && !f.covered_by && enAttente(f).length === 0 && (
                   <a
                     class="em-btn em-btn--secondary em-btn--sm"

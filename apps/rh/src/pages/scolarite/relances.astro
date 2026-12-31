@@ -111,7 +111,7 @@ const qui = (a: Appel) => nommer(a.student_name, a.student_id);
                               data-ouvre="noter_appel"
                               data-valeurs={json({ matricule: a.student_id })}
                               data-sujet={`${qui(a)}, ${a.phone ?? 'sans numéro'}, ${francs(a.late_amount)} en retard`}
-                              aria-label={`Noter l’appel : ${qui(a)}`}
+                              aria-label={`Appelé : ${qui(a)}`}
                             >
                               Appelé
                             </button>

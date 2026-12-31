@@ -211,13 +211,13 @@ test('[S17] attester, donner la situation, vérifier le papier, et noter un appe
   expect(attestation.debut).toBe('%PDF-');
   expect(attestation.nom).toMatch(/^attestation-RF-G21-01-.*\.pdf$/);
 
-  // Rien n'est payé : rien à attester, et la page le dit.
+  // Rien n'est payé : rien à attester.
   await page.goto(RH + compteDe(4));
   await blocDe(page, (await scolarite(4)).name)
     .getByText('Autres gestes')
     .click();
-  await page.getByRole('button', { name: /^Télécharger l’attestation de paiement : Scolarité/ }).click();
-  await expect(page.getByText('il n’y a rien à attester').or(page.getByText("il n'y a rien à attester"))).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Un tiers paie : Scolarité/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Télécharger l’attestation/ })).toHaveCount(0); // rien n'est payé
 
   await page.goto(`${RH}/scolarite/retards`);
   await page.getByRole('link', { name: 'Liste d’appels' }).click();
@@ -225,7 +225,7 @@ test('[S17] attester, donner la situation, vérifier le papier, et noter un appe
   await expect(zita).toContainText('01 97 21 00 04');
   await expect(zita).toContainText('Jamais appelé');
   await expect(zita).toContainText(/180.000.F/);
-  await zita.getByRole('button', { name: /^Noter l’appel/ }).click();
+  await zita.getByRole('button', { name: /^Appelé : / }).click();
   await faire(page, 'noter_appel', { motif: 'Paiera lundi' });
   await expect(zita).toContainText('Appelé aujourd’hui');
   await expect(zita).toContainText('« Paiera lundi »');

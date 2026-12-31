@@ -83,10 +83,12 @@ const sujet = (r: Remboursement) =>
               <>
                 <Decision demande={d} moi={moi!} />
                 {partDuTiers(d) > 0 && (
-                  <li class="bloc-note" data-part-du-tiers>
-                    Pour {nommer(d.student_name ?? null, d.student_id)}, son payeur devra aussi{' '}
-                    <b>{francs(partDuTiers(d))}</b> de moins : {francs(d.amount + partDuTiers(d))} de moins en tout pour
-                    l’université. Le seuil se juge sur ce total.
+                  <li data-part-du-tiers>
+                    <span class="bloc-note">
+                      Pour {nommer(d.student_name ?? null, d.student_id)}, son payeur devra aussi{' '}
+                      <b>{francs(partDuTiers(d))}</b> de moins : {francs(d.amount + partDuTiers(d))} de moins en tout
+                      pour l’université. Le seuil se juge sur ce total.
+                    </span>
                   </li>
                 )}
               </>
