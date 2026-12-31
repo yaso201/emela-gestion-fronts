@@ -1,5 +1,5 @@
 /* CNSS et impôts : du virement préparé à la quittance, à deux, montants relus au serveur. Puis l'archive du mois, faite, relue, vérifiée.
-   Base neuve : un mois payé avec sa quittance ne se défait plus. L'archive demande un ouvrier de la file « long ». */
+   Il repart de lui-même : au début, ce qu'un passage d'avant a laissé se défait, à deux. L'archive demande un ouvrier de la file « long ». */
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -13,7 +13,34 @@ const LIGNE = '[data-obligation="ITS_VPS:2026-10"]';
 
 let base: Base;
 let campagne: string;
+/** Ce mois redevient à payer, où que le passage d'avant se soit arrêté. */
+async function remettreAPayer(): Promise<void> {
+  const PAYER = 'university_finance.api.organism_payment';
+  const [agent, chef, bureau] = [
+    await Base.ouvrir('ajuste'),
+    await Base.ouvrir('ajuste2'),
+    await Base.ouvrir('compta2'),
+  ];
+  const reason = 'Parcours d’écran, repris';
+  const reste = (await chef.lire(`${PAYER}.list_obligations`)).rows.find(
+    (o: any) => o.obligation === 'ITS_VPS' && o.period === '2026-10',
+  );
+  if (reste?.prepared) await chef.appeler(`${PAYER}.withdraw_payment`, { name: reste.prepared.name, reason });
+  for (const p of reste?.payments ?? []) {
+    if (p.outside) {
+      await chef.appeler(`${PAYER}.withdraw_payment`, { name: p.name, reason });
+      continue;
+    }
+    if (p.has_receipt && !p.cancel_asked) await agent.appeler(`${PAYER}.ask_cancel`, { name: p.name, reason });
+    await chef.appeler(`${PAYER}.cancel_payment`, { name: p.name, reason });
+  }
+  for (const e of await bureau.liste('Journal Entry', { cheque_no: 'VIR-FICTIF-BUREAU', docstatus: 1 }, ['name']))
+    await bureau.modifier('Journal Entry', e.name, { docstatus: 2 });
+  await Promise.all([agent, chef, bureau].map((b) => b.fermer()));
+}
+
 test.beforeAll(async () => {
+  await remettreAPayer();
   campagne = await amenerMois(OCTOBRE, 'Transmise ERPNext');
   base = await Base.ouvrir('compta');
 });
@@ -219,7 +246,8 @@ test('la paie lit ce qui est dû sans pouvoir payer, et le serveur refuse le ges
 test('l’archive du mois : préparée d’un geste, téléchargée, et vérifiée', async ({ browser }) => {
   test.setTimeout(240_000);
   const page = await ouvrir(browser, RH, 'gestpaie', PAGE);
-  const ligne = page.locator('[data-archive="2026-10"]');
+  const ligne = page.locator('[data-archive="paie:2026-10"]');
+  await expect(page.locator('[data-archive^="comptabilite"]')).toHaveCount(0); // l'argent des étudiants n'est pas à la paie
   // Rejoué, le mois a déjà une archive : elle se refait, et c'est la nouvelle qu'on attend.
   const lien = ligne.getByRole('link', { name: /^Télécharger/ });
   const ancienne = (await lien.count()) ? await lien.getAttribute('href') : null;

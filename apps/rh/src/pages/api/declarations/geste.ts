@@ -14,7 +14,7 @@ import type { CorpsOrganisme } from '@emela/shared/rh-data';
 export const prerender = false;
 
 const TEXTES = [
-  'obligation', 'periode', 'banque', 'reference', 'date', 'paiement', 'numero', 'montant', 'motif', 'mois', 'lu', 'ecriture',
+  'obligation', 'periode', 'banque', 'reference', 'date', 'paiement', 'numero', 'montant', 'motif', 'mois', 'sorte', 'lu', 'ecriture',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 

@@ -180,11 +180,11 @@ const banques = organismes && organismes !== 'panne' ? organismes.accounts : [];
           Chaque fichier est relu et comparé au logiciel. Rien ne change. Cinquante bulletins : une minute au plus.
         </p>
       </Tiroir>
-      {archives !== 'panne' && archives.can_make && (
+      {archives !== 'panne' && archives.rows.some((l) => l.can_make) && (
         <Tiroir geste="archiver_mois" titre="Préparer l’archive du mois" bouton="Préparer" route={route}>
           <p class="tiroir-texte">
-            Elle porte les salaires de tous : elle ne s’envoie pas par courriel. Celle d’avant, s’il y en a une, se
-            garde.
+            Elle porte des salaires, ou l’argent des étudiants : elle ne s’envoie pas par courriel. Celle d’avant, s’il
+            y en a une, se garde.
           </p>
         </Tiroir>
       )}
