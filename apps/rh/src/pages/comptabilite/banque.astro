@@ -49,6 +49,9 @@ const vers = (nom: string) =>
   `/comptabilite/banque?${new URLSearchParams({ vue: nom, ...(compte ? { compte } : {}) })}`;
 const sens = (way: Sens) => (way === 'in' ? 'Reçu' : 'Sorti');
 const dite = (l: LigneBanque) => `${l.label}, le ${dateFr(l.day)} : ${sens(l.way).toLowerCase()} ${francs(l.left)}`;
+/** « Le 08/06/2026, référence VE-0801, 600 000 F ». */
+const du = (jour: string, reference: string, combien: string | false = false) =>
+  [`Le ${dateFr(jour)}`, reference && `référence ${reference}`, combien].filter(Boolean).join(', ');
 const ecriture = (e: EcritureBanque) =>
   [e.text, e.reference, `le ${dateFr(e.day)}`, francs(Math.abs(e.amount))].filter(Boolean).join(', ');
 // Ce qui sépare nos comptes du relevé, dans l'ordre où l'on refait le compte sur un papier. Une part à zéro ne se dit pas.
@@ -228,10 +231,7 @@ const objets = banque?.objects ?? {};
               <li data-ligne={l.reference || l.name}>
                 <span class="qui">
                   <b>{l.label || 'Ligne sans libellé'}</b>
-                  <small>
-                    Le {dateFr(l.day)}
-                    {l.reference && `, référence ${l.reference}`}
-                  </small>
+                  <small>{du(l.day, l.reference)}</small>
                 </span>
                 <span class={`em-badge em-badge--${l.way === 'in' ? 'success' : 'neutral'}`}>{sens(l.way)}</span>
                 <span class="combien num">
@@ -282,11 +282,7 @@ const objets = banque?.objects ?? {};
                       <span class={`em-badge em-badge--${POURQUOI[p.why].variant}`}>{POURQUOI[p.why].label}</span>
                       <span class="qui">
                         <b>{p.text}</b>
-                        <small>
-                          Le {dateFr(p.day)}
-                          {p.reference && `, référence ${p.reference}`}
-                          {p.why === 'amount' && `, ${francs(p.left)}`}
-                        </small>
+                        <small>{du(p.day, p.reference, p.why === 'amount' && francs(p.left))}</small>
                       </span>
                       {banque!.can_write && (
                         <button
@@ -317,7 +313,7 @@ const objets = banque?.objects ?? {};
                         data-valeurs={json({ ligne: l.name, reste: l.left })}
                         data-sujet={dite(l)}
                         data-traits={`plusieurs ${l.way}`}
-                        aria-label={`Choisir l’écriture : ${l.label}`}
+                        aria-label={`Choisir dans nos écritures : ${l.label}`}
                       >
                         Choisir dans nos écritures
                       </button>
@@ -328,7 +324,7 @@ const objets = banque?.objects ?? {};
                       data-valeurs={json({ ligne: l.name, reste: l.left })}
                       data-sujet={dite(l)}
                       data-traits={l.way}
-                      aria-label={`Expliquer : ${l.label}`}
+                      aria-label={`Nous n’avions rien écrit : l’expliquer. ${l.label}`}
                     >
                       Nous n’avions rien écrit : l’expliquer
                     </button>
@@ -365,10 +361,7 @@ const objets = banque?.objects ?? {};
               <li data-ecriture={e.reference || e.name}>
                 <span class="qui">
                   <b>{e.text}</b>
-                  <small>
-                    Le {dateFr(e.day)}
-                    {e.reference && `, référence ${e.reference}`}
-                  </small>
+                  <small>{du(e.day, e.reference)}</small>
                 </span>
                 <span class={`em-badge em-badge--${e.way === 'in' ? 'success' : 'neutral'}`}>
                   {e.way === 'in' ? 'Entrée' : 'Sortie'}
@@ -455,11 +448,7 @@ const objets = banque?.objects ?? {};
                       <input type="checkbox" data-choisie={json({ doctype: e.doctype, name: e.name })} />
                       <span>
                         <b>{e.text}</b>
-                        <small>
-                          {[`Le ${dateFr(e.day)}`, e.reference && `référence ${e.reference}`, francs(e.left)]
-                            .filter(Boolean)
-                            .join(', ')}
-                        </small>
+                        <small>{du(e.day, e.reference, francs(e.left))}</small>
                       </span>
                     </label>
                   )),

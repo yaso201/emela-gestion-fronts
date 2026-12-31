@@ -494,7 +494,7 @@ test('[C04] le relevé de juin se lit une fois, et chaque ligne se rapproche de 
 
   // Le loyer : elle le choisit elle-même. Elle se trompe d'abord d'écriture, la page donne les deux montants, et rien n'est rapproché.
   await ligneBanque(page, 'VE-0801')
-    .getByRole('button', { name: /^Choisir l’écriture/ })
+    .getByRole('button', { name: /^Choisir dans nos écritures/ })
     .click();
   tiroir = page.getByRole('dialog', { name: 'Rapprocher cette ligne' });
   await expect(tiroir.getByRole('checkbox', { name: /E1 Scolarités/ })).toHaveCount(0); // de l'argent reçu n'explique pas une sortie
@@ -527,7 +527,7 @@ test('[C04] des frais que nous n’avions pas écrits : la comptable les expliqu
   const page = await chez(browser, 'compta', '/comptabilite/banque');
   const frais = ligneBanque(page, 'FT-3001');
   await expect(frais).toContainText('Aucune de nos écritures ne lui ressemble');
-  await frais.getByRole('button', { name: /^Expliquer/ }).click();
+  await frais.getByRole('button', { name: /l’expliquer/ }).click();
   const tiroir = page.getByRole('dialog', { name: 'Expliquer cette ligne' });
   await tiroir.getByRole('radio', { name: /^Frais et commissions/ }).check();
   await tiroir.getByLabel('Précision').fill('RF-G24 tenue de compte de juin');
@@ -750,7 +750,7 @@ test('[C10] juin se ferme avec deux points, dits en clair ; l’inconnu s’expl
   // La banque ne sait pas encore de qui il vient : l'argent s'écrit à part, au jour d'aujourd'hui. Juin est fermé, il ne bouge pas.
   const page = await chez(browser, 'compta', '/comptabilite/banque');
   await ligneBanque(page, 'VR-4471')
-    .getByRole('button', { name: /^Expliquer/ })
+    .getByRole('button', { name: /l’expliquer/ })
     .click();
   const tiroir = page.getByRole('dialog', { name: 'Expliquer cette ligne' });
   await tiroir.locator('input[name="objet"][value="inconnu"]').check();

@@ -225,6 +225,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@media (max-width: 420px) {
+  .compta-soldes {
+    grid-template-columns: 1fr;
+  }
+}
+/* La période : le numéro, l'exercice et deux dates tiennent sur une ligne. */
+.recherche .em-field:has(#exercice, #du, #au, #compte) {
+  flex-basis: 150px;
+}
 /* Sur le papier : l'état seul. */
 @media print {
   .nav-side,
