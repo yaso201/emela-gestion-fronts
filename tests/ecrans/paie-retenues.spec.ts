@@ -121,7 +121,7 @@ test('[P21] une pension : saisie, approuvée, retenue sur le net, versée au bé
   await tiroir.getByRole('button', { name: 'Saisir cette retenue' }).click();
   await attendreRefus(paie, /[Jj]ugement|pièce/);
   await tiroir
-    .getByLabel(/^Jugement ou acte/)
+    .getByLabel('Pièce qui la justifie')
     .setInputFiles({ name: 'jugement.pdf', mimeType: 'application/pdf', buffer: PDF });
   await tiroir.getByRole('button', { name: 'Saisir cette retenue' }).dblclick();
   await expect.poll(async () => (await retenues()).filter((r) => r.state === 'Demande').length).toBe(1);
@@ -165,7 +165,7 @@ test('[P21] une pension : saisie, approuvée, retenue sur le net, versée au bé
   // La personne lit sur son bulletin ce qu'on lui retient, et que son salaire n'est pas encore payé.
   const moi = await ouvrir(browser, ESS, 'retenu', `/bulletin?id=${b.name}`);
   await expect(moi.locator('main')).toContainText(
-    new RegExp(`Pension, pour ${BENEFICIAIRE} : 30\\s000\\sF par mois. 30\\s000\\sF déjà retenus`),
+    new RegExp(`Pension, pour ${BENEFICIAIRE} : 30\\s000\\sF sur la paie de décembre 2027. 30\\s000\\sF déjà retenus`),
   );
   await expect(moi.locator('[data-reglement]')).not.toContainText('Payé le');
   await expect(moi.locator('main')).not.toContainText(MOTIF);
@@ -180,9 +180,13 @@ test('[P21] un prêt : sa retenue ne commence qu’après son versement, par une
   await expect(tiroir.getByLabel('À qui l’argent est versé')).toBeHidden();
   await expect(tiroir.getByRole('group', { name: /Dernière paie/ })).toBeHidden();
   await tiroir.getByLabel('Somme prêtée, en francs').fill('100 000');
+  await tiroir
+    .getByLabel('Pièce qui la justifie')
+    .setInputFiles({ name: 'contrat-de-pret.pdf', mimeType: 'application/pdf', buffer: PDF });
   await tiroir.getByRole('button', { name: 'Saisir cette retenue' }).click();
   await expect.poll(async () => (await retenues()).filter((r) => r.state === 'Demande').length).toBe(1);
   const r = await vivante();
+  expect(r.document).toMatch(/^\/private\/files\//);
 
   const direction = await approuver(browser, 'direction', r.name);
   tiroir = direction.getByRole('dialog', { name: 'Approuver une retenue' });
@@ -234,6 +238,8 @@ test('[P21] un prêt : sa retenue ne commence qu’après son versement, par une
     .getByRole('button', { name: 'Approuver ce changement' })
     .click();
   await expect.poll(async () => (await vivante()).steps[0].status).toBe('Approuve');
+  await direction.reload();
+  await expect(ligne(direction, r.name).locator('.combien')).toContainText(/^10\s000\sF par mois/);
   await amenerMois(DECEMBRE, 'Preparation');
   expect(
     (await bulletin((await base.lire('benin_hr.api.payroll_cycle.get_cycle', DECEMBRE)).payroll_run)).net_salary,

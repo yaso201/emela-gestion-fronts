@@ -55,13 +55,21 @@ const connus = genres.filter((g) => enClair[g]);
       aide="Seulement si c’est la même personne : elle garde sa fiche et son numéro. Sinon, laissez vide et donnez son adresse à elle."
     />
   </div>
-  <label class="choix" data-si-refus="HomonymError" hidden>
-    <input type="checkbox" name="homonyme" />
-    <span>
-      <b>Ce sont deux personnes différentes</b>
-      J’ai vérifié l’autre dossier. La même personne aurait deux paies.
-    </span>
-  </label>
+  <div data-si-refus="HomonymError" hidden>
+    <Champ
+      nom="ancien"
+      libelle="C’est la même personne : le matricule de sa fiche de vacataire"
+      facultatif
+      aide="Elle garde sa fiche et son numéro."
+    />
+    <label class="choix">
+      <input type="checkbox" name="homonyme" />
+      <span>
+        <b>Ce sont deux personnes différentes</b>
+        J’ai vérifié l’autre dossier. La même personne aurait deux paies.
+      </span>
+    </label>
+  </div>
 </Tiroir>
 
 <Tiroir

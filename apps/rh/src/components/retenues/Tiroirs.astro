@@ -110,12 +110,10 @@ const route = '/api/paie/retenue';
           sorte="long"
           aide="Il reste au dossier. Le bulletin dit seulement « Retenue », sans le motif."
         />
-        <div data-si="acte">
-          <Piece libelle="Jugement ou acte" />
-        </div>
-        <div data-si="libre">
-          <Piece libelle="Pièce qui la justifie (facultatif)" />
-        </div>
+        <Piece
+          libelle="Pièce qui la justifie"
+          aide="Le jugement ou l’acte, obligatoire pour une pension ou une saisie. PDF ou photo, 5 Mo au plus. La personne qui approuve la lit."
+        />
       </Tiroir>
 
       <Tiroir
@@ -334,13 +332,7 @@ const route = '/api/paie/retenue';
         tiers ? 'tiers' : '',
         tiers && mode.value === 'Bank' ? 'banque' : '',
         tiers && mode.value === 'Mobile Money' ? 'mobile' : '',
-        ['Pension', 'Saisie'].includes(sorte.value) ? 'acte' : sorte.value ? 'libre' : '',
       ]);
-      // Deux champs « pièce » : celui qu'on ne voit pas ne garde pas de fichier.
-      saisir.querySelectorAll<HTMLInputElement>('[data-piece-jointe]').forEach((c) => {
-        c.disabled = Boolean(c.closest<HTMLElement>('[data-si]')?.hidden);
-        if (c.disabled) c.value = '';
-      });
     };
     saisir.querySelectorAll('[data-regle]').forEach((c) => c.addEventListener('change', regler));
     saisir.addEventListener('ouvert', () => {

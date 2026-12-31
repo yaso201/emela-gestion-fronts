@@ -35,10 +35,19 @@ const enMois = (m: string) => ({ annee: m.slice(0, 4), mois: m.slice(5, 7) });
 export const direMois = (m: string): string => nomDuMois(enMois(m));
 export const direDeMois = (m: string): string => deMois(enMois(m));
 
+/** Ce qu'elle retient ce mois-ci, ou à sa première paie : le serveur garde le montant de départ, un changement approuvé le remplace. */
+export function parMois(r: Pick<Retenue, 'monthly_amount' | 'starts_on' | 'first_month' | 'steps'>): number {
+  const mois = [new Date().toISOString().slice(0, 7), r.starts_on ?? r.first_month].sort()[1];
+  const change = r.steps
+    .filter((e) => e.action === 'Montant' && e.status === 'Approuve' && e.from_month! <= mois)
+    .sort((a, b) => (a.from_month! < b.from_month! ? -1 : 1))
+    .at(-1);
+  return change?.monthly_amount ?? r.monthly_amount;
+}
 /** Combien, sur combien, jusqu'à quand. */
-export const direTermes = (r: Pick<Retenue, 'monthly_amount' | 'total_amount' | 'last_month'>): string =>
+export const direTermes = (r: Retenue): string =>
   [
-    `${francs(r.monthly_amount)} par mois`,
+    `${francs(parMois(r))} par mois`,
     r.total_amount ? `${francs(r.total_amount)} en tout` : '',
     r.last_month ? `jusqu’à la paie ${direDeMois(r.last_month)}` : '',
   ]
@@ -108,7 +117,12 @@ const MA_RETENUE: Partial<Record<EtatRetenue, string>> = {
 export const direMaRetenue = (r: MaRetenue): string => {
   const pour = r.kind === 'Pret' ? 'Prêt de l’université' : `${SORTES_RETENUE[r.kind]}, pour ${r.payee_name}`;
   const reste = r.remaining ? ` Il reste ${francs(r.remaining)}.` : '';
-  return `${pour} : ${MA_RETENUE[r.state] ?? `${francs(r.monthly_amount)} par mois`}. ${francs(r.withheld)} déjà retenus.${reste}`;
+  // Son montant a pu changer : le dernier bulletin émis dit le vrai.
+  const dernier = r.months.at(-1);
+  const combien = dernier
+    ? `${francs(dernier.amount)} sur la paie ${direDeMois(dernier.month)}`
+    : `à partir de la paie ${direDeMois(r.starts_on ?? r.first_month)}`;
+  return `${pour} : ${MA_RETENUE[r.state] ?? combien}. ${francs(r.withheld)} déjà retenus.${reste}`;
 };
 
 /** « Pension de janvier 2027 », « prêt à verser ». */
@@ -116,6 +130,14 @@ export const direObjet = (l: LigneAVerser): string =>
   l.piece_type === 'Retenue Salariale'
     ? 'Prêt à verser au salarié'
     : `${SORTES_RETENUE[l.kind]}, retenue sur la paie ${direDeMois(l.month)}`;
+
+/** Ce clic n'a rien écrit. Des espèces se notent d'abord et se donnent ensuite : peut-être ne sont-elles pas encore données. */
+export const direDejaNote = (ecriture: string, especes: boolean): string =>
+  `C’était déjà noté, écriture ${ecriture} : ce clic n’a rien écrit. ${
+    especes
+      ? 'Une autre personne l’a noté, ou vous ne savez pas ? Ne donnez pas d’argent. Vous venez de le noter vous-même, et la réponse s’était perdue ? Donnez-le une seule fois, si ce n’est pas fait.'
+      : 'Ne payez pas une deuxième fois.'
+  }`;
 
 // Un message d'argent se relit avec cette question : si l'argent est déjà parti, que se passe-t-il quand on obéit ?
 export const DEJA_VERSE = 'Déjà donné ? Dites-le à la personne qui paie : elle le note, sans payer une deuxième fois.';

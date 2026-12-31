@@ -31,7 +31,8 @@ const { id, operateurs } = Astro.props;
 <div class="suite" data-si="mobile">
   <div class="em-field">
     <label class="em-field-label" for={`${id}-operateur`}>Opérateur</label>
-    <select class="em-select" id={`${id}-operateur`} name="operateur">
+    <select class="em-select" id={`${id}-operateur`} name="operateur" data-libelle="l’opérateur" data-obligatoire>
+      <option value="">Choisir…</option>
       {operateurs.map((o) => <option>{o}</option>)}
     </select>
   </div>

@@ -36,7 +36,8 @@ export function etapeEmbauche(e: Embauche): { variant: string; label: string; su
     return {
       variant: 'error',
       label: 'Sans contrat',
-      suite: 'Cette personne n’a pas de contrat : elle ne sera pas payée.',
+      suite:
+        'Aucun contrat n’est relié à cette embauche. Regardez à la page Contrats avant d’en saisir un : sans contrat actif, cette personne n’est pas payée.',
     };
   if (c.status === 'Brouillon')
     return {

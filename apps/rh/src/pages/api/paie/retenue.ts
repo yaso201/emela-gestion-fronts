@@ -5,6 +5,7 @@ import {
   deciderEtape,
   deciderRetenue,
   deposerPiece,
+  direDejaNote,
   direDeMois,
   direMois,
   direRefusRetenue,
@@ -212,7 +213,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const ecriture = rep.journal_entry ?? rep.journal_entries?.join(', ') ?? '';
       if (rep.status === 'already_paid')
         return repondre({
-          suite: `C’était déjà noté, écriture ${ecriture} : ce clic n’a rien écrit. Ne donnez pas d’argent : il l’a déjà été.`,
+          suite: direDejaNote(ecriture, t('mode') === 'Cash'),
         });
       return repondre({ dit: `Versement noté : écriture ${ecriture}` });
     }
