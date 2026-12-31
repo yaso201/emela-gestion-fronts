@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { attendreRefus, adresse, Base, ESS, ouvrir, RH } from './outils';
+import { attendreRefus, adresse, Base, ESS, ouvrir, RH, CAISSE, choisirCaisse } from './outils';
 import type { Compte } from './outils';
 
 const API = 'benin_hr.api';
@@ -52,7 +52,12 @@ async function liberer(m: Mois): Promise<void> {
     for (const ecriture of new Set(aVous.filter((n) => n.statut === 'Payee').map((n) => n.payment_journal_entry)))
       if (cheques.has(ecriture))
         await b.appeler(`${API}.payment_documents.cancel_cheque`, { cheque: cheques.get(ecriture), reason: MOTIF });
-      else await b.appeler(`${API}.vacation_payment.cancel_note_payment`, { journal_entry: ecriture, reason: MOTIF });
+      else
+        await b.appeler(`${API}.vacation_payment.cancel_note_payment`, {
+          journal_entry: ecriture,
+          reason: MOTIF,
+          cash_drawer: CAISSE,
+        });
     await annulerOrdres(); // l'écriture annulée, son ordre attend de nouveau la banque
   });
   await sous('chefcompta', async (b) => {
@@ -512,8 +517,13 @@ test('[V04 V05 V06 V07 V08 V09 V10] un mois entier : quatre vacataires, un par m
   // 6. Une cinquième personne paie : chèque, virement, mobile money, espèces.
   const payeur = await ouvrir(browser, RH, 'finance', '/paiement/vacataires');
   await expect(payeur).toHaveTitle(/vacataires/i);
-  await geste(payeur, payeur.getByRole('button', { name: `Noter les espèces remises : ${NOMS.vacespeces}` }), (t) =>
-    expect(t).toContainText('Payer un vacataire en espèces'),
+  await geste(
+    payeur,
+    payeur.getByRole('button', { name: `Noter les espèces remises : ${NOMS.vacespeces}` }),
+    async (t) => {
+      await expect(t).toContainText('Payer un vacataire en espèces');
+      await choisirCaisse(t);
+    },
   );
   await reussi(payeur, /./);
   for (const [bouton, ordre] of [
@@ -771,6 +781,7 @@ test('[V09] un compte changé après un paiement attend une autre personne', asy
   await sous('finance', async (b) => {
     const { fingerprint } = await b.appeler(`${API}.vacation_payment.get_notes_to_pay`);
     await b.appeler(`${API}.vacation_payment.record_note_cash`, {
+      cash_drawer: CAISSE,
       note,
       fingerprint: { [note]: fingerprint[note] },
     });
@@ -828,9 +839,9 @@ test('[V09] une note payée ailleurs, puis « en espèces » d’un second ongle
   const second = await payeur.context().newPage();
   await second.goto(`${RH}/paiement/vacataires`);
   const bouton = { name: `Noter les espèces remises : ${NOMS.vacespeces}` };
-  await geste(payeur, payeur.getByRole('button', bouton));
+  await geste(payeur, payeur.getByRole('button', bouton), choisirCaisse);
   await reussi(payeur, /./);
-  await geste(second, second.getByRole('button', bouton));
+  await geste(second, second.getByRole('button', bouton), choisirCaisse);
   // Ce clic n'a rien écrit : l'avis reste, nomme l'écriture, et dit les deux cas. Pas d'annonce verte.
   const entree = (await noteDe(m, 'vacespeces')).payment_journal_entry;
   expect(entree).toBeTruthy();
@@ -878,7 +889,7 @@ test('[V09] une note payée ailleurs, puis « en espèces » d’un second ongle
   await second.reload();
   await expect(second.getByRole('button', bouton)).toBeVisible();
   await remettre({ payment_mode: 'Cheque' });
-  await geste(second, second.getByRole('button', bouton));
+  await geste(second, second.getByRole('button', bouton), choisirCaisse);
   await attendreRefus(second, /^Ne remettez pas d’argent/);
   await expect(tiroir(second)).not.toContainText('elle note, sans remettre'); // vrai d'un droit qui manque, faux ici
   expect(await noteDe(m, 'vacespeces')).toMatchObject({ statut: 'Transmise', payment_journal_entry: null });

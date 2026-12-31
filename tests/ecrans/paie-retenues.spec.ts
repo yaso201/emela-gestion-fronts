@@ -2,7 +2,7 @@
    Contrat : corpus, gestion/G18/CONTRAT-API-RETENUES.md. */
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, PDF, RH, CAISSE } from './outils';
 import type { Compte, Periode } from './outils';
 
 const DECEMBRE: Periode = { period_year: '2027', period_month: '12' };
@@ -44,7 +44,13 @@ async function nettoyer(): Promise<void> {
     ...paid.filter((l: any) => l.employee === retenu).map((l: any) => [l.piece_type, l.piece, l.journal_entry]),
     ...prets.map((r) => ['Retenue Salariale', r.name, r.payment_journal_entry]),
   ])
-    await finance.appeler(`${API}.cancel_withheld_payment`, { piece_type, piece, expected_entry, reason: MOTIF });
+    await finance.appeler(`${API}.cancel_withheld_payment`, {
+      piece_type,
+      piece,
+      expected_entry,
+      reason: MOTIF,
+      cash_drawer: CAISSE,
+    });
   await libererMois(DECEMBRE);
   for (const r of await retenues()) {
     if (['Demande', 'A verser'].includes(r.state) && !r.withheld)

@@ -46,7 +46,7 @@ def parametre(cle, valeur):
 
 # --- Ce que le passage précédent a laissé ---
 siens = {"student_id": ["like", "RF-G17-%"]}
-frais = frappe.get_all("Student Fee", siens, pluck="name") or [""]
+frais = frappe.get_all("Student Fee", siens, pluck="name") or ["—"]
 pieces = []
 for doctype in ("Student Fee Payment", "Fee Refund", "Fee Adjustment"):
     pieces += frappe.get_all(doctype, {"student_fee": ["in", frais]}, pluck="name")
@@ -62,7 +62,7 @@ for motif in ("%RF-G17-%", "%PERS-970%", "%PERS-9790%"):
     frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Ajuste%"]})
 frappe.db.delete("Scholarship Rate", {"scholarship_name": ["like", "Rf-g %"]})
-candidatures = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "RF-G17-%"]}, pluck="name") or [""]
+candidatures = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "RF-G17-%"]}, pluck="name") or ["—"]
 frappe.db.delete("Applicant Fee Payment", {"applicant_fee": ["in", candidatures]})
 frappe.db.delete("Applicant Fee", {"name": ["in", candidatures]})
 for compte in (CAISSIER, COLLEGUE):

@@ -2,7 +2,7 @@
    La preuve d'un geste se lit toujours sur le serveur, par une session distincte. */
 import { readFileSync } from 'node:fs';
 import { expect, request } from '@playwright/test';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
 const env = process.env;
 export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
@@ -43,11 +43,16 @@ export type Compte =
   | 'admin2'
   | 'oublieux'
   | 'partant'
-  | 'endormi';
+  | 'endormi'
+  | 'caissiere';
 
 if (!env.EMELA_COMPTES)
   throw new Error('EMELA_COMPTES : chemin du fichier des comptes fictifs (voir playwright.config.ts)');
 const secrets: Record<string, string> = JSON.parse(readFileSync(env.EMELA_COMPTES, 'utf8'));
+/** La caisse garnie du jeu d'essai (banc/donnees.py) : les espèces des parcours en sortent, et y reviennent. */
+export const CAISSE = 'rf-g-caissiere@exemple.test';
+export const choisirCaisse = (tiroir: Locator): Promise<string[]> =>
+  tiroir.locator('select[name="tiroir"]:visible').selectOption(CAISSE);
 export const adresse = (compte: Compte): string => `rf-g-${compte}@exemple.test`;
 export const motDePasse = (compte: Compte): string => {
   if (!secrets[compte]) throw new Error(`Aucun mot de passe pour le compte « ${compte} »`);
@@ -218,7 +223,8 @@ export async function libererPaiements(periode: Periode): Promise<void> {
       const { groups } = await base.appeler(`${API}.payroll_payment.get_net_payment_list`, { payroll_run });
       const ecritures = new Set(groups.flatMap((g: any) => g.lines.map((l: any) => l.payment_journal_entry)));
       for (const journal_entry of ecritures)
-        if (journal_entry) await base.appeler(`${API}.payroll_payment.cancel_payment`, { journal_entry, reason });
+        if (journal_entry)
+          await base.appeler(`${API}.payroll_payment.cancel_payment`, { journal_entry, reason, cash_drawer: CAISSE });
     }
     await base.fermer();
   }

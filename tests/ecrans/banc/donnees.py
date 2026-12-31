@@ -641,7 +641,7 @@ for cle, valeur in {
     "PAYROLL.BANK.ACCOUNT_HOLDER": "Titulaire d’essai",
     "PAYROLL.BANK.DEBIT_ACCOUNT": "ESSAI-COMPTE-0001",
     "PAYROLL.BANK.SIGNATORIES": '["Le Directeur"]',
-    "PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN": "5711",
+    "PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN": "5211",
     "PAYROLL.ACCOUNT.PAYMENT_FEES": "6611",
 }.items():
     frappe.db.set_value("Payroll Parameter", {"parameter_key": cle}, "parameter_value", valeur)
@@ -659,6 +659,26 @@ for doctype, noms in (("Payroll Slip", bulletins), ("Payroll Run", annulees)):
         for table in frappe.get_meta(doctype).get_table_fields():
             frappe.db.delete(table.options, {"parenttype": doctype, "parent": lot})
         frappe.db.delete(doctype, {"name": lot})
+# --- La caisse d'où sortent les espèces des parcours : garnie par un retrait de banque, préparé par l'un, validé par l'autre ---
+from university_finance.api import cash_desk, cash_moves  # noqa: E402
+
+# La boîte des menues dépenses repart vide, à un montant fictif : le vrai est à la direction.
+boite = cash_moves.petty_account()
+mouvements = frappe.get_all("Journal Entry Account", {"account": boite or "—"}, pluck="parent", distinct=True)
+for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("File", "attached_to_name"), ("Journal Entry", "name")):
+    frappe.db.delete(doctype, {lien: ["in", mouvements or ["—"]]})
+montant = {"parameter_key": "FINANCE.PETTY_CASH.AMOUNT"}
+if not frappe.db.exists("Finance Parameter", montant):
+    creer("Finance Parameter", **montant, parameter_value="50000", effective_from="2026-01-01", is_active=1, description="Essai")
+compte("caissiere", "Caissière", "Accounts User")
+frappe.clear_cache(user=adresse("caissiere"))
+manque = 5_000_000 - cash_desk.day_total(adresse("caissiere"), frappe.utils.today(), "Especes")[1]
+if manque > 0:
+    frappe.set_user(adresse("compta"))
+    retrait = cash_moves.prepare_withdrawal(cash_moves._banks()[0].name, manque, "CHQ-FICTIF-CAISSE", adresse("caissiere"))
+    frappe.set_user(adresse("compta2"))
+    cash_moves.confirm_cash_move(retrait["name"], manque)
+    frappe.set_user("Administrator")
 frappe.db.commit()
 descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(descripteur, "w") as fichier:
