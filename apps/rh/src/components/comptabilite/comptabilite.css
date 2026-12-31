@@ -234,8 +234,21 @@
 .recherche .em-field:has(#exercice, #du, #au, #compte) {
   flex-basis: 150px;
 }
+.compta-tableau tbody th {
+  font-weight: inherit;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .compta-proposition .em-btn,
+  .compta-choix .em-btn {
+    min-height: var(--touch-min);
+  }
+}
 /* Sur le papier : l'état seul. */
 @media print {
+  body {
+    padding-left: 0;
+  }
   .nav-side,
   .nav-mbar,
   .compta-vues,

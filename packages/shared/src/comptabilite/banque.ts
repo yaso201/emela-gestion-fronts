@@ -30,6 +30,8 @@ export type ExplicationEnAttente = {
   by: string;
   day: string;
   amount: number;
+  /** Elle défait une explication d'un mois fermé, au jour d'aujourd'hui. */
+  undoes: boolean;
   is_mine: boolean;
   can_validate: boolean;
   who_can: string;
@@ -53,8 +55,12 @@ export type LigneBanque = {
   way: Sens;
   proposals?: Proposition[];
   pending?: ExplicationEnAttente | null;
+  /** Les dépenses à payer du même montant : la banque a peut-être payé l'une d'elles. */
+  expenses?: { who: string; number: string; day: string }[];
   pieces?: PieceRapprochee[];
   can_undo?: boolean;
+  /** Reçu, et l'on ne savait pas de qui. */
+  is_unknown?: boolean;
 };
 export type SoldesBanque = {
   day: string;
@@ -80,6 +86,7 @@ export type Banque = {
   balance: SoldesBanque | null;
   rows: (LigneBanque | EcritureBanque)[];
   count: number;
+  page: number;
   pages: number;
   /** Les plus proches des lignes de la page ; `entries_left_out` compte les autres. */
   entries: EcritureBanque[];
@@ -146,6 +153,7 @@ export const GESTES_BANQUE: Record<string, Geste> = {
         object: c.objet,
         account: c.objet === 'autre' ? c.autre : undefined,
         detail: c.precision,
+        confirmed: c.confirme ? 1 : 0,
       }),
   },
   valider_explication: {

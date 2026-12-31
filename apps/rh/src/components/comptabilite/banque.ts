@@ -1,6 +1,7 @@
 /* La banque dans le navigateur : voir un relevé avant de l'écrire, choisir une ou plusieurs de nos écritures, dire ce que la banque a fait. */
 import type { ApercuReleve, LigneReleve } from '@emela/shared/comptabilite';
 import { lireFichier } from '../../../../../packages/shared/src/navigateur/fichier';
+import { francs } from '../../../../../packages/shared/src/rh/paiement-textes';
 import { montrerTraits } from '../paiement/navigateur';
 
 const tiroir = (geste: string) => document.getElementById(`t-${geste}`);
@@ -20,6 +21,7 @@ if (releve) {
   const lire = releve.querySelector<HTMLButtonElement>('[data-lire-releve]')!;
   const ecrire = releve.querySelector<HTMLButtonElement>('[data-envoyer]')!;
   const apercu = releve.querySelector<HTMLElement>('[data-apercu]')!;
+  const lues = releve.querySelector<HTMLElement>('[data-lues]')!;
   const empreinte = releve.querySelector<HTMLInputElement>('[name="empreinte"]')!;
   const confirmer = releve.querySelector<HTMLElement>('[data-a-confirmer]')!;
   const coche = confirmer.querySelector<HTMLInputElement>('input')!;
@@ -27,6 +29,7 @@ if (releve) {
   // Un autre fichier : ce que l'on a vu ne vaut plus.
   const oublier = () => {
     apercu.replaceChildren();
+    lues.replaceChildren();
     empreinte.value = '';
     ecrire.hidden = true;
     lire.hidden = false;
@@ -49,7 +52,7 @@ if (releve) {
       li.append(
         qui,
         element('span', recu ? 'Reçu' : 'Sorti', `em-badge em-badge--${recu ? 'success' : 'neutral'}`),
-        element('span', window.fcfa(recu ? l.deposit : l.withdrawal), 'combien num'),
+        element('span', francs(recu ? l.deposit : l.withdrawal), 'combien num'),
       );
       ul.append(li);
     }
@@ -61,7 +64,7 @@ if (releve) {
       element(
         'p',
         neuves
-          ? `${combien(neuves, 'ligne à enregistrer', 'lignes à enregistrer')} : ${window.fcfa(a.total_deposit)} reçus, ${window.fcfa(a.total_withdrawal)} sortis.`
+          ? `${combien(neuves, 'ligne à enregistrer', 'lignes à enregistrer')} : ${francs(a.total_deposit)} reçus, ${francs(a.total_withdrawal)} sortis.`
           : 'Toutes ces lignes sont déjà lues : il n’y a rien à enregistrer.',
         'fort',
       ),
@@ -85,15 +88,23 @@ if (releve) {
       );
       dit.push(reste);
     }
-    apercu.replaceChildren(...dit, ...(neuves ? [liste(a.to_write)] : []));
+    // Le résumé se dit à voix haute ; la liste, jusqu'à mille lignes, se lit quand on y va.
+    apercu.replaceChildren(...dit);
+    lues.replaceChildren(...(neuves ? [liste(a.to_write)] : []));
     empreinte.value = a.digest;
     ecrire.hidden = !neuves;
     lire.hidden = true;
     const doutes = a.to_confirm.map((l) => l.line);
     if (neuves && (doutes.length || a.one_way)) {
-      confirmer.querySelector('[data-confirmer-quoi]')!.textContent = doutes.length
-        ? `J’ai vérifié sur le relevé : ${doutes.length > 1 ? `les lignes ${doutes.join(', ')} se ressemblent, et sont toutes vraies` : `la ligne ${doutes[0]} ressemble à une autre, et elle est vraie`}.`
-        : 'J’ai vérifié sur le relevé : tous ces mouvements vont bien dans le même sens.';
+      // Une seule case, mais elle dit tout ce qu'elle confirme.
+      const sens = a.total_deposit > 0 ? 'de l’argent reçu' : 'de l’argent sorti';
+      const quoi = [
+        a.one_way && `toutes ces lignes sont ${sens}, aucune ne va dans l’autre sens`,
+        doutes.length > 1 && `les lignes ${doutes.join(', ')} se ressemblent, et sont toutes vraies`,
+        doutes.length === 1 && `la ligne ${doutes[0]} ressemble à une autre, et elle est vraie`,
+      ].filter(Boolean);
+      confirmer.querySelector('[data-confirmer-quoi]')!.textContent =
+        `J’ai vérifié sur le relevé : ${quoi.join(' ; et ')}.`;
       confirmer.hidden = coche.disabled = false;
     }
   };
@@ -119,14 +130,25 @@ if (choix) {
   const pieces = choix.querySelector<HTMLInputElement>('[name="pieces"]')!;
   const trier = choix.querySelector<HTMLInputElement>('[data-trier]')!;
   const cases = [...choix.querySelectorAll<HTMLInputElement>('[data-choisie]')];
+  const aucune = choix.querySelector<HTMLElement>('[data-aucune]')!;
+  // « 600 000 », « 600000 », « électricité », « electricite » : la même recherche.
+  const simple = (texte: string) =>
+    texte
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/(\d)\s+(?=\d)/g, '$1')
+      .trim();
+  const textes = new Map(cases.map((c) => [c, simple(c.closest<HTMLElement>('label')!.dataset.texte!)]));
   let sens = '';
   const filtrer = () => {
-    const mots = trier.value.trim().toLowerCase();
+    const mots = simple(trier.value);
     for (const c of cases) {
       const ligne = c.closest<HTMLElement>('label')!;
       // Une écriture cochée reste visible : ce que l'on ne voit pas ne part pas.
-      ligne.hidden = ligne.dataset.sens !== sens || (!c.checked && !ligne.dataset.texte!.includes(mots));
+      ligne.hidden = ligne.dataset.sens !== sens || (!c.checked && !textes.get(c)!.includes(mots));
     }
+    aucune.hidden = cases.some((c) => !c.closest<HTMLElement>('label')!.hidden);
   };
   choix.addEventListener('ouvert', () => {
     const bouton = JSON.parse(choix.dataset.valeurs ?? '{}');

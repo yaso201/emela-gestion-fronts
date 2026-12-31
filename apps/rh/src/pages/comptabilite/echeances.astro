@@ -9,6 +9,7 @@ import Panne from '../../components/scolarite/Panne.astro';
 import Lectures from '../../components/comptabilite/Lectures.astro';
 import { direPanne } from '../../components/comptabilite/lire';
 import { dateFr } from '@emela/shared/rh-data';
+import { jourCourant } from '../../components/paiement/jour';
 import { ligne, lireEcheancier } from '@emela/shared/comptabilite';
 import type { Echeancier } from '@emela/shared/comptabilite';
 
@@ -21,6 +22,9 @@ try {
   refus = direPanne(e, 'echeances');
 }
 const suivante = echeancier?.rows.find((r) => !r.passed);
+// Une année à venir a une première échéance ; « la prochaine » est de cette année.
+const cetteAnnee = echeancier?.rows.some((r) => r.passed) || echeancier?.year === Number(jourCourant().slice(0, 4));
+const rang = cetteAnnee ? 'La prochaine' : 'La première';
 ---
 
 <Layout title="Échéances" page="comptabilite-etats">
@@ -44,8 +48,8 @@ const suivante = echeancier?.rows.find((r) => !r.passed);
               <h2 id="echeances-titre">{ligne(echeancier.rows.length, 'échéance')}</h2>
               <p>
                 {suivante
-                  ? `La prochaine : ${suivante.impot}, le ${dateFr(suivante.date)}.`
-                  : 'Toutes les dates de cette année sont passées.'}
+                  ? `${rang} : ${suivante.impot}, le ${dateFr(suivante.date)}.`
+                  : echeancier.rows.length > 0 && 'Toutes les dates de cette année sont passées.'}
               </p>
             </div>
             <nav class="actions" aria-label="Année">
@@ -77,7 +81,7 @@ const suivante = echeancier?.rows.find((r) => !r.passed);
                 </span>
                 <span class="num">{dateFr(r.date)}</span>
                 <span class={`em-badge em-badge--${r.passed ? 'neutral' : r === suivante ? 'warning' : 'info'}`}>
-                  {r.passed ? 'Passée' : r === suivante ? 'La prochaine' : 'À venir'}
+                  {r.passed ? 'Passée' : r === suivante ? rang : 'À venir'}
                 </span>
               </li>
             ))}

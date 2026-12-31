@@ -489,8 +489,6 @@ test('[C04] le relevé de juin se lit une fois, et chaque ligne se rapproche de 
   await rapprocher(page, 'VR-0301', /1.500.000.F/);
   await rapprocher(page, '0000321', /85.400.F/);
   await rapprocher(page, 'RG-1802', /50.000.F/);
-  await rapprocher(page, 'VE-2001', /42.500.F/);
-  await rapprocher(page, 'RET-1', /42.500.F/);
 
   // Le loyer : elle le choisit elle-même. Elle se trompe d'abord d'écriture, la page donne les deux montants, et rien n'est rapproché.
   await ligneBanque(page, 'VE-0801')
@@ -498,11 +496,26 @@ test('[C04] le relevé de juin se lit une fois, et chaque ligne se rapproche de 
     .click();
   tiroir = page.getByRole('dialog', { name: 'Rapprocher cette ligne' });
   await expect(tiroir.getByRole('checkbox', { name: /E1 Scolarités/ })).toHaveCount(0); // de l'argent reçu n'explique pas une sortie
-  await expect(tiroir.getByRole('checkbox', { name: /RF-G24-/ })).toHaveCount(1); // les autres sont déjà rapprochées
+  const nos = tiroir.getByRole('checkbox', { name: /RF-G24-/ });
+  await expect(nos).toHaveCount(2); // le loyer et la papeterie ; les autres sont déjà rapprochées
+  await tiroir.getByRole('checkbox', { name: /RF-G24-Papeterie/ }).check();
+  await tiroir.getByRole('button', { name: 'C’est bien elle' }).click();
+  await attendreRefus(page, /La ligne porte 600.000 F, et ce que vous avez choisi 42.500 F/);
+  const quandMeme = tiroir.getByRole('checkbox', { name: /les montants diffèrent/ });
+  await expect(quandMeme).toBeVisible();
+  await tiroir.getByRole('checkbox', { name: /RF-G24-Papeterie/ }).uncheck();
+  await expect(quandMeme).toBeHidden(); // une autre écriture : ce qui se confirmait ne vaut plus
+  // Elle la cherche par son montant, comme on l'écrit.
+  await tiroir.getByLabel('Chercher dans nos écritures').fill('700 000');
+  await expect(tiroir).toContainText('Aucune écriture ne correspond');
+  await tiroir.getByLabel('Chercher dans nos écritures').fill('600 000');
+  await expect(nos).toHaveCount(1);
   await tiroir.getByRole('checkbox', { name: /RF-G24-Bailleur/ }).check();
   await tiroir.getByRole('button', { name: 'C’est bien elle' }).click();
   await expect(ligneBanque(page, 'VE-0801')).toHaveCount(0);
   await attendreFait(page, /600.000.F/);
+  await rapprocher(page, 'VE-2001', /42.500.F/);
+  await rapprocher(page, 'RET-1', /42.500.F/);
   // L'argent n'a pas bougé : rapprocher n'écrit rien aux comptes. Le relevé non plus.
   expect(await soldes('5211', '5711')).toEqual({ '5211': 764_600, '5711': 7_500 }); // caisse : 50 000 − 42 500
   expect(await lesDeuxSoldes(page)).toEqual([4_764_600, 4_881_060]);
@@ -571,7 +584,6 @@ test('[C04] des frais que nous n’avions pas écrits : la comptable les expliqu
 async function lireJuin(page: Page, unJour = false): Promise<void> {
   const periode = page.getByRole('search', { name: 'La période' });
   await periode.getByLabel('Exercice').selectOption('2025-2026');
-  await periode.getByRole('button', { name: 'Lire' }).click();
   if (!unJour) await periode.getByLabel('Du', { exact: true }).fill('2026-06-01');
   await periode.getByLabel(unJour ? 'Le' : 'Au', { exact: true }).fill('2026-06-30');
   await periode.getByRole('button', { name: 'Lire' }).click();
@@ -579,7 +591,7 @@ async function lireJuin(page: Page, unJour = false): Promise<void> {
 }
 /** Les montants d'une ligne de tableau, une case vide valant zéro. */
 const cases = async (ligne: Locator, depuis: number) =>
-  (await ligne.locator('td').allTextContents()).slice(depuis).map((t) => nombre(t));
+  (await ligne.locator('td, th').allTextContents()).slice(depuis).map((t) => nombre(t));
 const total = (page: Page, nom: string) => page.locator('[data-etat-lu] tr.total').filter({ hasText: nom });
 /** Les montants que rend le rapport du bureau, lancé comme le bureau le lance, à côté de ceux de la page. */
 async function commeAuBureau(page: Page, rapport: string): Promise<void> {
@@ -765,14 +777,124 @@ test('[C10] juin se ferme avec deux points, dits en clair ; l’inconnu s’expl
   // C'était un étudiant : elle reprend l'explication, la ligne revient.
   await page.goto(`${RH}/comptabilite/banque?vue=expliquees`);
   await ligneBanque(page, 'VR-4471')
-    .getByRole('button', { name: /^Ce n’était pas cela/ })
+    .getByRole('button', { name: /^On sait de qui/ })
     .click();
-  const reprendre = page.getByRole('dialog', { name: 'Reprendre cette explication' });
-  await reprendre.getByLabel('Pourquoi').fill('RF-G24 un étudiant l’a réclamé');
-  await reprendre.getByRole('button', { name: 'Reprendre l’explication' }).click();
+  await direDeQui(page, 'RF-G24 un étudiant l’a réclamé');
   await attendreFait(page, /de nouveau à expliquer : 120.000.F/);
   await page.goto(`${RH}/comptabilite/banque`);
   await expect(ligneBanque(page, 'VR-4471')).toHaveCount(1);
+});
+async function direDeQui(page: Page, motif: string): Promise<void> {
+  const tiroir = page.getByRole('dialog', { name: 'Défaire cette explication' });
+  await expect(tiroir).toContainText('On sait de qui vient cet argent');
+  await tiroir.getByLabel('Pourquoi').fill(motif);
+  await tiroir.getByRole('button', { name: 'Défaire' }).click();
+}
+
+test('[C10] on sait de qui, et juin est déjà fermé : une écriture inverse aujourd’hui, à deux ; juin ne bouge pas', async ({
+  browser,
+}) => {
+  // Juin rouvert, l'argent s'écrit à part au 27 juin, et juin se ferme : c'est l'ordre d'un mois ordinaire.
+  const direction = await chez(browser, 'direction', '/comptabilite/mois?mois=2026-06');
+  await direction.getByRole('button', { name: 'Rouvrir juin' }).click();
+  const rouvrir = direction.getByRole('dialog', { name: 'Rouvrir ce mois' });
+  await rouvrir.getByLabel('Pourquoi le rouvrir').fill('RF-G24 le virement 4471 est de juin');
+  await rouvrir.getByRole('button', { name: 'Rouvrir le mois' }).click();
+  await attendreFait(direction, /Juin 2026 est rouvert/);
+  const page = await chez(browser, 'compta', '/comptabilite/banque');
+  await ligneBanque(page, 'VR-4471')
+    .getByRole('button', { name: /l’expliquer/ })
+    .click();
+  const tiroir = page.getByRole('dialog', { name: 'Expliquer cette ligne' });
+  await tiroir.locator('input[name="objet"][value="inconnu"]').check();
+  await tiroir.getByRole('button', { name: 'Écrire l’explication' }).click();
+  await attendreFait(page, /Ligne expliquée : 120.000.F, au 27\/06\/2026/);
+  const chef = await chez(browser, 'chefcompta', '/comptabilite/mois?mois=2026-06');
+  expect(await points(chef)).toEqual(['PAYMENT_CANCELLED']); // plus rien à expliquer à la banque
+  await fermer(chef, 'juin', 'RF-G24 chèque resté au tiroir');
+  await attendreFait(chef, /Juin 2026 est fermé/);
+  const juin = { '5211': 881_060, '4712': -120_000 }; // 761 060 + 120 000
+  expect(await soldes('5211', '4712')).toEqual(juin);
+
+  await page.goto(`${RH}/comptabilite/banque?vue=expliquees`);
+  const ligne = ligneBanque(page, 'VR-4471');
+  await ligne.getByRole('button', { name: /^On sait de qui/ }).click();
+  await direDeQui(page, 'RF-G24 un étudiant l’a réclamé');
+  await attendreFait(page, /Écriture inverse préparée/);
+  await expect(page.locator('[data-suite]')).toContainText(/Peuvent la valider : .*Chef comptable/);
+  await expect(ligne.locator('[data-attente]')).toContainText(/À défaire : attend une autre personne.*En face : 4712 /);
+  await expect(ligne.getByRole('button', { name: /^Valider/ })).toHaveCount(0);
+
+  await chef.goto(`${RH}/comptabilite/banque?vue=expliquees`);
+  await ligneBanque(chef, 'VR-4471')
+    .getByRole('button', { name: /^Valider/ })
+    .click();
+  const valider = chef.getByRole('dialog', { name: 'Valider cette explication' });
+  await valider.getByRole('checkbox', { name: /J’ai vu cette ligne/ }).check();
+  await valider.getByRole('button', { name: 'Valider', exact: true }).click();
+  await attendreFait(chef, /de nouveau à expliquer : 120.000.F/);
+  expect(await soldes('5211', '4712')).toEqual(juin); // juin est fermé : il n'a pas bougé
+  expect(await solde('4712', '2026-06-01', '2099-12-31')).toBe(0); // et plus rien n'attend
+  await chef.goto(`${RH}/comptabilite/banque`);
+  await expect(ligneBanque(chef, 'VR-4471')).toHaveCount(1);
+  // Le relevé de juin porte toujours la même somme : nos comptes ont ces 120 000, la banque aussi, et on ne sait plus par quoi.
+  expect(await lesDeuxSoldes(chef)).toEqual([4_881_060, 4_881_060]);
+});
+
+test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par la banque, un paiement dit « jamais parti »', async ({
+  browser,
+}) => {
+  const juillet = async (numero: string) => solde(numero, '2026-07-01', '2026-07-31');
+  const comptable = await chez(browser, 'compta', '/comptabilite/depenses');
+  await saisir(comptable, {
+    fournisseur: 'RF-G24-Électricité', objet: 'Électricité', montant: '7000', jour: '2026-07-01', numero: 'RF-G24-E7',
+  }); // prettier-ignore
+  await attendreFait(comptable, /7.000.F/);
+  await saisir(comptable, {
+    fournisseur: 'RF-G24-Papeterie', objet: 'Fournitures de bureau', montant: '8000', jour: '2026-07-01', numero: 'RF-G24-P7',
+  }); // prettier-ignore
+  await attendreFait(comptable, /8.000.F/);
+  const chef = await chez(browser, 'chefcompta', '/comptabilite/depenses');
+  await payer(chef, {
+    fournisseur: 'RF-G24-Papeterie', moyen: 'Par virement', jour: '2026-07-02', reference: 'RF-G24-VE-0702',
+  }); // prettier-ignore
+  await attendreFait(chef, /8.000.F/);
+
+  // La banque a prélevé l'électricité, et montre le virement sous un autre numéro.
+  const [{ name: banque }] = await base.liste('Bank Account', { is_company_account: 1, account: ['like', '5211%'] });
+  const content = Buffer.from(
+    'Date;Libellé;Référence;Débit;Crédit\n03/07/2026;PRLV ENERGIE;RF-G24-PR-1;7 000;\n03/07/2026;VIR EMIS DIVERS;RF-G24-OP-88;8 000;\n',
+  ).toString('base64');
+  const { digest } = await base.appeler(`${API}.bank_statement.preview_statement`, { bank_account: banque, content });
+  await base.appeler(`${API}.bank_statement.import_statement`, { bank_account: banque, content, digest });
+
+  await comptable.goto(`${RH}/comptabilite/banque`);
+  const prelevee = ligneBanque(comptable, 'PR-1');
+  await expect(prelevee.locator('[data-depense]')).toContainText(
+    /RF-G24-Électricité\s*facture RF-G24-E7, du 01\/07\/2026/,
+  );
+  await prelevee.getByRole('button', { name: /l’expliquer/ }).click();
+  const tiroir = comptable.getByRole('dialog', { name: 'Expliquer cette ligne' });
+  await tiroir.getByRole('radio', { name: /^Frais et commissions/ }).check();
+  await tiroir.getByRole('button', { name: 'Écrire l’explication' }).click();
+  await attendreRefus(comptable, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
+  expect([await juillet('6318'), await juillet('6052')]).toEqual([0, 7_000]); // comptée une fois
+
+  await chef.goto(`${RH}/comptabilite/depenses?vue=payees`);
+  await depense(chef, 'RF-G24-Papeterie')
+    .filter({ hasText: /8.000.F/ })
+    .getByRole('button', { name: /^Défaire/ })
+    .click();
+  const defaire = chef.getByRole('dialog', { name: 'Défaire un paiement' });
+  await defaire.getByRole('radio', { name: 'Il n’est jamais parti' }).check();
+  await defaire.getByLabel('Pourquoi').fill('RF-G24 virement jamais envoyé');
+  await defaire.getByRole('button', { name: 'Défaire le paiement' }).click();
+  await attendreRefus(chef, /Le relevé montre une sortie de 8.000 F, le 03\/07\/2026, « VIR EMIS DIVERS »/);
+  expect(await juillet('5211')).toBe(-8_000); // rien n'est annulé
+  await defaire.getByRole('checkbox', { name: /n’est pas ce paiement/ }).check();
+  await defaire.getByRole('button', { name: 'Défaire le paiement' }).click();
+  await attendreFait(chef, /Paiement annulé : 8.000.F/);
+  expect([await juillet('5211'), await juillet('4011')]).toEqual([0, -15_000]); // 7 000 + 8 000 à payer
 });
 
 test('[S10] un versement du guichet se retrouve au grand livre : les droits et la scolarité à deux comptes', async ({

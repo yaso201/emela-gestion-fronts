@@ -34,6 +34,8 @@ export type Accueil = {
     spent: number;
     oldest: string | null;
     last_day: string | null;
+    /** Le compte de banque de la plus ancienne ligne sans explication. */
+    account: string | null;
   };
   month: { month: string; label: string; others: number } | null;
   deadlines: Echeance[];
@@ -272,7 +274,12 @@ const GESTES: Record<string, Geste> = {
             reason: c.motif,
             cash_drawer: c.tiroir,
           })
-        : writeMethod(`${BUREAU}.undo_payment`, { payment: c.paiement, reason: c.motif, cash_drawer: c.tiroir }),
+        : writeMethod(`${BUREAU}.undo_payment`, {
+            payment: c.paiement,
+            reason: c.motif,
+            cash_drawer: c.tiroir,
+            confirmed: c.confirme ? 1 : 0,
+          }),
   },
   ajouter_fournisseur: {
     exige: ['nom'],

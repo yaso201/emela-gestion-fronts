@@ -17,13 +17,13 @@ export function lirePeriode(url: URL, exercices: Exercice[]): Periode | null {
     exercices.find((e) => dedans(aujourdhui, e)) ??
     exercices[0];
   if (!exercice) return null;
-  // Un autre exercice choisi dans la liste : ses dates à lui, sans rien reprocher.
+  // Un autre exercice choisi dans la liste : les dates de l'ancien ne sont pas une faute, il prend les siennes.
   const change = url.searchParams.has('avant') && url.searchParams.get('avant') !== exercice.name;
   const fin = dedans(aujourdhui, exercice) ? aujourdhui : exercice.end;
   return {
     exercice,
-    du: !change && dedans(du, exercice) ? du : exercice.start,
-    au: !change && dedans(au, exercice) ? au : fin,
+    du: dedans(du, exercice) ? du : exercice.start,
+    au: dedans(au, exercice) ? au : fin,
     hors: !change && [du, au].some((jour) => jour && !dedans(jour, exercice)),
   };
 }

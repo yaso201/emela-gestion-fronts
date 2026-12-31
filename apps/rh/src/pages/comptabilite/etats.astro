@@ -4,6 +4,7 @@ import '../../components/paiement/paiement.css';
 import '../../components/scolarite/scolarite.css';
 import '../../components/comptabilite/comptabilite.css';
 import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import ChoixPeriode from '../../components/comptabilite/ChoixPeriode.astro';
 import Emporter from '../../components/comptabilite/Emporter.astro';
@@ -80,6 +81,15 @@ const versCompte = (numero: string) =>
     }
     {refus && <Panne refus={refus} />}
     {
+      !periode && !refus && (
+        <section class="rh-card bloc">
+          <Vide title="Aucun exercice" icon="i-clock">
+            L’administrateur ouvre d’abord l’exercice de l’université. Les comptes se lisent ensuite ici.
+          </Vide>
+        </section>
+      )
+    }
+    {
       etat && (
         <section class="rh-card bloc" aria-labelledby="etat-titre" data-etat-lu={etat.state}>
           <div class="bloc-tete">
@@ -117,11 +127,13 @@ const versCompte = (numero: string) =>
                       {r.cells.map((valeur, i) => {
                         const { money } = etat!.columns[i];
                         const texte = cellule(valeur, money);
-                        return (
-                          <td class={money ? 'em-cell-num' : undefined}>
-                            {i === 0 && r.account ? <a href={versCompte(r.account)}>{texte}</a> : texte}
-                          </td>
-                        );
+                        if (i === 0 && r.account)
+                          return (
+                            <th scope="row">
+                              <a href={versCompte(r.account)}>{texte}</a>
+                            </th>
+                          );
+                        return <td class={money ? 'em-cell-num' : undefined}>{texte}</td>;
                       })}
                     </tr>
                   ),
@@ -182,7 +194,6 @@ const versCompte = (numero: string) =>
               <a
                 class="em-btn em-btn--secondary"
                 href={`/api/comptabilite/ecritures?${new URLSearchParams({ societe: fichier.company, du: periode!.du, au: periode!.au })}`}
-                download
               >
                 Prendre le fichier texte
               </a>

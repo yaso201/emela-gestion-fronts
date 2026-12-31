@@ -445,6 +445,18 @@ const annule = ({ undone: a }: PaiementFait) =>
             </p>
             <Champ nom="jour" libelle="Jour où il est revenu" sorte="date" />
           </div>
+          <div data-si-refus="PerhapsOnStatementError" hidden>
+            <label class="choix">
+              <input
+                type="checkbox"
+                name="confirme"
+                data-obligatoire
+                data-libelle="cette ligne du relevé est un autre argent"
+                disabled
+              />
+              <span>J’ai vérifié : cette ligne du relevé n’est pas ce paiement.</span>
+            </label>
+          </div>
           <div data-si="revenu-banque">
             <Champ nom="reference" libelle="Référence du retour" aide="Comme la banque l’écrit sur le relevé." />
           </div>

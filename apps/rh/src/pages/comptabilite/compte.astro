@@ -59,6 +59,15 @@ const montant = (n: number) => (n ? francs(n) : '');
     }
     {refus && <Panne refus={refus} />}
     {
+      !periode && !refus && (
+        <section class="rh-card bloc">
+          <Vide title="Aucun exercice" icon="i-clock">
+            L’administrateur ouvre d’abord l’exercice de l’université. Les comptes se lisent ensuite ici.
+          </Vide>
+        </section>
+      )
+    }
+    {
       periode && !compte && (
         <section class="rh-card bloc">
           <Vide title="Quel compte ?" icon="i-search">

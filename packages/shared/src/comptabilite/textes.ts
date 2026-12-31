@@ -70,7 +70,13 @@ export const reglageDe = (
     };
   const [annee, numero] = mois.month.split('-');
   const reglage = REGLAGES[point.code] ?? PAIE;
-  return reglage === PAIE ? { ...PAIE, vers: `${PAIE.vers}?annee=${annee}&mois=${numero}` } : reglage;
+  if (reglage === PAIE) return { ...PAIE, vers: `${PAIE.vers}?annee=${annee}&mois=${numero}` };
+  // Le mois que l'on ferme est souvent d'un autre exercice que celui d'aujourd'hui.
+  if (point.code === 'STATEMENTS_WRONG') {
+    const fin = new Date(Date.UTC(Number(annee), Number(numero), 0)).toISOString().slice(0, 10);
+    return { ...reglage, vers: `${reglage.vers}&du=${mois.month}-01&au=${fin}` };
+  }
+  return reglage;
 };
 
 // ------------------------------------------------------------------ ce que le serveur a fait, ce qu'il a refusé
@@ -130,8 +136,16 @@ export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta
             ? `${francs(rep.matched)} rapprochés. Il reste ${francs(rep.left)} à expliquer sur cette ligne.`
             : `Ligne rapprochée : ${francs(rep.matched)}.`,
       };
-    case 'separer_ligne':
     case 'reprendre_explication':
+      if (rep.pending)
+        return {
+          dit: 'Écriture inverse préparée.',
+          suite: `Le mois de cette explication est fermé : une écriture inverse est prête, au ${dateFr(rep.day)}. De l’argent ressort de nos comptes : une autre personne la valide. ${quiValide(rep.who_can)}`,
+        };
+      return rep.left > 0
+        ? { dit: `La ligne est de nouveau à expliquer : ${francs(rep.left)}.` }
+        : { dit: 'L’explication reste comme elle était.' };
+    case 'separer_ligne':
       return { dit: `La ligne est de nouveau à expliquer : ${francs(rep.left)}.` };
     case 'expliquer_ligne':
       return rep.pending
@@ -141,7 +155,12 @@ export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta
           }
         : { dit: `Ligne expliquée : ${francs(rep.amount)}, au ${dateFr(rep.day)}.` };
     case 'valider_explication':
-      return { dit: `Explication validée : ${francs(rep.amount)}.` };
+      return {
+        dit:
+          rep.left > 0
+            ? `C’est validé. La ligne est de nouveau à expliquer : ${francs(rep.left)}.`
+            : `Explication validée : ${francs(rep.amount)}.`,
+      };
     default:
       return { dit: 'C’est fait.' };
   }
@@ -154,7 +173,7 @@ const REVIENT: Record<string, string> = {
 };
 /** Ce qu'il faut relire avant de recommencer : la page montrait autre chose. */
 const PERIME =
-  /relisez|déjà (annulée?|écrit|fermé|validé)|n’est plus à payer|n'est plus à payer|n’est pas fermé|n'est pas fermé/i;
+  /relisez|(attend|attendait) (une autre personne|plus personne)|déjà (annulée?|écrit|fermé|validé|une explication|son écriture)|d.explication à reprendre|n’est plus à payer|n'est plus à payer|n’est pas fermé|n'est pas fermé/i;
 /** Un refus : la raison du serveur, et ce qu'elle appelle. */
 export function direRefusCompta(e: RefusServeur, geste: string): { error: string; type: string; recharger?: boolean } {
   const { type, raison, status } = e;
