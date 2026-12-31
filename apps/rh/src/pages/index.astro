@@ -2,7 +2,7 @@
 import { getProfiles } from '@emela/shared/session';
 
 // Accueil RH → page d'atterrissage selon le profil RÉEL (chaque profil n'a pas
-// accès au tableau de bord ; ex. paie/finance → /paie, gestion_sm → /parametres).
+// accès au tableau de bord ; ex. paie → /paie, finance → /scolarite, gestion_sm → /parametres).
 const PRIORITY = ['admin', 'dir', 'gest_rh', 'manager', 'paie', 'finance', 'gestion_sm'];
 const HOME: Record<string, string> = {
   admin: '/cockpit',
@@ -10,7 +10,7 @@ const HOME: Record<string, string> = {
   gest_rh: '/cockpit',
   manager: '/cockpit',
   paie: '/paie',
-  finance: '/paie',
+  finance: '/scolarite',
   gestion_sm: '/parametres',
 };
 const profiles = getProfiles();

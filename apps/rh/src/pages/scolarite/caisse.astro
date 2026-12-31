@@ -1,0 +1,371 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { jourCourant } from '../../components/paiement/jour';
+import { francs } from '@emela/shared/rh-data';
+import { heure, jour, lireCaisse, lireCaissesOuvertes, nomMode, nommer, repereCaisse } from '@emela/shared/scolarite';
+import type { Caisse, CaisseOuverte, ModeCaisse, Page } from '@emela/shared/scolarite';
+
+const { searchParams } = Astro.url;
+const jourLu = searchParams.get('jour') ?? '';
+const demande = /^\d{4}-\d{2}-\d{2}$/.test(jourLu) ? jourLu : undefined;
+let caisse: Caisse | null = null;
+let ouvertes: Page<CaisseOuverte> | null = null;
+let refus = '';
+try {
+  // L'une après l'autre : les deux lisent les mêmes reçus sous verrou, et la base en renverrait une.
+  caisse = await lireCaisse(demande, searchParams.get('caissier') ?? undefined);
+  ouvertes = await lireCaissesOuvertes(pageDemandee(Astro.url));
+} catch (e) {
+  refus = direPanne(e, 'caisse');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+const vers = (j: string, caissier?: string) =>
+  `/scolarite/caisse?jour=${j}${caissier ? `&caissier=${encodeURIComponent(caissier)}` : ''}`;
+const aQui = caisse?.is_mine ? 'Ma caisse' : `Caisse de ${caisse?.cashier_name}`;
+/** À compter à l'aveugle : l'attendu se montre une fois la caisse comptée. */
+const aveugle = (m: ModeCaisse) => Boolean(caisse?.is_mine && m.can_count && !m.closing?.is_counted);
+const e30 = caisse?.recent_gaps;
+const ecarts = e30?.count
+  ? `Ses écarts sur ${e30.days} jours : ${e30.count}. Il manquait ${francs(e30.missing)}, et ${francs(e30.extra)} étaient en trop.`
+  : '';
+/** Un versement d'un autre jour annulé, un remboursement : le total du jour peut passer sous zéro. */
+const sortDuJour = (m: ModeCaisse) => m.lines.some((l) => l.amount < 0);
+const etat = (m: ModeCaisse) =>
+  m.closing?.status === 'Clos'
+    ? { variant: 'success', label: 'Close' }
+    : !m.closing?.is_counted
+      ? { variant: 'warning', label: 'À compter' }
+      : m.closing.is_stale
+        ? { variant: 'warning', label: 'À recompter' }
+        : { variant: 'info', label: 'Comptée, à clore' };
+---
+
+<Layout title="Caisse" page="scolarite-caisse">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{caisse ? aQui : 'Caisse'}</h1>
+        {caisse && <p class="sub">{jour(caisse.day)}. Le caissier compte, un collègue clôt.</p>}
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      caisse && (
+        <>
+          <form class="rh-card bloc recherche" method="GET">
+            <div class="em-field">
+              <label class="em-field-label" for="jour">
+                Jour
+              </label>
+              <input
+                class="em-input"
+                type="date"
+                id="jour"
+                name="jour"
+                value={caisse.day}
+                max={jourCourant()}
+                required
+              />
+            </div>
+            {!caisse.is_mine && <input type="hidden" name="caissier" value={caisse.cashier} />}
+            <button class="em-btn em-btn--secondary">Voir ce jour</button>
+            {!caisse.is_mine && !lit && (
+              <a class="em-btn em-btn--ghost" href="/scolarite/caisse">
+                Revenir à ma caisse
+              </a>
+            )}
+          </form>
+
+          {ecarts && (
+            <p class="bloc-note entete" data-ecarts>
+              {ecarts}
+            </p>
+          )}
+          {caisse.modes.length === 0 && (
+            <div class="rh-card entete">
+              <Vide title="Rien n’est passé dans cette caisse" icon="i-wallet">
+                Aucun versement reçu ni annulé ce jour-là : rien à compter.
+              </Vide>
+            </div>
+          )}
+          {caisse.modes.map((m) => (
+            <section class="rh-card bloc" data-mode={m.payment_mode} aria-label={nomMode(m.payment_mode)}>
+              <div class="bloc-tete">
+                <div>
+                  <h2>{nomMode(m.payment_mode)}</h2>
+                  <p>
+                    {m.receipts} reçu{m.receipts > 1 && 's'}
+                  </p>
+                </div>
+                <StatusBadge {...etat(m)} sm>
+                  {etat(m).label}
+                </StatusBadge>
+              </div>
+              {aveugle(m) ? (
+                <p class="bloc-note seul">
+                  Comptez d’abord ce que vous avez. La page vous dira ensuite ce qu’il fallait.
+                </p>
+              ) : (
+                <dl class="sommes">
+                  <div>
+                    <dt>Attendu</dt>
+                    <dd class="num" data-somme="attendu">
+                      {francs(m.expected)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Compté</dt>
+                    <dd class="num" data-somme="compte">
+                      {m.closing?.is_counted ? francs(m.closing.counted_amount) : 'Pas encore'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Écart</dt>
+                    <dd class="num" data-somme="ecart">
+                      {m.closing?.is_counted ? francs(m.closing.difference) : 'Inconnu'}
+                    </dd>
+                  </div>
+                </dl>
+              )}
+              {m.closing?.is_counted === 1 && m.closing.difference !== 0 && (
+                <p class="bloc-note">
+                  {m.closing.difference_reason
+                    ? `Motif de l’écart : « ${m.closing.difference_reason} »`
+                    : 'L’écart n’a pas de motif : la caisse ne peut pas se clore. Au caissier de recompter, puis de l’écrire.'}
+                </p>
+              )}
+              {m.closing?.is_stale && (
+                <p class="bloc-note">Un versement a bougé depuis le compte. À recompter avant de clore.</p>
+              )}
+              {sortDuJour(m) && m.closing?.status !== 'Clos' && (
+                <p class="bloc-note" data-en-moins>
+                  Ce jour-là, de l’argent sort aussi : un versement d’avant annulé, ou une somme rendue. Il se compte en
+                  moins. S’il en sort plus qu’il n’en entre, le compte est négatif : écrivez-le avec un signe moins.
+                </p>
+              )}
+              {m.closing?.status === 'Clos' && m.closing.closed_by && (
+                <p class="bloc-note">Close par {m.closing.closed_by}. Plus rien n’y entre.</p>
+              )}
+              {(m.can_count || m.can_close) && (
+                <div class="actions">
+                  {m.can_count && (
+                    <button
+                      class={`em-btn em-btn--${m.closing?.is_counted ? 'secondary' : 'primary'}`}
+                      data-ouvre="compter"
+                      data-valeurs={json({ mode: m.payment_mode, jour: caisse!.day, caissier: caisse!.cashier })}
+                      data-textes={json({
+                        avant: m.closing?.difference_reason
+                          ? `Motif déjà écrit : « ${m.closing.difference_reason} ». Récrivez-le s’il vaut encore.`
+                          : '',
+                      })}
+                      data-sujet={`${nomMode(m.payment_mode)}, ${jour(caisse!.day)}`}
+                      aria-label={`${m.closing?.is_counted ? 'Recompter' : 'Compter'} : ${nomMode(m.payment_mode)}`}
+                    >
+                      {m.closing?.is_counted ? 'Recompter' : 'Compter'}
+                    </button>
+                  )}
+                  {m.can_close && (
+                    <button
+                      class="em-btn em-btn--primary"
+                      data-ouvre="clore"
+                      data-valeurs={json({
+                        arrete: m.closing!.name,
+                        jour: caisse!.day,
+                        caissier: caisse!.cashier,
+                        lu: repereCaisse(m),
+                      })}
+                      data-textes={json({
+                        attendu: francs(m.expected),
+                        compte: francs(m.closing!.counted_amount),
+                        ecart: francs(m.closing!.difference),
+                        motif: m.closing!.difference_reason ? `Motif : « ${m.closing!.difference_reason} »` : '',
+                      })}
+                      data-traits={/^Mobile Money/.test(m.payment_mode) ? 'operateur' : 'argent'}
+                      data-sujet={`${nomMode(m.payment_mode)}, ${caisse!.cashier_name}, ${jour(caisse!.day)}`}
+                      aria-label={`Clore : ${nomMode(m.payment_mode)}`}
+                    >
+                      Clore
+                    </button>
+                  )}
+                </div>
+              )}
+              {m.close_by_other && !lit && (
+                <p class="bloc-note">Vous l’avez comptée : un collègue la clôt, depuis sa page Caisse.</p>
+              )}
+              <details class="groupe">
+                <summary>Les lignes ({m.lines.length})</summary>
+                <ul class="lignes">
+                  {m.lines.map((l) => (
+                    <li data-ligne={l.name}>
+                      <span class="qui">
+                        <b>
+                          {heure(l.at)} · {nommer(l.student_name, l.student_id)}
+                        </b>
+                        <small>
+                          {[l.receipt_number, l.reference, l.kind].filter(Boolean).join(' · ')}
+                          {l.receipt_amount !== l.amount && ` · écrit sur le reçu : ${francs(l.receipt_amount)}`}
+                        </small>
+                      </span>
+                      {!aveugle(m) && <span class="combien num">{francs(l.amount)}</span>}
+                      <a
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        href={`/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`}
+                        aria-label={`Ouvrir le compte ${l.student_id}`}
+                      >
+                        Compte
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </section>
+          ))}
+
+          {caisse.other_cashiers.length > 0 && (
+            <section class="rh-card bloc" aria-label="Les autres caisses de ce jour">
+              <h2>Les autres caisses de ce jour</h2>
+              <ul class="lignes">
+                {caisse.other_cashiers.map((c) => (
+                  <li data-caissier={c.cashier}>
+                    <span class="qui">
+                      <b>{c.cashier_name}</b>
+                      <small>
+                        {[
+                          c.to_count && `${c.to_count} à compter`,
+                          c.to_close && `${c.to_close} à clore`,
+                          c.closed && `${c.closed} close${c.closed > 1 ? 's' : ''}`,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </small>
+                    </span>
+                    <a
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      href={vers(caisse!.day, c.cashier)}
+                      aria-label={`Voir la caisse de ${c.cashier_name}`}
+                    >
+                      Voir
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )
+    }
+    {
+      ouvertes && ouvertes.count > 0 && (
+        <section class="rh-card bloc" aria-label="Restées ouvertes" data-ouvertes>
+          <h2>Restées ouvertes</h2>
+          <p class="bloc-note seul">
+            Des plus anciennes aux plus récentes. Tant qu’une caisse est ouverte, personne n’en répond.
+          </p>
+          <ul class="lignes">
+            {ouvertes.rows.map((o) => (
+              <li>
+                <span class="qui">
+                  <b>
+                    {jour(o.day)}, {o.cashier_name}
+                  </b>
+                  <small>
+                    {nomMode(o.payment_mode)}, {o.receipts} reçu{o.receipts > 1 && 's'}
+                  </small>
+                </span>
+                <a
+                  class="em-btn em-btn--secondary em-btn--sm"
+                  href={vers(o.day, o.cashier)}
+                  aria-label={`Voir la caisse de ${o.cashier_name}, ${jour(o.day)}, ${nomMode(o.payment_mode)}`}
+                >
+                  Voir
+                </a>
+              </li>
+            ))}
+          </ul>
+          <Pages {...ouvertes} de="caisses" />
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    caisse?.modes.some((m) => m.can_count) && (
+      <Tiroir geste="compter" titre="Compter ma caisse" bouton="Enregistrer le compte" route={ROUTE}>
+        <Champ
+          nom="montant"
+          libelle="Ce que vous comptez, en francs"
+          chiffres={!caisse.modes.some(sortDuJour)}
+          aide="Seulement l’argent de ce jour, sans votre fonds de caisse."
+        />
+        <Champ
+          nom="motif"
+          libelle="Si vous savez déjà qu’il y a un écart, pourquoi"
+          sorte="long"
+          facultatif
+          aide="La page dit l’écart après. Vous pourrez recompter et l’expliquer."
+        />
+        <p class="tiroir-texte" data-dit="avant" />
+      </Tiroir>
+    )
+  }
+  {
+    caisse?.modes.some((m) => m.can_close) && (
+      <Tiroir geste="clore" titre="Clore la caisse d’un collègue" bouton="Clore la caisse" route={ROUTE}>
+        <dl class="chiffres">
+          <div>
+            <dt>Attendu</dt>
+            <dd class="num" data-dit="attendu" />
+          </div>
+          <div>
+            <dt>Compté</dt>
+            <dd class="num" data-dit="compte" />
+          </div>
+          <div>
+            <dt>Écart</dt>
+            <dd class="num" data-dit="ecart" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="motif" />
+        {ecarts && <p class="tiroir-texte">{ecarts}</p>}
+        <p class="tiroir-texte" data-si="argent">
+          Vous avez vu l’argent, et il fait ce compte. Après vous, plus rien n’entre dans cette caisse.
+        </p>
+        <p class="tiroir-texte" data-si="operateur">
+          Vous avez vu chaque transaction sur le téléphone ou le relevé de l’opérateur, et elles font ce compte. Après
+          vous, plus rien n’entre dans cette caisse.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  details.groupe {
+    margin-top: var(--space-4);
+  }
+</style>

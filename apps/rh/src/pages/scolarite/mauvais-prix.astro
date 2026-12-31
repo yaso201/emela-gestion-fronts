@@ -1,0 +1,158 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { BLOQUE, lireMauvaisPrix, nomFrais, nommer } from '@emela/shared/scolarite';
+
+const annee = (Astro.url.searchParams.get('annee') ?? '').trim();
+let liste: Awaited<ReturnType<typeof lireMauvaisPrix>> | null = null;
+let refus = annee ? '' : 'Choisissez d’abord une année, depuis la grille des prix.';
+if (annee)
+  try {
+    liste = await lireMauvaisPrix(annee, pageDemandee(Astro.url));
+  } catch (e) {
+    refus = direPanne(e, 'mauvais-prix');
+  }
+const refaisable = Boolean(liste?.can_rebill && liste.rows.some((f) => !f.blocked));
+---
+
+<Layout title="Frais à un autre prix" page="scolarite-grille">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Frais à un autre prix{annee && `, ${annee}`}</h1>
+        <p class="sub">Facturés avant que la grille change. Rien ne bouge tant que personne ne les refait.</p>
+      </div>
+      <a class="em-btn em-btn--secondary" href={`/scolarite/grille?annee=${encodeURIComponent(annee)}`}>
+        Revenir à la grille
+      </a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      liste && liste.count === 0 && (
+        <div class="rh-card">
+          <Vide title="Chaque frais est au prix de la grille" icon="i-check">
+            Rien à refaire pour cette année.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      liste && liste.count > 0 && (
+        <section class="rh-card bloc" aria-label="Les frais" data-liste>
+          <ul class="lignes">
+            {liste.rows.map((f) => (
+              <li data-frais-prix={f.fee_name}>
+                {liste!.can_rebill && !f.blocked && (
+                  <input
+                    type="checkbox"
+                    data-choisi={f.fee_name}
+                    data-acompte={f.deposit || undefined}
+                    data-prix={String(f.grid_price)}
+                    aria-label={`Choisir : ${nommer(f.student_name, f.student_id)}, ${nomFrais(f.fee_category)}`}
+                  />
+                )}
+                <span class="qui">
+                  <b>{nommer(f.student_name, f.student_id)}</b>
+                  <small>
+                    {f.student_id} · {[f.program, f.academic_level].filter(Boolean).join(', ')} ·{' '}
+                    {nomFrais(f.fee_category)} · {f.fee_name}
+                  </small>
+                  {f.blocked && (
+                    <small>
+                      {BLOQUE[f.blocked]}
+                      {f.grid_error && ` ${f.grid_error}`}
+                    </small>
+                  )}
+                  {f.deposit > 0 && <small>Un acompte de {francs(f.deposit)} y était compté.</small>}
+                </span>
+                <span class="combien num">
+                  {f.billed_price == null ? 'Prix inconnu' : francs(f.billed_price)}
+                  <small>grille : {f.grid_price == null ? 'pas de prix' : francs(f.grid_price)}</small>
+                </span>
+                <a
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  href={`/scolarite/etudiant?matricule=${encodeURIComponent(f.student_id)}`}
+                  aria-label={`Ouvrir le compte ${f.student_id}`}
+                >
+                  Compte
+                </a>
+              </li>
+            ))}
+          </ul>
+          {refaisable && (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-refaire>
+                Refaire les frais choisis
+              </button>
+              <button class="em-btn em-btn--ghost" data-tous>
+                Choisir toute la page
+              </button>
+              {/* Ouvert par le premier bouton, une fois les frais choisis. */}
+              <button hidden data-ouvre="refacturer" data-annee={annee} />
+            </div>
+          )}
+          <Pages {...liste} de="frais" />
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    refaisable && (
+      <Tiroir geste="refacturer" titre="Refaire au prix d’aujourd’hui" bouton="Refaire ces frais" route={ROUTE} defait>
+        <p class="tiroir-texte">
+          La liste montre les blocages les plus courants. S’il en reste un autre, la page le dira frais par frais, et
+          celui-là ne bougera pas.
+        </p>
+        <p class="tiroir-texte">
+          Chaque frais est annulé, puis refait au prix de la grille. Ses remises et ses bourses accordées depuis ne
+          suivent pas : la page les nommera, pour les accorder de nouveau.
+        </p>
+        <div data-si="acompte">
+          <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="le sort de l’acompte">
+            <legend>L’acompte qui y était compté</legend>
+            <label class="choix">
+              <input type="radio" name="acompte" value="1" />
+              <span>
+                <b>Le compter de nouveau</b>
+                <small>Il restera « sans preuve » tant que personne ne l’a pointé.</small>
+              </span>
+            </label>
+            <label class="choix">
+              <input type="radio" name="acompte" value="0" />
+              <span>
+                <b>Ne pas le reprendre</b>
+                <small>L’étudiant devra aussi cette somme.</small>
+              </span>
+            </label>
+          </fieldset>
+        </div>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Écrit sur chaque frais annulé." />
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/refaire';
+</script>
+
+<style>
+  .combien small {
+    display: block;
+    font-weight: 400;
+  }
+  .lignes input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+</style>
