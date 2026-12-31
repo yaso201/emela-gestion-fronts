@@ -15,6 +15,8 @@ export type Compte =
   | 'rh'
   | 'responsable'
   | 'autre'
+  | 'ajuste'
+  | 'ajuste2'
   | 'direction'
   | 'admin'
   | 'paie'

@@ -1,0 +1,62 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import { jour } from '@emela/shared/scolarite';
+import type { FaitSeul } from '@emela/shared/ajustements';
+import { suivre } from './lire';
+
+// Ce que la finance a fait sans la direction : par personne, un total par sorte de geste, puis chaque ligne.
+interface Props {
+  faits: FaitSeul[];
+  jours: number;
+}
+const { faits, jours } = Astro.props;
+const par = <T,>(liste: T[], cle: (x: T) => string): [string, T[]][] => {
+  const groupes = new Map<string, T[]>();
+  for (const x of liste) groupes.set(cle(x), [...(groupes.get(cle(x)) ?? []), x]);
+  return [...groupes];
+};
+const somme = (l: FaitSeul[]) => l.reduce((t, f) => t + f.montant, 0);
+---
+
+<section class="rh-card bloc" aria-labelledby="t-sans-vous" data-bloc="sans-vous">
+  <div class="bloc-tete">
+    <div>
+      <h2 id="t-sans-vous">Fait sans vous, depuis {jours} jours</h2>
+      <p>
+        Sans votre accord : sous le seuil, ou parce que la règle n’en demande pas. Ce qu’une personne de la direction a
+        approuvé n’y est pas. Chaque somme est le total des lignes ci-dessous.
+      </p>
+    </div>
+  </div>
+  {faits.length === 0 && <p class="bloc-note">Rien.</p>}
+  <ul class="lignes">
+    {
+      par(faits, (f) => f.qui).map(([qui, siens]) => (
+        <li class="demande" data-personne={qui}>
+          <span class="qui">
+            <b>{qui}</b>
+            <ul class="faits">
+              {par(siens, (f) => f.quoi).map(([quoi, l]) => (
+                <li data-sorte={quoi}>
+                  {quoi} : <span class="num">{francs(somme(l))}</span>, en {l.length} fois
+                </li>
+              ))}
+            </ul>
+            <details>
+              <summary>Voir chaque geste</summary>
+              <ul class="faits">
+                {siens.map((f) => (
+                  <li>
+                    {suivre(jour(f.jour), f.quoi, francs(f.montant), f.etudiant, f.second && `avec ${f.second}`)}
+                    {f.motif && ` : « ${f.motif} »`}
+                    {f.precision && <span data-precision> ({f.precision})</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+</section>

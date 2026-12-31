@@ -1,0 +1,27 @@
+/* Réduire, arrêter, rendre. Les blocs et les lignes viennent de la paie, du paiement et de la scolarité. */
+.demande .faits {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.demande .faits li {
+  padding: 2px 0;
+}
+.demande .faits .dehors {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.demande .pourquoi {
+  flex: 1 1 100%;
+}
+.lien-suite {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.demande small a,
+.demande .faits a {
+  text-decoration: underline;
+}

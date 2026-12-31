@@ -1,0 +1,375 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/ajustements/ajustements.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import AnnulerRendu from '../../components/ajustements/AnnulerRendu.astro';
+import ParMatricule from '../../components/ajustements/ParMatricule.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { ilYaJours, matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
+import { jourCourant } from '../../components/paiement/jour';
+import { francs } from '@emela/shared/rh-data';
+import {
+  chezQui,
+  especes,
+  ilYA,
+  joursDepuis,
+  lireMoi,
+  lirePayes,
+  lireRemboursements,
+  parMode,
+  pourquoiPasAutoriser,
+  pourquoiPasPayer,
+  pourquoiPasRecevoir,
+} from '@emela/shared/ajustements';
+import type { ARendre, Moi, Paye, Remboursement } from '@emela/shared/ajustements';
+import { jour, MODE, nommer } from '@emela/shared/scolarite';
+
+const DEPUIS = 90;
+/** Au-delà, une demande jamais payée est souvent une demande payée, et jamais notée. */
+const VIEILLE = 7;
+const matricule = matriculeDemande(Astro.url);
+const aujourdhui = jourCourant();
+let moi: Moi | null = null;
+let aRendre: ARendre[] = [];
+let demandes: Remboursement[] = [];
+let retours: Remboursement[] = [];
+let payes: Paye[] = [];
+let refus = '';
+try {
+  const [m, r, p] = await Promise.all([
+    lireMoi(),
+    lireRemboursements(),
+    lirePayes(matricule ? { matricule } : { depuis: ilYaJours(aujourdhui, DEPUIS) }),
+  ]);
+  const sien = (x: { student_id: string | null }) => !matricule || x.student_id === matricule;
+  moi = m;
+  aRendre = r.to_request.filter(sien);
+  demandes = r.refunds.filter(sien);
+  retours = r.returns.filter(sien);
+  payes = p.filter((x) => !x.return_authorized_by);
+} catch (e) {
+  refus = direPanne(e, 'rembourser');
+}
+const aPayer = demandes.filter((r) => r.status === 'Approved');
+const enAttente = demandes.filter((r) => r.status === 'Pending Approval');
+const json = JSON.stringify;
+const qui = (r: { student_name?: string | null; student_id: string | null }) =>
+  nommer(r.student_name ?? null, r.student_id);
+const sujet = (r: Remboursement) => `${francs(r.refund_amount)} ${parMode(r.payment_mode)}, à ${qui(r)}`;
+const dOu = (r: Remboursement) => (especes(r.payment_mode) ? 'De votre caisse' : 'Par la banque');
+const vieille = (r: Remboursement) => joursDepuis(r.created_at, aujourdhui) > VIEILLE;
+const MODES = Object.entries(MODE).filter(([cle]) => cle !== 'Acompte');
+---
+
+<Layout title="Rembourser" page="scolarite-rembourser">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Rembourser un étudiant</h1>
+        <p class="sub">Une personne demande, une autre remet l’argent. L’écran le note : il n’envoie rien.</p>
+      </div>
+      {
+        matricule && (
+          <a class="em-btn em-btn--secondary" href="/scolarite/rembourser">
+            Tous les remboursements
+          </a>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      moi && (
+        <>
+          <section class="rh-card bloc" aria-labelledby="t-payer" data-bloc="a-payer">
+            <div class="bloc-tete">
+              <h2 id="t-payer">À payer</h2>
+            </div>
+            {aPayer.length === 0 && <p class="bloc-note">Aucun remboursement approuvé n’attend d’être payé.</p>}
+            <ul class="lignes">
+              {aPayer.map((r) => {
+                const pourquoi = pourquoiPasPayer(moi!, r);
+                return (
+                  <li class="demande" data-remboursement={r.name}>
+                    <span class="qui">
+                      <b>{qui(r)}</b>
+                      <small>
+                        {r.student_id}, {r.name}
+                      </small>
+                      <ul class="faits">
+                        <li>
+                          {MODE[r.payment_mode]?.nom ?? r.payment_mode}
+                          {especes(r.payment_mode) && ', de la caisse de qui paie'}
+                        </li>
+                        <li data-depuis>
+                          Demandé {ilYA(joursDepuis(r.created_at, aujourdhui))}, le {jour(r.created_at)}, par{' '}
+                          {r.created_by_user}
+                        </li>
+                        {vieille(r) && <li class="dehors">Déjà remis, et jamais noté ? Demandez-le avant de payer.</li>}
+                      </ul>
+                    </span>
+                    <span class="combien num">{francs(r.refund_amount)}</span>
+                    <span class="etat">
+                      {!pourquoi && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="payer_rendu"
+                          data-valeurs={json({ remboursement: r.name })}
+                          data-sujet={sujet(r)}
+                          data-textes={json({ dou: `${dOu(r)}, à ${qui(r)} : ${francs(r.refund_amount)}.` })}
+                          data-traits={especes(r.payment_mode) ? 'especes' : 'banque'}
+                          aria-label={`Payer : ${sujet(r)}`}
+                        >
+                          Payer
+                        </button>
+                      )}
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="annuler_rendu"
+                        data-valeurs={json({ remboursement: r.name })}
+                        data-sujet={sujet(r)}
+                        aria-label={`Annuler la demande : ${sujet(r)}`}
+                      >
+                        Annuler la demande
+                      </button>
+                    </span>
+                    {pourquoi && <small class="pourquoi">{pourquoi}</small>}
+                  </li>
+                );
+              })}
+            </ul>
+            {enAttente.length > 0 && (
+              <p class="bloc-note">
+                {enAttente.length === 1 ? 'Une demande attend' : `${enAttente.length} demandes attendent`} encore la
+                direction : <a href="/scolarite/a-approuver">À approuver</a>.
+              </p>
+            )}
+          </section>
+
+          {retours.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="t-retours" data-bloc="retours">
+              <div class="bloc-tete">
+                <div>
+                  <h2 id="t-retours">Payés par erreur : l’argent est dehors</h2>
+                  <p>Le retour est autorisé. Tant que l’argent n’est pas revenu, il reste compté comme sorti.</p>
+                </div>
+              </div>
+              <ul class="lignes">
+                {retours.map((r) => {
+                  const pourquoi = pourquoiPasRecevoir(moi!, r);
+                  return (
+                    <li class="demande" data-remboursement={r.name}>
+                      <span class="qui">
+                        <b>{qui(r)}</b>
+                        <small>
+                          {r.student_id}, {r.name}
+                        </small>
+                        <ul class="faits">
+                          <li class="dehors">L’argent est chez {chezQui(r)}</li>
+                          <li>
+                            Retour autorisé le {jour(r.return_authorized_on)}, par {r.return_authorized_by}
+                          </li>
+                        </ul>
+                      </span>
+                      <span class="combien num">{francs(r.refund_amount)}</span>
+                      {!pourquoi && (
+                        <span class="etat">
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="recevoir_retour"
+                            data-valeurs={json({ remboursement: r.name })}
+                            data-sujet={sujet(r)}
+                            data-traits={especes(r.payment_mode) ? 'especes' : 'banque'}
+                            aria-label={`L’argent est revenu : ${sujet(r)}`}
+                          >
+                            L’argent est revenu
+                          </button>
+                        </span>
+                      )}
+                      {pourquoi && <small class="pourquoi">{pourquoi}</small>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="t-rendre" data-bloc="a-rendre">
+            <div class="bloc-tete">
+              <div>
+                <h2 id="t-rendre">À rendre, pas encore demandé</h2>
+                <p>L’argent en trop des étudiants partis ou diplômés. Les autres le gardent à leur compte.</p>
+              </div>
+            </div>
+            {aRendre.length === 0 && <p class="bloc-note">Personne n’attend.</p>}
+            <ul class="lignes">
+              {aRendre.map((a) => (
+                <li class="demande" data-avoir={a.name}>
+                  <span class="qui">
+                    <b>{qui(a)}</b>
+                    <small>
+                      {a.student_id}, avoir {a.name}
+                    </small>
+                    <ul class="faits">
+                      <li>Depuis le {jour(a.creation)}</li>
+                    </ul>
+                  </span>
+                  <span class="combien num">{francs(a.free)}</span>
+                  {moi!.finance && (
+                    <span class="etat">
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="demander_rendu"
+                        data-valeurs={json({ avoir: a.name, vu: String(a.free) })}
+                        data-remplis={json({ montant: String(a.free) })}
+                        data-sujet={`${qui(a)} : ${francs(a.free)} à rendre`}
+                        aria-label={`Demander le remboursement : ${qui(a)}, ${francs(a.free)}`}
+                      >
+                        Demander
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="rh-card bloc" aria-labelledby="t-payes" data-bloc="payes">
+            <div class="bloc-tete">
+              <div>
+                <h2 id="t-payes">Payés</h2>
+                <p>
+                  {matricule
+                    ? 'Tous ceux de cet étudiant.'
+                    : `Depuis ${DEPUIS} jours. Un plus ancien : écrivez son matricule ci-dessous.`}
+                </p>
+              </div>
+            </div>
+            {payes.length === 0 && <p class="bloc-note">Aucun.</p>}
+            <ul class="lignes">
+              {payes.map((r) => {
+                const pourquoi = pourquoiPasAutoriser(moi!, r);
+                return (
+                  <li class="demande" data-remboursement={r.name}>
+                    <span class="qui">
+                      <b>{qui(r)}</b>
+                      <small>
+                        {r.student_id}, {r.name}
+                      </small>
+                      <ul class="faits">
+                        <li>
+                          {MODE[r.payment_mode]?.nom ?? r.payment_mode}, le{' '}
+                          {suivre(jour(r.paid_at), r.paid_by && `par ${r.paid_by}`)}
+                        </li>
+                        <li class={r.refund_reference ? undefined : 'dehors'} data-recu-signe>
+                          {r.refund_reference ? `Reçu ou référence : ${r.refund_reference}` : 'Sans reçu'}
+                        </li>
+                      </ul>
+                    </span>
+                    <span class="combien num">{francs(r.refund_amount)}</span>
+                    {!pourquoi && (
+                      <span class="etat">
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="autoriser_retour"
+                          data-valeurs={json({ remboursement: r.name })}
+                          data-sujet={sujet(r)}
+                          data-textes={json({ chez: `L’argent est chez ${chezQui(r)}.` })}
+                          aria-label={`Payé par erreur : ${sujet(r)}`}
+                        >
+                          Payé par erreur
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {payes.length > 0 && !moi.direction && (
+              <p class="bloc-note">Payé par erreur ? La direction autorise d’abord le retour de l’argent.</p>
+            )}
+          </section>
+          <ParMatricule matricule={matricule} />
+        </>
+      )
+    }
+  </main>
+
+  <Tiroir geste="demander_rendu" titre="Demander ce remboursement" bouton="Demander" route={ROUTE}>
+    <Cle compte={moi?.compte} />
+    <p class="tiroir-texte">Une autre personne le paiera. Ne remettez rien vous-même.</p>
+    <Champ
+      nom="montant"
+      libelle="Montant à rendre"
+      chiffres
+      aide="En francs entiers. Moins que l’avoir, si vous rendez en plusieurs fois."
+    />
+    <div class="em-field">
+      <label class="em-field-label" for="r-mode">Comment</label>
+      <select class="em-select" id="r-mode" name="mode" data-libelle="Comment" data-obligatoire>
+        <option value="">Choisir…</option>
+        {MODES.map(([cle, m]) => <option value={cle}>{m.nom}</option>)}
+      </select>
+    </div>
+    <p class="tiroir-texte">
+      Au-dessus du seuil, la direction approuve d’abord. Ce qu’il a déjà reçu, et ce que vous avez déjà demandé, compte
+      aussi.
+    </p>
+  </Tiroir>
+  <Tiroir
+    geste="payer_rendu"
+    titre="Payer ce remboursement"
+    sous="Notez d’abord. Remettez l’argent ensuite, quand l’écran dit que c’est noté."
+    bouton="Noter payé"
+    route={ROUTE}
+  >
+    <p class="recap" data-dit="dou"></p>
+    <p class="tiroir-texte" data-si="especes">
+      La somme sort de votre caisse d’aujourd’hui, et se comptera ce soir. Faites signer un reçu.
+    </p>
+    <p class="tiroir-texte">
+      <b>Déjà remis à l’étudiant ?</b> Notez-le ici, sans rien lui remettre de plus. <span data-si="especes"
+        >Un collègue l’a remis ? Rendez-lui cette somme de votre caisse.</span
+      >
+    </p>
+    <Champ
+      nom="reference"
+      libelle="Numéro du reçu, du chèque ou du virement"
+      aide="En espèces : le numéro du reçu que l’étudiant signe."
+    />
+  </Tiroir>
+  <AnnulerRendu />
+  <Tiroir
+    geste="autoriser_retour"
+    titre="Payé par erreur ?"
+    sous="Premier temps : vous autorisez le retour. L’argent, lui, est encore dehors."
+    bouton="Autoriser le retour"
+    defait
+    route={ROUTE}
+  >
+    <p class="tiroir-texte"><b data-dit="chez"></b></p>
+    <p class="tiroir-texte">
+      Second temps : une personne de la finance le reprend, et le note ici avec une preuve. D’ici là, il reste compté
+      comme sorti.
+    </p>
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+  </Tiroir>
+  <Tiroir
+    geste="recevoir_retour"
+    titre="L’argent est revenu ?"
+    sous="Second temps. Ne le notez que si l’argent est là."
+    bouton="Noter le retour"
+    route={ROUTE}
+  >
+    <p class="tiroir-texte" data-si="especes">
+      <b>Vous avez les billets en main.</b> Ils entrent dans votre caisse d’aujourd’hui.
+    </p>
+    <p class="tiroir-texte" data-si="banque"><b>Vous le voyez sur le relevé.</b> Une promesse ne suffit pas.</p>
+    <Champ nom="preuve" libelle="Preuve du retour" aide="Le numéro du reçu signé, ou la ligne du relevé." />
+  </Tiroir>
+</Layout>

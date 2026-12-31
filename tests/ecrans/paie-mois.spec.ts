@@ -45,7 +45,7 @@ const formes = (n: number) => {
   return new RegExp(entier.replace(/\B(?=(\d{3})+$)/g, '[\\s.,\\u00a0\\u202f]?'));
 };
 
-test('[P06 P07 P10 P11 P14] un mois entier, quatre comptes, sans le bureau', async ({ browser }) => {
+test('[P06 P07 P10 P11 P14 P15] un mois entier, quatre comptes, sans le bureau', async ({ browser }) => {
   test.setTimeout(120_000);
   await libererMois(FEVRIER);
 

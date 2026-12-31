@@ -1,0 +1,181 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/ajustements/ajustements.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/ajustements/Tiroir.astro';
+import Cle from '../../components/ajustements/Cle.astro';
+import Defaire from '../../components/ajustements/Defaire.astro';
+import BoutonDefaire from '../../components/ajustements/BoutonDefaire.astro';
+import ParMatricule from '../../components/ajustements/ParMatricule.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne } from '../../components/scolarite/lire';
+import { matriculeDemande, ROUTE, suivre } from '../../components/ajustements/lire';
+import { francs } from '@emela/shared/rh-data';
+import { lireCompteAjuste, lireDemandes, lireMoi, vuDuFrais } from '@emela/shared/ajustements';
+import type { CompteAjuste, Demande, FraisAjuste, Moi } from '@emela/shared/ajustements';
+import { jour, nomFrais, nommer } from '@emela/shared/scolarite';
+
+const matricule = matriculeDemande(Astro.url);
+let moi: Moi | null = null;
+let compte: CompteAjuste | null = null;
+let usages: Demande[] = [];
+let refus = '';
+try {
+  if (matricule) {
+    const [m, c, d] = await Promise.all([
+      lireMoi(),
+      lireCompteAjuste(matricule),
+      lireDemandes({ matricule, statut: 'Appliqué' }),
+    ]);
+    moi = m;
+    compte = c;
+    usages = d.filter((x) => x.kind === "Usage d'un avoir");
+  }
+} catch (e) {
+  refus = direPanne(e, 'avoirs');
+}
+const json = JSON.stringify;
+const qui = nommer(compte?.student_name ?? null, matricule);
+const nom = (f: FraisAjuste) => `${nomFrais(f.fee_category)} ${f.academic_year}`;
+const nomDuFrais = (cle: string) => {
+  const f = compte?.fees.find((x) => x.name === cle);
+  return f ? nom(f) : cle;
+};
+const avoirs = (compte?.fees ?? []).flatMap((f) =>
+  f.credit_notes.filter((a) => a.available > 0).map((a) => ({ a, f })),
+);
+const payables = (source: FraisAjuste) =>
+  (compte?.fees ?? []).filter(
+    (f) => f.name !== source.name && f.outstanding_amount > 0 && !['ANN', 'SOL'].includes(f.financial_status),
+  );
+---
+
+<Layout title="Avoirs" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Avoirs</h1>
+        <p class="sub">
+          {compte ? `${qui} · ${matricule}` : 'L’argent en trop d’un étudiant paie un autre de ses frais.'}
+        </p>
+      </div>
+      {
+        compte && (
+          <a class="em-btn em-btn--secondary" href={`/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`}>
+            Son compte
+          </a>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {!refus && !matricule && <ParMatricule />}
+    {
+      compte && avoirs.length === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun avoir à utiliser" icon="i-wallet">
+            Vérifiez le matricule. Un avoir naît quand l’étudiant a payé plus que son dû.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      compte && moi && avoirs.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-avoirs">
+          <div class="bloc-tete">
+            <div>
+              <h2 id="t-avoirs">Ce qu’il peut utiliser</h2>
+              <p>L’argent change de frais : ni caisse, ni reçu.</p>
+            </div>
+          </div>
+          <ul class="lignes">
+            {avoirs.map(({ a, f }) => (
+              <li class="demande" data-avoir={a.name}>
+                <span class="qui">
+                  <b>{a.name}</b>
+                  <ul class="faits">
+                    <li>Né de : {nom(f)}</li>
+                    {a.credit_type === 'refund' && (
+                      <li class="dehors">
+                        À rendre à l’étudiant : voyez{' '}
+                        <a href={`/scolarite/rembourser?matricule=${encodeURIComponent(matricule)}`}>Rembourser</a>
+                      </li>
+                    )}
+                    {payables(f).length === 0 && <li>Aucun autre frais n’est à payer.</li>}
+                  </ul>
+                </span>
+                <span class="combien num">{francs(a.available)}</span>
+                {moi!.finance && payables(f).length > 0 && (
+                  <span class="etat">
+                    {payables(f).map((cible) => (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="utiliser"
+                        data-valeurs={json({ avoir: a.name, frais: cible.name, matricule, vu: vuDuFrais(cible) })}
+                        data-sujet={`${qui} : payer ${nom(cible)}`}
+                        data-textes={json({
+                          avoir: `Il reste ${francs(a.available)} sur l’avoir ${a.name}.`,
+                          frais: `Il reste ${francs(cible.outstanding_amount)} à payer pour ${nom(cible)}.`,
+                        })}
+                        aria-label={`Payer ${nom(cible)}, avec l’avoir ${a.name}`}
+                      >
+                        Payer {nom(cible)}
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      compte && moi && usages.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-usages">
+          <div class="bloc-tete">
+            <h2 id="t-usages">Déjà utilisés</h2>
+          </div>
+          <ul class="lignes">
+            {usages.map((u) => (
+              <li class="demande" data-ajustement={u.name}>
+                <span class="qui">
+                  <b>{nomDuFrais(u.student_fee)}</b>
+                  <ul class="faits">
+                    <li>
+                      {suivre(
+                        `Avoir ${u.credit_note}`,
+                        `le ${jour(u.applied_on)}`,
+                        u.requested_by && `par ${u.requested_by}`,
+                      )}
+                    </li>
+                    <li>« {u.reason} »</li>
+                  </ul>
+                </span>
+                <span class="combien num">{francs(u.amount)}</span>
+                {moi!.finance && (
+                  <span class="etat">
+                    <BoutonDefaire geste={u} qui={qui} />
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  <Tiroir geste="utiliser" titre="Payer avec cet avoir" bouton="Utiliser l’avoir" route={ROUTE}>
+    <Cle compte={moi?.compte} />
+    <p class="tiroir-texte" data-dit="avoir"></p>
+    <p class="tiroir-texte" data-dit="frais"></p>
+    <Champ nom="montant" libelle="Montant à utiliser" chiffres aide="En francs entiers." />
+    <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Par exemple : à la demande de l’étudiant." />
+    <p class="tiroir-texte">
+      Rien n’entre en caisse, et il n’y a pas de reçu. Ne prenez pas d’argent pour cette somme.
+    </p>
+  </Tiroir>
+  <Defaire />
+</Layout>
