@@ -152,6 +152,11 @@ function ouvrir(bouton: HTMLButtonElement): void {
   sujet.hidden = !sujet.textContent;
   (window.RhDrawer ?? window.HrDrawer).open(tiroir.id);
   tiroir.dispatchEvent(new CustomEvent('ouvert'));
+  // La coquille met le curseur sur la croix de fermeture, 60 ms après : le premier champ à remplir le reprend.
+  setTimeout(() => {
+    const premier = champs(tiroir).find((c) => c.checkVisibility() && !c.disabled && !('readOnly' in c && c.readOnly));
+    premier?.focus();
+  }, 80);
 }
 
 /** Les champs nommés de la zone, ou `null` après avoir dit celui qui manque. */

@@ -547,6 +547,7 @@ test('le guichet au clavier, et le téléphone', async ({ browser }) => {
     .getByRole('button', { name: /^Encaisser/ })
     .focus();
   await page.keyboard.press('Enter');
+  await page.waitForTimeout(150); // le curseur se pose après l’ouverture, et n’en bouge plus
   await expect(page.locator('#v-montant')).toBeFocused();
   await page.keyboard.type('12000');
   await page.keyboard.press('Tab');

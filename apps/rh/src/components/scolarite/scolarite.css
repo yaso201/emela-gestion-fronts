@@ -86,3 +86,14 @@
     align-items: baseline;
   }
 }
+/* En tête d'une carte, une liste n'a rien au-dessus d'elle à séparer. */
+.bloc > .lignes:first-child > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+/* Un lien dans une phrase se voit sans la couleur. */
+.em-empty-desc a,
+.bloc-note a,
+.recit p a {
+  text-decoration: underline;
+}

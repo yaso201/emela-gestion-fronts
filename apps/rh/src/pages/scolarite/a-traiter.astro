@@ -104,7 +104,7 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                           data-valeurs={json({ paiement: t.name })}
                           data-remplis={json({ matricule: t.student_id ?? '' })}
                           data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
-                          aria-label={`Rattacher le paiement : ${qui(t)}`}
+                          aria-label={`Rattacher à un étudiant : ${qui(t)}`}
                         >
                           Rattacher à un étudiant
                         </button>
@@ -126,7 +126,7 @@ const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_ac
                           data-ouvre="pointer"
                           data-valeurs={json({ versement: t.name })}
                           data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
-                          aria-label={`Pointer l’acompte : ${qui(t)}`}
+                          aria-label={`Je l’ai retrouvé : ${qui(t)}`}
                         >
                           Je l’ai retrouvé
                         </button>

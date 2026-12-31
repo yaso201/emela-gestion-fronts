@@ -73,8 +73,8 @@ try {
             ) : (
               <>
                 <p class="bloc-note seul" data-total>
-                  <b class="num">{francs(retards.late_total)}</b> en retard, pour {retards.students} étudiant
-                  {retards.students > 1 && 's'}.
+                  <b class="num">{francs(retards.late_total)}</b> en retard, pour{' '}
+                  {`${retards.students} étudiant${retards.students > 1 ? 's' : ''}.`}
                 </p>
                 <ul class="lignes">
                   {retards.rows.map((r) => (

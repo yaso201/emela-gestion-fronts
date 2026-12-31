@@ -85,11 +85,15 @@ const recus = comptes.flatMap((f) => f.payments);
     }
     {
       closes.length > 0 && vivants.some((f) => f.can_pay) && (
-        <p class="bloc-note entete" data-closes>
-          <b>Votre caisse du jour est close : {closes.map((m) => nomMode(m).toLowerCase()).join(', ')}.</b> N’en
-          acceptez plus aujourd’hui : vous ne pourriez pas faire le reçu. Un collègue dont la caisse est ouverte le
-          peut.
-        </p>
+        <div class="em-alert em-alert--warning entete" data-closes>
+          <div class="em-alert-body">
+            <span class="em-alert-text">
+              <b>Votre caisse du jour est close : {closes.map((m) => nomMode(m).toLowerCase()).join(', ')}.</b> N’en
+              acceptez plus aujourd’hui : vous ne pourriez pas faire le reçu. Un collègue dont la caisse est ouverte le
+              peut.
+            </span>
+          </div>
+        </div>
       )
     }
     {

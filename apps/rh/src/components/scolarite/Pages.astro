@@ -23,9 +23,7 @@ const vers = (n: number): string => {
           Page précédente
         </a>
       )}
-      <span>
-        Page {page} sur {pages}, {count} {de}
-      </span>
+      <span>{`Page ${page} sur ${pages}, ${count} ${de}`}</span>
       {page < pages && (
         <a class="em-btn em-btn--secondary em-btn--sm" href={vers(page + 1)}>
           Page suivante

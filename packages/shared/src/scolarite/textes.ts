@@ -60,7 +60,7 @@ export function etatVersement(v: Versement): Etat {
   if (v.payment_status === 'Cancelled') return { variant: 'neutral', label: v.is_unpaid ? 'Revenu impayé' : 'Annulé' };
   if (v.proof_status === 'Déclaré, sans preuve') return { variant: 'warning', label: 'Sans preuve' };
   if (v.accounting_status === 'En échec') return { variant: 'warning', label: 'Pas en comptabilité' };
-  return { variant: 'success', label: 'Reçu' };
+  return { variant: 'success', label: 'Encaissé' };
 }
 
 export const jour = (iso?: string | null): string =>
