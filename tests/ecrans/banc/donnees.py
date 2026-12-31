@@ -404,6 +404,14 @@ frappe.db.delete("Service Fait", {"name": ["in", etats]})
 frappe.db.delete("Beneficiaire Externe", {"name": ["in", personnes]})
 frappe.db.delete("Employee", {"first_name": ["like", "Rf-g Vac%"]})
 frappe.db.delete("Payroll Transfer Order")
+# Ce que les parcours ont payé à la CNSS et aux impôts : une quittance jointe ne se défait plus, et le mois resterait soldé.
+for paye in frappe.get_all("Paiement Organisme", ["name", "journal_entry", "reversal_entry"]):
+    for ecriture in filter(None, (paye.journal_entry, paye.reversal_entry)):
+        frappe.db.delete("GL Entry", {"voucher_no": ecriture})
+        frappe.db.delete("Journal Entry Account", {"parent": ecriture})
+        frappe.db.delete("Journal Entry", {"name": ecriture})
+    frappe.db.delete("File", {"attached_to_doctype": "Paiement Organisme", "attached_to_name": paye.name})
+    frappe.db.delete("Paiement Organisme", {"name": paye.name})
 
 # Un seul rôle chacun : un profil de l'écran en couvre plusieurs, et le serveur n'admet pas les mêmes partout.
 compte("rolepayment", "Payment User", "Payment User")

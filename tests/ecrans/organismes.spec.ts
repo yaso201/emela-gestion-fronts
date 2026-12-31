@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, debutDe, ouvrir, PDF, RH } from './outils';
 
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 10_000 });
@@ -97,9 +97,9 @@ test('[P26] l’ITS et la VPS du mois : préparés, validés par un autre, rejet
   await envoyer(agent, 'joindre_quittance');
   expect(await obligation()).toMatchObject({ state: 'SETTLED', due: 0, paid: attendu });
   await expect(agent.locator(LIGNE)).toHaveCount(0);
+  await agent.locator('[data-finies] summary').click(); // soldé, il se replie
   const lien = agent.getByRole('link', { name: 'Lire la quittance Q-FICTIVE-10' });
-  const lue = await agent.request.get(RH + (await lien.getAttribute('href')));
-  expect((await lue.body()).subarray(0, 5).toString()).toBe('%PDF-');
+  expect(await debutDe(agent, lien)).toBe('%PDF-');
 });
 
 test('la paie lit ce qui est dû sans pouvoir payer, et le serveur refuse le geste forcé', async ({ browser }) => {

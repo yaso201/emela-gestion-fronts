@@ -8,6 +8,7 @@ const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/ap
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
 // Gate par page : profils autorisés à charger chaque route (miroir du nav RhLayout).
 // Empêche l'URL-hacking ET les 500 du back ; les /api/* restent gardées par le back.
@@ -74,7 +75,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
   // La finance y paie la CNSS et les impôts ; le serveur ne lui rend aucun état nominatif.
-  '/declarations': ['paie', 'gest_rh', 'finance', 'dir', 'admin'],
+  '/declarations': DECLARATIONS,
   // Factures externes (DEC-38) : sans `paie` — Payroll User n'a pas de DocPerm
   // read sur Facture Externe (la page serait vide) ; l'enforcement reste back.
   '/factures-externes': ['gest_rh', 'dir', 'admin'],
@@ -133,6 +134,11 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
+  // Les états, et ce qui se paie aux organismes : le serveur tranche, geste par geste.
+  '/api/declarations/generate': DECLARATIONS,
+  '/api/declarations/download': DECLARATIONS,
+  '/api/declarations/geste': DECLARATIONS,
+  '/api/declarations/fichier': DECLARATIONS,
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
@@ -161,6 +167,7 @@ const API_FERMEES = [
   '/api/vacataires/',
   '/api/factures/',
   '/api/scolarite/',
+  '/api/declarations/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',

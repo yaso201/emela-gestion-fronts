@@ -2,7 +2,7 @@
    Deux personnes pour chaque geste ; chaque somme se relit au serveur. Données : banc/donnees.py. Les parcours se suivent. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { attendreRefus, Base, CAISSE, choisirCaisse, ouvrir, PDF, RH } from './outils';
+import { attendreRefus, Base, CAISSE, choisirCaisse, debutDe, ouvrir, PDF, RH } from './outils';
 
 test.describe.configure({ mode: 'serial' });
 test.use({ actionTimeout: 10_000 });
@@ -80,8 +80,7 @@ test('[L5b] la boîte : rechargée d’une caisse, une dépense et son reçu, co
   await envoyer(un, 'depenser_boite');
   expect((await boite()).balance).toBe(50_000);
   await autre.goto(RH + PAGE);
-  const lien = await autre.getByRole('link', { name: /^Lire le reçu : .*Ampoules/ }).getAttribute('href');
-  expect((await (await autre.request.get(RH + lien)).body()).subarray(0, 5).toString()).toBe('%PDF-');
+  expect(await debutDe(autre, autre.getByRole('link', { name: /^Lire le reçu : .*Ampoules/ }))).toBe('%PDF-');
   await valider(autre, /^Valider : .*Ampoules/);
   expect((await boite()).balance).toBe(42_500);
 

@@ -58,6 +58,12 @@ export const aller = (page: Page, vers = page.url()): Promise<void> =>
   expect(async () => {
     await page.goto(vers);
   }).toPass({ timeout: 20_000 });
+/** Les premières lettres d'un fichier lu par la page elle-même, avec sa session. */
+export const debutDe = async (page: Page, lien: Locator, lettres = 5): Promise<string> =>
+  page.evaluate(async ({ href, n }) => (await (await fetch(href)).text()).slice(0, n), {
+    href: (await lien.getAttribute('href'))!,
+    n: lettres,
+  });
 export const adresse = (compte: Compte): string => `rf-g-${compte}@exemple.test`;
 export const motDePasse = (compte: Compte): string => {
   if (!secrets[compte]) throw new Error(`Aucun mot de passe pour le compte « ${compte} »`);
