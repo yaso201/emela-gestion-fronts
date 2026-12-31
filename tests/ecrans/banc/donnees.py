@@ -460,6 +460,115 @@ creer(
 )  # fmt: skip
 frappe.db.set_value("Beneficiaire Externe", {"nom_complet": "Rf-g Vac Ancien"}, "ifu", None)
 
+# --- La scolarité (scolarite.spec.ts) : des étudiants FICTIFS, matricule « ETU-RFG-… », et des prix d'essai. Tout ce que le
+#     passage d'avant a laissé s'en va, écritures comprises : un parcours part d'un compte neuf et d'une caisse vide. ---
+from university_finance.api.admission_payment_receiver import receive_payment_notification  # noqa: E402
+from university_finance.api.cash_desk import record_payment  # noqa: E402
+from university_finance.api.student_fees import create_student_fee  # noqa: E402
+from university_finance.tasks.overdue import calculate_and_sync_overdue  # noqa: E402
+
+compte("compta2", "Comptable Deux", "Accounts User")
+ANNEE, PROGRAMMES = "2026-2027", {"RFG": "Rf-g Licence d’essai", "RFH": "Rf-g Licence sans prix"}
+frais = frappe.get_all("Student Fee", {"student_id": ["like", "ETU-RFG-%"]}, pluck="name")
+versements = frappe.get_all("Student Fee Payment", {"student_fee": ["in", frais]}, pluck="name")
+avoirs = frappe.get_all("Fee Credit Note", {"student_fee": ["in", frais]}, pluck="name")
+admis = frappe.get_all("Applicant Fee", {"applicant_id": ["like", "APP-RFG-%"]}, pluck="name")
+paiements = frappe.get_all("Applicant Fee Payment", {"applicant_fee": ["in", admis]}, pluck="name")
+for source in (*versements, *avoirs, *paiements):
+    for ecriture in frappe.get_all("Journal Entry", {"cheque_no": ["like", f"UF-%{source}%"]}, pluck="name"):
+        for table, champ in (("GL Entry", "voucher_no"), ("Payment Ledger Entry", "voucher_no"), ("Journal Entry Account", "parent")):
+            frappe.db.delete(table, {champ: ecriture})
+        frappe.db.delete("Journal Entry", {"name": ecriture})
+    frappe.db.delete("Integration Log", {"source_name": source})
+for table, champ, noms in (
+    ("Fee Schedule Item", "fee_reference", frais), ("Fee Adjustment", "student_fee", frais), ("Fee Refund", "credit_note", avoirs),
+    ("Fee Credit Note", "name", avoirs), ("Student Fee Payment", "name", versements), ("Integration Log", "source_name", frais),
+    ("Student Fee", "name", frais), ("Applicant Fee Payment", "name", paiements), ("Applicant Fee", "name", admis),
+):  # fmt: skip
+    frappe.db.delete(table, {champ: ["in", noms or ["—"]]})
+for motif in ("%ETU-RFG-%", "%APP-RFG-%", "%PERS-930%"):
+    frappe.db.delete("Integration Log", {"pivot_ids": ["like", motif]})
+frappe.db.delete("Cash Closing", {"cashier": ["like", "rf-g-%"]})
+frappe.db.delete("Fee Tariff", {"program": ["in", list(PROGRAMMES)]})
+frappe.db.delete("UF Person", {"person_id": ["like", "PERS-930%"]})
+for code, nom in PROGRAMMES.items():
+    if not frappe.db.exists("UF Program Ref", code):
+        creer("UF Program Ref", program_code=code, program_name=nom)
+creer("Fee Tariff", program="RFG", academic_year=ANNEE, effective_from="2026-01-01", registration_fee=50000, tuition_fee=600000, is_active=1)
+echeancier = {"parameter_key": f"FINANCE.FEE.SCHEDULE.{ANNEE}"}
+if not frappe.db.exists("Finance Parameter", echeancier):
+    creer("Finance Parameter", **echeancier, is_active=1, effective_from="2026-01-01", parameter_value="?")
+frappe.db.set_value("Finance Parameter", echeancier, "parameter_value", "30@2027-01-31; 40@2027-03-31; 30@2027-05-31")
+frappe.db.set_single_value("Fiscal Social Settings", "gl_posting_enabled", 1)
+
+
+def inscrire(rang, prenom=None, programme="RFG", **corps):
+    """Le campus inscrit. Sans prénom, la gestion ne connaît que le matricule, comme le plus souvent."""
+    if prenom:
+        creer("UF Person", person_id=f"PERS-930{rang:02d}", first_name=prenom, last_name="Rf-g Essai", phone=f"01 97 00 93 {rang:02d}",
+              financial_person_status="student")  # fmt: skip
+    return create_student_fee(
+        student_id=f"ETU-RFG-{rang:02d}", person_id=f"PERS-930{rang:02d}", program=programme, academic_year=ANNEE,
+        bourses_validees=[], promotion={}, **{"acompte_amount": 0, **corps},
+    )  # fmt: skip
+
+
+def admission(rang, montant, **corps):
+    receive_payment_notification(**{
+        "applicant_id": f"APP-RFG-{rang:02d}", "person_id": f"PERS-930{rang:02d}", "session_id": f"SES-RFG-{rang}", "fee_type": "enrollment",
+        "session_type": "Rf-g Licence d’essai", "applicant_name": f"Candidat Rf-g {rang}", "applicant_first_name": "Candidat",
+        "applicant_last_name": f"Rf-g {rang}", "applicant_email": f"rf-g-candidat{rang}@exemple.test", "amount_paid": montant,
+        "payment_mode": "Online", "provider": "essai", "provider_reference": f"TX-RFG-{rang}", "idempotency_key": f"IK-RFG-{rang}",
+        "source": "online_provider", "payment_status": "Confirmed", "paid_at": "2026-12-20 09:00:00", **corps,
+    })  # fmt: skip
+
+
+for rang, prenom in enumerate(("Afi", "Bio", "Chabi", "Dossi", "Enagnon", "Fifa"), 1):
+    inscrire(rang, prenom)
+inscrire(7)  # personne n'a encore dit son nom
+for rang in range(20, 43):
+    inscrire(rang, f"Page{rang}")  # plus d'une page à chercher, et une page de retards
+en_retard = frappe.get_all(
+    "Student Fee", {"student_id": ["in", ["ETU-RFG-06", *(f"ETU-RFG-{r}" for r in range(20, 43))]], "fee_category": "Scolarite"}, pluck="name"
+)
+frappe.db.set_value("Fee Schedule Item", {"fee_reference": ["in", en_retard], "installment_number": 1}, "due_date", "2026-11-30")
+calculate_and_sync_overdue()  # ce que la nuit fait
+# À traiter : une ligne de chaque sorte.
+inscrire(8, "Gildas", acompte_amount=100000)
+inscrire(9, "Honorine", programme="RFH")
+inscrire(10, "Ismael")
+admission(10, 50000, person_id="")
+admission(11, 45000)
+inscrire(11)  # l’admission a déjà donné son nom
+inscrire(12, "Kevin")
+frappe.set_user(adresse("compta2"))
+hier = record_payment(
+    frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-12", "fee_category": "Scolarite"}), 120000, "Especes", "RFG-HIER-1"
+)["payment_name"]
+frappe.set_user("Administrator")
+inscrire(13, "Lidia")  # payée un autre jour chez le chef comptable : ce qu’on lui rend se compte aujourd’hui, en moins
+frappe.set_user(adresse("chefcompta"))
+for sorte, somme in (("Droits d'inscription", 50000), ("Scolarite", 80000)):
+    paye = record_payment(
+        frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-13", "fee_category": sorte}), somme, "Especes", f"RFG-AVANT-{somme}"
+    )["payment_name"]
+    frappe.db.set_value("Student Fee Payment", paye, {"received_on": "2026-12-29 11:00:00", "confirmed_on": "2026-12-29 11:00:00"})
+avant = record_payment(
+    frappe.db.get_value("Student Fee", {"student_id": "ETU-RFG-13", "fee_category": "Scolarite"}), 25000, "Virement", "RFG-VIR-JAMAIS-VU"
+)["payment_name"]  # fmt: skip
+frappe.db.set_value("Student Fee Payment", avant, {"received_on": "2026-12-29 12:00:00", "confirmed_on": "2026-12-29 12:00:00"})
+frappe.set_user("Administrator")
+for jour_clos, ecart in (("2026-12-27", -5000), ("2026-12-28", -5000)):  # « erreur de monnaie », deux soirs
+    clos = creer(
+        "Cash Closing", cashier=adresse("compta"), closing_date=jour_clos, payment_mode="Especes", is_counted=1, counted_amount=0,
+        difference_reason="Erreur de monnaie")  # fmt: skip
+    frappe.db.set_value("Cash Closing", clos if isinstance(clos, str) else clos.name, {"difference": ecart, "status": "Clos"})
+# Reçu avant-hier, jamais compté, et son écriture a échoué : une caisse restée ouverte, et une ligne à repasser.
+frappe.db.set_value("Student Fee Payment", hier, {
+    "received_on": "2026-12-29 10:00:00", "confirmed_on": "2026-12-29 10:00:00",
+    "accounting_status": "En échec", "accounting_error": "Le compte de caisse était fermé."
+})  # fmt: skip
+
 # --- Se connecter en deux temps (connexion.spec.ts, qui l'allume et l'éteint). Un passage tué en route l'a laissé allumé. ---
 from frappe.twofactor import clear_default, set_default  # noqa: E402
 from frappe.utils.password import encrypt  # noqa: E402

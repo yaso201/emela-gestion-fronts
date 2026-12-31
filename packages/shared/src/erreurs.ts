@@ -94,6 +94,9 @@ const REFUS_LONGS = new Set([
 export function direEnFrancais(brut: string, entier = false): string {
   const message = nettoyer(brut);
   if (!message || BRUIT.test(message)) return '';
+  // « …, rien n'est enregistré. Cause : <une phrase de Frappe> » : ce que nous disons reste, la cause se traduit si elle peut.
+  const composee = /^(.*rien n['’]est enregistré\.) Cause : (.*)$/i.exec(message);
+  if (composee) return `${composee[1]} Cause : ${direEnFrancais(composee[2], entier) || 'à voir avec la comptabilité'}`;
   for (const [motif, phrase] of TRADUCTIONS) {
     const trouve = motif.exec(message);
     if (trouve) return phrase.replace('$1', trouve[1] ?? '');

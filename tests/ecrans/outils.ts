@@ -23,6 +23,7 @@ export type Compte =
   | 'gestrh'
   | 'finance'
   | 'compta'
+  | 'compta2'
   | 'paye'
   | 'collegue'
   | 'drh'
@@ -120,6 +121,11 @@ export class Base {
     const r = await this.api.post(`/api/method/${methode}`, { data });
     expect(r.ok(), `${methode} : ${r.status()}`).toBeTruthy();
     return (await r.json()).message;
+  }
+
+  /** Le code que rend le serveur à un appel direct, sans page ni bouton. */
+  async essayer(methode: string, data: Record<string, unknown>): Promise<number> {
+    return (await this.api.post(`/api/method/${methode}`, { data })).status();
   }
 
   async lire(methode: string, params: Record<string, string> = {}): Promise<any> {

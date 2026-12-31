@@ -85,6 +85,7 @@ lireSuite();
 /** Envoie un geste. Fait : la page s'ouvre de nouveau, à l'adresse demandée, et dit ce que le serveur a répondu. */
 export async function faire(bouton: HTMLButtonElement, corps: Corps, vers?: string): Promise<void> {
   const rep = await window.EmelaEnvoi.envoyer(bouton, bouton.dataset.route ?? '/api/paiement/geste', corps);
+  bouton.dispatchEvent(new CustomEvent('repondu', { detail: rep, bubbles: true }));
   if (rep.ok) {
     if (vers) history.replaceState(null, '', vers.replace('{ecriture}', encodeURIComponent(rep.data.ecriture ?? '')));
     if (rep.data.suite) laisserSuite(rep.data.suite);
@@ -148,6 +149,8 @@ function ouvrir(bouton: HTMLButtonElement): void {
   // Ce que la fiche dit déjà, à corriger librement.
   for (const [nom, valeur] of Object.entries(JSON.parse(bouton.dataset.remplis ?? '{}')))
     tiroir.querySelectorAll<Champ>(`[name="${nom}"]`).forEach((c) => (c.value = String(valeur ?? '')));
+  for (const nom of (bouton.dataset.coches ?? '').split(' ').filter(Boolean))
+    tiroir.querySelectorAll<HTMLInputElement>(`[type="checkbox"][name="${nom}"]`).forEach((c) => (c.checked = true));
   montrerSelonRefus(tiroir, '');
   montrerTraits(tiroir, (bouton.dataset.traits ?? '').split(' '));
   // Ce que le tiroir dit de cette ligne-là, à la place prévue pour chaque chose.
@@ -156,8 +159,18 @@ function ouvrir(bouton: HTMLButtonElement): void {
   const sujet = tiroir.querySelector<HTMLElement>('[data-sujet]')!;
   sujet.textContent = bouton.dataset.sujet ?? '';
   sujet.hidden = !sujet.textContent;
+  // La coquille met le curseur sur la croix de fermeture, 60 ms après : le premier champ à remplir le reprend. Sauf si la
+  // personne écrit déjà plus loin : sa frappe finirait dans le mauvais champ.
+  let voulu: Champ | undefined;
+  const suivre = (e: FocusEvent) => (voulu = champs(tiroir).find((c) => c === e.target) ?? voulu);
+  tiroir.addEventListener('focusin', suivre);
   (window.RhDrawer ?? window.HrDrawer).open(tiroir.id);
   tiroir.dispatchEvent(new CustomEvent('ouvert'));
+  setTimeout(() => {
+    tiroir.removeEventListener('focusin', suivre);
+    const libres = champs(tiroir).filter((c) => c.checkVisibility() && !c.disabled && !('readOnly' in c && c.readOnly));
+    if (!libres.some((c) => c === document.activeElement)) (voulu ?? libres[0])?.focus();
+  }, 80);
 }
 
 /** Les champs nommés de la zone, ou `null` après avoir dit celui qui manque. */
@@ -187,10 +200,10 @@ export function recueillir(bouton: HTMLElement, zone: Element): Corps | null {
   return corps;
 }
 
-// Ce qui a été confirmé l'était pour cette écriture-là : un autre numéro redemande.
+// Ce qui a été confirmé l'était pour cette écriture-là, ou cette personne-là : une autre redemande.
 document.addEventListener('input', (e) => {
   const champ = e.target as HTMLInputElement;
-  if (champ.name === 'ecriture') montrerSelonRefus(champ.closest(TIROIR), '');
+  if (champ.name === 'ecriture' || 'redemande' in champ.dataset) montrerSelonRefus(champ.closest(TIROIR), '');
 });
 document.addEventListener('click', (e) => {
   const bouton = (e.target as Element).closest<HTMLButtonElement>('button');

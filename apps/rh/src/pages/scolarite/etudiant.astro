@@ -1,0 +1,525 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Encaisser from '../../components/scolarite/Encaisser.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
+import { francs, quand } from '@emela/shared/rh-data';
+import {
+  cursus,
+  ETAT_ECHEANCE,
+  ETAT_FRAIS,
+  etatVersement,
+  jour,
+  lireCompte,
+  MODE,
+  nomFrais,
+  nomMode,
+  POUR,
+} from '@emela/shared/scolarite';
+import type { Compte, Frais, Versement } from '@emela/shared/scolarite';
+
+const matricule = (Astro.url.searchParams.get('matricule') ?? '').trim();
+let compte: Compte | null = null;
+let refus = '';
+try {
+  compte = matricule ? await lireCompte(matricule) : null;
+} catch (e) {
+  refus = direPanne(e, 'compte');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+const qui = compte?.student_name ?? `l’étudiant ${matricule}`;
+const titre = compte?.student_name ?? (compte ? 'Nom inconnu' : 'Étudiant');
+const annule = (f: Frais) => f.financial_status === 'ANN';
+const comptes = compte?.fees ?? [];
+const vivants = comptes.filter((f) => !annule(f));
+const refaits = comptes.filter(annule);
+// Le reçu du versement qu'on vient de faire : relu au serveur, jamais gardé par la page.
+const nomRecu = Astro.url.searchParams.get('recu');
+const recu = comptes
+  .flatMap((f) => f.payments.map((v) => ({ f, v })))
+  .find(({ v }) => v.name === nomRecu && v.payment_status === 'Confirmed');
+const page = `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}`;
+const lienRecu = (v: Versement) => `/api/scolarite/recu?versement=${encodeURIComponent(v.name)}`;
+/** Ce qui a pu se passer pour ce versement-là : la page ne propose rien d'autre. */
+const traits = (v: Versement): string =>
+  (v.credit_used
+    ? [v.can_be_unpaid && 'impayable']
+    : v.was_admission
+      ? ['retire']
+      : [
+          'annulable',
+          v.payment_mode === 'Especes' && 'especes',
+          v.payment_mode === 'Cheque' && 'cheque',
+          v.can_be_unpaid && 'impayable',
+        ]
+  )
+    .filter(Boolean)
+    .join(' ');
+const sujet = (v: Versement) =>
+  `${francs(v.amount)} ${MODE[v.payment_mode]?.en ?? ''}, le ${jour(v.received_on)}${v.receipt_number ? `, reçu ${v.receipt_number}` : ''}`;
+const closes = compte?.closed_modes ?? [];
+const recus = comptes.flatMap((f) => f.payments);
+---
+
+<Layout title={titre} page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{titre}</h1>
+        <p class="sub">
+          {matricule}{compte?.phone && ` · ${compte.phone}`}{vivants[0] && ` · ${cursus(vivants[0])}`}
+        </p>
+      </div>
+      <a class="em-btn em-btn--secondary" href="/scolarite">Chercher un autre étudiant</a>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      !refus && comptes.length === 0 && (
+        <div class="rh-card">
+          <Vide title="Aucun compte à ce matricule" icon="i-search">
+            Vérifiez le matricule. S’il est juste, l’inscription n’est pas arrivée : voyez «{' '}
+            <a href="/scolarite/a-traiter">À traiter</a> ». Ne prenez pas d’argent sans compte où l’écrire.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      compte && !compte.student_name && comptes.length > 0 && (
+        <p class="bloc-note entete">
+          La gestion n’a pas encore son nom. Vérifiez le matricule sur sa carte avant d’encaisser.
+        </p>
+      )
+    }
+    {
+      closes.length > 0 && vivants.some((f) => f.can_pay) && (
+        <div class="em-alert em-alert--warning entete" data-closes>
+          <div class="em-alert-body">
+            <span class="em-alert-text">
+              <b>Votre caisse du jour est close : {closes.map((m) => nomMode(m).toLowerCase()).join(', ')}.</b> N’en
+              acceptez plus aujourd’hui : vous ne pourriez pas faire le reçu. Un collègue dont la caisse est ouverte le
+              peut.
+            </span>
+          </div>
+        </div>
+      )
+    }
+    {
+      recu && (
+        <section class="rh-card bloc recu" data-recu={recu.v.name} aria-label="Dernier versement">
+          <div class="bloc-tete">
+            <div>
+              <h2>Reçu {recu.v.receipt_number}</h2>
+              <p>
+                {francs(recu.v.amount)} {MODE[recu.v.payment_mode]?.en}, le {quand(recu.v.received_on)}
+              </p>
+            </div>
+            <div class="actions">
+              <a class="em-btn em-btn--primary" href={lienRecu(recu.v)} target="_blank" rel="noopener" data-imprimer>
+                Imprimer le reçu
+              </a>
+              <a class="em-btn em-btn--ghost" href={page}>
+                Fermer
+              </a>
+            </div>
+          </div>
+          <p class="bloc-note">
+            Il reste <b class="num">{francs(recu.f.outstanding_amount)}</b> à payer sur ce compte.
+            {recu.v.overpaid_amount > 0 &&
+              ` Il a versé ${francs(recu.v.overpaid_amount)} de plus que son dû : dites-lui que cette somme est gardée à son compte, en avoir.`}
+          </p>
+        </section>
+      )
+    }
+    {
+      vivants.map((f) => (
+        <section
+          class="rh-card bloc"
+          id={f.name}
+          data-caissier={compte!.cashier}
+          data-frais={f.name}
+          data-references={json(
+            f.payments
+              .filter((v) => v.payment_status !== 'Cancelled')
+              .map((v) => ({
+                reference: v.reference,
+                name: v.name,
+                montant: v.amount,
+                mode: v.payment_mode,
+                recu: v.receipt_number,
+                jour: String(v.received_on).slice(0, 10),
+              })),
+          )}
+          aria-label={`${nomFrais(f.fee_category)} ${f.academic_year}`}
+        >
+          <div class="bloc-tete">
+            <div>
+              <h2>
+                {nomFrais(f.fee_category)} {f.academic_year}
+              </h2>
+              <p>
+                {[f.program, f.academic_level].filter(Boolean).join(', ')} · {f.name}
+              </p>
+            </div>
+            <span class="etat">
+              <StatusBadge variant={ETAT_FRAIS[f.financial_status].variant} sm>
+                {ETAT_FRAIS[f.financial_status].label}
+              </StatusBadge>
+            </span>
+          </div>
+
+          <div class="em-alert em-alert--warning" data-attente hidden role="status">
+            <div class="em-alert-body">
+              <span class="em-alert-text">
+                Le versement de <b class="num" data-attente-somme /> n’est pas enregistré. Si vous avez encore l’argent,
+                reprenez l’encaissement : il ne comptera qu’une fois.
+              </span>
+              <button class="em-btn em-btn--secondary em-btn--sm" data-oublier>
+                J’ai rendu l’argent : oublier ce versement
+              </button>
+            </div>
+          </div>
+
+          <div class="em-alert em-alert--warning" data-attente-autre hidden role="status">
+            <div class="em-alert-body">
+              <span class="em-alert-text">
+                Sur ce poste, un autre compte a voulu encaisser <b class="num" data-attente-somme /> ici, et n’a pas eu
+                de réponse. Rien n’est enregistré. Voyez avec cette personne : c’est elle qui a l’argent, et qui
+                reprend.
+              </span>
+            </div>
+          </div>
+
+          <dl class="sommes">
+            <div>
+              <dt>Dû</dt>
+              <dd class="num" data-somme="du">
+                {francs(f.grand_total)}
+              </dd>
+            </div>
+            <div>
+              <dt>Payé</dt>
+              <dd class="num" data-somme="paye">
+                {francs(f.paid_amount)}
+              </dd>
+            </div>
+            <div>
+              <dt>Reste</dt>
+              <dd class="num" data-somme="reste">
+                {francs(f.outstanding_amount)}
+              </dd>
+            </div>
+          </dl>
+          {f.unpaid_extra > 0 && (
+            <p class="bloc-note">
+              Le reste compte {francs(f.unpaid_extra)} en plus : on les lui avait rendus sur un paiement revenu impayé.
+            </p>
+          )}
+          <div class="actions">
+            {f.can_pay && (
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="encaisser"
+                data-valeurs={json({
+                  frais: f.name,
+                  matricule,
+                  lu: String(f.outstanding_amount),
+                  caissier: compte!.cashier,
+                })}
+                data-textes={json({
+                  qui,
+                  pour: `${POUR[f.fee_category] ?? `pour ${nomFrais(f.fee_category).toLowerCase()}`} ${f.academic_year}`,
+                  reste: francs(f.outstanding_amount),
+                  reste_exact: f.outstanding_amount,
+                })}
+                data-sujet={`${qui} : ${nomFrais(f.fee_category)} ${f.academic_year}`}
+                aria-label={`Encaisser : ${nomFrais(f.fee_category)} ${f.academic_year}`}
+              >
+                Encaisser
+              </button>
+            )}
+            {/* Soldé ou non : chaque frais a ses gestes. */}
+            <span data-gestes-frais={f.name} />
+          </div>
+
+          {f.instalments.length > 0 && (
+            <>
+              <h3>Échéances</h3>
+              <ul class="lignes">
+                {f.instalments.map((e) => (
+                  <li data-echeance={e.installment_number}>
+                    <span class="qui">
+                      <b>{jour(e.due_date)}</b>
+                      {e.paid_amount > 0 && e.status !== 'Payee' && <small>Déjà payé : {francs(e.paid_amount)}</small>}
+                    </span>
+                    <span class="combien num" data-montant={e.amount}>
+                      {francs(e.amount)}
+                    </span>
+                    <span class="etat">
+                      <StatusBadge variant={ETAT_ECHEANCE[e.status].variant} sm>
+                        {ETAT_ECHEANCE[e.status].label}
+                      </StatusBadge>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+
+          <h3>Versements</h3>
+          {f.payments.length === 0 && <p class="bloc-note seul">Aucun versement.</p>}
+          <ul class="lignes">
+            {f.payments.map((v) => (
+              <li data-versement={v.name}>
+                <span class="qui">
+                  <b class:list={{ barre: v.payment_status === 'Cancelled' }}>
+                    {jour(v.received_on)}, {nomMode(v.payment_mode)}
+                  </b>
+                  <small>
+                    {v.receipt_number ? `Reçu ${v.receipt_number}` : 'Sans reçu'}
+                    {v.reference && ` · ${v.reference}`}
+                    {v.confirmed_by && ` · par ${v.confirmed_by}`}
+                  </small>
+                  {v.overpaid_amount > 0 && v.payment_status === 'Confirmed' && (
+                    <small>Dont {francs(v.overpaid_amount)} de plus que son dû, gardés en avoir</small>
+                  )}
+                  {v.payment_status === 'Cancelled' && (
+                    <small>
+                      Annulé le {jour(v.cancelled_on)}
+                      {v.cancelled_by && ` par ${v.cancelled_by}`}
+                      {v.cancellation_reason && ` : « ${v.cancellation_reason} »`}
+                    </small>
+                  )}
+                </span>
+                <span class="combien num">{francs(v.amount)}</span>
+                <span class="etat">
+                  <StatusBadge variant={etatVersement(v).variant} sm>
+                    {etatVersement(v).label}
+                  </StatusBadge>
+                  {v.receipt_number && (
+                    <a
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      href={lienRecu(v)}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label={`Reçu ${v.receipt_number}, à imprimer (nouvel onglet)`}
+                    >
+                      Reçu
+                    </a>
+                  )}
+                  {v.can_confirm && (
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="confirmer"
+                      data-valeurs={json({ versement: v.name, matricule })}
+                      data-sujet={sujet(v)}
+                      aria-label={`Confirmer le versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
+                    >
+                      Confirmer
+                    </button>
+                  )}
+                  {v.can_cancel && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="annuler_versement"
+                      data-valeurs={json({ versement: v.name, matricule, mode: v.payment_mode })}
+                      data-textes={json({ par: v.confirmed_by ?? 'celle de qui l’a encaissé' })}
+                      data-traits={traits(v)}
+                      data-sujet={sujet(v)}
+                      aria-label={`Annuler le versement de ${francs(v.amount)} du ${jour(v.received_on)}`}
+                    >
+                      Annuler
+                    </button>
+                  )}
+                </span>
+                {v.credit_used && !v.can_cancel && !v.cancel_by_other && !lit && v.payment_status === 'Confirmed' && (
+                  <small class="autre">Son trop-versé a déjà été rendu ou utilisé : il ne s’annule plus.</small>
+                )}
+                {v.from_admission && !lit && v.payment_status === 'Confirmed' && (
+                  <small class="autre">
+                    Il vient de l’admission : il s’annule sur le dossier du candidat, pas ici.
+                  </small>
+                )}
+                {v.cancel_by_other && !lit && (
+                  <small class="autre">C’est vous qui l’avez encaissé : un collègue peut l’annuler.</small>
+                )}
+              </li>
+            ))}
+          </ul>
+
+          {f.credit_notes.length > 0 && (
+            <>
+              <h3>Avoirs</h3>
+              <ul class="lignes">
+                {f.credit_notes.map((a) => (
+                  <li data-avoir={a.name}>
+                    <span class="qui">
+                      <b>{a.name}</b>
+                      <small>Il en reste {francs(a.available)}</small>
+                    </span>
+                    <span class="combien num">{francs(a.credit_amount)}</span>
+                    <span class="etat" data-gestes-avoir={a.name} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {f.adjustments.length > 0 && (
+            <>
+              <h3>Remises, bourses et pénalités</h3>
+              <ul class="lignes">
+                {f.adjustments.map((a) => (
+                  <li data-ajustement={a.name}>
+                    <span class="qui">
+                      <b>{a.kind}</b>
+                      <small>
+                        {a.status}
+                        {a.applied_on && ` le ${jour(a.applied_on)}`}
+                      </small>
+                    </span>
+                    <span class="combien num">{francs(a.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      ))
+    }
+    {
+      refaits.length > 0 && (
+        <details class="rh-card bloc groupe">
+          <summary>Comptes annulés ({refaits.length})</summary>
+          <ul class="lignes">
+            {refaits.map((f) => (
+              <li>
+                <span class="qui">
+                  <b class="barre">
+                    {nomFrais(f.fee_category)} {f.academic_year}
+                  </b>
+                  <small>{f.name}</small>
+                </span>
+                <span class="combien num">{francs(f.grand_total)}</span>
+                {f.payments.map((v) => (
+                  <small class="autre" data-versement={v.name}>
+                    {jour(v.received_on)}, {nomMode(v.payment_mode)}, {francs(v.amount)} : {etatVersement(v).label}
+                    {v.receipt_number && (
+                      <a
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        href={lienRecu(v)}
+                        target="_blank"
+                        rel="noopener"
+                        aria-label={`Reçu ${v.receipt_number}, à imprimer (nouvel onglet)`}
+                      >
+                        Reçu {v.receipt_number}
+                      </a>
+                    )}
+                  </small>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {vivants.some((f) => f.can_pay) && <Encaisser modes={compte!.payment_modes} />}
+  {
+    recus.some((v) => v.can_confirm) && (
+      <Tiroir geste="confirmer" titre="Confirmer un versement" bouton="Confirmer : l’argent est là" route={ROUTE}>
+        <p class="tiroir-texte">
+          Ce versement est saisi, mais il ne compte pas encore. Confirmez-le si vous avez l’argent, ou si le relevé le
+          montre. Son reçu naît alors.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    recus.some((v) => v.can_cancel) && (
+      <Tiroir geste="annuler_versement" titre="Annuler un versement" bouton="Annuler le versement" route={ROUTE} defait>
+        <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce qui s’est passé">
+          <legend>Que s’est-il passé ?</legend>
+          <div data-si="retire">
+            <label class="choix">
+              <input type="radio" name="cause" value="retire" />
+              <span>
+                <b>Retiré par l’admission</b>
+                <small>Ne rendez rien ici : cet argent n’est jamais entré dans une caisse du guichet.</small>
+              </span>
+            </label>
+          </div>
+          <div data-si="annulable" class="les-choix">
+            <label class="choix">
+              <input type="radio" name="cause" value="erreur" />
+              <span>
+                <b>Saisi par erreur, ou deux fois</b>
+                <small>N’en rendez pas : aucun argent de plus n’est entré, ou il est à encaisser ailleurs.</small>
+              </span>
+            </label>
+          </div>
+          <div data-si="especes">
+            <label class="choix">
+              <input type="radio" name="cause" value="rendu" />
+              <span>
+                <b>L’étudiant reprend son argent</b>
+                <small>
+                  Il sort de la caisse où il est entré : <span data-dit="par" />.
+                </small>
+              </span>
+            </label>
+          </div>
+          <div data-si="cheque">
+            <label class="choix">
+              <input type="radio" name="cause" value="rendu" />
+              <span>
+                <b>L’étudiant reprend son chèque</b>
+                <small>Rendez-lui le chèque lui-même, jamais des espèces.</small>
+              </span>
+            </label>
+          </div>
+          <div data-si="impayable">
+            <label class="choix">
+              <input type="radio" name="cause" value="impaye" />
+              <span>
+                <b>Il est revenu impayé</b>
+                <small>L’argent n’est jamais arrivé : rien à rendre.</small>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <Champ nom="motif" libelle="Précisez" sorte="long" aide="Cette phrase reste au dossier." />
+        <p class="tiroir-texte">Le reçu portera « ANNULÉ », et l’étudiant devra de nouveau cette somme.</p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/scolarite/guichet';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .recu {
+    border-left: 4px solid var(--success-500, var(--ink-500));
+  }
+  .bloc-tete .actions {
+    margin: 0;
+  }
+  .seul {
+    margin-top: 0;
+  }
+  .autre {
+    flex: 1 1 100%;
+  }
+</style>

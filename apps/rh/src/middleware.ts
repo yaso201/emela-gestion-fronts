@@ -7,6 +7,8 @@ import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
+const SCOLARITE = ['finance', 'dir'];
+
 // Gate par page : profils autorisés à charger chaque route (miroir du nav RhLayout).
 // Empêche l'URL-hacking ET les 500 du back ; les /api/* restent gardées par le back.
 // `'*'` = toute personne avec accès RH (is_rh). Toute page NON listée est refusée
@@ -40,6 +42,14 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/vacataires/comptes': ['gest_rh', 'paie', 'dir'],
   '/vacataires/reglages': ['gest_rh', 'dir', 'admin'],
   '/vacataires/registre': ['paie', 'finance', 'dir'],
+  // La scolarité : la finance y tient la caisse, la direction y lit tout. L'administrateur technique n'y a rien à faire.
+  '/scolarite': SCOLARITE,
+  '/scolarite/etudiant': SCOLARITE,
+  '/scolarite/caisse': SCOLARITE,
+  '/scolarite/a-traiter': SCOLARITE,
+  '/scolarite/retards': SCOLARITE,
+  '/scolarite/grille': SCOLARITE,
+  '/scolarite/mauvais-prix': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -95,6 +105,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/geste': ['gest_rh', 'paie', 'finance', 'admin'],
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
+  '/api/scolarite/geste': ['finance'],
+  '/api/scolarite/recu': SCOLARITE,
   // Les montants de chacun : à la paie et à la direction, jamais à la comptabilité.
   '/api/paie/geste': ['*'], // le serveur tranche, geste par geste, et le dit en clair
   '/api/paie/ecarts': ['*'],
@@ -121,6 +133,7 @@ const API_FERMEES = [
   '/api/contrats/',
   '/api/vacataires/',
   '/api/factures/',
+  '/api/scolarite/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',
