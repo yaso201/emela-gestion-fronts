@@ -1,7 +1,7 @@
 import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
-import { sessionStore, frappeProfile } from '@emela/shared/session';
+import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
 const PUBLIC = ['/connexion', '/api/login', '/api/logout'];
@@ -121,7 +121,7 @@ const API_FERMEES = [
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {
-  const reponse = await garder(context, next);
+  const reponse = await avecAdresse(context, () => garder(context, next));
   // Ni page ni réponse au cache : « Précédent », après la déconnexion, ne remontre rien.
   reponse.headers.set('Cache-Control', 'no-store');
   return reponse;
@@ -134,7 +134,7 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   const path = context.routePattern;
   const isPublic = PUBLIC.includes(path) || (path === '/404' && isAsset(context.url.pathname));
 
-  if (isPublic) return sessionStore.run({ sid }, () => next());
+  if (isPublic) return avecSession({ sid }, () => next());
 
   // Pas de session → connexion.
   if (!sid) return context.redirect('/connexion');
@@ -171,5 +171,5 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   }
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
-  return sessionStore.run({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
+  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
 };

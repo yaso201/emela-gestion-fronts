@@ -63,7 +63,7 @@ const attend = (n: Note): string => {
   if (demandees(n).some((s) => vivante(n, s)?.status === 'Deposee')) return 'La finance doit contrôler ses pièces.';
   if (validees && !validee(n)) return 'La finance doit valider la facture en comptabilité.';
   return validees
-    ? 'Elle est prête : à la personne qui paie.'
+    ? 'Elle est prête, ou déjà dans un ordre : voyez la personne qui paie.'
     : 'Ses pièces sont acceptées : à la finance, puis à la personne qui paie.';
 };
 const json = JSON.stringify;

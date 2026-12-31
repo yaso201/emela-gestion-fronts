@@ -417,7 +417,7 @@ vacataire("vacmobile", "Vac Mobile", 47, payment_mode="Mobile Money", mobile_mon
 vacataire("vacespeces", "Vac Especes", 48, filiere="filiere2", payment_mode="Cash")
 # Son contrat est fini : le même dossier se rouvre, il ne s'en crée pas un second.
 creer(
-    "Employee", custom_person_id="PERS-90050", custom_affiliation_type="instructor_vacataire", first_name="Rf-g Vac Fini", last_name="",
+    "Employee", custom_person_id="PERS-90099", custom_affiliation_type="instructor_vacataire", first_name="Rf-g Vac Fini", last_name="",
     gender="Male", date_of_birth="1980-06-01", date_of_joining="2026-01-05", contract_end_date="2026-06-30", relieving_date="2026-06-30",
     company=SOCIETE, status="Left", company_email="rf-g-vacfini@exemple.test",
 )  # fmt: skip

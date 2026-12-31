@@ -7,7 +7,7 @@ for (const [application, compte, chemins] of [
   [RH, 'paie', ['/paie', '/paiement', '/paie/rappels', '/contrats']],
   [ESS, 'paye', ['/', '/bulletins', '/demandes']],
 ] as [string, Compte, string[]][])
-  test(`[P23] sans le dehors, tout s’affiche : ${compte}`, async ({ browser }) => {
+  test(`sans le dehors, tout s’affiche : ${compte}`, async ({ browser }) => {
     const dehors: string[] = [];
     const ecran = await ouvrir(browser, application, compte);
     await ecran.context().route(

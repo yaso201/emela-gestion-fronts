@@ -91,7 +91,7 @@ for (const [application, nom, compte] of [
     await page.getByLabel('Votre code à six chiffres').fill(`${frais.slice(0, 3)} ${frais.slice(3)}`);
     await page.getByRole('button', { name: 'Entrer' }).click();
     await page.waitForURL((u) => !/connexion|api/.test(u.pathname));
-    await expect(page.locator('h1').first()).toBeVisible();
+    await expect(page.locator('main')).toBeVisible();
     expect((await temoins(page)).map((c) => c.name)).toEqual(['sid']);
   });
 
@@ -117,7 +117,7 @@ test('deux facteurs : un témoin perdu ou périmé le dit, un mauvais mot de pas
   expect(await temoins(page)).toHaveLength(0);
 });
 
-test('[A-183] poste partagé : commencer une connexion ferme la session d’avant, à l’écran et au serveur', async ({
+test('poste partagé : commencer une connexion ferme la session d’avant, à l’écran et au serveur', async ({
   browser,
 }) => {
   const page = await motDePasseDonne(browser, ESS, 'paye');

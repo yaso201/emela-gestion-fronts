@@ -23,18 +23,15 @@ const JOUR = /^\d{4}-\d{2}-\d{2}$/;
 const IFU =
   'L’IFU a treize chiffres, recopiés de l’attestation fiscale. Sans lui, pas de facture normalisée, donc pas de paiement. Rien n’est parti.';
 
-/** Ce que la fiche dit de la façon de payer. Changer de mode vide les coordonnées de l'ancien. */
-function paiement(t: Record<string, string>): Record<string, string | null> {
-  const [banque, mobile] = [t.mode === 'Bank', t.mode === 'Mobile Money'];
-  return {
-    payment_mode: t.mode || null,
-    bank_name: (banque && t.banque) || null,
-    bank_ac_no: (banque && t.compte) || null,
-    iban: (banque && t.iban) || null,
-    mobile_money_operator: (mobile && t.operateur) || null,
-    mobile_money_number: (mobile && t.numero) || null,
-  };
-}
+/** Ce que la fiche dit de la façon de payer : le mode, et les seuls champs que ce mode montre. */
+const paiement = (t: Record<string, string>): Record<string, string | null> => ({
+  payment_mode: t.mode || null,
+  ...(t.mode === 'Bank'
+    ? { bank_name: t.banque || null, bank_ac_no: t.compte || null, iban: t.iban || null }
+    : t.mode === 'Mobile Money'
+      ? { mobile_money_operator: t.operateur || null, mobile_money_number: t.numero || null }
+      : {}),
+});
 
 /** Engager, compléter la fiche de paiement, fixer la fin. Deux écritures font une personne : l'écran dit laquelle a pris. */
 export const POST: APIRoute = async ({ request, cookies }) => {
@@ -127,6 +124,16 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       // Le tiroir reste ouvert, avec ses dates : le même envoi, refait, ne renvoie que l'avis au campus.
       if (aRefaire) return repondre({ error: aRefaire }, 502);
       return repondre({ dit: `Réengagé jusqu’au ${jourFr(t.fin)} : même dossier, même fiche, même compte`, suite });
+    }
+    if (t.geste === 'renvoyer_avis') {
+      const dossier = t.dossier ? await getDossierVacataire(t.dossier) : null;
+      if (!dossier?.date_of_joining || !dossier.contract_end_date)
+        return refus('Fixez d’abord la fin de ce contrat. Rien n’est parti.');
+      // La même date de fin : le serveur renvoie l'avis, et ne change rien d'autre.
+      const { status } = await reengagerVacataire(t.dossier, dossier.date_of_joining, dossier.contract_end_date);
+      const { suite, refus: aRefaire } = direRetour(status);
+      if (aRefaire) return repondre({ error: aRefaire }, 502);
+      return repondre({ dit: suite ? 'Avis renvoyé' : 'Le campus a rouvert son accès', suite });
     }
     return refus('Requête invalide.');
   } catch (e) {

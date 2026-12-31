@@ -44,7 +44,9 @@ async function remplir(page: Page, fin: string): Promise<string> {
   return id;
 }
 
-test('[P02] refus : un CDD sans date de fin, la raison s’affiche et rien n’est en base', async ({ browser }) => {
+test('[P02 contrat] refus : un CDD sans date de fin, la raison s’affiche et rien n’est en base', async ({
+  browser,
+}) => {
   const page = await ouvrir(browser, RH, 'gestrh', '/contrats');
   await remplir(page, '');
   await page.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
@@ -52,7 +54,7 @@ test('[P02] refus : un CDD sans date de fin, la raison s’affiche et rien n’e
   expect(await contrats()).toHaveLength(0);
 });
 
-test('[P02] refus : « 250.000 » n’est pas pris pour 250 francs', async ({ browser }) => {
+test('[P02 contrat] refus : « 250.000 » n’est pas pris pour 250 francs', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'gestrh', '/contrats');
   await remplir(page, '2027-06-30');
   await page.getByLabel(/Salaire de base/).fill('250.000');
@@ -61,7 +63,9 @@ test('[P02] refus : « 250.000 » n’est pas pris pour 250 francs', async ({ br
   expect(await contrats()).toHaveLength(0);
 });
 
-test('[P02] création puis renouvellement : deux brouillons en base, le second lié au premier', async ({ browser }) => {
+test('[P02 contrat] création puis renouvellement : deux brouillons en base, le second lié au premier', async ({
+  browser,
+}) => {
   const page = await ouvrir(browser, RH, 'gestrh', '/contrats');
   const salarie = await remplir(page, '2027-06-30');
   await page.getByRole('button', { name: 'Enregistrer le brouillon' }).dblclick();

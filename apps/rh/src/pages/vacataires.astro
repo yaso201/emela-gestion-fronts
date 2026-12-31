@@ -237,6 +237,17 @@ const ROUTE = '/api/vacataires/personne';
                               >
                                 {d.contract_end_date ? 'Changer la fin' : 'Fixer la fin'}
                               </button>
+                              {etat.label === 'En cours' && (
+                                <button
+                                  class="em-btn em-btn--ghost em-btn--sm"
+                                  data-ouvre="renvoyer_avis"
+                                  data-valeurs={json({ dossier: d.name })}
+                                  data-sujet={`${d.employee_name}, ${periodeContrat(d).toLowerCase()}`}
+                                  aria-label={`Accès au campus fermé : ${d.employee_name}`}
+                                >
+                                  Accès au campus fermé ?
+                                </button>
+                              )}
                             </>
                           )}
                           {engage && d.status !== 'Active' && (
@@ -310,7 +321,12 @@ const ROUTE = '/api/vacataires/personne';
           />
           <Champ nom="naissance" libelle="Date de naissance" sorte="date" />
           <Champ nom="telephone" libelle="Téléphone" facultatif />
-          <ChampDate nom="debut" libelle="Début du contrat" valeur={jour} />
+          <Champ
+            nom="debut"
+            libelle="Début du contrat"
+            sorte="date"
+            aide="Il commence plus tard ? Engagez-le ce jour-là : son accès s’ouvre aussitôt."
+          />
           <ChampDate nom="fin" libelle="Dernier jour du contrat" facultatif />
           <label class="choix">
             <input type="checkbox" name="sansFin" />
@@ -384,6 +400,19 @@ const ROUTE = '/api/vacataires/personne';
           <p class="tiroir-texte">
             Son compte se rouvre avec le même mot de passe. Ses heures et ses notes d’avant restent les siennes.
             N’engagez jamais la même personne avec une autre adresse : elle aurait deux dossiers.
+          </p>
+        </Tiroir>
+
+        <Tiroir
+          geste="renvoyer_avis"
+          titre="Son accès au campus reste fermé"
+          sous="Pour une personne réengagée."
+          bouton="Renvoyer l’avis au campus"
+          route={ROUTE}
+        >
+          <p class="tiroir-texte">
+            Son contrat est rouvert ici, mais le campus n’a peut-être pas reçu l’avis. Rien d’autre ne change : ni les
+            dates, ni la fiche.
           </p>
         </Tiroir>
 

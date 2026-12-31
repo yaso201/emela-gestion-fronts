@@ -121,11 +121,31 @@ const direFaitPaie = (geste: string, r: ReponsePaiement, c: CorpsPaiement): stri
       ? `L’ordre ${r.transfer_order} couvre déjà ces personnes`
       : FAIT[geste](r, c);
 
+/** L'annonce s'efface en trois secondes. Quand une autre personne paiera cette note, ce qui suit doit rester à l'écran. */
+export const direSuite = (geste: string, r: ReponsePaiement, c: CorpsPaiement): string | undefined =>
+  direDejaRemis(r, { ...c, geste }) ??
+  (c.pour === 'vacataires' && r.status !== 'already_paid' && ['annuler_note', 'annuler_cheque'].includes(geste)
+    ? `${direFaitPaiement(geste, r, c)}. Une autre personne paiera peut-être : dites-lui si l’argent est parti.`
+    : undefined);
+
+/** « Une autre personne la paie » : dit à qui a déjà donné l'argent, ce refus ferait payer deux fois. */
+const DEJA_DONNE: Record<string, string> = {
+  remettre_note: 'Déjà remis ? Dites-le à la personne qui paiera : elle note, sans remettre.',
+  enregistrer_cheques:
+    'Chèque déjà remis ? Dites son numéro à la personne qui paiera : elle le note, sans en refaire un.',
+};
+export const refusPayeur = (geste: string, error: string): string =>
+  [geste === 'remettre_note' ? 'Ne remettez pas d’argent.' : '', error, DEJA_DONNE[geste] ?? '']
+    .filter(Boolean)
+    .join(' ');
+
 /** Un refus du paiement → la phrase de l'écran. La raison du serveur nomme ce qui bloque : elle passe entière. */
 export function direRefusPaiement(e: RefusServeur, geste = ''): RefusDit {
   const dit = refusPaiement(e);
   // La personne a peut-être déjà les billets en main : c'est la première chose à lire.
-  return geste === 'remettre_note' ? { ...dit, error: `Ne remettez pas d’argent. ${dit.error}` } : dit;
+  return geste === 'remettre_note' || e.type === 'PermissionError'
+    ? { ...dit, error: refusPayeur(geste, dit.error) }
+    : dit;
 }
 function refusPaiement(e: RefusServeur): RefusDit {
   const { type, raison } = e;

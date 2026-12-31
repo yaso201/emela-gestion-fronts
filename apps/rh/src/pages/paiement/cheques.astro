@@ -14,6 +14,7 @@ import {
   getCampagne,
   getCarnet,
   getNotesAPayer,
+  getNotesSiPermis,
   moisCourant,
   moisDemande,
   nomDuMois,
@@ -21,7 +22,7 @@ import {
   proposerCheques,
   RefusServeur,
 } from '@emela/shared/rh-data';
-import type { CibleCheques, NoteAPayer, PropositionCheques } from '@emela/shared/rh-data';
+import type { CibleCheques, Note, NoteAPayer, PropositionCheques } from '@emela/shared/rh-data';
 
 // Un chèque, une personne, un numéro. Le serveur propose les numéros ; la personne les corrige d'après le papier.
 const vacataires = Astro.url.searchParams.get('pour') === 'vacataires';
@@ -41,6 +42,7 @@ let payeur = false;
 let connus: string[] = []; // les numéros que le carnet porte déjà : aucun chèque ne les reçoit
 const notes = new Map<string, NoteAPayer>(); // la même personne peut attendre deux chèques : le mois les distingue
 let partages: string[] = [];
+let toutes: Note[] = [];
 let pret = true; // un mois pas encore en comptabilité se lit, mais ses chèques seraient refusés à l'enregistrement
 try {
   payeur = await estPayeur();
@@ -66,7 +68,9 @@ try {
       p = await proposerCheques(cible);
     }
   if (p && vacataires) {
-    const { groups, under_order, blocked, shared_accounts } = await getNotesAPayer();
+    const [aPayer, lues] = await Promise.all([getNotesAPayer(), getNotesSiPermis()]);
+    const { groups, under_order, blocked, shared_accounts } = aPayer;
+    toutes = lues ?? [];
     for (const l of [...groups.flatMap((g) => g.lines), ...under_order, ...blocked]) notes.set(l.note, l);
     partages = shared_accounts;
   }
@@ -270,7 +274,7 @@ const titre = vacataires
                       )}
                     </span>
                   )}
-                  {notes.has(l.piece) && <Avis avis={avisDeNote(notes.get(l.piece)!, partages)} />}
+                  {notes.has(l.piece) && <Avis avis={avisDeNote(notes.get(l.piece)!, partages, toutes)} />}
                 </li>
               ))}
             </ul>

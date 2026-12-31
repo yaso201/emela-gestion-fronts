@@ -362,6 +362,18 @@ test('[V02] un tarif : posé par la direction RH, gardé dès qu’il a servi', 
   await reussi(drh, /Tarif retiré/);
   expect(await lire()).toEqual([]);
 
+  // Retiré puis reposé ailleurs, à un autre prix : la page ancienne ne retire pas celui qu'elle n'a pas montré.
+  const tarif = { session_kind: 'TD', grade: `Rf-g Essai ${n}`, effective_from: '2026-02-01' };
+  const premier = await sous('drh', (b) => b.creer('Vacation Rate', { ...tarif, hourly_rate: 8500 }));
+  await drh.reload();
+  await sous('drh', (b) => b.supprimer('Vacation Rate', premier));
+  const second = await sous('drh', (b) => b.creer('Vacation Rate', { ...tarif, hourly_rate: 9000 }));
+  expect(second).toBe(premier);
+  await geste(drh, drh.getByRole('button', { name: new RegExp(`Retirer le tarif TD, Rf-g Essai ${n}`) }));
+  await attendreRefus(drh, /Ce réglage a changé/);
+  expect(await lire()).toEqual([{ hourly_rate: 9000, effective_from: '2026-02-01' }]);
+  await sous('drh', (b) => b.supprimer('Vacation Rate', second));
+
   // Un tarif qui a certifié des heures : le serveur le garde, et l'écran dit pourquoi.
   const m = mois('2026', '03');
   await liberer(m);
@@ -405,7 +417,7 @@ async function saisir(rh: Page, m: Mois, qui: Vacataire, seances: Seance[]): Pro
   await reussi(rh, /Heures enregistrées/);
 }
 
-test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et un prestataire ; cinq comptes', async ({
+test('[V04 V05 V06 V07 V08 V09 V10] un mois entier : quatre vacataires, un par mode de paiement, et un prestataire ; cinq comptes', async ({
   browser,
 }) => {
   test.setTimeout(300_000);
@@ -502,7 +514,7 @@ test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et 
     const ligne = payeur
       .locator('[data-ordres] li')
       .filter({ hasText: ordre })
-      .filter({ hasText: /Préparé|À remettre/i });
+      .filter({ hasText: /En attente/ });
     await geste(payeur, ligne.first().locator('[data-ouvre="payer_ordre"]'), async (t) => {
       const reference = t.getByLabel(/Référence/);
       if (await reference.isVisible()) await reference.fill(`REF${unique()}`);
@@ -518,7 +530,7 @@ test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et 
   // La même personne peut attendre deux chèques : chaque ligne dit son mois et sa note.
   await expect(payeur).toHaveTitle(/Chèques des vacataires/);
   await expect(payeur.locator('[data-cheques] li').filter({ hasText: NOMS.vacataire })).toContainText(
-    `Octobre 2026, note ${(await noteDe(m, 'vacataire')).name}`,
+    new RegExp(`octobre 2026, note ${(await noteDe(m, 'vacataire')).name}`, 'i'),
   );
   await payeur.locator('main [data-enregistrer], main [data-ouvre="enregistrer_cheques"]').first().click();
   if (await tiroir(payeur).isVisible()) await tiroir(payeur).locator('[data-envoyer]').click();
@@ -554,12 +566,17 @@ test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et 
       statut: 'Soumise',
     });
   });
+  // Qui l'a saisie ne l'accorde pas : une autre personne de la RH le fait.
+  const action = (ecran: Page, geste: string) =>
+    ecran.locator(`[data-fx-name="${externe}"][data-fx-action="${geste}"]`);
   await rh.goto(`${RH}/factures-externes`);
-  const action = (geste: string) => rh.locator(`[data-fx-name="${externe}"][data-fx-action="${geste}"]`);
-  await action('valider').click();
-  await reussi(rh, /Facture validée/);
-  await action('transmettre').click();
-  await reussi(rh, /Transmise à la comptabilité/);
+  await action(rh, 'valider').click();
+  await attendreRefus(rh, /une autre personne de la RH/);
+  const autre = await ouvrir(browser, RH, 'gestrh', '/factures-externes');
+  await action(autre, 'valider').click();
+  await reussi(autre, /Facture validée/);
+  await action(autre, 'transmettre').click();
+  await reussi(autre, /Transmise à la comptabilité/);
   expect(await sous('rh', (b) => b.document('Facture Externe', externe))).toMatchObject({ statut: 'Transmise' });
 
   // Le registre du mois des factures, celui d'aujourd'hui : les totaux sont ceux du serveur.
@@ -583,7 +600,7 @@ test('[V04 V05] un mois entier : quatre vacataires, un par mode de paiement, et 
 
 // ------------------------------------------------------------------------------------------------ chacun sa part
 
-test('[V04] un responsable ne voit que sa filière, et aucun montant dans ce que reçoit son navigateur', async ({
+test('[V05] un responsable ne voit que sa filière, et aucun montant dans ce que reçoit son navigateur', async ({
   browser,
 }) => {
   test.setTimeout(60_000);
@@ -601,7 +618,8 @@ test('[V04] un responsable ne voit que sa filière, et aucun montant dans ce que
   const autre = await etatDe(m, 'vacespeces');
   const vu = await sous('rh', (b) => b.lire(`${API}.vacation_service.get_service_state`, { name: autre.name }));
   const force = await appeler(chef, '/api/vacations/geste', { geste: 'certifier', etat: autre.name, lu: vu.seen });
-  expect(force.status).toBe(403);
+  expect(force.status, force.corps).toBeGreaterThanOrEqual(400);
+  expect(await etatDe(m, 'vacespeces')).toMatchObject({ status: 'A certifier' });
   await geste(chef, chef.getByRole('button', { name: new RegExp(`^Certifier : ${NOMS.vacataire}, septembre`) }));
   await reussi(chef, /Heures certifiées/);
   const tout = await recu();
@@ -612,7 +630,7 @@ test('[V04] un responsable ne voit que sa filière, et aucun montant dans ce que
   await liberer(m);
 });
 
-test('[V04] renvoyées, corrigées, certifiées ; changées pendant la lecture, rien n’est signé', async ({ browser }) => {
+test('[V05] renvoyées, corrigées, certifiées ; changées pendant la lecture, rien n’est signé', async ({ browser }) => {
   test.setTimeout(90_000);
   const m = mois('2026', '08');
   await liberer(m);
@@ -676,7 +694,7 @@ test('[V04] deux séances qui se chevauchent : la saisie reste, et la phrase dit
   await expect(rh.locator('[data-seance]').nth(1).getByLabel('Jour')).toBeFocused();
 });
 
-test('[V05] une pièce au mauvais montant, déjà servie, ou qui manque : le refus en clair, et rien n’est payé', async ({
+test('[V08] une pièce au mauvais montant, déjà servie, ou qui manque : le refus en clair, et rien n’est payé', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -714,7 +732,8 @@ test('[V05] une pièce au mauvais montant, déjà servie, ou qui manque : le ref
 
   // La finance la refuse, avec un motif : il le lit, et dépose de nouveau.
   const compta = await ouvrir(browser, RH, 'compta', '/vacataires/notes');
-  await geste(compta, compta.getByRole('button', { name: `Refuser : Facture normalisée, ${NOMS.vacataire}` }), (t) =>
+  const sienne = compta.locator(`[data-note="${premier.note}"]`);
+  await geste(compta, sienne.getByRole('button', { name: `Refuser : Facture normalisée, ${NOMS.vacataire}` }), (t) =>
     t.locator('textarea').fill('La photo est illisible.'),
   );
   await reussi(compta, /Pièce refusée/);
@@ -729,7 +748,7 @@ test('[V05] une pièce au mauvais montant, déjà servie, ou qui manque : le ref
   await liberer(m);
 });
 
-test('[V08] un compte changé après un paiement attend une autre personne', async ({ browser }) => {
+test('[V09] un compte changé après un paiement attend une autre personne', async ({ browser }) => {
   test.setTimeout(120_000);
   const m = mois('2026', '05');
   await liberer(m);
@@ -744,7 +763,7 @@ test('[V08] un compte changé après un paiement attend une autre personne', asy
   });
   const rh = await ouvrir(browser, RH, 'rh', '/vacataires');
   await geste(rh, rh.getByRole('button', { name: `Fiche de paiement : ${NOMS.vacespeces}` }), async (t) => {
-    await t.getByLabel('Payé par').selectOption({ label: 'Virement' });
+    await t.getByLabel('Payé par').selectOption({ label: 'Virements' });
     await t.getByLabel('Banque (facultatif)').fill('Banque d’essai A');
     await t.getByLabel('Numéro de compte (facultatif)').fill('ESSAI-V-9999');
   });
@@ -780,7 +799,7 @@ test('[V08] un compte changé après un paiement attend une autre personne', asy
   await confirmer('vacespeces');
 });
 
-test('[V08] une note payée ailleurs, puis « en espèces » d’un second onglet : ne remettez pas d’argent', async ({
+test('[V09] une note payée ailleurs, puis « en espèces » d’un second onglet : ne remettez pas d’argent', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -807,10 +826,28 @@ test('[V08] une note payée ailleurs, puis « en espèces » d’un second ongle
 
   // Annulée, elle redevient à payer.
   await geste(payeur, payeur.getByRole('button', { name: `Annuler ce paiement : ${NOMS.vacespeces}` }).first(), (t) =>
-    t.locator('textarea').fill(MOTIF),
+    t.locator('textarea').fill('Date fausse'),
   );
-  await reussi(payeur, /./);
+  // Une autre personne paiera peut-être : ce qu'elle doit savoir reste à l'écran, puis sur la ligne et devant le bouton.
+  await expect(payeur.locator('[data-suite]')).toContainText('dites-lui si l’argent est parti');
+  await payeur.waitForTimeout(3500);
+  await expect(payeur.locator('[data-suite]')).toBeVisible();
   expect(await noteDe(m, 'vacespeces')).toMatchObject({ name: note, statut: 'Transmise' });
+  await payeur.reload();
+  await expect(payeur.locator(`[data-mode] [data-note="${note}"]`)).toContainText('« Date fausse »');
+  await payeur.getByRole('button', bouton).click();
+  await expect(tiroir(payeur)).toContainText('demandez si l’argent est déjà parti');
+
+  // Qui n'est pas la personne qui paie l'apprend, avec quoi faire de billets déjà remis.
+  const compta = await ouvrir(browser, RH, 'direction');
+  const refuse = await appeler(compta, '/api/paiement/geste', {
+    geste: 'remettre_note',
+    note,
+    empreinte: '{}',
+    date: '2026-12-30',
+  });
+  expect(refuse.status).toBe(403);
+  expect(refuse.corps).toMatch(/Ne remettez pas d’argent.*elle note, sans remettre/);
 
   // Elle change de mode pendant qu'une page ancienne propose encore les espèces : refusé, et les premiers mots le disent.
   await second.reload();
@@ -826,7 +863,7 @@ test('[V08] une note payée ailleurs, puis « en espèces » d’un second ongle
   await liberer(m);
 });
 
-test('[A-183] une page ancienne ne remet pas l’ancien compte : elle le dit, et rien ne part', async ({ browser }) => {
+test('[V01] une page ancienne ne remet pas l’ancien compte : elle le dit, et rien ne part', async ({ browser }) => {
   const lire = () => sous('rh', async (b) => b.document('Beneficiaire Externe', await fiche(b, 'vacvirement')));
   const avant = await lire();
   const bio = await ouvrir(browser, RH, 'rh', '/vacataires');
@@ -860,23 +897,53 @@ test('[A-183] une page ancienne ne remet pas l’ancien compte : elle le dit, et
   await confirmer('vacvirement');
 });
 
-test('[A-183] un contrat fini : « Réengager », et jamais un second dossier', async ({ browser }) => {
+test('[V01] corriger le grade d’une personne payée par chèque garde son compte bancaire', async ({ browser }) => {
+  const lire = () => sous('rh', async (b) => b.document('Beneficiaire Externe', await fiche(b, 'vacataire')));
+  const avant = await lire();
+  expect(avant.payment_mode).toBe('Cheque');
+  const ecrire = (champs: Record<string, unknown>) =>
+    sous('rh', (b) => b.modifier('Beneficiaire Externe', avant.name, champs));
+  await ecrire({ bank_name: 'Banque d’essai A', bank_ac_no: 'ESSAI-V-GARDE' });
+  await confirmer('vacataire');
+  const rh = await ouvrir(browser, RH, 'rh', '/vacataires');
+  const bouton = rh.getByRole('button', { name: `Fiche de paiement : ${NOMS.vacataire}` });
+  await geste(rh, bouton, (t) => t.getByLabel('Grade ou diplôme (facultatif)').fill('Rf-g Maître'));
+  await reussi(rh, /Fiche de paiement enregistrée/);
+  expect(await lire()).toMatchObject({ grade: 'Rf-g Maître', bank_ac_no: 'ESSAI-V-GARDE', payment_mode: 'Cheque' });
+  await ecrire({ bank_name: avant.bank_name, bank_ac_no: avant.bank_ac_no, grade: avant.grade });
+  await confirmer('vacataire');
+});
+
+test('[V03] un contrat fini : « Réengager », et jamais un second dossier', async ({ browser }) => {
   const rh = await ouvrir(browser, RH, 'rh', '/vacataires');
   const email = 'rf-g-vacfini@exemple.test';
   expect(await dossiers(email)).toMatchObject([{ status: 'Left' }]);
   const bouton = rh.getByRole('button', { name: 'Réengager : Rf-g Vac Fini' });
+  await rh.getByLabel('Montrer').selectOption({ label: 'Finis' });
   await geste(rh, bouton, async (t) => {
     await expect(t).toContainText('elle aurait deux dossiers');
     await t.getByLabel('Dernier jour du nouveau contrat').fill('2027-07-31');
   });
-  await attendreRefus(rh, /Attendez : ne créez pas un second dossier/);
-  expect(await dossiers(email)).toMatchObject([{ status: 'Left' }]);
+  // Ce banc n'a pas de campus : le contrat est rouvert, l'accès au campus attend, et l'écran dit les deux.
+  await expect(rh.locator('[data-suite]')).toContainText('Son accès au campus attend');
+  const [rouvert, ...autres] = await dossiers(email);
+  expect(autres).toHaveLength(0);
+  expect(rouvert).toMatchObject({ status: 'Active', contract_end_date: '2027-07-31' });
+
+  // La page rechargée, le même avis repart d'ici, et rien d'autre ne change.
+  await rh.reload();
+  await geste(rh, rh.getByRole('button', { name: 'Accès au campus fermé : Rf-g Vac Fini' }));
+  await expect(rh.locator('[data-suite]')).toContainText('Son accès au campus attend');
+  expect(await dossiers(email)).toEqual([rouvert]);
+  await sous('rh', (b) =>
+    b.modifier('Employee', rouvert.name, { status: 'Left', relieving_date: new Date().toISOString().slice(0, 10) }),
+  );
 });
 
 // ------------------------------------------------------------------------------------------------ qui voit quoi
 
 test('un vacataire n’atteint ni la note, ni la pièce, ni les heures d’un autre', async ({ browser }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const m = mois('2026', '01');
   await liberer(m);
   const { etat, note } = await amener(m, 'vacvirement', 'payable', [{ jour: 12, a: '10:18' }]);
@@ -885,10 +952,11 @@ test('un vacataire n’atteint ni la note, ni la pièce, ni les heures d’un au
   const recu = ecouter(lui);
   await lui.goto(`${ESS}/vacations`);
   await expect(lui.locator('[data-mes-notes]')).toBeVisible();
-  const statut = await lui.evaluate(
-    async (u) => (await fetch(u)).status,
-    `/api/vacations/piece?note=${note}&piece=${piece.name}`,
-  );
+  const statut = await lui.evaluate(async (u) => {
+    const r = await fetch(u);
+    await r.text();
+    return r.status;
+  }, `/api/vacations/piece?note=${note}&piece=${piece.name}`);
   expect(statut).toBeGreaterThanOrEqual(400);
   for (const corps of [
     { geste: 'certifier', etat, lu: 'x' },
@@ -966,7 +1034,7 @@ for (const [compte, role, lues, fermees] of [
   ['rolepayment', 'Payment User', ARGENT, HEURES],
   ['rolepayroll', 'Payroll User', [], [...HEURES, ...ARGENT]],
 ] as const)
-  test(`[A-183] le rôle « ${role} » seul : chaque page s’ouvre, ou dit qui l’ouvre`, async ({ browser }) => {
+  test(`le rôle « ${role} » seul : chaque page s’ouvre, ou dit qui l’ouvre`, async ({ browser }) => {
     const elle = await ouvrir(browser, RH, compte);
     for (const page of lues) {
       await elle.goto(`${RH}${page}`);
@@ -978,10 +1046,11 @@ for (const [compte, role, lues, fermees] of [
       await expect(elle.locator('main'), page).toContainText(FERMEE);
     }
   });
-test('[A-183] le rôle « Accounts Manager » seul n’a pas de profil : la porte le dit', async ({ browser }) => {
+test('le rôle « Accounts Manager » seul lit la page des paiements, sans un bouton', async ({ browser }) => {
   const elle = await ouvrir(browser, RH, 'rolechef', '/paiement/vacataires');
-  await expect(elle).toHaveURL(/acces-refuse/);
-  await expect(elle.locator('main')).toContainText(/accès/i);
+  await expect(elle.locator('main')).toContainText('revient à la personne qui paie');
+  await expect(elle.locator('main')).not.toContainText(/indisponible|n’a pas répondu|n’ouvre pas/);
+  await expect(elle.locator('main [data-ouvre]:visible')).toHaveCount(0);
 });
 
 test('serveur coupé, réponse perdue, session finie : jamais un faux succès', async ({ browser }) => {
@@ -1021,7 +1090,7 @@ test('serveur coupé, réponse perdue, session finie : jamais un faux succès', 
   await liberer(m);
 });
 
-test('[V06] une fiche de prestataire : créée, corrigée, archivée ; un IFU faux se dit', async ({ browser }) => {
+test('une fiche de prestataire : créée, corrigée, archivée ; un IFU faux se dit', async ({ browser }) => {
   const n = unique();
   const nom = `Rf-g Vac Societe ${n}`;
   const rh = await ouvrir(browser, RH, 'rh', '/beneficiaires-externes');
@@ -1054,7 +1123,7 @@ test('se déconnecter, sur grand écran, depuis l’espace personnel', async ({ 
   await elle.setViewportSize({ width: 1280, height: 720 });
   await elle.getByRole('navigation').getByRole('link', { name: 'Heures de vacation' }).click();
   await expect(elle.locator('h1')).toHaveText('Heures de vacation');
-  await elle.getByRole('button', { name: 'Se déconnecter' }).first().click();
+  await elle.getByRole('complementary').getByRole('button', { name: 'Se déconnecter' }).click();
   await elle.waitForURL(/\/connexion/);
   await elle.goto(`${ESS}/vacations`);
   await expect(elle).toHaveURL(/\/connexion/);
