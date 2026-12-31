@@ -34,6 +34,9 @@ const VACATAIRES: Reglage = { vers: '/paiement/vacataires', texte: 'Voir les not
 const A_TRAITER: Reglage = { vers: '/scolarite/a-traiter', texte: 'Voir ce que la scolarité doit traiter' };
 const BANQUE: Reglage = { vers: '/comptabilite/banque', texte: 'Donner une explication à chaque ligne du relevé' };
 const FIN_D_EXERCICE: Reglage = { vers: '/cloture', texte: 'Voir la fin de l’exercice' };
+// Deux pages d'autres lots (G23, G25) : éteintes, le serveur ne dit rien de ces points.
+const EN_LIGNE: Reglage = { vers: '/scolarite/en-ligne', texte: 'Voir les paiements en ligne' };
+const CREANCES: Reglage = { vers: '/scolarite/creances', texte: 'Voir ce que doivent les étudiants' };
 const REGLAGES: Record<string, Reglage> = {
   MONTH_NOT_OVER: { texte: 'Le mois se ferme à partir du premier jour du mois suivant.' },
   DRAFT: {
@@ -67,6 +70,13 @@ const REGLAGES: Record<string, Reglage> = {
   YEAR_END_NOT_DONE: FIN_D_EXERCICE,
   YEAR_END_PREPARED: FIN_D_EXERCICE,
   YEAR_END_CHANGED: FIN_D_EXERCICE,
+  ONLINE_OWED: EN_LIGNE,
+  ONLINE_ASIDE: EN_LIGNE,
+  ONLINE_TO_CONFIRM: EN_LIGNE,
+  ONLINE_GAPS: EN_LIGNE,
+  RECEIVABLE_NOT_OPENED: CREANCES,
+  RECEIVABLE_GAP: CREANCES,
+  CREDIT_GAP: CREANCES,
   NOTE_NOT_IN_LEDGER: VACATAIRES,
   NOTE_NOT_PAID: VACATAIRES,
 };
