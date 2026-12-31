@@ -198,7 +198,7 @@ test('[P13] deux chèques intervertis : les numéros se rendent, puis se notent 
       .check();
     await tiroir(ecran).getByLabel('Pourquoi ?').fill('Numéros intervertis');
     await tiroir(ecran).getByRole('button', { name: 'Confirmer' }).click();
-    await expect(ecran.getByText(`Numéro ${l.cheque} rendu`)).toBeVisible();
+    await expect(ecran.locator('[data-suite]')).toContainText(`Numéro ${l.cheque} rendu : notez le même chèque`);
   }
   await expect(ecran.getByRole('heading', { name: 'Que sont devenus ces chèques ?' })).toBeVisible();
   await ecran.goto(RH + CHEQUES);
@@ -268,7 +268,9 @@ test('[P13] un ordre de virement : préparé, téléchargé, compte changé, pay
   await tiroir(ecran).getByLabel('Pourquoi ?').fill('Noté trop tôt');
   await tiroir(ecran).getByRole('button', { name: 'Annuler ce paiement' }).click();
   await expect.poll(() => payees(campagne, 'Virement')).toBe(0);
-  await expect(ecran.getByText(`L’ordre ${ordre} attend de nouveau la banque`)).toBeVisible();
+  // L'annonce s'efface ; ceci reste, parce qu'une autre personne paiera peut-être.
+  await expect(ecran.locator('[data-suite]')).toContainText(`L’ordre ${ordre} attend de nouveau la banque`);
+  await expect(ecran.locator('[data-suite]')).toContainText('dites-lui si l’argent est parti');
   await expect(ecran.getByText('En attente de la banque')).toBeVisible();
   await ecran.getByRole('button', { name: 'Annuler l’ordre' }).click();
   await tiroir(ecran).getByLabel('Pourquoi ?').fill('Pas encore parti');

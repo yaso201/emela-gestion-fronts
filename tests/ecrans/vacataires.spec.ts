@@ -41,15 +41,19 @@ const etatDe = async (m: Mois, qui: Vacataire) =>
 async function liberer(m: Mois): Promise<void> {
   const aVous = (await notes(m)).filter((n) => Object.values(NOMS).includes(n.beneficiaire_nom));
   await sous('finance', async (b) => {
-    for (const o of await b.lire(`${API}.vacation_payment.list_note_orders`))
-      if (o.status === 'Prepare')
-        await b.appeler(`${API}.payment_documents.cancel_transfer_order`, { order: o.transfer_order, reason: MOTIF });
+    const annulerOrdres = async () => {
+      for (const o of await b.lire(`${API}.vacation_payment.list_note_orders`))
+        if (o.status === 'Prepare')
+          await b.appeler(`${API}.payment_documents.cancel_transfer_order`, { order: o.transfer_order, reason: MOTIF });
+    };
+    await annulerOrdres();
     const { books } = await b.appeler(`${API}.payment_documents.get_cheque_book`);
     const cheques = new Map(books.flatMap((c: any) => c.numbers).map((c: any) => [c.journal_entry, c.cheque]));
     for (const ecriture of new Set(aVous.filter((n) => n.statut === 'Payee').map((n) => n.payment_journal_entry)))
       if (cheques.has(ecriture))
         await b.appeler(`${API}.payment_documents.cancel_cheque`, { cheque: cheques.get(ecriture), reason: MOTIF });
       else await b.appeler(`${API}.vacation_payment.cancel_note_payment`, { journal_entry: ecriture, reason: MOTIF });
+    await annulerOrdres(); // l'écriture annulée, son ordre attend de nouveau la banque
   });
   await sous('chefcompta', async (b) => {
     for (const n of aVous)
@@ -815,6 +819,10 @@ test('[V09] une note payée ailleurs, puis « en espèces » d’un second ongle
   test.setTimeout(90_000);
   const m = mois('2026', '02');
   await liberer(m);
+  const remettre = (champs: Record<string, unknown>) =>
+    sous('rh', async (b) => b.modifier('Beneficiaire Externe', await fiche(b, 'vacespeces'), champs));
+  await remettre({ payment_mode: 'Cash', bank_name: null, bank_ac_no: null }); // un essai interrompu l'aurait laissée au virement
+  await confirmer('vacespeces');
   const { note } = await amener(m, 'vacespeces', 'payable', [{ jour: 9 }]);
   const payeur = await ouvrir(browser, RH, 'finance', '/paiement/vacataires');
   const second = await payeur.context().newPage();
@@ -858,17 +866,38 @@ test('[V09] une note payée ailleurs, puis « en espèces » d’un second ongle
   });
   expect(refuse.status).toBe(403);
   expect(refuse.corps).toMatch(/Ne remettez pas d’argent.*elle note, sans remettre/);
+  const ordre = await appeler(compta, '/api/paiement/geste', {
+    geste: 'payer_ordre',
+    ordre: 'OV-2026-0001',
+    date: '2026-12-30',
+  });
+  expect(ordre.status).toBe(403);
+  expect(ordre.corps).toMatch(/La banque l’a déjà exécuté \?.*n’annulez pas l’ordre/);
 
   // Elle change de mode pendant qu'une page ancienne propose encore les espèces : refusé, et les premiers mots le disent.
   await second.reload();
   await expect(second.getByRole('button', bouton)).toBeVisible();
-  const remettre = (champs: Record<string, unknown>) =>
-    sous('rh', async (b) => b.modifier('Beneficiaire Externe', await fiche(b, 'vacespeces'), champs));
   await remettre({ payment_mode: 'Cheque' });
   await geste(second, second.getByRole('button', bouton));
   await attendreRefus(second, /^Ne remettez pas d’argent/);
+  await expect(tiroir(second)).not.toContainText('elle note, sans remettre'); // vrai d'un droit qui manque, faux ici
   expect(await noteDe(m, 'vacespeces')).toMatchObject({ statut: 'Transmise', payment_journal_entry: null });
-  await remettre({ payment_mode: 'Cash' });
+
+  // Payée par la banque entre-temps : des billets déjà donnés seraient un second paiement.
+  await remettre({ payment_mode: 'Bank', bank_name: 'Banque d’essai A', bank_ac_no: 'ESSAI-V-ESP' });
+  await confirmer('vacespeces');
+  await sous('finance', async (b) => {
+    const { fingerprint } = await b.appeler(`${API}.vacation_payment.get_notes_to_pay`);
+    const { transfer_order: order } = await b.appeler(`${API}.vacation_payment.prepare_note_order`, {
+      notes: [note],
+      fingerprint: { [note]: fingerprint[note] },
+    });
+    await b.appeler(`${API}.payment_documents.record_transfer_order`, { order });
+  });
+  await tiroir(second).locator('[data-envoyer]').click();
+  await attendreRefus(second, /C’est un second paiement : faites-le rendre/);
+  await liberer(m);
+  await remettre({ payment_mode: 'Cash', bank_name: null, bank_ac_no: null });
   await confirmer('vacespeces');
   await liberer(m);
 });
@@ -948,6 +977,9 @@ test('[V03] un contrat fini : « Réengager », et jamais un second dossier', as
   await sous('rh', (b) =>
     b.modifier('Employee', rouvert.name, { status: 'Left', relieving_date: new Date().toISOString().slice(0, 10) }),
   );
+  // Fini entre-temps : la page ancienne propose encore l'avis, et le refus conduit au bon geste.
+  await geste(rh, rh.getByRole('button', { name: 'Accès au campus fermé : Rf-g Vac Fini' }));
+  await attendreRefus(rh, /Ce contrat est fini : rechargez la page, puis choisissez « Réengager »/);
 });
 
 // ------------------------------------------------------------------------------------------------ qui voit quoi

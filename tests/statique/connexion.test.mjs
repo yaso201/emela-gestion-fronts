@@ -83,4 +83,9 @@ test('connexion : l’adresse du navigateur suit chaque appel, avec ou sans sess
     },
   };
   avecAdresse(sans, () => assert.deepEqual(authHeaders(), {}));
+  avecAdresse({ clientAddress: '2001:db8::7' }, () =>
+    assert.deepEqual(authHeaders(), { 'X-Forwarded-For': '2001:db8::7' }),
+  );
+  for (const clientAddress of ['', 'inconnue', '192.0.2.7, 198.51.100.1', '192.0.2.999', 'a:b', '192.0.2.7\r\nX: 1'])
+    avecAdresse({ clientAddress }, () => assert.deepEqual(authHeaders(), {}, clientAddress));
 });

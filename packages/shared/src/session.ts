@@ -37,11 +37,17 @@ const provenance = (): Record<string, string> => {
   const adresse = sessionStore.getStore()?.adresse;
   return adresse ? { 'X-Forwarded-For': adresse } : {};
 };
+/** Rien d'autre qu'une adresse ne part au serveur : il la croit sur parole. */
+function estAdresse(texte: string): boolean {
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(texte)) return texte.split('.').every((n) => Number(n) < 256);
+  return /^[\da-f:.]{2,45}$/i.test(texte) && URL.canParse(`http://[${texte}]/`);
+}
 /** Ouvre le contexte d'une requête. L'hébergeur ne donne pas d'adresse à une page construite d'avance. */
 export function avecAdresse<T>(context: { clientAddress: string }, suite: () => T): T {
   let adresse: string | undefined;
   try {
-    adresse = context.clientAddress;
+    const donnee = context.clientAddress;
+    if (estAdresse(donnee)) adresse = donnee;
   } catch {
     /* pas d'adresse : le serveur verra la nôtre */
   }

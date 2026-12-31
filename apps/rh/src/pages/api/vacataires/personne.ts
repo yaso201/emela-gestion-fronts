@@ -127,6 +127,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
     if (t.geste === 'renvoyer_avis') {
       const dossier = t.dossier ? await getDossierVacataire(t.dossier) : null;
+      if (dossier?.status === 'Left')
+        return refus('Ce contrat est fini : rechargez la page, puis choisissez « Réengager ». Rien n’est parti.');
       if (!dossier?.date_of_joining || !dossier.contract_end_date)
         return refus('Fixez d’abord la fin de ce contrat. Rien n’est parti.');
       // La même date de fin : le serveur renvoie l'avis, et ne change rien d'autre.
