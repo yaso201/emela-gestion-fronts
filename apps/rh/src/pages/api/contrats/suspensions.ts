@@ -21,6 +21,9 @@ export const GET: APIRoute = async ({ url, cookies }) => {
       suspendable: status === 'Actif' || status === 'Suspendu',
       periodes: suspensions.map((s) => ({
         ligne: s.name,
+        debut: s.start_date,
+        fin: s.end_date ?? '',
+        part: s.paid_percent ? String(s.paid_percent) : '',
         dates: s.end_date
           ? `Du ${dateFr(s.start_date)} au ${dateFr(s.end_date)}`
           : `Depuis le ${dateFr(s.start_date)}, sans date de reprise`,
@@ -31,7 +34,7 @@ export const GET: APIRoute = async ({ url, cookies }) => {
           : '',
         // Une réponse perdue après l'écriture laisse la décision jointe à rien : seule la personne qui l'a déposée la lit.
         sansPiece: Boolean(s.decision) && !jointes.includes(s.decision!),
-        reprend: !s.end_date || (status === 'Suspendu' && s === enCours),
+        reprend: !s.end_date || (status === 'Suspendu' && s === enCours && s.end_date <= jour),
       })),
     });
   } catch (e) {

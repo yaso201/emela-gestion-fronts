@@ -8,6 +8,7 @@ import Ligne from '../../components/retenues/Ligne.astro';
 import Tiroirs from '../../components/retenues/Tiroirs.astro';
 import {
   DEJA_VERSE,
+  direComptes,
   direObjet,
   francs,
   getAVerser,
@@ -53,12 +54,12 @@ const noms = await getNomsComptes(
   retenues.flatMap((r) => [r.requested_by, r.approved_by, ...r.steps.map((e) => e.requested_by)]),
 );
 const nom = (r: { employee: string; employee_name: string | null }) => r.employee_name ?? r.employee;
-const VIVANTES = ['A verser', 'En cours', 'Suspendue'];
+const VIVANTES = ['A verser', 'En cours', 'Suspendue', 'A rendre'];
 const demandes = retenues.filter((r) => r.state === 'Demande');
 const vivantes = retenues.filter((r) => VIVANTES.includes(r.state));
-const finies = retenues.filter((r) => ['Arretee', 'Soldee', 'Rejete'].includes(r.state));
-// Annulé, un prêt cesse de se retenir jusqu'à son nouveau versement.
-const pretsVerses = retenues.filter((r) => r.kind === 'Pret' && r.payment_journal_entry && VIVANTES.includes(r.state));
+const finies = retenues.filter((r) => ['Arretee', 'Soldee', 'Rejete', 'Rendue'].includes(r.state));
+// Arrêté ou fini, un prêt garde son versement : la banque a pu le rendre après.
+const pretsVerses = retenues.filter((r) => r.kind === 'Pret' && r.payment_journal_entry);
 
 const payeur = Boolean(aVerser?.can_pay);
 const tiroirs = payeur ? await lireTiroirs() : [];
@@ -148,6 +149,7 @@ const ou = (l: LigneAVerser) =>
                           {direObjet(l)}
                           {l.piece_type === 'Retenue Mensuelle' && `, ${nom(l)}`}. Attend depuis le {jourFr(l.since)}.
                         </small>
+                        {direComptes(l) && <small class="comptes">{direComptes(l)}</small>}
                         {l.blocked && payeur && (
                           <small>
                             {l.blocked} {!l.missing && DEJA_VERSE}
@@ -168,10 +170,11 @@ const ou = (l: LigneAVerser) =>
                             })}
                             data-remplis={json({ cheque: numeros[l.piece_type] ?? '' })}
                             data-sujet={`${l.payee_name ?? nom(l)}, ${francs(l.amount)}`}
-                            data-textes={json({ ou: ou(l), objet: direObjet(l) })}
+                            data-textes={json({ ou: ou(l), objet: direObjet(l), comptes: direComptes(l) })}
                             data-traits={[
                               l.payment_mode,
                               l.payment_mode !== 'Cash' && l.payment_mode !== 'Cheque' && 'reference',
+                              direComptes(l) && 'comptes',
                             ]
                               .filter(Boolean)
                               .join(' ')
@@ -201,14 +204,16 @@ const ou = (l: LigneAVerser) =>
                         quoi: `${direObjet(l)}, ${nom(l)}`,
                         combien: l.amount,
                         ecriture: l.journal_entry,
+                        mienne: l.mine,
                       })),
                       ...pretsVerses.map((r) => ({
                         type: 'Retenue Salariale',
                         piece: r.name,
                         qui: nom(r),
-                        quoi: 'Prêt versé au salarié',
-                        combien: r.total_amount,
+                        quoi: r.renounced ? 'Prêt abandonné : ce qui en était retenu, rendu' : 'Prêt versé au salarié',
+                        combien: r.renounced ? r.withheld : r.total_amount,
                         ecriture: r.payment_journal_entry!,
+                        mienne: r.mine,
                       })),
                     ].map((v) => (
                       <li>
@@ -219,7 +224,7 @@ const ou = (l: LigneAVerser) =>
                         </div>
                         <span class="combien num">{francs(v.combien)}</span>
                         <div class="etat">
-                          {payeur && (
+                          {payeur && !v.mienne && (
                             <button
                               class="em-btn em-btn--secondary em-btn--sm"
                               data-ouvre="annuler_versement"
@@ -287,5 +292,9 @@ const ou = (l: LigneAVerser) =>
 <style>
   .avis {
     margin-bottom: var(--space-6);
+  }
+  .comptes {
+    color: var(--text-primary);
+    font-weight: 600;
   }
 </style>

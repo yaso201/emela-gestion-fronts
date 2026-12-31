@@ -12,7 +12,8 @@ const VIVANTES = { description: ESSAI, docstatus: ['<', 2] };
 
 /** Libère les dates des essais : une demande tranchée s'annule, une demande ouverte se supprime. */
 async function nettoyer(): Promise<void> {
-  for (const d of await rh.liste('Leave Application', VIVANTES, ['name', 'docstatus'])) {
+  // Relue à chaque fois : annuler une part d'un congé à cheval sur deux années annule l'autre.
+  for (let d; ([d] = await rh.liste('Leave Application', VIVANTES, ['name', 'docstatus'])), d; ) {
     if (d.docstatus === 1) await rh.modifier('Leave Application', d.name, { docstatus: 2 });
     else await rh.supprimer('Leave Application', d.name);
   }
@@ -132,4 +133,32 @@ test('[P04] refus au responsable : une demande déjà tranchée ailleurs ne se r
   await ligne.getByRole('button', { name: /^Refuser/ }).click();
   await attendreRefus(responsable, /déjà été traité/);
   expect((await demandes('2027-05-24'))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+});
+
+test('[P25] un congé à cheval sur deux années : une demande, une décision, une ligne', async ({ browser }) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie', '/conges');
+  // Le compte se lit en entier : ce qui est acquis, et ce que l'année d'avant a laissé ou fait perdre.
+  await expect(salarie.locator('.lb-note').first()).toContainText(/Acquis \d+ j/);
+  await demander(salarie, '2026-12-31', '2027-01-04');
+  await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
+  // HRMS veut une demande par année : deux en base, une seule pour les personnes.
+  const parts = async () => [...(await demandes('2026-12-31')), ...(await demandes('2027-01-01'))];
+  expect(await parts()).toMatchObject([
+    { status: 'Open', to_date: '2026-12-31', total_leave_days: 1 },
+    { status: 'Open', to_date: '2027-01-04', total_leave_days: 4 },
+  ]);
+  const [{ name: demande }, { name: suite }] = await parts();
+  await salarie.goto(`${ESS}/conges`);
+  await expect(salarie.locator(`[data-conge="${demande}"]`)).toContainText('5');
+  await expect(salarie.locator(`[data-conge="${suite}"]`)).toHaveCount(0);
+
+  const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
+  const ligne = responsable.locator(`[data-demande="${demande}"]`);
+  await expect(responsable.locator(`[data-demande="${suite}"]`)).toHaveCount(0);
+  await ligne.getByRole('button', { name: /^Approuver/ }).dblclick();
+  await expect(ligne).toContainText('Congé approuvé');
+  expect((await parts()).map((d) => [d.status, d.docstatus])).toEqual([
+    ['Approved', 1],
+    ['Approved', 1],
+  ]);
 });

@@ -16,7 +16,6 @@ import type {
   ValidationItem,
   Declaration,
   RhEvaluation,
-  Separation,
   DocumentTemplate,
   PayrollParameter,
   ContractType,
@@ -25,8 +24,6 @@ import type {
   EmployeeStatus,
   DeclarationStatus,
   RhEvaluationStatus,
-  SeparationKind,
-  SeparationStage,
 } from '../types';
 import * as mock from './mock';
 import { frappeSource } from '../client/frappe';
@@ -41,7 +38,6 @@ export {
   decideAttestation,
   provisionUser,
   updatePayrollParameter,
-  previewSeparation,
   generateDeclaration,
   getOnboardingRequests,
   createOnboardingRequest,
@@ -106,22 +102,30 @@ export * from '../client/organismes';
 export * from '../client/cloture';
 export * from '../client/rappels';
 export * from '../client/retenues';
+export * from '../client/absences';
+export * from '../client/avenants';
+export * from '../client/conges';
+export * from '../client/departs';
 export * from '../client/embauche';
 export * from '../client/pieces';
+export * from '../client/revisions';
 export * from '../client/suspensions';
 export * from '../client/vacataires';
 export * from '../client/comptes';
+export * from '../absences-textes';
 export * from '../paie-textes';
 export * from '../paiement-textes';
 export * from '../organismes-textes';
 export * from '../cloture-textes';
 export * from '../rappels-textes';
 export * from '../retenues-textes';
+export * from '../departs-textes';
 export * from '../embauche-textes';
+export * from '../revisions-textes';
 export * from '../vacataires-textes';
 export * from '../comptes-textes';
 export * from '../mois';
-export { RefusServeur } from '../../erreurs';
+export { FICHE_CHANGEE, RefusServeur } from '../../erreurs';
 
 const mockSource: RhDataSource = {
   getKpis: async () => mock.kpis,
@@ -133,7 +137,6 @@ const mockSource: RhDataSource = {
   getValidations: async () => mock.validations,
   getDeclarations: async () => mock.declarations,
   getEvaluations: async () => mock.evaluations,
-  getSeparations: async () => mock.separations,
   getDocumentTemplates: async () => mock.documentTemplates,
   getPayrollParameters: async () => mock.payrollParameters,
 };
@@ -151,7 +154,6 @@ export const getPayrollSlips = (runId: string): Promise<PayrollSlipRow[]> => sou
 export const getValidations = (): Promise<ValidationItem[]> => source.getValidations();
 export const getDeclarations = (): Promise<Declaration[]> => source.getDeclarations();
 export const getEvaluations = (): Promise<RhEvaluation[]> => source.getEvaluations();
-export const getSeparations = (): Promise<Separation[]> => source.getSeparations();
 export const getDocumentTemplates = (): Promise<DocumentTemplate[]> => source.getDocumentTemplates();
 export const getPayrollParameters = (): Promise<PayrollParameter[]> => source.getPayrollParameters();
 
@@ -199,57 +201,6 @@ export const EVALUATION_STATUS: Record<RhEvaluationStatus, { variant: string; la
   planifiee: { variant: 'neutral', label: 'Planifiée' },
   en_cours: { variant: 'warning', label: 'En cours' },
   validee: { variant: 'success', label: 'Validée' },
-};
-
-export const SEPARATION_KIND: Record<SeparationKind, string> = {
-  demission: 'Démission',
-  fin_contrat: 'Fin de contrat',
-  licenciement: 'Licenciement',
-  retraite: 'Départ à la retraite',
-  rupture: 'Rupture conventionnelle',
-};
-
-/** Badge d'état global d'une séparation (calculé à partir de stage + protected). */
-export const separationBadge = (s: {
-  stage: SeparationStage;
-  protected: boolean;
-}): { variant: string; label: string } => {
-  if (s.protected && s.stage === 'autorisation') return { variant: 'error', label: 'Cas protégé — bloqué' };
-  if (s.stage === 'cloturee') return { variant: 'success', label: 'Clôturée' };
-  if (s.stage === 'finalisation') return { variant: 'accent', label: 'À finaliser' };
-  if (s.stage === 'documents') return { variant: 'info', label: 'Documents générés' };
-  if (s.stage === 'solde') return { variant: 'info', label: 'Solde de tout compte' };
-  return { variant: 'neutral', label: 'En cours' };
-};
-
-/** Les 5 étapes du circuit, avec done/cur dérivés du stage (et du flag protégé). */
-export const separationSteps = (s: {
-  stage: SeparationStage;
-  protected: boolean;
-}): { label: string; done: boolean; cur: boolean }[] => {
-  const order: SeparationStage[] = [
-    'initiee',
-    s.protected ? 'autorisation' : 'preavis',
-    'documents',
-    'solde',
-    'finalisation',
-  ];
-  const labels: Record<string, string> = {
-    initiee: 'Initiée',
-    autorisation: 'Autorisation requise',
-    preavis: 'Préavis',
-    documents: 'Documents',
-    solde: 'Solde de tout compte',
-    finalisation: 'Finalisation',
-  };
-  const curStage: SeparationStage = s.stage === 'cloturee' ? 'finalisation' : s.stage;
-  const curIdx = order.indexOf(curStage);
-  const closed = s.stage === 'cloturee';
-  return order.map((st, i) => ({
-    label: i === order.length - 1 && closed ? 'Finalisée' : labels[st],
-    done: closed ? true : i < curIdx,
-    cur: !closed && i === curIdx,
-  }));
 };
 
 const MONTHS_FR = [

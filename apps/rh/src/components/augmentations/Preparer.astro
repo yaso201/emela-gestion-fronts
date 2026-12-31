@@ -1,0 +1,368 @@
+---
+import ChoixPersonne from '../paie/ChoixPersonne.astro';
+import Vide from '../Vide.astro';
+import {
+  direChangements,
+  direCout,
+  direDepuis,
+  direHausse,
+  direMois,
+  francs,
+  LES_MOIS,
+  luDeLaLigne,
+  moisCourant,
+  personnes,
+  preparerRevision,
+  RefusServeur,
+} from '@emela/shared/rh-data';
+import type { AvantRevision, Groupe } from '@emela/shared/rh-data';
+
+// Lire avant d'écrire : la règle, puis chaque personne, avant et après. Rien n'est enregistré ici.
+interface Props {
+  choix: { departments: string[]; categories: string[]; designations: string[] };
+}
+const { choix } = Astro.props;
+const q = Astro.url.searchParams;
+const v = (cle: string) => (q.get(cle) ?? '').trim();
+const ici = moisCourant();
+const [mois, annee] = [v('m') || ici.mois, v('a') || ici.annee];
+const annees = [-1, 0, 1].map((n) => String(Number(ici.annee) + n));
+const [groupe, ...reste] = v('groupe').split(':');
+const gens = q.getAll('personne').filter(Boolean);
+const termes = {
+  effective_date: `${annee}-${mois}-01`,
+  raise_kind: v('hausse') ? v('sorte') || 'Pourcentage' : undefined,
+  raise_value: v('hausse').replace(/\s/g, '') || undefined,
+  new_salary_category: v('categorie') || undefined,
+  new_designation: v('poste') || undefined,
+};
+let avant: AvantRevision | null = null;
+let refus = '';
+if (groupe)
+  try {
+    avant = await preparerRevision({
+      ...termes,
+      group: groupe as Groupe,
+      group_value: reste.join(':') || undefined,
+      ...(groupe === 'Choix' && { employees: gens }),
+    });
+  } catch (e) {
+    refus =
+      e instanceof RefusServeur && e.status < 500 && e.raison
+        ? e.raison
+        : 'Le serveur n’a pas rendu cette liste. Réessayez dans un instant.';
+  }
+const groupes: [string, string, string[]][] = [
+  ['Departement', 'Un service', choix.departments],
+  ['Categorie', 'Une catégorie', choix.categories],
+  ['Poste', 'Un poste', choix.designations],
+];
+const demande = JSON.stringify(termes);
+---
+
+<form class="rh-card bloc regle" method="get" aria-label="La règle">
+  <input type="hidden" name="preparer" value="1" />
+  <div class="em-field">
+    <label class="em-field-label" for="aug-groupe">Qui ?</label>
+    <select class="em-select" id="aug-groupe" name="groupe">
+      <option value="Tous" selected={groupe === 'Tous'}>Tout le personnel</option>
+      <option value="Choix" selected={groupe === 'Choix'}>Des personnes que je choisis</option>
+      {
+        groupes.map(
+          ([cle, titre, valeurs]) =>
+            valeurs.length > 0 && (
+              <optgroup label={titre}>
+                {valeurs.map((x) => (
+                  <option value={`${cle}:${x}`} selected={v('groupe') === `${cle}:${x}`}>
+                    {x}
+                  </option>
+                ))}
+              </optgroup>
+            ),
+        )
+      }
+    </select>
+  </div>
+  <div id="aug-choix" hidden={groupe !== 'Choix'}>
+    <ChoixPersonne libelle="Ajouter une personne" id="aug-personne" />
+    <ul class="retenues" id="aug-gens" aria-label="Personnes choisies">
+      {
+        gens.map((g) => (
+          <li>
+            <input type="hidden" name="personne" value={g} />
+            <span>
+              {[...(avant?.lines ?? []), ...(avant?.left_out ?? [])].find((l) => l.employee === g)?.employee_name ?? g}
+            </span>
+            <button type="button" class="em-btn em-btn--ghost em-btn--sm" data-retirer>
+              Retirer
+            </button>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+  <fieldset class="deux">
+    <legend>À partir du premier jour de</legend>
+    <select class="em-select" name="m" aria-label="Mois">
+      {
+        LES_MOIS.map(([n, nom]) => (
+          <option value={n} selected={n === mois}>
+            {nom}
+          </option>
+        ))
+      }
+    </select>
+    <select class="em-select" name="a" aria-label="Année">
+      {
+        annees.map((n) => (
+          <option value={n} selected={n === annee}>
+            {n}
+          </option>
+        ))
+      }
+    </select>
+  </fieldset>
+  <fieldset class="deux">
+    <legend>Salaire de base</legend>
+    <input
+      class="em-input"
+      name="hausse"
+      value={v('hausse')}
+      inputmode="decimal"
+      autocomplete="off"
+      aria-label="Augmenter de combien"
+      placeholder="5"
+    />
+    <select class="em-select" name="sorte" aria-label="Pourcentage ou montant">
+      <option value="Pourcentage" selected={v('sorte') !== 'Montant'}>% du salaire</option>
+      <option value="Montant" selected={v('sorte') === 'Montant'}>francs par mois</option>
+    </select>
+  </fieldset>
+  <fieldset class="deux">
+    <legend>Promotion (facultatif)</legend>
+    <select class="em-select" name="categorie" aria-label="Nouvelle catégorie">
+      <option value="">Même catégorie</option>
+      {
+        choix.categories.map((x) => (
+          <option value={x} selected={v('categorie') === x}>
+            {x}
+          </option>
+        ))
+      }
+    </select>
+    <select class="em-select" name="poste" aria-label="Nouveau poste">
+      <option value="">Même poste</option>
+      {
+        choix.designations.map((x) => (
+          <option value={x} selected={v('poste') === x}>
+            {x}
+          </option>
+        ))
+      }
+    </select>
+  </fieldset>
+  <div class="actions">
+    <button class="em-btn em-btn--primary">Voir la liste avant et après</button>
+  </div>
+</form>
+
+{
+  refus && (
+    <div class="em-alert em-alert--danger" role="alert">
+      <div class="em-alert-body">
+        <div class="em-alert-text">{refus}</div>
+      </div>
+    </div>
+  )
+}
+{
+  avant && (
+    <>
+      <section class="rh-card bloc" aria-labelledby="liste">
+        <div class="bloc-tete">
+          <h2 id="liste">
+            {direHausse(avant)}, {direDepuis(avant)}
+          </h2>
+        </div>
+        {avant.lines.length === 0 ? (
+          <Vide title="Personne ne change" icon="i-info">
+            Aucune personne de ce groupe n’est concernée. Le motif de chacune est dit plus bas.
+          </Vide>
+        ) : (
+          <>
+            <p class="mois-suite" id="aug-total" role="status">
+              {personnes(avant.lines.length)} : {direCout(avant)}.
+            </p>
+            {avant.months.length > 0 && (
+              <p class="mois-suite">
+                {avant.months.length > 1 ? 'Ces mois sont déjà émis' : 'Ce mois est déjà émis'} :{' '}
+                {avant.months.map(direMois).join(', ')}.{' '}
+                {avant.months.length > 1 ? 'Ils ne changent pas' : 'Il ne change pas'}. Après l’accord, un rappel par
+                personne et par mois se demandera sur cette page.
+              </p>
+            )}
+            <p class="bloc-note">Décochez une personne pour la laisser de côté.</p>
+            <ul class="lignes">
+              {avant.lines.map((l) => (
+                <li>
+                  <label class="garde">
+                    <input
+                      type="checkbox"
+                      checked
+                      data-garde={l.employee}
+                      data-lu={luDeLaLigne(l)}
+                      data-mois={(l.new_salary ?? 0) - (l.new_salary ? (l.old_salary ?? 0) : 0)}
+                      data-an={l.annual_cost}
+                    />
+                    <span class="qui">
+                      <b>{l.employee_name}</b>
+                      <small>{direChangements(l)}</small>
+                    </span>
+                  </label>
+                  <span class="combien num">{francs(l.annual_cost)} par an</span>
+                </li>
+              ))}
+            </ul>
+            <div class="actions">
+              <button
+                class="em-btn em-btn--primary"
+                id="aug-demander"
+                data-ouvre="demander"
+                data-termes={demande}
+                data-valeurs="{}"
+              >
+                Demander cette augmentation
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+      {avant.left_out.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="dehors">
+          <div class="bloc-tete">
+            <h2 id="dehors">Pas dans la liste</h2>
+            <span class="em-badge em-badge--neutral em-badge--sm">{avant.left_out.length}</span>
+          </div>
+          <details class="groupe" open={avant.left_out.length < 9}>
+            <summary>Voir qui, et pourquoi</summary>
+            <ul class="lignes">
+              {avant.left_out.map((l) => (
+                <li>
+                  <div class="qui">
+                    <b>{l.employee_name}</b>
+                    <small>{l.reason}</small>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
+    </>
+  )
+}
+<script>
+  import '../paiement/navigateur';
+
+  const choix = document.getElementById('aug-choix')!;
+  const gens = document.getElementById('aug-gens')!;
+  document
+    .querySelector<HTMLSelectElement>('#aug-groupe')!
+    .addEventListener('change', (e) => (choix.hidden = (e.target as HTMLSelectElement).value !== 'Choix'));
+  choix.addEventListener('choisi', (e) => {
+    const p = (e as CustomEvent).detail;
+    if ([...gens.querySelectorAll('input')].some((i) => i.value === p.employee)) return;
+    const li = document.createElement('li');
+    const cache = Object.assign(document.createElement('input'), {
+      type: 'hidden',
+      name: 'personne',
+      value: p.employee,
+    });
+    const nom = Object.assign(document.createElement('span'), { textContent: p.employee_name });
+    const retirer = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'em-btn em-btn--ghost em-btn--sm',
+      textContent: 'Retirer',
+    });
+    retirer.dataset.retirer = '';
+    li.append(cache, nom, retirer);
+    gens.append(li);
+  });
+  gens.addEventListener('click', (e) => (e.target as Element).closest('[data-retirer]')?.closest('li')?.remove());
+
+  const bouton = document.getElementById('aug-demander');
+  if (bouton) {
+    const cases = [...document.querySelectorAll<HTMLInputElement>('[data-garde]')];
+    const total = document.getElementById('aug-total')!;
+    const francs = (n: number) => `${window.fcfa(n)} F`;
+    /** Ce qui part est ce qui est coché, tel qu'on l'a lu ; le total suit. */
+    const suivre = () => {
+      const gardees = cases.filter((c) => c.checked);
+      const somme = (cle: 'mois' | 'an') => gardees.reduce((s, c) => s + Number(c.dataset[cle]), 0);
+      bouton.dataset.valeurs = JSON.stringify({
+        termes: JSON.parse(bouton.dataset.termes!),
+        lignes: gardees.map((c) => [c.dataset.garde, c.dataset.lu]),
+      });
+      bouton.dataset.sujet = `${gardees.length} personne${gardees.length > 1 ? 's' : ''}, ${francs(somme('an'))} par an`;
+      (bouton as HTMLButtonElement).disabled = !gardees.length;
+      if (gardees.length < cases.length || total.dataset.suivi) {
+        total.dataset.suivi = '1';
+        total.textContent = `${bouton.dataset.sujet}, primes et cotisations de l’employeur comprises.${
+          somme('mois') ? ` ${francs(somme('mois'))} de salaires en plus par mois.` : ''
+        }`;
+      }
+    };
+    cases.forEach((c) => c.addEventListener('change', suivre));
+    suivre();
+  }
+</script>
+
+<style is:global>
+  .regle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-6);
+    align-items: end;
+  }
+  .regle .deux {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: var(--space-3);
+  }
+  .regle legend {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    padding: 0 0 var(--space-2);
+  }
+  .regle .actions,
+  #aug-choix {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  #aug-choix[hidden] {
+    display: none;
+  }
+  .retenues {
+    list-style: none;
+    margin: var(--space-3) 0 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .retenues li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  @media (max-width: 760px) {
+    .regle {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

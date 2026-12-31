@@ -347,7 +347,7 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   await choisirCaisse(tiroir(ecran));
   await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
   await expect.poll(() => payees(campagne, 'Especes')).toBe(1);
-  await ecran.getByRole('button', { name: /^Pas remis/ }).click();
+  await ecran.getByRole('button', { name: 'Pas remis : Rf-g Especes' }).click();
   await expect(tiroir(ecran)).toContainText('Seulement si l’argent n’a pas été remis');
   await expect(tiroir(ecran)).not.toContainText('Corrigez ensuite le compte', { useInnerText: true });
 });

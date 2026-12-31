@@ -91,6 +91,7 @@ for nom in frappe.get_all("Leave Application", {"description": ESSAI_CONGE}, plu
 for nom in frappe.get_all(
     "Localized Contract", {"payroll_profile": ["like", ESSAI_CONTRAT]}, order_by="creation desc", pluck="name"
 ):
+    frappe.db.delete("Avenant", {"contract": nom})  # le numéro du contrat resservira : ses avenants passeraient au suivant
     frappe.delete_doc("Localized Contract", nom, force=1, ignore_permissions=True)
 
 # --- L'équipe ---
@@ -319,6 +320,28 @@ if not frappe.db.exists("Localized Contract", {"employee": retenu}):
     )
     contrat.status = "Actif"
     contrat.save(ignore_permissions=True)
+# Part et revient à chaque passage de departs.spec.ts ; absences.spec.ts et augmentations.spec.ts la prennent avant.
+sortant = salarie("sortant", "Sortant", 36, responsable=direction)
+frappe.db.set_value("Employee", sortant, "salary_mode", "Cash")
+if not frappe.db.exists("Localized Contract", {"employee": sortant}):
+    contrat = creer(
+        "Localized Contract",
+        employee=sortant,
+        contract_type="CDI",
+        start_date="2026-01-05",
+        base_salary=300000,
+        payroll_profile="Administratif",
+        status="Brouillon",
+    )
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
+# augmentations.spec.ts l'augmente : elle retrouve son salaire d'avant, sinon le passage suivant trouve la date prise.
+revisions = frappe.get_all("Revision Salariale Ligne", {"employee": sortant}, pluck="parent")
+frappe.db.delete("Revision Salariale Ligne", {"parent": ["in", revisions or [""]]})
+frappe.db.delete("Revision Salariale", {"name": ["in", revisions or [""]]})
+frappe.db.delete("Avenant", {"employee": sortant})
+frappe.db.set_value("Localized Contract", {"employee": sortant}, "base_salary", 300000)
+frappe.db.set_value("Employee", sortant, "custom_salary_category", "Employe")
 if not frappe.db.exists("Prime Group", "Rf-g Encadrement"):
     creer("Prime Group", group_name="Rf-g Encadrement", members=[{"employee": payes["collegue"]}])
 # Les primes posées par paie-primes.spec.ts : une par passage, elles s'empileraient.

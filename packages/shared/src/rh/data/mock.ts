@@ -12,7 +12,6 @@ import type {
   ValidationItem,
   Declaration,
   RhEvaluation,
-  Separation,
   DocumentTemplate,
   PayrollParameter,
 } from '../types';
@@ -421,49 +420,6 @@ export const evaluations: RhEvaluation[] = [
     score: null,
     status: 'planifiee',
     dueDate: '2026-08-12',
-  },
-];
-
-export const separations: Separation[] = [
-  {
-    id: 'SEP-2026-0007',
-    employee: 'HR-EMP-0355',
-    employeeName: 'Akpovi Dansou',
-    matricule: 'PERS-00355',
-    designation: 'Agent administratif',
-    kind: 'licenciement',
-    protected: true,
-    protectionReason: 'Représentant du personnel — protection active',
-    stage: 'autorisation',
-    effectiveDate: '2026-07-31',
-    noticeDays: 60,
-    severance: 1280000,
-  },
-  {
-    id: 'SEP-2026-0005',
-    employee: 'HR-EMP-0489',
-    employeeName: 'Florent Agbodjan',
-    matricule: 'PERS-00489',
-    designation: 'Agent administratif',
-    kind: 'fin_contrat',
-    protected: false,
-    stage: 'documents',
-    effectiveDate: '2026-02-28',
-    noticeDays: 0,
-    severance: null,
-  },
-  {
-    id: 'SEP-2026-0004',
-    employee: 'HR-EMP-0210',
-    employeeName: 'Romaric Dossou-Yovo',
-    matricule: 'PERS-00210',
-    designation: 'Maître de conférences',
-    kind: 'retraite',
-    protected: false,
-    stage: 'finalisation',
-    effectiveDate: '2026-06-30',
-    noticeDays: 90,
-    severance: 3450000,
   },
 ];
 

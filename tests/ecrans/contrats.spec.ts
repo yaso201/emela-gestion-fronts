@@ -1,7 +1,7 @@
 /* Contrat : création et renouvellement naissent en brouillon, et l'écran le dit. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { attendreRefus, Base, ouvrir, RH } from './outils';
+import { attendreRefus, Base, ouvrir, PDF, RH } from './outils';
 
 // Une étiquette par passage : les contrats des passages précédents ne comptent pas.
 const PROFIL = `Parcours ${Date.now()}`;
@@ -32,11 +32,12 @@ test.afterAll(async () => {
 
 async function remplir(page: Page, fin: string): Promise<string> {
   await page.getByRole('button', { name: 'Créer un contrat' }).click();
-  const salarie = page.getByLabel('Salarié', { exact: true });
+  const tiroir = page.getByRole('dialog', { name: 'Créer un contrat' });
+  const salarie = tiroir.getByLabel('Salarié', { exact: true });
   const option = salarie.locator('option', { hasText: 'Salarie' });
   const id = (await option.getAttribute('value')) ?? '';
   await salarie.selectOption(id);
-  await page.getByLabel('Type de contrat').selectOption('CDD');
+  await tiroir.getByLabel('Type de contrat').selectOption('CDD');
   await page.getByLabel('Date de début').fill('2027-01-04');
   if (fin) await page.getByLabel('Date de fin').fill(fin);
   await page.getByLabel('Profil de paie').fill(PROFIL);
@@ -99,4 +100,64 @@ test('[P02 contrat] création puis renouvellement : deux brouillons en base, le 
   await expect(page.locator('#ctr-cree')).toContainText('enregistré en brouillon');
   const [suite] = await contrats({ parent_contract: premier.name });
   expect(suite).toMatchObject({ status: 'Brouillon', employee: salarie, start_date: '2027-07-01' });
+});
+
+test('[P02 contrat] un contrat signé se corrige par un avenant : proposé, approuvé, appliqué', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const [{ name: employee }] = await rh.liste('Employee', { last_name: 'Autre' });
+  const nom = await rh.creer('Localized Contract', {
+    employee,
+    contract_type: 'CDD',
+    start_date: '2027-02-01',
+    end_date: '2027-06-30',
+    base_salary: 200000,
+    payroll_profile: PROFIL,
+  });
+  const autre = await Base.ouvrir('rh');
+  await autre.modifier('Localized Contract', nom, { status: 'Actif' });
+  await autre.fermer();
+  const fin = async () => (await rh.document('Localized Contract', nom)).end_date;
+  const avenants = () => rh.liste('Avenant', { contract: nom }, ['name', 'status']);
+
+  const page = await ouvrir(browser, RH, 'gestrh', '/contrats');
+  await page.getByRole('button', { name: `Voir le contrat ${nom}` }).click();
+  await page.getByRole('button', { name: 'Corriger ses dates' }).click();
+  const tiroir = page.getByRole('dialog', { name: 'Corriger un contrat signé' });
+  await expect(tiroir.getByLabel('Dernier jour')).toHaveValue('2027-06-30');
+  await tiroir.getByLabel('Dernier jour').fill('2027-07-31');
+  await tiroir.getByLabel('Pourquoi ?').fill('Parcours d’écran');
+  await tiroir.getByRole('button', { name: 'Proposer cette correction' }).click();
+  await attendreRefus(page, /contrat signé/i);
+  await tiroir
+    .getByLabel('Le contrat signé')
+    .setInputFiles({ name: 'contrat.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await tiroir.getByRole('button', { name: 'Proposer cette correction' }).dblclick();
+  await expect.poll(async () => (await avenants()).map((a) => a.status)).toEqual(['Valide RH']);
+  expect(await fin()).toBe('2027-06-30');
+  const [{ name: avenant }] = await avenants();
+
+  // Qui propose n'approuve pas ; approuvé, il reste à l'appliquer.
+  const ligne = (e: Page) => e.locator(`[data-avenant="${avenant}"]`);
+  await expect(page.locator('.rh-toast.ok')).toContainText('Correction proposée');
+  await expect(ligne(page)).toContainText(/Corrigé : .*31\/07\/2027/);
+  await expect(ligne(page).getByRole('button', { name: /^Approuver/ })).toHaveCount(0);
+  const direction = await ouvrir(browser, RH, 'direction', '/contrats');
+  await ligne(direction)
+    .getByRole('button', { name: /^Approuver/ })
+    .click();
+  await direction
+    .getByRole('dialog', { name: 'Approuver cette correction' })
+    .getByRole('button', { name: 'Approuver cette correction' })
+    .click();
+  await expect.poll(async () => (await avenants())[0].status).toBe('Signe');
+  expect(await fin()).toBe('2027-06-30');
+  await page.reload();
+  await ligne(page)
+    .getByRole('button', { name: /^Appliquer/ })
+    .click();
+  await page
+    .getByRole('dialog', { name: 'Appliquer cette correction' })
+    .getByRole('button', { name: 'Appliquer cette correction' })
+    .click();
+  await expect.poll(fin).toBe('2027-07-31');
 });
