@@ -10,6 +10,8 @@ export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
 export const RH = env.EMELA_RH_URL ?? 'http://127.0.0.1:4322';
 const FRAPPE = env.EMELA_FRAPPE_URL ?? 'http://127.0.0.1:8001';
 const SITE = env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
+// Les parcours comptent leurs jours et leurs mois à l'heure du serveur, jamais à celle de la machine qui les lance.
+env.TZ = 'Africa/Porto-Novo';
 
 export type Compte =
   | 'salarie'

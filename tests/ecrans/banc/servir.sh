@@ -8,6 +8,7 @@ racine=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 travail=$(mktemp -d "${TMPDIR:-/tmp}/emela-servir.XXXXXX")
 export PUBLIC_FRAPPE_URL=${PUBLIC_FRAPPE_URL:-http://127.0.0.1:8001}
 export ASTRO_TELEMETRY_DISABLED=1
+export TZ=Africa/Porto-Novo # l'heure du vrai serveur : sans elle, de minuit à une heure, les pages vivent la veille
 
 for port in 4321 4322; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
