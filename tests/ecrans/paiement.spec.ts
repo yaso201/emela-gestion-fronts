@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, RH, CAISSE, choisirCaisse } from './outils';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, RH, CAISSE, choisirCaisse, aller } from './outils';
 import type { Periode } from './outils';
 
 const MARS: Periode = { period_year: '2027', period_month: '03' };
@@ -177,7 +177,7 @@ test('[P13] un carnet fini en route : les autres restent à payer, un trou deman
   await bloc.locator('[data-motif]').fill('Ancien carnet rendu à la banque');
   await enregistrer.click();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
-  await ecran.goto(`${RH}/paiement/carnet`);
+  await aller(ecran, `${RH}/paiement/carnet`);
   await expect(ecran.locator('main')).toContainText('Carnet ouvert : « Ancien carnet rendu à la banque »');
   await expect(ecran.locator('main')).not.toContainText('Rf-g Cheque');
 });
@@ -664,7 +664,7 @@ test('[P13] un compte partagé s’annonce avant de payer, et plus après', asyn
     await tiroir(ecran).getByLabel('Référence de l’opération').fill('VIR-ESSAI-2');
     await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
     await expect.poll(() => payees(campagne, 'Virement')).toBe(2);
-    await ecran.reload();
+    await aller(ecran);
     await expect(ecran.locator('main')).not.toContainText('Une autre personne donne le même compte');
   } finally {
     await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0002' });

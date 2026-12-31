@@ -73,7 +73,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
   '/validation': ['manager', 'paie', 'finance', 'dir', 'admin'],
-  '/declarations': ['paie', 'gest_rh', 'dir', 'admin'],
+  // La finance y paie la CNSS et les impôts ; le serveur ne lui rend aucun état nominatif.
+  '/declarations': ['paie', 'gest_rh', 'finance', 'dir', 'admin'],
   // Factures externes (DEC-38) : sans `paie` — Payroll User n'a pas de DocPerm
   // read sur Facture Externe (la page serait vide) ; l'enforcement reste back.
   '/factures-externes': ['gest_rh', 'dir', 'admin'],
@@ -127,6 +128,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': ['finance', 'dir'],
+  '/api/scolarite/tiroir': SCOLARITE,
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,

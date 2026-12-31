@@ -248,106 +248,109 @@ const REGISTRES = [
 
     <Organismes lu={obligations} />
 
-    <h2 class="etats">Les états à déposer</h2>
-    <p class="bloc-note sous-etats">
-      Calculés sur les paies générées, transmises à la comptabilité ou non. Un état produit ne se dépose pas tout seul.
-    </p>
-    <div class="rh-rolebar readonly" data-roles="gest_rh">
-      <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
-      <span>La production des états relève du responsable paie.</span>
-    </div>
+    <div data-roles="paie gest_rh dir admin">
+      <h2 class="etats">Les états à déposer</h2>
+      <p class="bloc-note sous-etats">
+        Calculés sur les paies générées, transmises à la comptabilité ou non. Un état produit ne se dépose pas tout
+        seul.
+      </p>
+      <div class="rh-rolebar readonly" data-roles="gest_rh">
+        <span class="em-badge em-badge--neutral"><svg class="ico-sm"><use href="#i-eye"></use></svg>Lecture seule</span>
+        <span>La production des états relève du responsable paie.</span>
+      </div>
 
-    <div class="decl-grid">
-      {
-        CARTES.map((c) => (
-          <section
-            class="decl"
-            data-etat={c.methode}
-            data-zone-refus
-            aria-labelledby={`${c.id}-titre`}
-            id={`etat-${c.id}`}
-          >
-            <div class="decl-head">
-              <span class:list={['decl-ic', c.id]}>
-                <svg class="ico-lg">
-                  <use href={`#${c.icone}`} />
-                </svg>
-              </span>
-              <div>
-                <h2 id={`${c.id}-titre`}>{c.titre}</h2>
-                <div class="st">{c.sous}</div>
+      <div class="decl-grid">
+        {
+          CARTES.map((c) => (
+            <section
+              class="decl"
+              data-etat={c.methode}
+              data-zone-refus
+              aria-labelledby={`${c.id}-titre`}
+              id={`etat-${c.id}`}
+            >
+              <div class="decl-head">
+                <span class:list={['decl-ic', c.id]}>
+                  <svg class="ico-lg">
+                    <use href={`#${c.icone}`} />
+                  </svg>
+                </span>
+                <div>
+                  <h2 id={`${c.id}-titre`}>{c.titre}</h2>
+                  <div class="st">{c.sous}</div>
+                </div>
               </div>
-            </div>
-            <div class="decl-body">
-              <div class="decl-periode">
-                {c.trimestriel ? (
-                  <select class="em-select" data-param="quarter" aria-label={`${c.titre} : trimestre`}>
-                    {TRIMESTRES.map((t) => (
-                      <option value={t.v} selected={t.v === trimestre}>
-                        {t.l}
+              <div class="decl-body">
+                <div class="decl-periode">
+                  {c.trimestriel ? (
+                    <select class="em-select" data-param="quarter" aria-label={`${c.titre} : trimestre`}>
+                      {TRIMESTRES.map((t) => (
+                        <option value={t.v} selected={t.v === trimestre}>
+                          {t.l}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select class="em-select" data-param="month" aria-label={`${c.titre} : mois`}>
+                      {MOIS.map((m) => (
+                        <option value={m.v} selected={m.v === mois}>
+                          {m.l}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <select class="em-select" data-param="year" aria-label={`${c.titre} : année`}>
+                    {ANNEES.map((y) => (
+                      <option value={y} selected={y === (c.trimestriel ? anneeTri : anneeMois)}>
+                        {y}
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <select class="em-select" data-param="month" aria-label={`${c.titre} : mois`}>
-                    {MOIS.map((m) => (
-                      <option value={m.v} selected={m.v === mois}>
-                        {m.l}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <select class="em-select" data-param="year" aria-label={`${c.titre} : année`}>
-                  {ANNEES.map((y) => (
-                    <option value={y} selected={y === (c.trimestriel ? anneeTri : anneeMois)}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {c.lignes.map((l) => (
-                <div class="decl-line">
-                  <span class="k">{l.l}</span>
-                  <span class="v" data-valeur={l.champ} data-brut={l.brut ? '' : undefined}>
+                </div>
+                {c.lignes.map((l) => (
+                  <div class="decl-line">
+                    <span class="k">{l.l}</span>
+                    <span class="v" data-valeur={l.champ} data-brut={l.brut ? '' : undefined}>
+                      —
+                    </span>
+                  </div>
+                ))}
+                <div class="decl-line total">
+                  <span class="k">
+                    <b>{c.total.l}</b>
+                  </span>
+                  <span class="v" data-valeur={c.total.champ}>
                     —
                   </span>
                 </div>
-              ))}
-              <div class="decl-line total">
-                <span class="k">
-                  <b>{c.total.l}</b>
-                </span>
-                <span class="v" data-valeur={c.total.champ}>
-                  —
-                </span>
+                <p class="decl-note">{c.depot}</p>
               </div>
-              <p class="decl-note">{c.depot}</p>
-            </div>
-            <div class="decl-foot" data-roles="paie dir admin">
-              <button class="em-btn em-btn--primary" data-format="json">
-                <svg class="ico-sm">
-                  <use href="#i-refresh" />
-                </svg>
-                Calculer
-              </button>
-              {c.csv && (
-                <button class="em-btn em-btn--secondary" data-format="csv">
+              <div class="decl-foot" data-roles="paie dir admin">
+                <button class="em-btn em-btn--primary" data-format="json">
+                  <svg class="ico-sm">
+                    <use href="#i-refresh" />
+                  </svg>
+                  Calculer
+                </button>
+                {c.csv && (
+                  <button class="em-btn em-btn--secondary" data-format="csv">
+                    <svg class="ico-sm">
+                      <use href="#i-download" />
+                    </svg>
+                    CSV
+                  </button>
+                )}
+                <button class="em-btn em-btn--secondary" data-format="pdf">
                   <svg class="ico-sm">
                     <use href="#i-download" />
                   </svg>
-                  CSV
+                  {c.pdf}
                 </button>
-              )}
-              <button class="em-btn em-btn--secondary" data-format="pdf">
-                <svg class="ico-sm">
-                  <use href="#i-download" />
-                </svg>
-                {c.pdf}
-              </button>
-            </div>
-          </section>
-        ))
-      }
+              </div>
+            </section>
+          ))
+        }
+      </div>
     </div>
 
     <!-- Registres et récapitulatifs : une période commune, un fichier par ligne -->

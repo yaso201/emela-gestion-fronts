@@ -1,19 +1,24 @@
 ---
 import ChoixPersonne from '../paie/ChoixPersonne.astro';
 import Champ from '../paiement/Champ.astro';
+import ChoixTiroir from '../paiement/ChoixTiroir.astro';
+import RetourCaisse from '../paiement/RetourCaisse.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 import Compte from './Compte.astro';
 import Mois from './Mois.astro';
 import Piece from './Piece.astro';
 import { SORTES_RETENUE } from '@emela/shared/rh-data';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
 
 // Les gestes d'une retenue : saisir, approuver, changer, verser. Chacun part avec ce que la personne a lu.
 interface Props {
   saisie: boolean;
   payeur: boolean;
   operateurs: string[];
+  /** Les caisses d'où des espèces sortent, ou reviennent. */
+  tiroirs: TiroirCaisse[];
 }
-const { saisie, payeur, operateurs } = Astro.props;
+const { saisie, payeur, operateurs, tiroirs } = Astro.props;
 const route = '/api/paie/retenue';
 ---
 
@@ -250,6 +255,7 @@ const route = '/api/paie/retenue';
         <p class="tiroir-texte" data-si="Cash">
           <b>Notez d’abord, donnez ensuite.</b> Si l’écran refuse, l’argent reste en caisse.
         </p>
+        <ChoixTiroir tiroirs={tiroirs} si="Cash" />
         <p class="tiroir-texte" data-si="reference">
           Cet écran note un paiement, il ne l’envoie pas. Déjà envoyé ? Notez-le avec la date et la référence du reçu.
         </p>
@@ -299,6 +305,7 @@ const route = '/api/paie/retenue';
           sorte="long"
           aide="Ce motif reste dans l’écriture, que la comptabilité lit. N’écrivez pas de nom."
         />
+        <RetourCaisse tiroirs={tiroirs} />
         <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
           <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
           <span>

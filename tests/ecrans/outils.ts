@@ -53,6 +53,11 @@ const secrets: Record<string, string> = JSON.parse(readFileSync(env.EMELA_COMPTE
 export const CAISSE = 'rf-g-caissiere@exemple.test';
 export const choisirCaisse = (tiroir: Locator): Promise<string[]> =>
   tiroir.locator('select[name="tiroir"]:visible').selectOption(CAISSE);
+/** Après un geste, la page se recharge seule. Une navigation partie au même instant est coupée par la sienne : on recommence. */
+export const aller = (page: Page, vers = page.url()): Promise<void> =>
+  expect(async () => {
+    await page.goto(vers);
+  }).toPass({ timeout: 20_000 });
 export const adresse = (compte: Compte): string => `rf-g-${compte}@exemple.test`;
 export const motDePasse = (compte: Compte): string => {
   if (!secrets[compte]) throw new Error(`Aucun mot de passe pour le compte « ${compte} »`);

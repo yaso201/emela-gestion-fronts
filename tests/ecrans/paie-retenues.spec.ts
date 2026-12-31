@@ -2,7 +2,19 @@
    Contrat : corpus, gestion/G18/CONTRAT-API-RETENUES.md. */
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererMois, ouvrir, PDF, RH, CAISSE } from './outils';
+import {
+  amenerMois,
+  attendreRefus,
+  Base,
+  ESS,
+  libererMois,
+  ouvrir,
+  PDF,
+  RH,
+  CAISSE,
+  choisirCaisse,
+  aller,
+} from './outils';
 import type { Compte, Periode } from './outils';
 
 const DECEMBRE: Periode = { period_year: '2027', period_month: '12' };
@@ -164,6 +176,7 @@ test('[P21] une pension : saisie, approuvée, retenue sur le net, versée au bé
   tiroir = finance.getByRole('dialog', { name: 'Noter un versement' });
   await expect(tiroir).toContainText('Notez d’abord, donnez ensuite');
   const avant = await ecritures();
+  await choisirCaisse(tiroir);
   await tiroir.getByRole('button', { name: 'Noter ce versement' }).dblclick();
   await expect(du(finance)).toHaveCount(0);
   expect(await ecritures()).toBe(avant + 1);
@@ -210,6 +223,7 @@ test('[P21] un prêt : sa retenue ne commence qu’après son versement, par une
   const finance = await ouvrir(browser, RH, 'finance', '/paie/retenues');
   const verser = finance.locator(`[data-versement="${r.name}"]`).getByRole('button', { name: /^Noter le versement/ });
   await verser.click();
+  await choisirCaisse(finance.getByRole('dialog', { name: 'Noter un versement' }));
   await finance
     .getByRole('dialog', { name: 'Noter un versement' })
     .getByRole('button', { name: 'Noter ce versement' })
@@ -244,7 +258,7 @@ test('[P21] un prêt : sa retenue ne commence qu’après son versement, par une
     .getByRole('button', { name: 'Approuver ce changement' })
     .click();
   await expect.poll(async () => (await vivante()).steps[0].status).toBe('Approuve');
-  await direction.reload();
+  await aller(direction);
   await expect(ligne(direction, r.name).locator('.combien')).toContainText(/^10\s000\sF par mois/);
   await amenerMois(DECEMBRE, 'Preparation');
   expect(

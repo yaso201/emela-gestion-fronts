@@ -80,12 +80,9 @@ test('[L5b] la boîte : rechargée d’une caisse, une dépense et son reçu, co
   await envoyer(un, 'depenser_boite');
   expect((await boite()).balance).toBe(50_000);
   await autre.goto(RH + PAGE);
-  const [recu] = await Promise.all([
-    autre.waitForEvent('download'),
-    autre.getByRole('link', { name: /^Lire le reçu : Ampoules/ }).click(),
-  ]);
-  expect(recu.suggestedFilename()).toMatch(/\.pdf$/);
-  await valider(autre, /^Valider : Ampoules/);
+  const lien = await autre.getByRole('link', { name: /^Lire le reçu : .*Ampoules/ }).getAttribute('href');
+  expect((await (await autre.request.get(RH + lien)).body()).subarray(0, 5).toString()).toBe('%PDF-');
+  await valider(autre, /^Valider : .*Ampoules/);
   expect((await boite()).balance).toBe(42_500);
 
   // Elle ne se recharge qu'une fois comptée, et ce compte clos par un autre.

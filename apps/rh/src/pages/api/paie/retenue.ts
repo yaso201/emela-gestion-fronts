@@ -208,7 +208,12 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         const frais = t('frais').replace(/\s/g, '');
         if (frais && !/^\d{1,9}$/.test(frais))
           return manque('Écrivez les frais en francs entiers, en chiffres seulement.');
-        rep = await verserRetenue({ ...v, reference: t('reference') || undefined, frais });
+        rep = await verserRetenue({
+          ...v,
+          reference: t('reference') || undefined,
+          frais,
+          tiroir: t('tiroir') || undefined,
+        });
       }
       const ecriture = rep.journal_entry ?? rep.journal_entries?.join(', ') ?? '';
       if (rep.status === 'already_paid')
@@ -229,6 +234,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         motif,
         date: t('date') || undefined,
         releve: lu.releve === true,
+        tiroir: t('tiroir') || undefined,
       });
       return repondre({
         dit: 'Versement annulé',
