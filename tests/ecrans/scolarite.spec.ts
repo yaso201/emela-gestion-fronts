@@ -580,11 +580,13 @@ test('la direction lit tout et n’écrit rien ; les autres n’entrent pas, et 
   }
 });
 
+/** Nos lignes d'« À traiter » : un banc peut en porter d'autres. */
+const tache = (page: Page, sorte: string) => page.locator(`[data-tache="${sorte}"]`).filter({ hasText: /rf-g/i });
+
 test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async ({ browser }) => {
   test.setTimeout(60_000);
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/a-traiter');
-  const ligne = (sorte: string) => page.locator(`[data-tache="${sorte}"]`);
-  await expect(page.locator('[data-tache]').first()).toHaveAttribute('data-tache', 'ecriture');
+  const ligne = (sorte: string, ou = page) => tache(ou, sorte);
   await expect(ligne('ecriture')).toContainText('Le compte de caisse était fermé.');
   await ligne('ecriture').getByRole('button').click();
   await page
@@ -634,8 +636,8 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
     /Rf-g Chef comptable l’a écrit au guichet il y a \d+ jours?, n° RFG-VIR-JAMAIS-VU/,
   );
   const auteur = await ouvrir(browser, RH, 'chefcompta', '/scolarite/a-traiter');
-  await expect(auteur.locator('[data-tache="banque"]')).toContainText('C’est vous qui l’avez écrit');
-  await expect(auteur.locator('[data-tache="banque"]').getByRole('button')).toHaveCount(0);
+  await expect(ligne('banque', auteur)).toContainText('C’est vous qui l’avez écrit');
+  await expect(ligne('banque', auteur).getByRole('button')).toHaveCount(0);
   await ligne('banque').getByRole('button').click();
   const vu = page.getByRole('dialog', { name: 'Vu au relevé' });
   await expect(vu).toContainText(/25.000.F, n° RFG-VIR-JAMAIS-VU/);
@@ -657,7 +659,7 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await expect(auteur.locator('[data-suite]')).toContainText('l’argent est toujours à l’admission');
   expect((await scolarite('10', DROITS)).outstanding_amount).toBe(50000);
   await auteur.getByRole('link', { name: /Le rattacher maintenant/ }).click();
-  await expect(auteur.locator('[data-tache="non_impute"]')).toHaveCount(1);
+  await expect(ligne('non_impute', auteur)).toHaveCount(1);
 
   // L'inscription refusée le reste tant que la grille est vide : rien ne se dit fait.
   await expect(ligne('inscription')).not.toContainText('C7 (');
@@ -682,7 +684,7 @@ test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au no
   await attendreRefus(page, /est coché, mais un montant est saisi/);
   await ajouter.getByLabel('Ce programme n’a pas de droits d’inscription').uncheck();
   await ajouter.getByRole('button', { name: 'Ajouter la ligne' }).click();
-  const neuve = page.locator('[data-tarif]').filter({ hasText: 'sans prix' });
+  const neuve = page.locator('[data-tarif]').filter({ hasText: 'Rf-g Licence sans prix' });
   await expect(neuve).toContainText('À activer');
   await neuve.getByRole('button', { name: /^Activer/ }).click();
   await page.getByRole('dialog', { name: 'Activer un prix' }).getByRole('button', { name: 'Activer ce prix' }).click();
@@ -698,12 +700,12 @@ test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au no
 
   // L'inscription refusée passe, au prix d'aujourd'hui.
   await page.goto(`${RH}/scolarite/a-traiter`);
-  await page.locator('[data-tache="inscription"]').getByRole('button').click();
+  await tache(page, 'inscription').getByRole('button').click();
   await page
     .getByRole('dialog', { name: 'Rejouer une inscription' })
     .getByRole('button', { name: 'Rejouer la demande' })
     .click();
-  await expect(page.locator('[data-tache="inscription"]')).toHaveCount(0);
+  await expect(tache(page, 'inscription')).toHaveCount(0);
   expect((await scolarite('09')).grand_total).toBe(450000);
 
   // Corriger un prix ne touche aucun frais ; une fiche changée entre-temps ne s'écrase pas.
@@ -712,7 +714,7 @@ test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au no
   const corriger = async (p: Page, somme: string) => {
     await p
       .locator('[data-tarif]')
-      .filter({ hasText: 'd’essai' })
+      .filter({ hasText: 'Rf-g Licence d’essai' })
       .getByRole('button', { name: /^Corriger/ })
       .click();
     const tiroir = p.getByRole('dialog', { name: 'Corriger un prix' });
@@ -743,7 +745,7 @@ test('[S01] la grille : ajouter, activer, corriger, puis refaire les frais au no
 
   // Les frais à l'ancien prix : celui qui a reçu de l'argent est bloqué, les autres se refont.
   await page.getByRole('link', { name: 'Frais à un autre prix' }).click();
-  await expect(page.getByText(/Page 1 sur 2/)).toBeVisible();
+  await expect(page.getByText(/Page 1 sur/)).toBeVisible();
   const { name } = await scolarite('07');
   const paye = page.locator('[data-frais-prix]').filter({ hasText: 'ETU-RFG-01' });
   await expect(paye).toContainText('Un versement est déjà confirmé');
@@ -870,7 +872,7 @@ test('l’argent des caisses à la banque : l’un le porte, l’autre lit le re
   test.setTimeout(90_000);
   const lire = () => base.lire('university_finance.api.bank_deposit.read_bank_deposits');
   const page = await ouvrir(browser, RH, 'compta', '/scolarite/a-traiter');
-  const retenue = page.locator('[data-tache="remise"]').first();
+  const retenue = tache(page, 'remise').first();
   await expect(retenue).toContainText(/caisse de Rf-g Comptable Deux est close depuis/);
   await retenue.getByRole('link', { name: /page Banque/ }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('L’argent des caisses à la banque');
