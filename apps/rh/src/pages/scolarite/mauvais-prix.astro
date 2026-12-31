@@ -109,6 +109,10 @@ const refaisable = Boolean(liste?.can_rebill && liste.rows.some((f) => !f.blocke
     refaisable && (
       <Tiroir geste="refacturer" titre="Refaire au prix d’aujourd’hui" bouton="Refaire ces frais" route={ROUTE} defait>
         <p class="tiroir-texte">
+          La liste montre les blocages les plus courants. S’il en reste un autre, la page le dira frais par frais, et
+          celui-là ne bougera pas.
+        </p>
+        <p class="tiroir-texte">
           Chaque frais est annulé, puis refait au prix de la grille. Ses remises et ses bourses accordées depuis ne
           suivent pas : la page les nommera, pour les accorder de nouveau.
         </p>

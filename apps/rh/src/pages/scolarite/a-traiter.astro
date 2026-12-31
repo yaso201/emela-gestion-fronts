@@ -25,7 +25,7 @@ const json = JSON.stringify;
 const qui = (t: Tache) => nommer(t.student_name, t.student_id);
 /** Une écriture d'une autre sorte se repasse avec toutes les autres : elle n'a pas de geste à elle. */
 const seule = (t: Tache) => t.kind === 'ecriture' && t.doctype === 'Student Fee Payment';
-const agit = Boolean(taches?.rows.some((t) => t.can_act));
+const agit = Boolean(taches?.can_replay_all || taches?.rows.some((t) => t.can_act));
 ---
 
 <Layout title="À traiter" page="scolarite-a-traiter">
@@ -36,7 +36,7 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
         <p class="sub">Ce qui demande quelqu’un, du plus urgent au moins urgent.</p>
       </div>
       {
-        agit && taches!.counts.ecriture > 1 && (
+        taches?.can_replay_all && (
           <button class="em-btn em-btn--secondary" data-ouvre="rejouer_ecritures">
             Repasser toutes les écritures
           </button>
@@ -83,7 +83,7 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
                       <b>Le risque.</b> {TACHE[t.kind].risque}
                     </p>
                     <p>
-                      <b>Que faire.</b> {TACHE[t.kind].geste}
+                      <b>Que faire.</b> {TACHE[t.kind].geste(t)}
                     </p>
                     <div class="actions">
                       {t.can_act && seule(t) && (
@@ -104,7 +104,7 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
                           data-valeurs={json({ paiement: t.name })}
                           data-remplis={json({ matricule: t.student_id ?? '' })}
                           data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
-                          aria-label={`Rattacher le paiement : ${qui(t)}`}
+                          aria-label={`Rattacher à un étudiant : ${qui(t)}`}
                         >
                           Rattacher à un étudiant
                         </button>
@@ -126,7 +126,7 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
                           data-ouvre="pointer"
                           data-valeurs={json({ versement: t.name })}
                           data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
-                          aria-label={`Pointer l’acompte : ${qui(t)}`}
+                          aria-label={`Je l’ai retrouvé : ${qui(t)}`}
                         >
                           Je l’ai retrouvé
                         </button>
@@ -207,7 +207,13 @@ const agit = Boolean(taches?.rows.some((t) => t.can_act));
               Le paiement ira à ses droits d’inscription. La page vous montre d’abord son nom.
             </span>
           </div>
-          <Champ nom="annee" libelle="L’année" facultatif aide="Seulement s’il en doit plusieurs : 2026-2027." />
+          <div class="em-field">
+            <label class="em-field-label" for="i-annee">
+              L’année (facultatif)
+            </label>
+            <input class="em-input" id="i-annee" name="annee" autocomplete="off" data-redemande />
+            <span class="em-field-help">Seulement s’il en doit plusieurs : 2026-2027.</span>
+          </div>
           <label class="choix" data-si-refus="PersonneAVerifier" hidden>
             <input type="checkbox" name="vu" />
             <span>C’est bien cette personne.</span>

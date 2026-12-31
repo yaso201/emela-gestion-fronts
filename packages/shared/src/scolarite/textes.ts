@@ -60,7 +60,7 @@ export function etatVersement(v: Versement): Etat {
   if (v.payment_status === 'Cancelled') return { variant: 'neutral', label: v.is_unpaid ? 'Revenu impayé' : 'Annulé' };
   if (v.proof_status === 'Déclaré, sans preuve') return { variant: 'warning', label: 'Sans preuve' };
   if (v.accounting_status === 'En échec') return { variant: 'warning', label: 'Pas en comptabilité' };
-  return { variant: 'success', label: 'Reçu' };
+  return { variant: 'success', label: 'Encaissé' };
 }
 
 export const jour = (iso?: string | null): string =>
@@ -73,51 +73,61 @@ export const cursus = (e: { program: string; academic_level: string | null; acad
 
 // ------------------------------------------------------------------ à traiter
 
+/** La cause écrite au journal, sans le code que son message porte pour les développeurs. */
+const cause = (t: Tache): string => (t.cause ? ` La cause : ${t.cause.replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '')}` : '');
+
 /** Ce qui s'est passé, ce qu'on risque, le geste. */
-export const TACHE: Record<SorteTache, { titre: string; passe: (t: Tache) => string; risque: string; geste: string }> =
-  {
-    invalide: {
-      titre: 'Paiement d’admission retiré',
-      passe: () => 'L’admission a retiré ce paiement après l’avoir annoncé. Le compte de l’étudiant le porte encore.',
-      risque: 'L’étudiant paraît avoir payé ce qu’on n’a pas reçu.',
-      geste: 'Ouvrez son compte, et annulez ce versement.',
-    },
-    ecriture: {
-      titre: 'Écriture manquante',
-      passe: (t) => `L’argent est compté à l’étudiant, pas en comptabilité.${t.cause ? ` La cause : ${t.cause}` : ''}`,
-      risque: 'Les comptes montrent moins que ce qu’on a reçu.',
-      geste: 'Corrigez la cause, puis repassez l’écriture. La nuit l’essaie aussi.',
-    },
-    non_impute: {
-      titre: 'Paiement d’inscription à rattacher',
-      passe: (t) =>
-        t.needs_manager
-          ? 'Ce paiement a été saisi à la main. L’admission ne l’a jamais annoncé.'
-          : 'L’admission a encaissé ces droits d’inscription. Aucun compte ne les a reçus.',
-      risque: 'L’étudiant a payé, et son compte dit qu’il doit encore.',
-      geste: 'Retrouvez l’étudiant, vérifiez son nom, puis rattachez le paiement à ses droits d’inscription.',
-    },
-    inscription: {
-      titre: 'Inscription refusée',
-      passe: (t) =>
-        `Le campus a inscrit cet étudiant, et rien n’a pu être facturé.${t.cause ? ` La cause : ${t.cause}` : ''}`,
-      risque: 'Il n’a pas de compte : il ne peut pas payer, et personne ne lui demande rien.',
-      geste: 'Complétez la grille, puis rejouez la demande.',
-    },
-    acompte: {
-      titre: 'Acompte sans preuve',
-      passe: () => 'Cet acompte est compté sur la seule parole de l’admission.',
-      risque: 'S’il n’est jamais arrivé, l’étudiant doit plus que ce que dit son compte.',
-      geste: 'Retrouvez-le au relevé ou à la caisse, et notez la pièce. Introuvable : annulez-le depuis le compte.',
-    },
-    prix: {
-      titre: 'Droits payés à un autre prix',
-      passe: (t) =>
-        `L’étudiant a payé ${francs(t.amount ?? 0)} à l’admission. Ses droits d’inscription sont de ${francs(t.grid_price ?? 0)}.`,
-      risque: 'Il lui reste une somme à payer, ou à récupérer.',
-      geste: 'Rien si la grille est juste : le reste ou l’avoir est sur son compte. Sinon, corrigez la grille.',
-    },
-  };
+export const TACHE: Record<
+  SorteTache,
+  { titre: string; passe: (t: Tache) => string; risque: string; geste: (t: Tache) => string }
+> = {
+  invalide: {
+    titre: 'Paiement d’admission retiré',
+    passe: () => 'L’admission a retiré ce paiement après l’avoir annoncé. Le compte de l’étudiant le porte encore.',
+    risque: 'L’étudiant paraît avoir payé ce qu’on n’a pas reçu.',
+    geste: () => 'Ouvrez son compte, et annulez ce versement.',
+  },
+  ecriture: {
+    titre: 'Écriture manquante',
+    passe: (t) =>
+      t.doctype === 'Student Fee Payment'
+        ? `L’argent est compté à l’étudiant, pas en comptabilité.${cause(t)}`
+        : `Ce remboursement, ou cet avoir, est fait pour l’étudiant, pas en comptabilité.${cause(t)}`,
+    risque: 'Les comptes ne disent pas l’argent qu’on a vraiment.',
+    geste: (t) =>
+      t.is_undone
+        ? 'Quelqu’un l’a défaite en comptabilité : elle ne se repasse pas. Un collègue annule le versement, sans rendre l’argent ; puis la personne qui l’a en caisse l’encaisse de nouveau.'
+        : 'Corrigez la cause, puis repassez l’écriture, ou toutes d’un coup en haut de page. La nuit les essaie aussi.',
+  },
+  non_impute: {
+    titre: 'Paiement d’inscription à rattacher',
+    passe: (t) =>
+      t.needs_manager
+        ? 'Ce paiement a été saisi à la main. L’admission ne l’a jamais annoncé.'
+        : 'L’admission a encaissé ces droits d’inscription. Aucun compte ne les a reçus.',
+    risque: 'L’étudiant a payé, et son compte dit qu’il doit encore.',
+    geste: () => 'Retrouvez l’étudiant, vérifiez son nom, puis rattachez le paiement à ses droits d’inscription.',
+  },
+  inscription: {
+    titre: 'Inscription refusée',
+    passe: (t) => `Le campus a inscrit cet étudiant, et rien n’a pu être facturé.${cause(t)}`,
+    risque: 'Il n’a pas de compte : il ne peut pas payer, et personne ne lui demande rien.',
+    geste: () => 'Complétez la grille, puis rejouez la demande.',
+  },
+  acompte: {
+    titre: 'Acompte sans preuve',
+    passe: () => 'Cet acompte est compté sur la seule parole de l’admission.',
+    risque: 'S’il n’est jamais arrivé, l’étudiant doit plus que ce que dit son compte.',
+    geste: () => 'Retrouvez-le au relevé ou à la caisse, et notez la pièce. Introuvable : annulez-le depuis le compte.',
+  },
+  prix: {
+    titre: 'Droits payés à un autre prix',
+    passe: (t) =>
+      `L’étudiant a payé ${francs(t.amount ?? 0)} à l’admission. Ses droits d’inscription sont de ${francs(t.grid_price ?? 0)}.`,
+    risque: 'Il lui reste une somme à payer, ou à récupérer.',
+    geste: () => 'Rien si la grille est juste : le reste ou l’avoir est sur son compte. Sinon, corrigez la grille.',
+  },
+};
 export const ORDRE_TACHES: SorteTache[] = ['invalide', 'ecriture', 'non_impute', 'inscription', 'acompte', 'prix'];
 
 // ------------------------------------------------------------------ la grille
@@ -129,9 +139,12 @@ export const ETAT_TARIF: Record<Tarif['state'], Etat> = {
   inactive: { variant: 'warning', label: 'À activer' },
 };
 export const BLOQUE: Record<Exclude<FraisMalPrice['blocked'], null>, string> = {
-  payment: 'Un versement est déjà confirmé : il s’annule d’abord, au guichet, par un autre que celui qui l’a reçu.',
+  payment:
+    'Un versement est déjà confirmé. Un autre que celui qui l’a reçu l’annule au guichet, sans rendre l’argent ; le frais se refait ; puis l’argent s’encaisse de nouveau, sur le nouveau frais.',
   paid: 'Il est entièrement payé : il ne se refacture pas. La différence se règle avec l’étudiant.',
   no_price: 'La grille n’a plus de prix pour lui : complétez-la d’abord.',
+  no_fee:
+    'La grille dit que ce programme n’a plus de droits d’inscription. Celui-ci ne se refait pas : s’il ne les doit plus, il lui faut une exonération.',
 };
 
 // ------------------------------------------------------------------ les réponses
@@ -147,9 +160,12 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
   annuler_versement: (r, c) => ({
     dit: 'Versement annulé',
     suite: {
-      erreur: 'Le versement est annulé. Aucun argent n’est à rendre : celui-là n’est jamais entré.',
+      erreur:
+        'Le versement est annulé. S’il était saisi deux fois, aucun argent n’est à rendre. S’il était au mauvais étudiant ou au mauvais montant, l’argent est toujours dans la caisse de qui l’a reçu : que cette personne l’encaisse maintenant au bon endroit, avec le bon montant.',
       rendu:
-        'Le versement est annulé. Rendez maintenant son argent à l’étudiant, depuis la caisse de la personne qui l’a encaissé.',
+        c.mode === 'Cheque'
+          ? 'Le versement est annulé. Rendez maintenant son chèque à l’étudiant.'
+          : 'Le versement est annulé. L’argent sort de la caisse de la personne qui l’a encaissé : c’est elle qui le rend. Si sa caisse du jour est déjà close, rendez-le demain : il comptera demain.',
       impaye:
         'Le versement est annulé : il est revenu impayé. Rien n’est à rendre. L’étudiant doit de nouveau cette somme.',
     }[c.cause!],
@@ -199,7 +215,11 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
             (l: any) =>
               `${l.new_fee} remplace ${l.fee_name} sans ${l.lost_adjustments.map((a: any) => `« ${a.kind} » de ${francs(a.amount)}`).join(', ')} : à accorder de nouveau, si c’est voulu.`,
           ),
-      ].join(' ') || undefined,
+        r.rebilled.length > 0 &&
+          'Si un versement avait été annulé pour cela, l’argent est encore en caisse : encaissez-le maintenant sur le nouveau frais.',
+      ]
+        .filter(Boolean)
+        .join(' ') || undefined,
   }),
 };
 export const direFaitScolarite = (geste: string, r: Record<string, any>, c: CorpsScolarite): Fait => FAIT[geste](r, c);
@@ -208,6 +228,8 @@ export const direFaitScolarite = (geste: string, r: Record<string, any>, c: Corp
 export function sansEffet(geste: string, r: Record<string, any>): string {
   if (geste === 'rejouer_ecriture' && r.still_failed?.length)
     return 'L’écriture ne passe toujours pas. Corrigez la cause, écrite sur la ligne, puis recommencez.';
+  if (geste === 'rejouer_ecriture' && !r.replayed?.length)
+    return 'Il n’y avait rien à repasser : cette écriture n’est plus en échec. Rechargez la page.';
   if (geste === 'rejouer_inscription' && r.status === 'rejected') return r.error ?? 'La demande est encore refusée.';
   if (geste === 'refacturer' && !r.rebilled?.length)
     return r.refused?.map((l: any) => `${l.fee_name} : ${l.cause}`).join(' ') || 'Aucun frais n’a été refait.';
@@ -218,6 +240,8 @@ export const COMPTE_CHANGE =
   'Ce compte a changé pendant que vous le lisiez. Rien n’est parti. Rechargez la page, relisez le reste dû, puis recommencez.';
 export const CAISSE_CHANGEE =
   'Cette caisse a changé pendant que vous la lisiez. Elle n’est pas close. Rechargez la page et relisez-la.';
+export const CAISSIER_CHANGE =
+  'Un autre compte s’est connecté sur ce poste depuis que cette page est ouverte. Rien n’est parti : l’argent serait allé dans sa caisse. Rechargez la page, et voyez qui est connecté.';
 export const VERSEMENT_INCERTAIN =
   'Le versement est peut-être déjà enregistré. Gardez l’argent, et rechargez la page : elle vous le dira.';
 export const ARGENT_INCERTAIN =

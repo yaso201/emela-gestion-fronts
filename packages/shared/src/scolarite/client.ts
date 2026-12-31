@@ -58,6 +58,11 @@ export type Versement = {
   can_cancel: boolean;
   /** Il s'annule, mais par un autre compte que celui-ci. */
   cancel_by_other: boolean;
+  /** L'avoir né de ce versement a servi. */
+  credit_used: boolean;
+  can_be_unpaid: boolean;
+  /** Repris de l'admission, et toujours confirmé là-bas : il s'annule chez elle. */
+  from_admission: boolean;
 };
 export type Avoir = {
   name: string;
@@ -99,7 +104,11 @@ export type Compte = {
   student_id: string;
   student_name: string | null;
   phone: string | null;
+  /** Le compte connecté : la caisse où l'argent entrerait. */
+  cashier: string;
   payment_modes: string[];
+  /** Les caisses de ce compte closes aujourd'hui : plus rien n'y entre. */
+  closed_modes: string[];
   fees: Frais[];
 };
 export const lireCompte = (student_id: string): Promise<Compte> => method(`${LIRE}.read_account`, { student_id });
@@ -142,6 +151,8 @@ export type ModeCaisse = {
   can_count: boolean;
   can_close: boolean;
   close_by_other: boolean;
+  /** Un écart sans motif : personne ne peut la clore. */
+  needs_reason: boolean;
 };
 export type Caisse = {
   cashier: string;
@@ -182,9 +193,13 @@ export type Tache = {
   academic_year?: string | null;
   payment_mode?: string;
   needs_manager?: boolean;
+  /** L'écriture a été défaite en comptabilité : elle ne se repasse pas. */
+  is_undone?: boolean;
   can_act: boolean;
 };
-export const lireTaches = (page = 1): Promise<Page<Tache> & { counts: Record<SorteTache, number> }> =>
+export const lireTaches = (
+  page = 1,
+): Promise<Page<Tache> & { counts: Record<SorteTache, number>; can_replay_all: boolean }> =>
   method(`${LIRE}.list_to_do`, propre({ page }));
 
 export type Retard = {
@@ -255,7 +270,7 @@ export type FraisMalPrice = {
   grid_price: number | null;
   grid_error: string | null;
   deposit: number;
-  blocked: 'payment' | 'paid' | 'no_price' | null;
+  blocked: 'payment' | 'paid' | 'no_price' | 'no_fee' | null;
 };
 export const lireMauvaisPrix = (
   academic_year: string,
@@ -406,7 +421,7 @@ const GESTES: Record<string, Geste> = {
 const prix = (c: CorpsScolarite) => ({
   effective_from: c.debut,
   effective_to: c.fin ?? null,
-  registration_fee: c.sans_droits ? 0 : Number(c.droits ?? 0),
+  registration_fee: Number(c.droits ?? 0), // un montant et la case cochée se contredisent : le serveur le dit
   no_registration_fee: c.sans_droits ? 1 : 0,
   tuition_fee: Number(c.scolarite),
 });
@@ -421,18 +436,27 @@ export const faireGesteScolarite = (geste: string, corps: CorpsScolarite): Promi
   GESTES[geste].faire(corps);
 
 /** Ce que la page montrait n'est plus vrai. Un envoi rejoué, lui, passe : le serveur rend le premier résultat. */
-export async function pageDepassee(geste: string, c: CorpsScolarite): Promise<boolean> {
+export async function pageDepassee(
+  geste: string,
+  c: CorpsScolarite,
+): Promise<false | 'compte' | 'caisse' | 'caissier'> {
   if (geste === 'encaisser' && c.matricule) {
-    const { fees } = await lireCompte(c.matricule);
+    const { fees, cashier } = await lireCompte(c.matricule);
+    // Un autre s'est connecté dans un autre onglet : l'argent entrerait dans sa caisse à lui.
+    if (c.caissier && cashier !== c.caissier) return 'caissier';
     const frais = fees.find((f) => f.name === c.frais);
     if (!frais || frais.payments.some((p) => p.reference === c.reference && p.payment_status !== 'Cancelled'))
-      return !frais;
-    return String(frais.outstanding_amount) !== c.lu;
+      return !frais && 'compte';
+    return String(frais.outstanding_amount) !== c.lu && 'compte';
+  }
+  if (geste === 'compter' && c.caissier && c.jour) {
+    const { cashier } = await lireCaisse(c.jour);
+    return cashier !== c.caissier && 'caissier';
   }
   if (geste === 'clore' && c.caissier && c.jour) {
     const { modes } = await lireCaisse(c.jour, c.caissier);
     const mode = modes.find((m) => m.closing?.name === c.arrete);
-    return !mode || repereCaisse(mode) !== c.lu;
+    return (!mode || repereCaisse(mode) !== c.lu) && 'caisse';
   }
   return false;
 }

@@ -36,6 +36,8 @@ const vers = (j: string, caissier?: string) =>
 const aQui = caisse?.is_mine ? 'Ma caisse' : `Caisse de ${caisse?.cashier_name}`;
 /** À compter à l'aveugle : l'attendu se montre une fois la caisse comptée. */
 const aveugle = (m: ModeCaisse) => Boolean(caisse?.is_mine && m.can_count && !m.closing?.is_counted);
+/** Un versement d'un autre jour annulé, un remboursement : le total du jour peut passer sous zéro. */
+const sortDuJour = (m: ModeCaisse) => m.lines.some((l) => l.amount < 0);
 const etat = (m: ModeCaisse) =>
   m.closing?.status === 'Clos'
     ? { variant: 'success', label: 'Close' }
@@ -138,6 +140,12 @@ const etat = (m: ModeCaisse) =>
               {m.closing?.is_stale && (
                 <p class="bloc-note">Un versement a bougé depuis le compte. À recompter avant de clore.</p>
               )}
+              {sortDuJour(m) && m.closing?.status !== 'Clos' && (
+                <p class="bloc-note" data-en-moins>
+                  Ce jour-là, de l’argent sort aussi : un versement d’avant annulé, ou une somme rendue. Il se compte en
+                  moins. S’il en sort plus qu’il n’en entre, le compte est négatif : écrivez-le avec un signe moins.
+                </p>
+              )}
               {m.closing?.status === 'Clos' && m.closing.closed_by && (
                 <p class="bloc-note">Close par {m.closing.closed_by}. Plus rien n’y entre.</p>
               )}
@@ -147,8 +155,12 @@ const etat = (m: ModeCaisse) =>
                     <button
                       class={`em-btn em-btn--${m.closing?.is_counted ? 'secondary' : 'primary'}`}
                       data-ouvre="compter"
-                      data-valeurs={json({ mode: m.payment_mode, jour: caisse!.day })}
-                      data-remplis={json({ motif: m.closing?.difference_reason ?? '' })}
+                      data-valeurs={json({ mode: m.payment_mode, jour: caisse!.day, caissier: caisse!.cashier })}
+                      data-textes={json({
+                        avant: m.closing?.difference_reason
+                          ? `Motif déjà écrit : « ${m.closing.difference_reason} ». Récrivez-le s’il vaut encore.`
+                          : '',
+                      })}
                       data-sujet={`${nomMode(m.payment_mode)}, ${jour(caisse!.day)}`}
                       aria-label={`${m.closing?.is_counted ? 'Recompter' : 'Compter'} : ${nomMode(m.payment_mode)}`}
                     >
@@ -180,7 +192,7 @@ const etat = (m: ModeCaisse) =>
                 </div>
               )}
               {m.close_by_other && !lit && (
-                <p class="bloc-note">Vous l’avez comptée : un collègue la clôt, depuis « Restées ouvertes ».</p>
+                <p class="bloc-note">Vous l’avez comptée : un collègue la clôt, depuis sa page Caisse.</p>
               )}
               <details class="groupe">
                 <summary>Les lignes ({m.lines.length})</summary>
@@ -284,7 +296,7 @@ const etat = (m: ModeCaisse) =>
         <Champ
           nom="montant"
           libelle="Ce que vous comptez, en francs"
-          chiffres
+          chiffres={!caisse.modes.some(sortDuJour)}
           aide="Seulement l’argent de ce jour, sans votre fonds de caisse."
         />
         <Champ
@@ -294,6 +306,7 @@ const etat = (m: ModeCaisse) =>
           facultatif
           aide="La page dit l’écart après. Vous pourrez recompter et l’expliquer."
         />
+        <p class="tiroir-texte" data-dit="avant" />
       </Tiroir>
     )
   }

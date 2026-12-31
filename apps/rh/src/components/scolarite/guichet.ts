@@ -20,11 +20,13 @@ const garder = (frais: string, attente: Attente | null): void => {
     /* stockage refusé : la page rechargée montre quand même les versements */
   }
 };
+type Connu = { reference: string; name: string; montant: number; mode: string; recu: string | null; jour: string };
+const connusDe = (bloc: HTMLElement | null): Connu[] => JSON.parse(bloc?.dataset.references ?? '[]');
+const aujourdhui = (): string =>
+  new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo', dateStyle: 'short' }).format(new Date());
 /** « ESP-261231-7F3K9A2C » : lisible sur un reçu, et jamais deux fois la même. */
 const nouvelle = (): string => {
-  const jour = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Africa/Porto-Novo', dateStyle: 'short' }).format(
-    new Date(),
-  );
+  const jour = aujourdhui();
   const hasard = [...crypto.getRandomValues(new Uint8Array(8))].map((n) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n % 32]);
   return `ESP-${jour.replace(/-/g, '').slice(2)}-${hasard.join('')}`;
 };
@@ -40,6 +42,8 @@ if (tiroir) {
   const choisi = (): HTMLInputElement | undefined => modes.find((m) => m.checked);
   const especes = (): boolean => !choisi()?.dataset.piece;
   let nee = '';
+  /** Le frais dont la réponse s'est perdue : jusqu'au rechargement, on renvoie la même chose ou rien. */
+  let incertain = '';
   let textes: Record<string, string> = {};
 
   const temps = (lequel: 'saisir' | 'relire'): void => {
@@ -51,9 +55,14 @@ if (tiroir) {
     un('[data-piece-nom]').textContent = choisi()?.dataset.piece || 'Numéro du reçu fait à la main (facultatif)';
     un('[data-piece-aide]').textContent = especes()
       ? 'Seulement si l’argent a été reçu pendant une panne, sur le carnet.'
-      : 'Tel qu’il est écrit : il empêche d’enregistrer deux fois le même paiement.';
+      : 'Tel qu’il est écrit. Il ne sert qu’une fois sur ce compte ; sur celui d’un autre étudiant, la page ne le voit pas.';
   };
   modes.forEach((m) => m.addEventListener('change', montrerPiece));
+  const fraisOuvert = (): string => JSON.parse(tiroir.dataset.valeurs ?? '{}').frais ?? '';
+  const memeAujourdhui = (montant: number, mode: string): Connu | undefined =>
+    connusDe(document.querySelector<HTMLElement>(`[data-frais="${fraisOuvert()}"]`)).find(
+      (v) => v.montant === montant && v.mode === mode && v.jour === aujourdhui() && v.recu,
+    );
 
   // Le bouton qui ouvre donne ce que la page a lu ; l'événement « ouvert » vient après le remplissage.
   document.addEventListener('click', (e) => {
@@ -69,6 +78,7 @@ if (tiroir) {
     modes.forEach((m) => (m.checked = m.value === attente?.mode));
     montrerPiece();
     temps('saisir');
+    if (incertain && incertain === frais) un('[data-relire]').click();
   });
 
   un('[data-relire]').addEventListener('click', (e) => {
@@ -92,11 +102,18 @@ if (tiroir) {
     fort.textContent = somme;
     recap.replaceChildren(
       fort,
-      `${mode.dataset.en}${mode.dataset.piece ? `, n° ${piece.value.trim()}` : ''}, de ${textes.qui}, ${textes.pour}.`,
+      ` ${mode.dataset.en}${mode.dataset.piece ? `, n° ${piece.value.trim()}` : ''}, de ${textes.qui}, ${textes.pour}.`,
     );
     un('[data-surplus]').hidden = Number(francs) <= Number(textes.reste_exact);
     envoi.textContent = `Encaisser ${somme}`;
+    const deja = memeAujourdhui(Number(francs), mode.value);
+    const pareil = un('[data-pareil]');
+    pareil.hidden = !deja;
+    pareil.textContent = deja
+      ? `Un versement du même montant, par le même moyen, est déjà enregistré aujourd’hui sur ce compte : reçu ${deja.recu}. Si c’est celui-là, n’encaissez pas une seconde fois.`
+      : '';
     temps('relire');
+    un('[data-corriger]').hidden = incertain === fraisOuvert();
   });
   un('[data-corriger]').addEventListener('click', () => temps('saisir'));
   // Entrée dans un champ : la relecture, jamais l'envoi.
@@ -116,7 +133,12 @@ if (tiroir) {
   envoi.addEventListener('repondu', (e) => {
     const { ok, data } = (e as CustomEvent).detail;
     const { frais } = JSON.parse(tiroir.dataset.valeurs ?? '{}');
-    if (!ok && data.error && !data.incertain) garder(frais, null);
+    if (ok) return;
+    // Un doute ne se lève qu'en relisant la page : un refus reçu ensuite ne dit rien du premier envoi.
+    if (!data.error || data.incertain) {
+      incertain = frais;
+      un('[data-corriger]').hidden = true;
+    } else if (incertain !== frais) garder(frais, null);
   });
 }
 
@@ -125,8 +147,7 @@ document.querySelectorAll<HTMLElement>('[data-frais]').forEach((bloc) => {
   const frais = bloc.dataset.frais!;
   const attente = lire(frais);
   if (!attente) return;
-  const connus: { reference: string; name: string }[] = JSON.parse(bloc.dataset.references ?? '[]');
-  const trouve = connus.find((v) => v.reference === attente.reference);
+  const trouve = connusDe(bloc).find((v) => v.reference === attente.reference);
   if (trouve) {
     garder(frais, null);
     const url = new URL(location.href);

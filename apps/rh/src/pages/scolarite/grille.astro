@@ -82,9 +82,9 @@ const corrige = Boolean(grille?.can_edit);
       )
     }
     {
-      grille && grille.missing_programs.length > 0 && annee && (
+      grille && grille.missing_programs.length > 0 && (
         <section class="rh-card bloc" aria-label="Programmes sans prix">
-          <h2>Sans prix en {annee}</h2>
+          <h2>Sans prix{annee && ` en ${annee}`}</h2>
           <p class="bloc-note seul">Un étudiant de ces programmes ne peut pas être facturé.</p>
           <ul class="lignes">
             {grille.missing_programs.map((p) => (
@@ -97,8 +97,9 @@ const corrige = Boolean(grille?.can_edit);
                   <button
                     class="em-btn em-btn--secondary em-btn--sm"
                     data-ouvre="ajouter_tarif"
-                    data-valeurs={json({ programme: p.program, annee })}
-                    data-sujet={`${p.program_name}, ${annee}`}
+                    data-valeurs={json({ programme: p.program })}
+                    data-remplis={json({ annee })}
+                    data-sujet={p.program_name}
                     aria-label={`Ajouter un prix : ${p.program_name}`}
                   >
                     Ajouter un prix
@@ -177,6 +178,16 @@ const corrige = Boolean(grille?.can_edit);
               >
                 Corriger
               </button>
+              <button
+                class="em-btn em-btn--ghost"
+                data-ouvre="ajouter_tarif"
+                data-valeurs={json({ programme: t.program })}
+                data-remplis={json({ annee })}
+                data-sujet={t.program_name ?? t.program}
+                aria-label={`Ajouter un autre prix : ${nom(t)}`}
+              >
+                Ajouter un autre prix
+              </button>
               {Boolean(t.is_active) && (
                 <button
                   class="em-btn em-btn--ghost"
@@ -219,9 +230,13 @@ const corrige = Boolean(grille?.can_edit);
           </p>
         </Tiroir>
         <Tiroir geste="ajouter_tarif" titre="Ajouter un prix" bouton="Ajouter la ligne" route={ROUTE}>
+          <Champ nom="annee" libelle="Année" aide="Comme 2026-2027." />
           <Champ nom="niveau" libelle="Niveau" facultatif aide="L1, L2, M1. Vide : tous les niveaux." />
           <ChampsTarif id="a" />
-          <p class="tiroir-texte">La ligne ne sert pas avant d’être activée.</p>
+          <p class="tiroir-texte">
+            La ligne ne sert pas avant d’être activée. Deux prix du même niveau ne se chevauchent pas : donnez d’abord
+            une date de fin à l’ancien.
+          </p>
         </Tiroir>
         <Tiroir geste="corriger_tarif" titre="Corriger un prix" bouton="Corriger le prix" route={ROUTE}>
           <ChampsTarif id="c" />
