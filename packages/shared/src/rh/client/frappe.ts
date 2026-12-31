@@ -30,6 +30,7 @@ import type {
   ContractType,
   PayrollRunStatus,
 } from '../types';
+import type { GesteCompte } from './comptes';
 import { authHeaders } from '../../session';
 import { exigerOk } from '../../erreurs';
 
@@ -718,17 +719,6 @@ export const decideOnboardingRequest = (
 ): Promise<{ name: string; status: string }> =>
   writeMethod(`${ONB}.validate_onboarding_request`, { name, approve, rejection_reason });
 
-/** Le gestionnaire RH crée le dossier depuis une demande validée (≠ validateur — gardé au back). */
-export const createEmployeeFromRequest = (input: {
-  name: string;
-  person_id: string;
-  gender: string;
-  date_of_birth: string;
-  date_of_joining?: string;
-  company?: string;
-}): Promise<{ name: string; status: string; employee: string }> =>
-  writeMethod(`${ONB}.create_employee_from_request`, input);
-
 // ---- Étape 4 : gouvernance des accès privilégiés (journal + revue, G4) ----
 const AG = 'benin_hr.api.access_governance';
 
@@ -744,6 +734,10 @@ export type AccessEvent = {
 };
 export type AccessHolder = {
   user: string;
+  /** Le repère du compte, pour une adresse de page. */
+  ref: string;
+  /** Les métiers notés « à retirer », et pas encore retirés. */
+  marked: string[];
   full_name: string;
   roles: string[];
   enabled: boolean;
@@ -758,6 +752,9 @@ export type AccessReviewContext = {
   overdue: boolean;
   review_interval_days: number;
   sensitive_roles: string[];
+  dormant: { user: string; ref: string; full_name: string; last_login: string | null; last_active: string | null }[];
+  dormant_days: number;
+  gestures: (GesteCompte & { account: string; ref: string })[];
 };
 
 /** Journal des accès privilégiés récents (oversight : Admin SI / Direction). */

@@ -1,0 +1,63 @@
+---
+import { LES_MOIS, moisCourant } from '@emela/shared/rh-data';
+
+// Un mois nommé : deux listes, `<nom>_m` et `<nom>_a`. Facultatif, il part vide.
+interface Props {
+  nom: string;
+  libelle: string;
+  aide?: string;
+  facultatif?: boolean;
+}
+const { nom, libelle, aide, facultatif = false } = Astro.props;
+const ici = moisCourant();
+const an = Number(ici.annee);
+const annees = Array.from({ length: facultatif ? 12 : 4 }, (_, i) => String(an - 1 + i));
+---
+
+<fieldset class="periode" aria-describedby={aide ? `${nom}-aide` : undefined}>
+  <legend class="em-field-label">{libelle}{facultatif && ' (facultatif)'}</legend>
+  <span class="deux">
+    <select class="em-select" name={`${nom}_m`} aria-label="Mois">
+      {facultatif && <option value="">Mois</option>}
+      {
+        LES_MOIS.map(([n, texte]) => (
+          <option value={n} selected={!facultatif && n === ici.mois}>
+            {texte}
+          </option>
+        ))
+      }
+    </select>
+    <select class="em-select" name={`${nom}_a`} aria-label="Année">
+      {facultatif && <option value="">Année</option>}
+      {annees.map((a) => <option selected={!facultatif && a === ici.annee}>{a}</option>)}
+    </select>
+  </span>
+  {
+    aide && (
+      <span class="em-field-help" id={`${nom}-aide`}>
+        {aide}
+      </span>
+    )
+  }
+</fieldset>
+
+<style>
+  .periode {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+  .deux {
+    display: flex;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .deux select {
+    width: auto;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+</style>

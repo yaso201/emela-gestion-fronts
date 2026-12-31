@@ -2,29 +2,12 @@
    ce que dit l'écran ne prouve rien. Contrat : corpus, gestion/G14/CONTRAT-API-RAPPELS.md. */
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererMois, mois, ouvrir, RH } from './outils';
+import { amenerMois, attendreRefus, Base, ESS, libererMois, mois, ouvrir, PDF, RH } from './outils';
 import type { Compte, Periode } from './outils';
 
 const p = (period_month: string): Periode => ({ period_year: '2027', period_month });
 const [SEPTEMBRE, OCTOBRE, NOVEMBRE, DECEMBRE] = ['09', '10', '11', '12'].map(p);
 const API = 'benin_hr.api.rappels';
-/** Un vrai PDF d'une page : le serveur l'ouvre avant de le garder. */
-const PDF = (() => {
-  let texte = '%PDF-1.4\n';
-  const objets = [
-    '<</Type/Catalog/Pages 2 0 R>>',
-    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>',
-  ];
-  const places = objets.map((o, i) => {
-    const place = texte.length;
-    texte += `${i + 1} 0 obj${o}endobj\n`;
-    return `${String(place).padStart(10, '0')} 00000 n \n`;
-  });
-  const table = texte.length;
-  texte += `xref\n0 4\n0000000000 65535 f \n${places.join('')}trailer<</Size 4/Root 1 0 R>>\nstartxref\n${table}\n%%EOF`;
-  return Buffer.from(texte);
-})();
 let base: Base;
 let paye: string;
 let contrat: string;

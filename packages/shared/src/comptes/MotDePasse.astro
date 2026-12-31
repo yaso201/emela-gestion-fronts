@@ -1,0 +1,255 @@
+---
+import { courrielRegle } from './mot-de-passe';
+
+// « Mot de passe oublié ? », et la page qu'ouvre le lien reçu. La même pour les deux applications.
+interface Props {
+  application: string;
+}
+const { application } = Astro.props;
+const lu = Astro.url.searchParams;
+const demande = lu.has('demande');
+const regle = demande ? true : await courrielRegle();
+const panne = lu.has('panne') || regle === null;
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {
+      /* Rien ne part vers un autre site. « no-referrer » ôterait aussi l'origine du formulaire, et la demande serait refusée. */
+    }
+    <meta name="referrer" content="same-origin" />
+    <title>Mot de passe — {application}</title>
+  </head>
+  <body>
+    <main class="card">
+      <h1>{application}</h1>
+      <section id="demander">
+        {
+          demande ? (
+            <div role="status" class="dit">
+              <p>
+                <b>C’est noté.</b> Si cette adresse a un compte, un lien lui est envoyé, trois fois par heure au plus.
+                Il sert une fois, pendant une heure. <b>Seul le dernier lien reçu sert.</b>
+              </p>
+              <p>
+                Rien reçu dans cinq minutes ? Regardez les indésirables, puis vérifiez l’adresse. Toujours rien : voyez
+                l’administration RH.
+              </p>
+            </div>
+          ) : (
+            <>
+              <p class="sub">Mot de passe oublié</p>
+              {panne && (
+                <div class="err" role="alert">
+                  Le serveur n’a pas répondu : aucun lien n’est parti. Réessayez dans un instant.
+                </div>
+              )}
+              {regle === false ? (
+                <div class="err" role="alert">
+                  Ce serveur n’envoie pas encore de courriel : aucun lien ne peut partir. Voyez l’administrateur du
+                  système, il vous redonnera l’accès.
+                </div>
+              ) : (
+                <form method="POST" action="/api/mot-de-passe">
+                  <label for="usr">Email professionnel</label>
+                  <input id="usr" name="usr" type="email" autocomplete="username" maxlength="140" required autofocus />
+                  <button type="submit">Recevoir un lien</button>
+                </form>
+              )}
+            </>
+          )
+        }
+      </section>
+      <section id="choisir" hidden>
+        <p class="sub">Choisissez votre mot de passe</p>
+        <form>
+          <label for="nouveau">Nouveau mot de passe</label>
+          <input
+            id="nouveau"
+            type="password"
+            autocomplete="new-password"
+            minlength="8"
+            aria-describedby="nouveau-aide"
+            required
+          />
+          <p id="nouveau-aide" class="aide">Au moins huit signes, sans votre nom ni un mot courant.</p>
+          <label for="encore">Le même, encore une fois</label>
+          <input id="encore" type="password" autocomplete="new-password" required />
+          <div id="refus" role="alert"></div>
+          <button type="submit">Enregistrer</button>
+        </form>
+        <p class="aide">Toutes vos sessions ouvertes se fermeront, sur tous vos appareils.</p>
+      </section>
+      <section id="fait" role="status" tabindex="-1"></section>
+      <a class="retour" href="/connexion">Revenir à la connexion</a>
+    </main>
+    <script>
+      // La clé quitte l'adresse avant tout le reste : ni l'historique ni « Précédent » ne la gardent.
+      const lire = () => {
+        const cle = location.hash.slice(1);
+        if (cle) history.replaceState(null, '', location.pathname);
+        return cle;
+      };
+      const par = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+      let cle = '';
+      const montrer = () => {
+        const lue = lire();
+        if (!lue) return;
+        cle = lue;
+        par('demander').hidden = true;
+        par('choisir').hidden = false;
+        par('fait').replaceChildren();
+        par<HTMLInputElement>('nouveau').focus();
+      };
+      montrer();
+      // Un second lien, ouvert dans le même onglet, ne recharge pas la page.
+      window.addEventListener('hashchange', montrer);
+
+      const refus = par('refus');
+      const dire = (texte: string, avecLien = false) => {
+        refus.className = texte ? 'err' : '';
+        refus.textContent = texte;
+        if (!avecLien) return;
+        const lien = document.createElement('a');
+        lien.href = '/mot-de-passe';
+        lien.textContent = 'Demander un autre lien';
+        refus.append(' ', lien);
+      };
+      par('choisir')
+        .querySelector('form')!
+        .addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const [nouveau, encore] = ['nouveau', 'encore'].map((id) => par<HTMLInputElement>(id));
+          const bouton = (e.currentTarget as HTMLFormElement).querySelector('button')!;
+          if (bouton.disabled) return;
+          if (nouveau.value !== encore.value) {
+            dire('Les deux mots de passe ne sont pas les mêmes.');
+            encore.focus();
+            return;
+          }
+          dire('');
+          bouton.disabled = true;
+          try {
+            const res = await fetch('/api/mot-de-passe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ cle, nouveau: nouveau.value }),
+            });
+            const rendu = await res.json();
+            if (!res.ok) return dire(rendu.error, /lien/.test(rendu.error));
+            cle = '';
+            nouveau.value = encore.value = '';
+            par('choisir').hidden = true;
+            const fait = par('fait');
+            fait.className = 'dit';
+            fait.textContent = 'Votre mot de passe est changé. Connectez-vous avec le nouveau.';
+            fait.focus();
+          } catch {
+            dire('Pas de réponse : le mot de passe a pu changer. Essayez de vous connecter avec le nouveau.');
+          } finally {
+            bouton.disabled = false;
+          }
+        });
+    </script>
+    <style>
+      :root {
+        --ink: #1f2933;
+        --accent: #2f6f4f;
+        --line: #e3e8ee;
+        --bg: #f5f7fa;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        display: flex;
+        min-height: 100vh;
+        align-items: center;
+        justify-content: center;
+      }
+      .card {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 32px;
+        width: 100%;
+        max-width: 360px;
+        box-shadow: 0 4px 24px rgba(31, 41, 51, 0.06);
+      }
+      h1 {
+        font-size: 1.25rem;
+        margin: 0 0 4px;
+      }
+      p.sub {
+        margin: 0 0 20px;
+        color: #566;
+        font-size: 0.9rem;
+      }
+      label {
+        display: block;
+        font-size: 0.82rem;
+        font-weight: 600;
+        margin: 14px 0 6px;
+      }
+      input {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #7b8794;
+        border-radius: 8px;
+        font-size: 1rem;
+      }
+      button {
+        width: 100%;
+        margin-top: 22px;
+        padding: 11px;
+        background: var(--accent);
+        color: #fff;
+        border: 0;
+        border-radius: 8px;
+        font-size: 1rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+      }
+      .aide {
+        margin: 8px 0 0;
+        color: #566;
+        font-size: 0.85rem;
+      }
+      .dit {
+        margin-top: 16px;
+        font-size: 0.95rem;
+        line-height: 1.5;
+      }
+      .retour {
+        display: block;
+        margin-top: 16px;
+        padding: 12px 0;
+        text-align: center;
+        font-size: 0.9rem;
+        color: var(--accent);
+      }
+      .err {
+        margin-top: 14px;
+        background: #fdecec;
+        color: #a12;
+        border: 1px solid #f5c2c2;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 0.85rem;
+      }
+      #refus :global(a) {
+        color: inherit;
+      }
+    </style>
+  </body>
+</html>

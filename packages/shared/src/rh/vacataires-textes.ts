@@ -3,6 +3,7 @@
    ============================================================ */
 import { FICHE_CHANGEE } from '../erreurs';
 import type { RefusServeur } from '../erreurs';
+import { COMPTE_FERME } from './client/vacataires';
 import type {
   Avis,
   DossierVacataire,
@@ -88,6 +89,12 @@ export function direIdentite(statut: string): { dit: string; reste?: string } {
 
 /** Réengagé : le dossier est rouvert ici dans tous les cas. Seul `provisioned` dit que le badge du campus l'est aussi. */
 export function direRetour(statut: string): { suite?: string; refus?: string } {
+  if (statut.startsWith(COMPTE_FERME)) {
+    const { suite, refus } = direRetour(statut.slice(COMPTE_FERME.length));
+    const ferme =
+      'Son compte reste fermé : un administrateur l’avait fermé, et un nouveau contrat ne le rouvre pas. Voyez l’administrateur du système.';
+    return refus ? { refus: `${refus} ${ferme}` } : { suite: suite ? `${suite} ${ferme}` : ferme };
+  }
   if (statut === 'provisioned' || statut === 'already_provisioned') return {};
   if (statut === 'review_queued')
     return {

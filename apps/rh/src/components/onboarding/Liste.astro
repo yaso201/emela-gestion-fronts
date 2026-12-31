@@ -1,0 +1,36 @@
+---
+// Une liste courte d'un tiroir. `regle` : le tiroir se règle quand elle change (Tiroirs.astro).
+interface Props {
+  nom: string;
+  libelle: string;
+  choix: [string, string][];
+  aide?: string;
+  facultatif?: boolean;
+  regle?: boolean;
+}
+const { nom, libelle, choix, aide, facultatif = false, regle } = Astro.props;
+const id = `l-${nom}-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field">
+  <label class="em-field-label" for={id}>{libelle}{facultatif && ' (facultatif)'}</label>
+  <select
+    class="em-select"
+    id={id}
+    name={nom}
+    data-libelle={libelle}
+    data-obligatoire={facultatif ? undefined : ''}
+    data-regle={regle}
+    aria-describedby={aide ? `${id}-aide` : undefined}
+  >
+    <option value="">Choisir…</option>
+    {choix.map(([valeur, texte]) => <option value={valeur}>{texte}</option>)}
+  </select>
+  {
+    aide && (
+      <span class="em-field-help" id={`${id}-aide`}>
+        {aide}
+      </span>
+    )
+  }
+</div>

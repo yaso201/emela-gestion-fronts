@@ -1,0 +1,19 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Jour from './Jour.astro';
+import Liste from './Liste.astro';
+import { direTypeContrat, TYPES_CONTRAT } from '@emela/shared/rh-data';
+
+// Les termes du contrat : à la création, et pour une faute de saisie.
+---
+
+<Liste nom="sorte" libelle="Sorte de contrat" choix={TYPES_CONTRAT.map((t) => [t, direTypeContrat(t)])} />
+<Jour nom="debut" libelle="Premier jour" />
+<Jour nom="fin" libelle="Dernier jour" facultatif aide="Obligatoire pour un CDD." />
+<Champ
+  nom="salaire"
+  libelle="Salaire de base par mois, en francs"
+  chiffres
+  aide="Avant la CNSS et l’impôt, sans les primes."
+/>
+<Champ nom="permis" libelle="Permis de travail" facultatif aide="Pour une personne étrangère." />

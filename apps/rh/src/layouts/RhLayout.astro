@@ -3,6 +3,7 @@ import '@emela/design-system/index.css';
 import '../styles/shell.css';
 import Sprite from '../components/Sprite.astro';
 import Icon from '../components/Icon.astro';
+import { demandeDesRappels } from '@emela/shared/rh-data';
 import { getProfiles, getFullName } from '@emela/shared/session';
 
 interface Props {
@@ -17,6 +18,8 @@ const nom = title.replace(/\s+—\s+(emela RH|emela|Back-office.*)$/, '');
 // Profils RÉELS de l'utilisateur (dérivés des rôles back, posés par le middleware).
 const profiles = getProfiles();
 const canSee = (roles: string) => roles.split(/\s+/).some((r) => profiles.includes(r));
+// Le profil RH réunit le gestionnaire et le responsable. Seul le second saisit une retenue : au premier, le serveur ferme la page.
+const sansRetenues = !canSee('paie dir admin') && canSee('gest_rh') && !(await demandeDesRappels());
 
 const PROFILE_LABELS: Record<string, string> = {
   manager: 'Manager',
@@ -98,6 +101,7 @@ const NAV = [
       },
       { item: 'Paiement', icon: 'i-money', page: 'paiement', href: '/paiement', roles: 'paie finance dir' },
       { item: 'Rappels', icon: 'i-refresh', page: 'rappels', href: '/paie/rappels', roles: 'paie gest_rh dir admin' },
+      { item: 'Retenues', icon: 'i-wallet', page: 'retenues', href: '/paie/retenues', roles: 'paie gest_rh dir admin' },
       { item: 'Primes', icon: 'i-star', page: 'primes', href: '/primes', roles: 'paie gest_rh dir admin' },
       {
         item: 'Déclarations',
@@ -258,12 +262,13 @@ const NAV = [
     group: 'Administration',
     children: [
       {
-        item: 'Onboarding & accès',
+        item: 'Embauches et accès',
         icon: 'i-users',
         page: 'onboarding',
         href: '/onboarding',
-        roles: 'admin gestion_sm',
+        roles: 'gest_rh dir admin gestion_sm',
       },
+      { item: 'Comptes', icon: 'i-users', page: 'comptes', href: '/comptes', roles: 'admin gestion_sm dir' },
       { item: 'Audit des accès', icon: 'i-eye', page: 'audit-acces', href: '/audit-acces', roles: 'admin dir' },
       { item: 'Paramètres', icon: 'i-sliders', page: 'parametres', href: '/parametres', roles: 'admin gestion_sm' },
     ],
@@ -275,7 +280,7 @@ type NavRow =
   | { type: 'item'; item: string; icon: string; page: string; href: string; roles: string };
 const navRows: NavRow[] = [];
 for (const node of NAV) {
-  const visible = node.children.filter((c) => canSee(c.roles));
+  const visible = node.children.filter((c) => canSee(c.roles) && !(sansRetenues && c.page === 'retenues'));
   if (!visible.length) continue; // groupe masqué si aucun item autorisé
   navRows.push({ type: 'label', label: node.group });
   for (const c of visible) navRows.push({ type: 'item', ...c });

@@ -1,0 +1,238 @@
+---
+import '../paie/blocs.css';
+import '../paiement/paiement.css';
+import Vide from '../Vide.astro';
+import {
+  direCategorie,
+  direContrat,
+  direTypeContrat,
+  etapeEmbauche,
+  francs,
+  getNomsComptes,
+  jourFr,
+  MANQUES,
+} from '@emela/shared/rh-data';
+import type { ContexteEmbauche, Embauche } from '@emela/shared/rh-data';
+
+// Ce qui reste à faire pour chaque personne acceptée, jusqu'à son contrat actif. Les boutons sont ceux du serveur.
+interface Props {
+  lu: ContexteEmbauche | null;
+  refus: string;
+}
+const { lu, refus } = Astro.props;
+const demandes = lu?.requests ?? [];
+const aCreer = demandes.filter((d) => d.status === 'Validee');
+const creees = demandes.filter((d): d is Embauche & { hire: NonNullable<Embauche['hire']> } => Boolean(d.hire));
+const finie = (e: Embauche) =>
+  etapeEmbauche(e).label === 'Terminée' || !['Brouillon', 'Actif'].includes(e.hire?.contract?.status ?? 'Brouillon');
+const enCours = creees.filter((e) => !finie(e));
+const terminees = creees.filter(finie);
+const noms = await getNomsComptes(aCreer.flatMap((d) => [d.requested_by, d.validated_by ?? null]));
+const qui = (compte?: string) => (compte && noms[compte]) || 'une autre personne';
+const json = JSON.stringify;
+const lecture = (e: (typeof creees)[number]) =>
+  json({ nom: e.name, vu: e.hire.contract!.modified, salaire_lu: e.hire.contract!.base_salary });
+const groupes = [
+  { titre: 'En cours', id: 'en-cours', lignes: enCours, plie: false },
+  { titre: 'Terminées', id: 'terminees', lignes: terminees, plie: true },
+].filter((g) => g.lignes.length > 0);
+---
+
+{
+  refus ? (
+    <div class="rh-card">
+      <Vide title="Embauches non visibles" icon="i-lock">
+        {refus}
+      </Vide>
+    </div>
+  ) : (
+    <>
+      <section class="rh-card bloc" aria-labelledby="a-creer">
+        <div class="bloc-tete">
+          <h2 id="a-creer">Dossiers à créer</h2>
+          <span class="em-badge em-badge--neutral em-badge--sm">{aCreer.length}</span>
+        </div>
+        {aCreer.length === 0 ? (
+          <Vide title="Aucun dossier à créer" icon="i-check">
+            Une personne paraît ici quand la direction accepte sa demande, à la page{' '}
+            <a href="/recrutement">Recrutement</a>.
+          </Vide>
+        ) : (
+          <ul class="lignes">
+            {aCreer.map((d) => (
+              <li>
+                <div class="qui">
+                  <b>{d.candidate_name}</b>
+                  {d.designation && <small>{d.designation}</small>}
+                  <small>
+                    Demandé par {qui(d.requested_by)}, accepté par {qui(d.validated_by)}.
+                  </small>
+                </div>
+                <div class="etat">
+                  {lu!.can_create && d.validated_by !== lu!.current_user ? (
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="creer"
+                      data-valeurs={json({ nom: d.name })}
+                      data-remplis={json({ courriel: d.candidate_email ?? '' })}
+                      data-sujet={d.candidate_name}
+                      aria-label={`Créer le dossier de ${d.candidate_name}`}
+                    >
+                      Créer le dossier
+                    </button>
+                  ) : (
+                    <small>
+                      {lu!.can_create
+                        ? 'Vous l’avez acceptée : une autre personne crée son dossier.'
+                        : 'Les ressources humaines créent son dossier.'}
+                    </small>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {groupes.map((g) => {
+        const liste = (
+          <ul class="lignes">
+            {g.lignes.map((e) => {
+              const { contract: c, missing, identity_pending: attend, badge_pending: badge, file } = e.hire;
+              const etape = etapeEmbauche(e);
+              return (
+                <li data-embauche={e.name}>
+                  <div class="qui">
+                    <b>{e.candidate_name}</b>
+                    <small>{e.created_employee}</small>
+                    {c && <small>{direContrat(c)}</small>}
+                    {etape.suite && <small>{etape.suite}</small>}
+                    {missing.length > 0 && (
+                      <ul class="manque" aria-label="Il manque">
+                        {missing.map((m) => (
+                          <li>{MANQUES[m]}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {attend && <small>Son numéro du campus n’est pas encore arrivé. La paie se fait quand même.</small>}
+                    {badge && <small>Son badge du campus n’est pas encore confirmé. La paie se fait quand même.</small>}
+                  </div>
+                  <div class="etat">
+                    <span class={`em-badge em-badge--${etape.variant} em-badge--sm`}>{etape.label}</span>
+                    {e.hire.can_activate && (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="activer"
+                        data-valeurs={lecture(e)}
+                        data-sujet={e.candidate_name}
+                        data-textes={json({
+                          sorte: direTypeContrat(c!.contract_type),
+                          duree: c!.end_date
+                            ? `du ${jourFr(c!.start_date)} au ${jourFr(c!.end_date)}`
+                            : `à partir du ${jourFr(c!.start_date)}, sans date de fin`,
+                          salaire: `${francs(c!.base_salary)} par mois`,
+                          categorie: direCategorie(e.hire.salary_category),
+                          permis: c!.work_permit_number ?? 'aucun',
+                        })}
+                        aria-label={`Approuver le contrat de ${e.candidate_name}`}
+                      >
+                        Approuver le contrat
+                      </button>
+                    )}
+                    {e.hire.can_correct && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="corriger"
+                        data-valeurs={lecture(e)}
+                        data-remplis={json({
+                          sorte: c!.contract_type,
+                          debut: c!.start_date,
+                          fin: c!.end_date ?? '',
+                          salaire: c!.base_salary,
+                          permis: c!.work_permit_number ?? '',
+                        })}
+                        data-sujet={e.candidate_name}
+                        aria-label={`Corriger le contrat de ${e.candidate_name}`}
+                      >
+                        Corriger
+                      </button>
+                    )}
+                    {file && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="completer"
+                        data-valeurs={json({ nom: e.name, vu: file.modified })}
+                        data-remplis={json({
+                          cnss: file.custom_cnss_number,
+                          ifu: file.custom_ifu,
+                          courriel: file.company_email,
+                          telephone: file.cell_number,
+                          mode: file.salary_mode,
+                          banque: file.bank_name,
+                          compte: file.bank_ac_no,
+                          operateur: file.custom_mobile_money_operator,
+                          numero_mobile: file.custom_mobile_money_number,
+                        })}
+                        data-sujet={e.candidate_name}
+                        aria-label={`Compléter la fiche de ${e.candidate_name}`}
+                      >
+                        Compléter la fiche
+                      </button>
+                    )}
+                    {(attend || badge) && lu!.can_create && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="numero"
+                        data-valeurs={json({ fiche: e.created_employee })}
+                        data-sujet={e.candidate_name}
+                        aria-label={`Redemander ${badge ? 'le badge' : 'le numéro'} de ${e.candidate_name} au campus`}
+                      >
+                        {badge ? 'Redemander le badge' : 'Redemander le numéro'}
+                      </button>
+                    )}
+                    {e.hire.can_reopen && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="rouvrir"
+                        data-valeurs={lecture(e)}
+                        data-sujet={`${e.candidate_name}, ${direContrat(c!)}`}
+                        aria-label={`Remettre au brouillon le contrat de ${e.candidate_name}`}
+                      >
+                        Remettre au brouillon
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        );
+        return (
+          <section class="rh-card bloc" aria-labelledby={g.id}>
+            <div class="bloc-tete">
+              <h2 id={g.id}>{g.titre}</h2>
+              <span class="em-badge em-badge--neutral em-badge--sm">{g.lignes.length}</span>
+            </div>
+            {g.plie ? (
+              <details class="groupe">
+                <summary>Voir les embauches terminées</summary>
+                {liste}
+              </details>
+            ) : (
+              liste
+            )}
+          </section>
+        );
+      })}
+    </>
+  )
+}
+
+<style>
+  .manque {
+    margin: var(--space-2) 0;
+    padding-left: var(--space-5);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+</style>
