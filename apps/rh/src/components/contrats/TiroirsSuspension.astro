@@ -65,11 +65,5 @@ const ROUTE = '/api/contrats/suspendre';
     />
     <span class="em-field-help" id="rep-fin-aide">La paie reprend le lendemain.</span>
   </div>
-  <p class="tiroir-texte">Suspension saisie par erreur ? Reprenez d’abord le contrat, puis retirez la période.</p>
-</Tiroir>
-<Tiroir geste="retirer" titre="Retirer une suspension" bouton="Retirer cette suspension" route={ROUTE} defait>
-  <p class="tiroir-texte">
-    Pour une erreur de saisie : ces jours seront payés comme les autres. Un mois déjà validé ne change pas : corrigez-le
-    par un rappel.
-  </p>
+  <p class="tiroir-texte">Suspension saisie par erreur, ou mauvaises dates ? Corrigez-la : la direction approuvera.</p>
 </Tiroir>

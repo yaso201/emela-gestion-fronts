@@ -45,8 +45,14 @@ export function direFaitEnLigne(geste: string, rep: any): { dit: string; suite?:
     return rep.check_note
       ? { dit: '', suite: rep.check_note }
       : { dit: `Le prestataire a répondu : ${String(rep.status).toLowerCase()}.` };
-  if (geste === 'pointer') {
+  if (geste === 'pointer' || geste === 'confirmer_virement') {
     const v = rep as VirementPrestataire;
+    if (v.status === 'À confirmer')
+      return {
+        dit: 'Virement écrit.',
+        suite:
+          'Une autre personne de la finance le cherche au relevé, et le confirme sur cette page. Rien n’entre en banque avant.',
+      };
     return v.gap
       ? {
           dit: 'Virement pointé.',

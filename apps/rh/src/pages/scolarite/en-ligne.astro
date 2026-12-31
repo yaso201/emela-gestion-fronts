@@ -38,6 +38,8 @@ const ecart = (v: VirementPrestataire) =>
   v.gap_outcome ? `${direSens(v.gap)} : ${v.gap_outcome.toLowerCase()}, « ${v.gap_reason} »` : direSens(v.gap);
 /** Repris, ou contesté : il a pu être dans ce virement, mais il ne se coche pas avec les autres. */
 const douteux = (p: Paiement) => p.status === 'Repris par le prestataire' || Boolean(p.warning);
+const aConfirmer = vu?.payouts.filter((v) => v.status === 'À confirmer') ?? [];
+const pointes = vu?.payouts.filter((v) => v.status !== 'À confirmer') ?? [];
 const aExpliquer = vu?.payouts.filter((v) => v.to_explain) ?? [];
 const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length && !vu.running.length && !vu.owed.length;
 ---
@@ -292,6 +294,53 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
               </ul>
             </section>
           )}
+          {aConfirmer.length > 0 && (
+            <section class="rh-card bloc" aria-label="Virements à confirmer">
+              <h2>Virements à confirmer</h2>
+              <p class="bloc-note seul">
+                Lus au relevé par une personne. Rien n’entre en banque avant qu’une autre les y ait vus.
+              </p>
+              <ul class="lignes">
+                {aConfirmer.map((v) => (
+                  <li data-a-confirmer={v.name}>
+                    <span class="qui">
+                      <b>Virement {v.reference}</b>
+                      <small>
+                        Reçu le {jour(v.received_on)} · {v.payments} paiement{v.payments > 1 && 's'} · lu par{' '}
+                        {v.matched_by}
+                      </small>
+                      {v.gap !== 0 && <small>{direSens(v.gap)}</small>}
+                    </span>
+                    <span class="combien num">{francs(v.net_amount)}</span>
+                    {v.can_confirm ? (
+                      <button
+                        class="em-btn em-btn--primary em-btn--sm"
+                        data-ouvre="confirmer_virement"
+                        data-valeurs={json({ virement: v.name })}
+                        data-sujet={`Virement ${v.reference}, ${francs(v.net_amount)}, reçu le ${jour(v.received_on)}`}
+                        aria-label={`Confirmer le virement ${v.reference}`}
+                      >
+                        Confirmer
+                      </button>
+                    ) : (
+                      <small class="autre">Une autre personne de la finance le confirme.</small>
+                    )}
+                    {v.can_cancel && (
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="annuler_virement"
+                        data-valeurs={json({ virement: v.name })}
+                        data-sujet={`Virement ${v.reference}, ${francs(v.net_amount)}`}
+                        aria-label={`Retirer le virement ${v.reference}`}
+                      >
+                        Retirer
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {aExpliquer.length > 0 && (
             <section class="rh-card bloc" aria-label="Écarts à expliquer">
               <h2>Virements dont le compte n’est pas juste</h2>
@@ -377,7 +426,7 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
               <ul class="lignes">
                 {vu.owed.map((p) => (
                   <li data-du={p.name}>
-                    {ecrit && (
+                    {ecrit && !p.asked_payout && (
                       <input
                         type="checkbox"
                         data-porte={p.name}
@@ -391,6 +440,7 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
                       <small>
                         Payé le {jour(p.paid_on)} · n° {p.provider_id} · {direCommission(p)}
                       </small>
+                      {p.asked_payout && <small>Déjà dans un virement à confirmer.</small>}
                       {douteux(p) && (
                         <small>
                           {p.warning ?? 'Le prestataire l’a repris depuis.'} Ne le cochez que si ce virement le portait.
@@ -454,11 +504,11 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
               </ul>
             </section>
           )}
-          {vu.payouts.length > 0 && (
+          {pointes.length > 0 && (
             <details class="rh-card bloc groupe" data-virements>
-              <summary>Virements du prestataire depuis deux mois ({vu.payouts.length})</summary>
+              <summary>Virements du prestataire depuis deux mois ({pointes.length})</summary>
               <ul class="lignes">
-                {vu.payouts.map((v) => (
+                {pointes.map((v) => (
                   <li data-virement={v.name}>
                     <span class="qui">
                       <b>Virement {v.reference}</b>
@@ -567,6 +617,9 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
             </select>
           </div>
         )}
+        <p class="tiroir-texte" data-si="taper" hidden>
+          Sans la ligne du relevé, une autre personne devra confirmer que ce virement est bien arrivé.
+        </p>
         <Champ
           si="sans-reference"
           nom="reference"
@@ -581,6 +634,16 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
           chiffres
           aide="S’il n’est pas juste, pointez-le quand même : l’écart est nommé, et une autre personne l’explique."
         />
+      </Tiroir>
+    )
+  }
+  {
+    aConfirmer.some((v) => v.can_confirm) && (
+      <Tiroir geste="confirmer_virement" titre="Confirmer un virement" bouton="Oui, il est arrivé" route={ROUTE}>
+        <p class="tiroir-texte">
+          Ouvrez le relevé de la banque, et cherchez-y ce virement : même référence, même jour, même montant. S’il n’y
+          est pas, ne confirmez pas.
+        </p>
       </Tiroir>
     )
   }
@@ -611,7 +674,9 @@ const rien = vu && !vu.of_day.length && !vu.aside.length && !vu.warned.length &&
   {
     vu?.payouts.some((v) => v.can_cancel) && (
       <Tiroir geste="annuler_virement" titre="Annuler un virement" bouton="Annuler ce virement" route={ROUTE} defait>
-        <p class="tiroir-texte">Seulement s’il a été mal pointé. Ses paiements attendent de nouveau le leur.</p>
+        <p class="tiroir-texte">
+          Seulement s’il a été mal lu, ou mal pointé. Ses paiements attendent de nouveau le leur.
+        </p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Cette phrase reste au dossier." />
       </Tiroir>
     )

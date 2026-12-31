@@ -55,7 +55,7 @@ const protection = !emp?.isProtected
       'Salarié protégé',
       emp.protectionType && ` (${PROTECTIONS[emp.protectionType] ?? emp.protectionType.toLowerCase()})`,
       emp.protectionEnd && `, jusqu'au ${fmtDate(emp.protectionEnd)}`,
-      '. Une séparation demande une autorisation préalable.',
+      '. Un départ demande une autorisation préalable.',
     ]
       .filter(Boolean)
       .join('');
@@ -244,7 +244,7 @@ const cartes = voitDossier
                 <svg class="ico-sm">
                   <use href="#i-door" />
                 </svg>
-                Simuler une séparation
+                Enregistrer son départ
               </a>
             </div>
           </div>

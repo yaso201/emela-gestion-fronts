@@ -1,0 +1,65 @@
+---
+import { francs, quand } from '@emela/shared/rh-data';
+import type { PersonnesExercice } from '@emela/shared/rh-data';
+
+// À qui l'université doit des jours, et combien. Ces lignes portent des salaires : seul qui lit les bulletins les voit.
+interface Props {
+  lu: PersonnesExercice | 'panne' | null;
+}
+const { lu } = Astro.props;
+const dus = lu && lu !== 'panne' ? lu.lines.filter((l) => l.balance > 0 || l.thirteenth > 0) : [];
+const jours = (n: number) => `${n.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} j`;
+---
+
+{
+  lu !== null && (
+    <section class="rh-card bloc" aria-labelledby="personnes-titre" data-personnes>
+      <h2 id="personnes-titre">Le détail, personne par personne</h2>
+      {lu === 'panne' ? (
+        <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
+      ) : dus.length === 0 ? (
+        <p class="bloc-note">Personne n’a de congé à solder à cette date.</p>
+      ) : (
+        <details class="groupe">
+          <summary>
+            {dus.length} personne{dus.length > 1 && 's'}
+          </summary>
+          <ul class="lignes">
+            {dus.map((l) => (
+              <li data-personne={l.employee}>
+                <span class="qui">
+                  <b>{l.employee_name}</b>
+                  {l.last_day < lu.closing_date && <small>Dernier jour : {quand(l.last_day)}</small>}
+                  <small>
+                    {`Congés : ${jours(l.acquired)} acquis${l.carried > 0 ? `, ${jours(l.carried)} reportés` : ''}, ${jours(l.taken)} pris, reste ${jours(l.balance)}`}
+                  </small>
+                  {l.monthly === null ? (
+                    <small>Aucun mois de paie connu : rien ne se calcule.</small>
+                  ) : (
+                    <small>
+                      {francs(l.leave)}, plus {francs(l.leave_cnss + l.leave_vps)} de charges. Mois moyen :{' '}
+                      {francs(l.monthly)}, sur {l.months} mois
+                    </small>
+                  )}
+                  {l.thirteenth > 0 && (
+                    <small>
+                      Treizième mois : {francs(l.thirteenth)}, pour {l.thirteenth_months} mois
+                    </small>
+                  )}
+                </span>
+                <span class="combien num">{francs(l.leave)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>

@@ -1,0 +1,51 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+
+// Demander, accorder, refuser ou retirer un réglage de fin d'exercice, à poser hors de <main>.
+const route = '/api/parametres';
+---
+
+<Tiroir geste="demander_reglage" titre="Demander un changement" bouton="Demander" route={route}>
+  <p class="tiroir-texte">Rien ne change tant qu’une autre personne n’a pas accordé.</p>
+  <div data-si="diviseur">
+    <Champ
+      nom="valeur"
+      libelle="Le mois divisé par combien de jours ?"
+      aide="Entre 1 et 31. Par exemple 24, ou 26."
+      chiffres
+    />
+  </div>
+  <div class="em-field" data-si="treizieme">
+    <label class="em-field-label" for="treizieme-valeur">Le treizième mois</label>
+    <select class="em-select" id="treizieme-valeur" name="valeur" data-libelle="Le treizième mois" data-obligatoire>
+      <option value="">Choisir</option>
+      <option value="1">Se compte</option>
+      <option value="0">Ne se compte pas</option>
+    </select>
+  </div>
+  <Champ
+    nom="depuis"
+    libelle="À partir du"
+    sorte="date"
+    aide="Un exercice lit la valeur de son dernier jour."
+    aEcrire
+    futur
+  />
+  <Champ
+    nom="source"
+    libelle="D’après quoi ?"
+    sorte="long"
+    aide="L’avis de l’expert, une décision, un texte : nommez la pièce, en 140 lettres au plus."
+  />
+</Tiroir>
+<Tiroir geste="accorder_reglage" titre="Accorder ce réglage" bouton="Accorder" route={route}>
+  <p class="tiroir-texte" data-dit="demande"></p>
+  <p class="tiroir-texte">Il changera ce que la page « Fin de l’exercice » propose. Aucun bulletin ne bouge.</p>
+</Tiroir>
+<Tiroir geste="refuser_reglage" titre="Refuser cette demande" bouton="Refuser" route={route} defait>
+  <p class="tiroir-texte">La valeur en vigueur reste la même. Une autre demande pourra être faite.</p>
+</Tiroir>
+<Tiroir geste="retirer_reglage" titre="Retirer ma demande" bouton="Retirer" route={route} defait>
+  <p class="tiroir-texte">La valeur en vigueur reste la même.</p>
+</Tiroir>

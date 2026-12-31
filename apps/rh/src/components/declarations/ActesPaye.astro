@@ -1,0 +1,36 @@
+---
+import type { PaiementOrganisme } from '@emela/shared/rh-data';
+
+// Ce qui se corrige après coup sur un paiement validé. Aucun de ces gestes n'efface : la première quittance reste gardée.
+interface Props {
+  p: PaiementOrganisme;
+  /** « Cotisations CNSS, Février 2027 » */
+  sujet: string;
+}
+const { p, sujet } = Astro.props;
+const valeurs = JSON.stringify({ paiement: p.name });
+const actes = [
+  { si: p.can_replace_receipt, geste: 'remplacer_quittance', dit: 'Mauvaise quittance' },
+  { si: p.can_ask_cancel, geste: 'demander_annulation', dit: 'La banque l’a rejeté' },
+  {
+    si: p.can_cancel,
+    geste: 'annuler_organisme',
+    dit: p.cancel_asked ? 'Annuler ce paiement' : 'La banque l’a rejeté',
+  },
+  { si: p.can_detach, geste: 'detacher_ecriture', dit: 'Détacher l’écriture' },
+].filter((acte) => acte.si);
+---
+
+{
+  actes.map((acte) => (
+    <button
+      class="em-btn em-btn--ghost em-btn--sm"
+      data-ouvre={acte.geste}
+      data-valeurs={valeurs}
+      data-sujet={`${sujet}, virement ${p.reference}`}
+      aria-label={`${acte.dit} : ${sujet}`}
+    >
+      {acte.dit}
+    </button>
+  ))
+}

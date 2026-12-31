@@ -14,6 +14,7 @@ import type {
 import { deMois, nomDuMois } from './mois';
 import type { RefusDit } from './paie-textes';
 import { francs, MODES } from './paiement-textes';
+import { jourFr } from './vacataires-textes';
 
 export const SORTES_RETENUE: Record<SorteRetenue, string> = {
   Pension: 'Pension',
@@ -29,6 +30,8 @@ export const ETAT_RETENUE: Record<EtatRetenue, { variant: string; label: string 
   Suspendue: { variant: 'warning', label: 'Suspendue' },
   Arretee: { variant: 'neutral', label: 'Arrêtée' },
   Soldee: { variant: 'success', label: 'Terminée' },
+  'A rendre': { variant: 'warning', label: 'À rendre' },
+  Rendue: { variant: 'neutral', label: 'Abandonné, rendu' },
 };
 /** « 2027-02 » → « février 2027 ». */
 const enMois = (m: string) => ({ annee: m.slice(0, 4), mois: m.slice(5, 7) });
@@ -81,6 +84,12 @@ export function direSuiviRetenue(r: Retenue): string {
     return r.withheld
       ? `À verser de nouveau. ${francs(r.withheld)} ont déjà été retenus : la personne attend son argent.`
       : 'Approuvé, pas encore versé au salarié. La retenue commencera après le versement, jamais avant.';
+  if (r.state === 'A rendre')
+    return `Prêt abandonné. ${francs(r.withheld)} en étaient déjà retenus : ils reviennent à la personne.`;
+  if (r.state === 'Rendue')
+    return r.withheld
+      ? `Prêt abandonné. ${francs(r.withheld)} rendus à la personne.`
+      : 'Prêt abandonné : rien n’en était retenu.';
   if (r.state === 'Arretee' && !r.withheld) return 'Arrêtée avant sa première paie : rien n’est retenu.';
   const pris = r.withheld ? `${francs(r.withheld)} retenus` : 'Rien n’est encore retenu';
   const reste = r.remaining ? `, reste ${francs(r.remaining)}` : '';
@@ -96,14 +105,18 @@ export const direReport = (r: Retenue): string =>
       : 'Rien ne les reprendra tant que la retenue est à l’arrêt.'
   }`;
 
+/** « Bank, sa banque, son numéro » → « virement, sa banque, son numéro ». */
+const direAncien = (compte: string): string => {
+  const [mode, ...reste] = compte.split(', ');
+  return [enMode(mode), ...reste].join(', ');
+};
 const CHANGEMENT: Record<ChangementRetenue, (e: EtapeRetenue) => string> = {
   Montant: (e) => `${francs(e.monthly_amount)} par mois à partir ${direDeMois(e.from_month!)}`,
   Suspendre: (e) => `Suspendue à partir ${direDeMois(e.from_month!)}`,
   Arreter: (e) => `Arrêtée à partir ${direDeMois(e.from_month!)}`,
-  Beneficiaire: (e) => {
-    const [mode, ...reste] = (e.previous_payee ?? '').split(', ');
-    return `Compte corrigé : ${direCompte(e)}${mode && ` (avant : ${[enMode(mode), ...reste].join(', ')})`}`;
-  },
+  Renoncer: () => 'Prêt abandonné : il ne sera plus versé, et ce qui en était retenu se rend',
+  Beneficiaire: (e) =>
+    `Compte corrigé : ${direCompte(e)}${e.previous_payee ? ` (avant : ${direAncien(e.previous_payee)})` : ''}`,
 };
 export const direEtape = (e: EtapeRetenue): string => CHANGEMENT[e.action](e);
 
@@ -112,6 +125,8 @@ const MA_RETENUE: Partial<Record<EtatRetenue, string>> = {
   Suspendue: 'suspendue, plus rien ne se retient pour l’instant',
   Arretee: 'arrêtée, plus rien ne se retient',
   Soldee: 'terminée',
+  'A rendre': 'abandonné, ce qui en était retenu va vous être rendu',
+  Rendue: 'abandonné, ce qui en était retenu vous est rendu',
 };
 /** L'espace personnel : ma retenue, en une phrase. */
 export const direMaRetenue = (r: MaRetenue): string => {
@@ -128,8 +143,23 @@ export const direMaRetenue = (r: MaRetenue): string => {
 /** « Pension de janvier 2027 », « prêt à verser ». */
 export const direObjet = (l: LigneAVerser): string =>
   l.piece_type === 'Retenue Salariale'
-    ? 'Prêt à verser au salarié'
+    ? l.returned
+      ? 'Prêt abandonné : ce qui en était retenu, à rendre'
+      : 'Prêt à verser au salarié'
     : `${SORTES_RETENUE[l.kind]}, retenue sur la paie ${direDeMois(l.month)}`;
+
+/** À lire avant d'envoyer l'argent : le compte n'est peut-être pas celui de la dernière fois. */
+export const direComptes = (l: LigneAVerser): string =>
+  [
+    l.stopped &&
+      'Ce prêt était arrêté. Si vous le versez, il se retient de nouveau, dès la première paie encore ouverte.',
+    l.two_accounts
+      ? 'Sa fiche porte un IBAN et un autre numéro de compte. L’argent part à l’IBAN : vérifiez que c’est le bon.'
+      : l.payee_changed &&
+        `Compte changé le ${jourFr(l.payee_changed.on)}. Avant : ${direAncien(l.payee_changed.before)}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 /** Ce clic n'a rien écrit. Des espèces se notent d'abord et se donnent ensuite : peut-être ne sont-elles pas encore données. */
 export const direDejaNote = (ecriture: string, especes: boolean): string =>
@@ -165,10 +195,9 @@ export function direRefusRetenue(e: RefusServeur, geste: string): RefusDit {
         geste === 'verser' ? ' Déjà envoyé à l’ancien compte ? Notez-le, ne renvoyez rien.' : ''
       }`,
     };
+  // Pas de caisse, pas assez dedans, ou close : le choix de la caisse paraît, ou reste.
+  if (/^Drawer(Missing|Short)Error$/.test(type)) return { type: 'DrawerMissingError', error: raison };
   if (type === 'WithholdingChangedError')
     return { type, recharger: true, error: 'Cette fiche a changé depuis que vous l’avez lue. Rien n’est décidé.' };
-  // « Il s'arrêtera ensuite » se lirait comme un conseil de l'arrêter.
-  if (/il s.arrêtera ensuite/.test(raison))
-    return { type, error: raison.replace(/il s.arrêtera ensuite/, 'il s’arrêtera seul, une fois rendu') };
   return { type, error: raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.` };
 }

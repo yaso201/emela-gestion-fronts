@@ -140,8 +140,23 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       });
     }
 
+    if (geste === 'renoncer') {
+      if (!t('retenue')) return manque('Requête invalide.');
+      await changerRetenue({
+        retenue: t('retenue'),
+        action: 'Renoncer',
+        reason: t('motif'),
+        document: await joindre('piece-abandon'),
+      });
+      return repondre({
+        dit: 'Abandon demandé : une autre personne l’approuve',
+        suite: 'Rien ne change encore. D’ici l’accord, ne versez pas ce prêt.',
+      });
+    }
+
     if (geste === 'corriger_compte') {
       if (!t('retenue')) return manque('Requête invalide.');
+      if (!lu.piece) return manque('Joignez le papier qui porte ce compte : la personne qui approuve le compare.');
       await changerRetenue({
         retenue: t('retenue'),
         action: 'Beneficiaire',
@@ -208,7 +223,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         const frais = t('frais').replace(/\s/g, '');
         if (frais && !/^\d{1,9}$/.test(frais))
           return manque('Écrivez les frais en francs entiers, en chiffres seulement.');
-        rep = await verserRetenue({ ...v, reference: t('reference') || undefined, frais });
+        rep = await verserRetenue({
+          ...v,
+          reference: t('reference') || undefined,
+          frais,
+          tiroir: t('tiroir') || undefined,
+          memeVirement: lu.meme === true,
+        });
       }
       const ecriture = rep.journal_entry ?? rep.journal_entries?.join(', ') ?? '';
       if (rep.status === 'already_paid')
@@ -229,6 +250,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         motif,
         date: t('date') || undefined,
         releve: lu.releve === true,
+        tiroir: t('tiroir') || undefined,
       });
       return repondre({
         dit: 'Versement annulé',

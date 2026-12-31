@@ -1,0 +1,51 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import Piece from '../retenues/Piece.astro';
+import type { RevisionLue } from '@emela/shared/rh-data';
+
+// Les gestes d'une augmentation. `r` : celle qui est ouverte ; sans elle, on en prépare une.
+interface Props {
+  r?: RevisionLue;
+}
+const { r } = Astro.props;
+const route = '/api/augmentations/geste';
+---
+
+{
+  r ? (
+    <>
+      <Tiroir geste="accorder" titre="Accorder cette augmentation" bouton="Accorder" route={route}>
+        <p class="tiroir-texte">
+          Chaque ligne devient un avenant signé, à votre nom. Si un salaire a changé depuis la demande, rien ne
+          s’accorde : la page le dit.
+        </p>
+        {r.lines.some((l) => l.own) && (
+          <p class="tiroir-texte">Votre propre ligne reste à décider par une autre personne.</p>
+        )}
+      </Tiroir>
+      <Tiroir geste="refuser" titre="Refuser cette augmentation" bouton="Refuser" route={route} defait>
+        <p class="tiroir-texte">
+          {r.status === 'Accordee'
+            ? 'Ces lignes ne changent pas. Ce qui est déjà accordé tient.'
+            : 'Aucun salaire ne change.'}
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+      <Tiroir geste="rappels" titre="Demander ces rappels" bouton="Demander ces rappels" route={route}>
+        <p class="tiroir-texte">Le serveur recalcule chaque montant au moment de l’enregistrer.</p>
+      </Tiroir>
+    </>
+  ) : (
+    <Tiroir
+      geste="demander"
+      titre="Demander cette augmentation"
+      sous="Aucun salaire ne change avant l’accord de la direction."
+      bouton="Demander l’accord"
+      route={route}
+    >
+      <Champ nom="motif" libelle="Motif" sorte="long" aide="Il reste au dossier, et sur chaque avenant." />
+      <Piece libelle="Décision" aide="Le compte rendu ou la note qui la porte. PDF ou photo, 5 Mo au plus." />
+    </Tiroir>
+  )
+}

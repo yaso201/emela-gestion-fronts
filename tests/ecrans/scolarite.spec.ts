@@ -328,7 +328,7 @@ test('un versement d’un autre jour, rendu aujourd’hui : la caisse se compte 
   const especes = chef.locator('[data-mode="Especes"]');
   await expect(especes.locator('[data-en-moins]')).toContainText('avec un signe moins');
   await especes.getByRole('button', { name: /^Compter/ }).click();
-  await chef.getByLabel('Ce que vous comptez, en francs').fill('- 80 000');
+  await chef.locator('.rh-drawer.is-open').getByLabel('Ce que vous comptez, en francs').fill('- 80 000');
   await chef.getByRole('button', { name: 'Enregistrer le compte' }).click();
   await expect(chef.locator('[data-suite]')).toContainText('Le compte est juste');
   expect(await mode('rf-g-chefcompta@exemple.test', 'Especes')).toMatchObject({
@@ -469,7 +469,7 @@ test('un caissier ne clôt pas sa caisse, n’annule pas le sien, ne change pas 
   await page.goto(`${RH}/scolarite/caisse`);
   const especes = page.locator('[data-mode="Especes"]');
   await especes.getByRole('button', { name: /^Compter/ }).click();
-  await page.getByLabel('Ce que vous comptez, en francs').fill('85000');
+  await page.locator('.rh-drawer.is-open').getByLabel('Ce que vous comptez, en francs').fill('85000');
   await page.getByRole('button', { name: 'Enregistrer le compte' }).click();
   await expect(page.locator('[data-suite]')).toContainText('Le compte est juste');
   await expect(especes.getByRole('button', { name: /^Clore/ })).toHaveCount(0);

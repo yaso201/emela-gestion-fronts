@@ -1,0 +1,290 @@
+---
+import ChoixPersonne from '../paie/ChoixPersonne.astro';
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import PieceEnPlus from '../departs/PieceEnPlus.astro';
+import Piece from '../retenues/Piece.astro';
+import { SORTES_ABSENCE } from '@emela/shared/rh-data';
+import type { AbsenceLue, Parts, SorteAbsence } from '@emela/shared/rh-data';
+
+// Les gestes d'une absence. `a` : l'absence ouverte ; sans elle, la liste, où l'on ne fait que demander.
+interface Props {
+  demander?: boolean;
+  /** Les parts que l'expert a confirmées, par sorte ; `null` tant qu'il ne l'a pas fait. */
+  parts?: Partial<Record<SorteAbsence, Parts | null>>;
+  a?: AbsenceLue;
+}
+const { demander = false, parts = {}, a } = Astro.props;
+const route = '/api/absences/geste';
+---
+
+{
+  demander && (
+    <Tiroir
+      geste="demander"
+      titre="Enregistrer une absence"
+      sous="Rien ne change avant l’accord de la direction."
+      bouton="Enregistrer cette absence"
+      route={route}
+    >
+      <ChoixPersonne libelle="Qui est absent ?" id="absence-personne" />
+      <input type="hidden" name="employee" />
+      <div class="em-field">
+        <label class="em-field-label" for="absence-sorte">
+          Sorte d’absence
+        </label>
+        <select
+          class="em-select"
+          id="absence-sorte"
+          name="sorte"
+          data-libelle="sorte d’absence"
+          data-obligatoire
+          data-parts={JSON.stringify(parts)}
+        >
+          <option value="">Choisir…</option>
+          {Object.entries(SORTES_ABSENCE).map(([valeur, libelle]) => (
+            <option value={valeur}>{libelle}</option>
+          ))}
+        </select>
+      </div>
+      <Champ nom="debut" libelle="Premier jour d’absence" sorte="date" aEcrire futur />
+      <Champ
+        nom="fin"
+        libelle="Dernier jour d’absence"
+        sorte="date"
+        aEcrire
+        futur
+        aide="Une prolongation s’enregistre à part, à partir du lendemain."
+      />
+      <Champ nom="motif" libelle="Motif" sorte="long" aide="Ce qui prouve l’absence, sans dire la maladie." />
+      <Piece
+        libelle="Certificat"
+        aide="PDF ou photo, 5 Mo au plus. Seules les ressources humaines et la direction le lisent."
+      />
+      <p class="tiroir-texte" id="absence-parts" role="status">
+        Choisissez d’abord la sorte d’absence.
+      </p>
+      <Champ
+        nom="part_universite"
+        libelle="L’université paie, en %"
+        chiffres
+        aide="De ce que ces jours auraient été payés."
+      />
+      <Champ
+        nom="part_cnss"
+        libelle="La CNSS verse, en %"
+        chiffres
+        aide="Le reste, s’il y en a, la personne le perd."
+      />
+      <PieceEnPlus
+        nom="piece_parts"
+        libelle="Pièce qui fonde ces parts"
+        aide="Le texte, la convention, ou la décision de la CNSS. PDF ou photo, 5 Mo au plus."
+      />
+      <label class="choix">
+        <input type="checkbox" name="avance" id="absence-avance" />
+        <span>
+          <b>L’université avance la part de la CNSS</b>
+          Elle passe sur le bulletin, et la CNSS la rembourse. Sinon, la CNSS paie la personne elle-même.
+        </span>
+      </label>
+      <div id="absence-regime" hidden>
+        <label class="choix">
+          <input type="checkbox" name="avance_imposee" />
+          <span>
+            <b>L’avance est imposée</b>À cocher seulement si l’expert-comptable le dit.
+          </span>
+        </label>
+        <label class="choix">
+          <input type="checkbox" name="avance_cotisee" />
+          <span>
+            <b>L’avance est soumise à la CNSS et au VPS</b>À cocher seulement si l’expert-comptable le dit.
+          </span>
+        </label>
+      </div>
+    </Tiroir>
+  )
+}
+
+{
+  a && (
+    <>
+      <Tiroir geste="accorder" titre="Accorder cette absence" bouton="Accorder cette absence" route={route}>
+        <p class="tiroir-texte">
+          Vérifiez les dates sur le certificat, et les parts sur leur pièce. Les bulletins à venir comptent ces jours à
+          part ; un mois déjà émis ne change pas : la page dira le rappel à demander.
+        </p>
+      </Tiroir>
+      <Tiroir geste="refuser" titre="Refuser cette absence" bouton="Refuser cette absence" route={route} defait>
+        <p class="tiroir-texte">Ces jours se paieront comme les autres.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+      <Tiroir
+        geste="corriger"
+        titre="Corriger les dates"
+        sous="La direction décide. D’ici là, les dates d’avant tiennent."
+        bouton="Demander cette correction"
+        route={route}
+      >
+        <Champ nom="debut" libelle="Premier jour d’absence" sorte="date" aEcrire futur />
+        <Champ nom="fin" libelle="Dernier jour d’absence" sorte="date" aEcrire futur />
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <Piece
+          libelle="Pièce de la correction"
+          aide="Le nouveau certificat, ou l’avis de reprise. PDF ou photo, 5 Mo au plus."
+        />
+      </Tiroir>
+      <Tiroir geste="annuler" titre="Annuler cette absence" bouton="Annuler cette absence" route={route} defait>
+        <p class="tiroir-texte">
+          {a.status === 'Demande'
+            ? 'La direction n’a encore rien décidé : la demande s’annule tout de suite.'
+            : 'La direction décide. Ensuite, ces jours se paient comme les autres ; un mois déjà émis se corrige par un rappel.'}
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+      <Tiroir
+        geste="correction_accorder"
+        titre="Accorder cette correction"
+        bouton="Accorder cette correction"
+        route={route}
+      >
+        <p class="tiroir-texte">Un mois déjà émis ne change pas : la page dira le rappel à demander.</p>
+      </Tiroir>
+      <Tiroir
+        geste="correction_refuser"
+        titre="Refuser cette correction"
+        bouton="Refuser cette correction"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">Les dates d’avant tiennent.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+
+      <Tiroir
+        geste="versement"
+        titre="Saisir un versement de la CNSS"
+        sous="Une autre personne le confirmera : l’écriture se passe à ce moment-là."
+        bouton="Saisir ce versement"
+        route={route}
+      >
+        <Champ nom="montant" libelle="Montant reçu, en francs" chiffres />
+        <Champ nom="recu_le" libelle="Reçu le" sorte="date" aide="Le jour où la banque l’a reçu." />
+        <Champ nom="reference" libelle="Référence" facultatif aide="Celle de la banque, ou celle de la CNSS." />
+        <Piece libelle="Pièce" aide="L’avis de la banque ou le décompte de la CNSS. PDF ou photo, 5 Mo au plus." />
+      </Tiroir>
+      <Tiroir
+        geste="ecart"
+        titre="Ne plus réclamer le reste"
+        sous="Une autre personne l’acceptera."
+        bouton="Demander d’accepter cet écart"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Ce que la CNSS ne versera pas devient une dépense de l’université. Gardez cet écart ouvert tant que vous
+          pouvez encore le réclamer.
+        </p>
+        <input type="hidden" name="montant" />
+        <Champ nom="motif" libelle="Pourquoi la CNSS ne le versera-t-elle pas ?" sorte="long" />
+        <Piece libelle="Réponse de la CNSS (facultatif)" aide="PDF ou photo, 5 Mo au plus." />
+      </Tiroir>
+      <Tiroir geste="versement_accorder" titre="Confirmer cette ligne" bouton="Confirmer" route={route}>
+        <p class="tiroir-texte">
+          Comparez le montant et la date à la pièce. L’écriture se passe tout de suite, à cette date.
+        </p>
+      </Tiroir>
+      <Tiroir geste="versement_refuser" titre="Refuser cette ligne" bouton="Refuser cette ligne" route={route} defait>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="La personne qui l’a saisie le lit." />
+      </Tiroir>
+      <Tiroir geste="versement_annuler" titre="Annuler cette ligne" bouton="Annuler cette ligne" route={route} defait>
+        <p class="tiroir-texte">Son écriture se contre-passe, et la CNSS doit de nouveau ce montant.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <label class="choix" data-si-refus="PaymentOnStatementError" hidden>
+          <input type="checkbox" name="releve" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+          <span>
+            <b>Ce versement est mal saisi, ou la ligne du relevé est celle d’un autre.</b>
+            J’ai vu que sa référence est au relevé : l’argent est arrivé. La comptabilité expliquera cette ligne.
+          </span>
+        </label>
+      </Tiroir>
+      <Tiroir
+        geste="mois_regle"
+        titre="Dire ce mois réglé"
+        sous="Une autre personne le confirmera."
+        bouton="Dire ce mois réglé"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          La personne a touché son salaire entier, ces jours compris. Si rien n’a été repris, l’avance de la CNSS les
+          paierait une seconde fois : demandez d’abord un rappel négatif.
+        </p>
+        <input type="hidden" name="recu_le" />
+        <Champ
+          nom="motif"
+          libelle="Comment ce mois a-t-il été réglé ?"
+          sorte="long"
+          aide="Le rappel, le reçu ou la décision. La personne qui confirme le lit."
+        />
+      </Tiroir>
+      <Tiroir
+        geste="mois_accorder"
+        titre="Confirmer que ce mois est réglé"
+        bouton="Confirmer, l’avance peut partir"
+        route={route}
+      >
+        <p class="tiroir-texte">
+          Vérifiez que ce que la personne a touché en trop ce mois-là a été repris. L’avance de la CNSS part ensuite au
+          prochain bulletin.
+        </p>
+      </Tiroir>
+      <Tiroir geste="mois_annuler" titre="Annuler cette ligne" bouton="Annuler cette ligne" route={route} defait>
+        <p class="tiroir-texte">Ce mois n’est plus dit réglé : son avance attend de nouveau.</p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+      </Tiroir>
+    </>
+  )
+}
+
+<script>
+  import '../paiement/navigateur';
+
+  const demande = document.getElementById('t-demander');
+  if (demande) {
+    const un = <T extends HTMLElement>(s: string) => demande.querySelector<T>(s)!;
+    const [qui, avance] = [un<HTMLInputElement>('[name="employee"]'), un<HTMLInputElement>('#absence-avance')];
+    const [sorte, dit] = [un<HTMLSelectElement>('#absence-sorte'), un('#absence-parts')];
+    const [universite, cnss] = [
+      un<HTMLInputElement>('[name="part_universite"]'),
+      un<HTMLInputElement>('[name="part_cnss"]'),
+    ];
+    const parts = JSON.parse(sorte.dataset.parts ?? '{}');
+    /** Les parts confirmées se remplissent ; sans elles, la page dit ce qui manque, et n'en propose aucune. */
+    const suivreSorte = () => {
+      const connues = parts[sorte.value];
+      dit.textContent = !sorte.value
+        ? 'Choisissez d’abord la sorte d’absence.'
+        : connues
+          ? 'Les parts confirmées par l’expert-comptable. Pour d’autres, joignez la pièce qui les fonde.'
+          : 'L’expert-comptable n’a pas encore dit qui paie ces jours. Écrivez les parts, et joignez la pièce qui les fonde.';
+      universite.value = connues ? String(connues.employer_percent) : '';
+      cnss.value = connues ? String(connues.cnss_percent) : '';
+    };
+    const suivreAvance = () => {
+      const regime = un('#absence-regime');
+      regime.hidden = !avance.checked;
+      if (regime.hidden) regime.querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.checked = false));
+    };
+    demande.addEventListener('ouvert', () => {
+      const personne = un<HTMLInputElement>('#absence-personne');
+      personne.value = '';
+      personne.dispatchEvent(new Event('input', { bubbles: true }));
+      suivreSorte();
+      suivreAvance();
+    });
+    demande.addEventListener('choisi', (e) => (qui.value = (e as CustomEvent).detail.employee));
+    demande.addEventListener('efface', () => (qui.value = ''));
+    sorte.addEventListener('change', suivreSorte);
+    avance.addEventListener('change', suivreAvance);
+  }
+</script>
