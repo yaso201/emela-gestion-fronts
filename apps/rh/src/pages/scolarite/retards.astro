@@ -1,0 +1,125 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, pageDemandee } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireRetards, nomFrais } from '@emela/shared/scolarite';
+import type { Retards } from '@emela/shared/scolarite';
+
+const programme = Astro.url.searchParams.get('programme') ?? '';
+const echeance = Astro.url.searchParams.get('echeance') ?? '';
+let retards: Retards | null = null;
+let refus = '';
+try {
+  retards = await lireRetards({ program: programme, due_date: echeance, page: pageDemandee(Astro.url) });
+} catch (e) {
+  refus = direPanne(e, 'retards');
+}
+---
+
+<Layout title="Retards" page="scolarite-retards">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Retards</h1>
+        <p class="sub">Qui doit quoi, et depuis quand. Cette page n’envoie rien aux étudiants.</p>
+      </div>
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      retards && (
+        <>
+          <form class="rh-card bloc recherche" method="GET">
+            <div class="em-field">
+              <label class="em-field-label" for="programme">
+                Programme
+              </label>
+              <select class="em-select" id="programme" name="programme">
+                <option value="">Tous</option>
+                {retards.programs.map((p) => (
+                  <option value={p.program} selected={p.program === programme}>
+                    {p.program_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div class="em-field">
+              <label class="em-field-label" for="echeance">
+                Échéance du
+              </label>
+              <select class="em-select" id="echeance" name="echeance">
+                <option value="">Toutes</option>
+                {retards.due_dates.map((d) => (
+                  <option value={d} selected={d === echeance}>
+                    {jour(d)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button class="em-btn em-btn--secondary">Filtrer</button>
+          </form>
+          <section class="rh-card bloc" aria-label="Les retards">
+            {retards.count === 0 ? (
+              <Vide title="Personne n’est en retard" icon="i-check">
+                {programme || echeance
+                  ? 'Avec ce filtre. Retirez-le pour tout voir.'
+                  : 'Chaque échéance passée est payée.'}
+              </Vide>
+            ) : (
+              <>
+                <p class="bloc-note seul" data-total>
+                  <b class="num">{francs(retards.late_total)}</b> en retard, pour {retards.students} étudiant
+                  {retards.students > 1 && 's'}.
+                </p>
+                <ul class="lignes">
+                  {retards.rows.map((r) => (
+                    <li data-retard={r.fee_name}>
+                      <span class="qui">
+                        <b>{r.student_name ?? 'Nom inconnu'}</b>
+                        <small>
+                          {r.student_id} · {[r.program, r.academic_level].filter(Boolean).join(', ')} ·{' '}
+                          {nomFrais(r.fee_category)} {r.academic_year}
+                        </small>
+                        <small>
+                          Depuis le {jour(r.since)}, {r.days} jour{r.days > 1 && 's'}
+                          {r.instalments.length > 1 && ` · ${r.instalments.length} échéances`}
+                        </small>
+                      </span>
+                      <span class="combien num">
+                        {francs(r.late_amount)}
+                        <small>sur {francs(r.outstanding_amount)} qui restent</small>
+                      </span>
+                      <a
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        href={`/scolarite/etudiant?matricule=${encodeURIComponent(r.student_id)}`}
+                        aria-label={`Ouvrir le compte : ${r.student_name ?? r.student_id}`}
+                      >
+                        Ouvrir le compte
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <Pages {...retards} de="lignes" />
+              </>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+</Layout>
+
+<style>
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .combien small {
+    display: block;
+    font-weight: 400;
+  }
+</style>

@@ -1,0 +1,256 @@
+/* ============================================================
+   @emela/shared — Ce que les écrans de la scolarité disent.
+   Un message d'argent se relit avec cette question : s'il est déjà dans le tiroir, que se passe-t-il quand on obéit ?
+   ============================================================ */
+import { FICHE_CHANGEE } from '../erreurs';
+import type { RefusServeur } from '../erreurs';
+import { francs } from '../rh/paiement-textes';
+import type { RefusDit } from '../rh/paie-textes';
+import type {
+  CorpsScolarite,
+  Echeance,
+  FraisMalPrice,
+  SorteTache,
+  StatutFrais,
+  Tache,
+  Tarif,
+  Versement,
+} from './client';
+
+type Etat = { variant: string; label: string };
+
+export const ETAT_FRAIS: Record<StatutFrais, Etat> = {
+  NFA: { variant: 'neutral', label: 'Pas facturé' },
+  DU: { variant: 'info', label: 'À payer' },
+  PPY: { variant: 'info', label: 'Payé en partie' },
+  PYD: { variant: 'success', label: 'Payé' },
+  RET: { variant: 'error', label: 'En retard' },
+  ANN: { variant: 'neutral', label: 'Annulé' },
+  SOL: { variant: 'success', label: 'Soldé par remise' },
+};
+export const ETAT_ECHEANCE: Record<Echeance['status'], Etat> = {
+  'A payer': { variant: 'info', label: 'À payer' },
+  Payee: { variant: 'success', label: 'Payée' },
+  'En retard': { variant: 'error', label: 'En retard' },
+  Annulee: { variant: 'neutral', label: 'Annulée' },
+};
+export const FRAIS: Record<string, string> = {
+  Scolarite: 'Scolarité',
+  "Droits d'inscription": 'Droits d’inscription',
+  'Frais de materiel': 'Frais de matériel',
+};
+export const nomFrais = (categorie: string): string => FRAIS[categorie] ?? categorie;
+/** « 100 000 F en espèces, de …, pour sa scolarité ». */
+export const POUR: Record<string, string> = {
+  Scolarite: 'pour sa scolarité',
+  "Droits d'inscription": 'pour ses droits d’inscription',
+};
+export const MODE: Record<string, { nom: string; en: string; piece: string }> = {
+  Especes: { nom: 'Espèces', en: 'en espèces', piece: '' },
+  Cheque: { nom: 'Chèque', en: 'par chèque', piece: 'Numéro du chèque' },
+  'Mobile Money MTN': { nom: 'Mobile Money MTN', en: 'par Mobile Money MTN', piece: 'Numéro de la transaction' },
+  'Mobile Money Moov': { nom: 'Mobile Money Moov', en: 'par Mobile Money Moov', piece: 'Numéro de la transaction' },
+  Virement: { nom: 'Virement', en: 'par virement', piece: 'Référence du virement' },
+  Acompte: { nom: 'Acompte d’inscription', en: 'par acompte', piece: '' },
+};
+export const nomMode = (mode: string): string => MODE[mode]?.nom ?? mode;
+
+export function etatVersement(v: Versement): Etat {
+  if (v.payment_status === 'Pending') return { variant: 'warning', label: 'Pas encore confirmé' };
+  if (v.payment_status === 'Cancelled') return { variant: 'neutral', label: v.is_unpaid ? 'Revenu impayé' : 'Annulé' };
+  if (v.proof_status === 'Déclaré, sans preuve') return { variant: 'warning', label: 'Sans preuve' };
+  if (v.accounting_status === 'En échec') return { variant: 'warning', label: 'Pas en comptabilité' };
+  return { variant: 'success', label: 'Reçu' };
+}
+
+export const jour = (iso?: string | null): string =>
+  iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '';
+export const heure = (at?: string | null): string => (at ? String(at).slice(11, 16) : '');
+export const nommer = (nom: string | null, matricule?: string | null): string =>
+  nom ?? (matricule ? `Étudiant ${matricule}, nom inconnu` : 'Nom inconnu');
+export const cursus = (e: { program: string; academic_level: string | null; academic_year: string }): string =>
+  [e.program, e.academic_level, e.academic_year].filter(Boolean).join(', ');
+
+// ------------------------------------------------------------------ à traiter
+
+/** Ce qui s'est passé, ce qu'on risque, le geste. */
+export const TACHE: Record<SorteTache, { titre: string; passe: (t: Tache) => string; risque: string; geste: string }> =
+  {
+    invalide: {
+      titre: 'Paiement d’admission retiré',
+      passe: () => 'L’admission a retiré ce paiement après l’avoir annoncé. Le compte de l’étudiant le porte encore.',
+      risque: 'L’étudiant paraît avoir payé ce qu’on n’a pas reçu.',
+      geste: 'Ouvrez son compte, et annulez ce versement.',
+    },
+    ecriture: {
+      titre: 'Écriture manquante',
+      passe: (t) => `L’argent est compté à l’étudiant, pas en comptabilité.${t.cause ? ` La cause : ${t.cause}` : ''}`,
+      risque: 'Les comptes montrent moins que ce qu’on a reçu.',
+      geste: 'Corrigez la cause, puis repassez l’écriture. La nuit l’essaie aussi.',
+    },
+    non_impute: {
+      titre: 'Paiement d’inscription à rattacher',
+      passe: (t) =>
+        t.needs_manager
+          ? 'Ce paiement a été saisi à la main. L’admission ne l’a jamais annoncé.'
+          : 'L’admission a encaissé ces droits d’inscription. Aucun compte ne les a reçus.',
+      risque: 'L’étudiant a payé, et son compte dit qu’il doit encore.',
+      geste: 'Retrouvez l’étudiant, vérifiez son nom, puis rattachez le paiement à ses droits d’inscription.',
+    },
+    inscription: {
+      titre: 'Inscription refusée',
+      passe: (t) =>
+        `Le campus a inscrit cet étudiant, et rien n’a pu être facturé.${t.cause ? ` La cause : ${t.cause}` : ''}`,
+      risque: 'Il n’a pas de compte : il ne peut pas payer, et personne ne lui demande rien.',
+      geste: 'Complétez la grille, puis rejouez la demande.',
+    },
+    acompte: {
+      titre: 'Acompte sans preuve',
+      passe: () => 'Cet acompte est compté sur la seule parole de l’admission.',
+      risque: 'S’il n’est jamais arrivé, l’étudiant doit plus que ce que dit son compte.',
+      geste: 'Retrouvez-le au relevé ou à la caisse, et notez la pièce. Introuvable : annulez-le depuis le compte.',
+    },
+    prix: {
+      titre: 'Droits payés à un autre prix',
+      passe: (t) =>
+        `L’étudiant a payé ${francs(t.amount ?? 0)} à l’admission. Ses droits d’inscription sont de ${francs(t.grid_price ?? 0)}.`,
+      risque: 'Il lui reste une somme à payer, ou à récupérer.',
+      geste: 'Rien si la grille est juste : le reste ou l’avoir est sur son compte. Sinon, corrigez la grille.',
+    },
+  };
+export const ORDRE_TACHES: SorteTache[] = ['invalide', 'ecriture', 'non_impute', 'inscription', 'acompte', 'prix'];
+
+// ------------------------------------------------------------------ la grille
+
+export const ETAT_TARIF: Record<Tarif['state'], Etat> = {
+  in_force: { variant: 'success', label: 'En vigueur' },
+  coming: { variant: 'info', label: 'À venir' },
+  ended: { variant: 'neutral', label: 'Fini' },
+  inactive: { variant: 'warning', label: 'À activer' },
+};
+export const BLOQUE: Record<Exclude<FraisMalPrice['blocked'], null>, string> = {
+  payment: 'Un versement est déjà confirmé : il s’annule d’abord, au guichet, par un autre que celui qui l’a reçu.',
+  paid: 'Il est entièrement payé : il ne se refacture pas. La différence se règle avec l’étudiant.',
+  no_price: 'La grille n’a plus de prix pour lui : complétez-la d’abord.',
+};
+
+// ------------------------------------------------------------------ les réponses
+
+const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : ''}`;
+type Fait = { dit: string; suite?: string };
+const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> = {
+  encaisser: (r) => ({
+    dit:
+      r.status === 'already_processed' ? 'Ce versement était déjà enregistré' : `Encaissé : reçu ${r.receipt_number}`,
+  }),
+  confirmer: (r) => ({ dit: `Versement confirmé : reçu ${r.receipt_number}` }),
+  annuler_versement: (r, c) => ({
+    dit: 'Versement annulé',
+    suite: {
+      erreur: 'Le versement est annulé. Aucun argent n’est à rendre : celui-là n’est jamais entré.',
+      rendu:
+        'Le versement est annulé. Rendez maintenant son argent à l’étudiant, depuis la caisse de la personne qui l’a encaissé.',
+      impaye:
+        'Le versement est annulé : il est revenu impayé. Rien n’est à rendre. L’étudiant doit de nouveau cette somme.',
+    }[c.cause!],
+  }),
+  compter: (r, c) => ({
+    dit: 'Caisse comptée',
+    suite: !r.difference
+      ? `Le compte est juste : ${francs(r.expected_amount)}. Un collègue clôt la caisse.`
+      : `Écart de ${francs(r.difference)} : ${francs(r.expected_amount)} attendus, ${francs(r.counted_amount)} comptés. ${
+          c.motif
+            ? 'Son motif est noté. Un collègue clôt la caisse.'
+            : 'Recomptez. S’il reste un écart, écrivez-en le motif : sans lui, la caisse ne se clôt pas.'
+        }`,
+  }),
+  clore: () => ({ dit: 'Caisse close' }),
+  rejouer_ecriture: () => ({ dit: 'Écriture passée' }),
+  rejouer_ecritures: (r) => ({
+    dit: `${pluriel(r.replayed.length, 'écriture')} passée${r.replayed.length > 1 ? 's' : ''}`,
+    suite: r.still_failed.length
+      ? `${pluriel(r.still_failed.length, 'écriture')} ne passe${r.still_failed.length > 1 ? 'nt' : ''} toujours pas. Chaque ligne dit pourquoi.`
+      : undefined,
+  }),
+  pointer: () => ({ dit: 'Acompte pointé' }),
+  rejouer_inscription: () => ({ dit: 'Étudiant facturé : son compte est ouvert' }),
+  imputer: () => ({ dit: 'Paiement rattaché à ses droits d’inscription' }),
+  preremplir: (r) => ({
+    dit: `${pluriel(r.created.length, 'ligne')} ajoutée${r.created.length > 1 ? 's' : ''}, à activer`,
+    suite:
+      r.skipped.map((l: any) => `${l.program} : ${l.reason}.`).join(' ') ||
+      (r.created.length ? undefined : 'Aucun montant à reprendre dans les paramètres.'),
+  }),
+  ajouter_tarif: () => ({ dit: 'Ligne ajoutée', suite: 'Relisez-la, puis activez-la : elle ne sert pas encore.' }),
+  corriger_tarif: () => ({
+    dit: 'Prix corrigé',
+    suite: 'Les frais déjà facturés n’ont pas bougé. Voyez « Frais à un autre prix » pour les refaire.',
+  }),
+  activer_tarif: () => ({ dit: 'Ligne active : elle sert aux prochaines inscriptions' }),
+  retirer_tarif: () => ({ dit: 'Ligne retirée : elle ne sert plus' }),
+  refacturer: (r) => ({
+    dit: `${r.rebilled.length} frais refait${r.rebilled.length > 1 ? 's' : ''}`,
+    suite:
+      [
+        ...r.refused.map((l: any) => `${l.fee_name} : ${l.cause}`),
+        ...r.rebilled
+          .filter((l: any) => l.lost_adjustments?.length)
+          .map(
+            (l: any) =>
+              `${l.new_fee} remplace ${l.fee_name} sans ${l.lost_adjustments.map((a: any) => `« ${a.kind} » de ${francs(a.amount)}`).join(', ')} : à accorder de nouveau, si c’est voulu.`,
+          ),
+      ].join(' ') || undefined,
+  }),
+};
+export const direFaitScolarite = (geste: string, r: Record<string, any>, c: CorpsScolarite): Fait => FAIT[geste](r, c);
+
+/** Le geste a répondu sans rien faire : le dire comme un refus, jamais comme un succès. */
+export function sansEffet(geste: string, r: Record<string, any>): string {
+  if (geste === 'rejouer_ecriture' && r.still_failed?.length)
+    return 'L’écriture ne passe toujours pas. Corrigez la cause, écrite sur la ligne, puis recommencez.';
+  if (geste === 'rejouer_inscription' && r.status === 'rejected') return r.error ?? 'La demande est encore refusée.';
+  if (geste === 'refacturer' && !r.rebilled?.length)
+    return r.refused?.map((l: any) => `${l.fee_name} : ${l.cause}`).join(' ') || 'Aucun frais n’a été refait.';
+  return '';
+}
+
+export const COMPTE_CHANGE =
+  'Ce compte a changé pendant que vous le lisiez. Rien n’est parti. Rechargez la page, relisez le reste dû, puis recommencez.';
+export const CAISSE_CHANGEE =
+  'Cette caisse a changé pendant que vous la lisiez. Elle n’est pas close. Rechargez la page et relisez-la.';
+export const VERSEMENT_INCERTAIN =
+  'Le versement est peut-être déjà enregistré. Gardez l’argent, et rechargez la page : elle vous le dira.';
+export const ARGENT_INCERTAIN =
+  'Le serveur n’a pas confirmé : le geste est peut-être fait. Rechargez la page avant de recommencer.';
+
+const REVIENT: Record<string, string> = {
+  preremplir: 'au responsable de la finance',
+  ajouter_tarif: 'au responsable de la finance',
+  corriger_tarif: 'au responsable de la finance',
+  activer_tarif: 'au responsable de la finance',
+  retirer_tarif: 'au responsable de la finance',
+  refacturer: 'au responsable de la finance',
+};
+
+/** Un refus du serveur → la phrase de l'écran : la sienne, et la suite quand elle manque. */
+export function direRefusScolarite(e: RefusServeur, geste: string): RefusDit {
+  const { type, raison, status } = e;
+  const dit = (error: string, plus: Partial<RefusDit> = {}): RefusDit => ({ error, type, ...plus });
+  if (type === 'TimestampMismatchError') return dit(FICHE_CHANGEE, { recharger: true });
+  if (status === 403)
+    return dit(
+      raison && !/^Votre (rôle|compte)/.test(raison) ? raison : `Ce geste revient ${REVIENT[geste] ?? 'à la finance'}.`,
+    );
+  if (geste === 'encaisser') {
+    if (type === 'DuplicateEntryError')
+      return dit(
+        `${raison} Vérifiez le numéro. Si ce versement a été annulé par erreur, ressaisissez-le en ajoutant « bis » au numéro.`,
+      );
+    if (/est close/.test(raison))
+      return dit(
+        `${raison} Rien n’est enregistré. Rendez l’argent, ou remettez-le à un collègue contre son reçu. Ne le gardez pas sans reçu.`,
+      );
+    if (/a déjà servi/.test(raison)) return dit(`${raison} Vérifiez le numéro. Rien n’est enregistré.`);
+  }
+  return dit(raison || 'Le serveur a refusé, sans dire pourquoi. Rien n’a été fait.');
+}

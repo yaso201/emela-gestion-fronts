@@ -1,0 +1,70 @@
+---
+import Drawer from '../Drawer.astro';
+import { MODE, nomMode } from '@emela/shared/scolarite';
+import { ROUTE } from './lire';
+
+// Encaisser, en deux temps : saisir, puis relire « combien, comment, de qui » avant de valider.
+interface Props {
+  modes: string[];
+}
+const { modes } = Astro.props;
+const enChiffres = Object.fromEntries(modes.map((m) => [m, MODE[m] ?? { nom: m, en: `par ${m}`, piece: 'Référence' }]));
+---
+
+<Drawer id="t-encaisser" title="Encaisser">
+  <p class="tiroir-sujet" data-sujet hidden></p>
+  <div data-temps="saisir" class="temps">
+    <div class="em-field">
+      <label class="em-field-label" for="v-montant">Montant reçu, en francs</label>
+      <input
+        class="em-input"
+        id="v-montant"
+        name="montant"
+        inputmode="numeric"
+        autocomplete="off"
+        data-libelle="le montant"
+        data-obligatoire
+      />
+      <span class="em-field-help">Reste dû : <span class="num" data-dit="reste"></span></span>
+    </div>
+    <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="le mode de paiement">
+      <legend>Comment paie-t-il ?</legend>
+      {
+        modes.map((m) => (
+          <label class="choix">
+            <input type="radio" name="mode" value={m} data-piece={enChiffres[m].piece} data-en={enChiffres[m].en} />
+            <span>{nomMode(m)}</span>
+          </label>
+        ))
+      }
+    </fieldset>
+    <div class="em-field" data-la-piece hidden>
+      <label class="em-field-label" for="v-piece" data-piece-nom></label>
+      <input class="em-input" id="v-piece" autocomplete="off" aria-describedby="v-piece-aide" />
+      <span class="em-field-help" id="v-piece-aide" data-piece-aide></span>
+    </div>
+  </div>
+  <div data-temps="relire" class="temps" hidden>
+    <p class="recap" data-recap tabindex="-1"></p>
+    <p class="tiroir-texte" data-surplus hidden>
+      <b>C’est plus que ce qui reste dû.</b> Le surplus reste à son compte, en avoir : dites-le-lui avant d’encaisser.
+    </p>
+    <p class="tiroir-texte">Comptez l’argent, ou relisez la pièce, avant d’encaisser.</p>
+  </div>
+  <input type="hidden" name="reference" />
+  <Fragment slot="foot">
+    <button class="em-btn em-btn--secondary" data-drawer-close data-temps="saisir">Revenir</button>
+    <button class="em-btn em-btn--primary" data-relire data-temps="saisir">Relire avant d’encaisser</button>
+    <button class="em-btn em-btn--secondary" data-corriger data-temps="relire" hidden>Corriger</button>
+    <button class="em-btn em-btn--primary" data-envoyer="encaisser" data-route={ROUTE} data-temps="relire" hidden
+      >Encaisser</button
+    >
+  </Fragment>
+</Drawer>
+
+<style>
+  .temps:not([hidden]) {
+    display: grid;
+    gap: var(--space-5);
+  }
+</style>

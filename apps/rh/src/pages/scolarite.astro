@@ -1,0 +1,94 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
+import Layout from '../layouts/RhLayout.astro';
+import Vide from '../components/Vide.astro';
+import Pages from '../components/scolarite/Pages.astro';
+import Panne from '../components/scolarite/Panne.astro';
+import { direPanne, pageDemandee } from '../components/scolarite/lire';
+import { chercherEtudiants, cursus } from '@emela/shared/scolarite';
+import type { Etudiant, Page } from '@emela/shared/scolarite';
+
+const cherche = (Astro.url.searchParams.get('q') ?? '').trim();
+let trouves: Page<Etudiant> | null = null;
+let refus = '';
+if (cherche) {
+  try {
+    trouves = await chercherEtudiants(cherche, pageDemandee(Astro.url));
+  } catch (e) {
+    refus = direPanne(e, 'recherche');
+  }
+}
+const sansNom = trouves?.rows.some((e) => !e.student_name);
+---
+
+<Layout title="Guichet" page="scolarite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Guichet</h1>
+        <p class="sub">Trouvez l’étudiant : son compte s’ouvre avec ce qu’il doit, et ce qu’il a payé.</p>
+      </div>
+    </div>
+    <form class="rh-card bloc recherche" method="GET" role="search">
+      <div class="em-field">
+        <label class="em-field-label" for="q">Matricule, nom ou téléphone</label>
+        <input
+          class="em-input"
+          id="q"
+          name="q"
+          type="search"
+          value={cherche}
+          autocomplete="off"
+          minlength="2"
+          required
+          autofocus={!cherche}
+        />
+      </div>
+      <button class="em-btn em-btn--primary">Chercher</button>
+    </form>
+    {refus && <Panne refus={refus} />}
+    {
+      trouves && (
+        <section class="rh-card bloc" aria-label="Étudiants trouvés">
+          {trouves.count === 0 ? (
+            <Vide title="Aucun étudiant trouvé" icon="i-search">
+              Beaucoup d’étudiants n’ont pas encore de nom dans la gestion : cherchez par matricule. S’il ne se trouve
+              pas non plus, son inscription n’est pas arrivée : voyez « <a href="/scolarite/a-traiter">À traiter</a> ».
+            </Vide>
+          ) : (
+            <>
+              <ul class="lignes">
+                {trouves.rows.map((e) => (
+                  <li data-etudiant={e.student_id}>
+                    <span class="qui">
+                      <b>{e.student_name ?? 'Nom inconnu'}</b>
+                      <small>
+                        {e.student_id} · {cursus(e)}
+                        {e.phone && ` · ${e.phone}`}
+                      </small>
+                    </span>
+                    <a
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      href={`/scolarite/etudiant?matricule=${encodeURIComponent(e.student_id)}`}
+                      aria-label={`Ouvrir le compte : ${e.student_name ?? 'nom inconnu'}, ${e.student_id}`}
+                    >
+                      Ouvrir le compte
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              {sansNom && (
+                <p class="bloc-note">
+                  « Nom inconnu » : la gestion n’a pas encore reçu le nom. Vérifiez sa carte, et cherchez par matricule.
+                </p>
+              )}
+              <Pages {...trouves} de="étudiants" />
+            </>
+          )}
+        </section>
+      )
+    }
+  </main>
+</Layout>

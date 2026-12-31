@@ -1,0 +1,43 @@
+---
+// Les montants et les dates d'un prix : les mêmes à l'ajout et à la correction.
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+---
+
+<div class="em-field">
+  <label class="em-field-label" for={`${id}-droits`}>Droits d’inscription, en francs</label>
+  <input class="em-input" id={`${id}-droits`} name="droits" inputmode="numeric" autocomplete="off" />
+</div>
+<label class="choix">
+  <input type="checkbox" name="sans_droits" />
+  <span>Ce programme n’a pas de droits d’inscription</span>
+</label>
+<div class="em-field">
+  <label class="em-field-label" for={`${id}-scolarite`}>Scolarité de l’année, en francs</label>
+  <input
+    class="em-input"
+    id={`${id}-scolarite`}
+    name="scolarite"
+    inputmode="numeric"
+    autocomplete="off"
+    data-libelle="la scolarité"
+    data-obligatoire
+  />
+</div>
+<div class="em-field">
+  <label class="em-field-label" for={`${id}-debut`}>À partir du</label>
+  <input
+    class="em-input"
+    type="date"
+    id={`${id}-debut`}
+    name="debut"
+    data-libelle="la date de début"
+    data-obligatoire
+  />
+</div>
+<div class="em-field">
+  <label class="em-field-label" for={`${id}-fin`}>Jusqu’au (facultatif)</label>
+  <input class="em-input" type="date" id={`${id}-fin`} name="fin" />
+</div>

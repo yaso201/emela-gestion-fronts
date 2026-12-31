@@ -1,0 +1,48 @@
+---
+// Vingt lignes par page : où l'on est, et les deux liens pour avancer. Les filtres de l'adresse restent.
+interface Props {
+  page: number;
+  pages: number;
+  count: number;
+  /** « étudiants », « lignes »… */
+  de: string;
+}
+const { page, pages, count, de } = Astro.props;
+const vers = (n: number): string => {
+  const url = new URL(Astro.url);
+  url.searchParams.set('page', String(n));
+  return url.pathname + url.search;
+};
+---
+
+{
+  pages > 1 && (
+    <nav class="pages" aria-label="Pages">
+      {page > 1 && (
+        <a class="em-btn em-btn--secondary em-btn--sm" href={vers(page - 1)}>
+          Page précédente
+        </a>
+      )}
+      <span>
+        Page {page} sur {pages}, {count} {de}
+      </span>
+      {page < pages && (
+        <a class="em-btn em-btn--secondary em-btn--sm" href={vers(page + 1)}>
+          Page suivante
+        </a>
+      )}
+    </nav>
+  )
+}
+
+<style>
+  .pages {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-5);
+    margin-top: var(--space-5);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+</style>

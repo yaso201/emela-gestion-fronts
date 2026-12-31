@@ -1,0 +1,242 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { francs } from '@emela/shared/rh-data';
+import { jour, lireTaches, nommer, nomMode, ORDRE_TACHES, TACHE } from '@emela/shared/scolarite';
+import type { Tache } from '@emela/shared/scolarite';
+
+let taches: Awaited<ReturnType<typeof lireTaches>> | null = null;
+let refus = '';
+try {
+  taches = await lireTaches(pageDemandee(Astro.url));
+} catch (e) {
+  refus = direPanne(e, 'a-traiter');
+}
+const lit = lectureSeule();
+const json = JSON.stringify;
+const qui = (t: Tache) => nommer(t.student_name, t.student_id);
+/** Une écriture d'une autre sorte se repasse avec toutes les autres : elle n'a pas de geste à elle. */
+const seule = (t: Tache) => t.kind === 'ecriture' && t.doctype === 'Student Fee Payment';
+const agit = Boolean(taches?.rows.some((t) => t.can_act));
+---
+
+<Layout title="À traiter" page="scolarite-a-traiter">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>À traiter</h1>
+        <p class="sub">Ce qui demande quelqu’un, du plus urgent au moins urgent.</p>
+      </div>
+      {
+        agit && taches!.counts.ecriture > 1 && (
+          <button class="em-btn em-btn--secondary" data-ouvre="rejouer_ecritures">
+            Repasser toutes les écritures
+          </button>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      taches && taches.count === 0 && (
+        <div class="rh-card">
+          <Vide title="Rien à traiter" icon="i-check">
+            Chaque versement est en comptabilité, et chaque inscription est facturée.
+          </Vide>
+        </div>
+      )
+    }
+    {
+      taches && taches.count > 0 && (
+        <>
+          <ul class="resume" aria-label="Combien de chaque">
+            {ORDRE_TACHES.filter((k) => taches!.counts[k]).map((k) => (
+              <li>
+                <b class="num">{taches!.counts[k]}</b> {TACHE[k].titre.toLowerCase()}
+              </li>
+            ))}
+          </ul>
+          <section class="rh-card bloc" aria-label="La liste">
+            <ul class="lignes">
+              {taches.rows.map((t) => (
+                <li data-tache={t.kind} data-nom={t.name}>
+                  <span class="qui">
+                    <b>{TACHE[t.kind].titre}</b>
+                    <small>
+                      {qui(t)}
+                      {t.since && ` · depuis le ${jour(t.since)}`}
+                      {t.payment_mode && ` · ${nomMode(t.payment_mode)}`}
+                      {t.program && ` · ${t.program} ${t.academic_year ?? ''}`}
+                    </small>
+                  </span>
+                  {t.amount != null && <span class="combien num">{francs(t.amount)}</span>}
+                  <div class="recit">
+                    <p>{TACHE[t.kind].passe(t)}</p>
+                    <p>
+                      <b>Le risque.</b> {TACHE[t.kind].risque}
+                    </p>
+                    <p>
+                      <b>Que faire.</b> {TACHE[t.kind].geste}
+                    </p>
+                    <div class="actions">
+                      {t.can_act && seule(t) && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="rejouer_ecriture"
+                          data-valeurs={json({ versement: t.name })}
+                          data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
+                          aria-label={`Repasser l’écriture : ${qui(t)}`}
+                        >
+                          Repasser l’écriture
+                        </button>
+                      )}
+                      {t.can_act && t.kind === 'non_impute' && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="imputer"
+                          data-valeurs={json({ paiement: t.name })}
+                          data-remplis={json({ matricule: t.student_id ?? '' })}
+                          data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
+                          aria-label={`Rattacher le paiement : ${qui(t)}`}
+                        >
+                          Rattacher à un étudiant
+                        </button>
+                      )}
+                      {t.can_act && t.kind === 'inscription' && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="rejouer_inscription"
+                          data-valeurs={json({ demande: t.name })}
+                          data-sujet={qui(t)}
+                          aria-label={`Rejouer la demande : ${qui(t)}`}
+                        >
+                          Rejouer la demande
+                        </button>
+                      )}
+                      {t.can_act && t.kind === 'acompte' && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="pointer"
+                          data-valeurs={json({ versement: t.name })}
+                          data-sujet={`${qui(t)}, ${francs(t.amount ?? 0)}`}
+                          aria-label={`Pointer l’acompte : ${qui(t)}`}
+                        >
+                          Je l’ai retrouvé
+                        </button>
+                      )}
+                      {t.student_id && t.kind !== 'inscription' && (
+                        <a
+                          class="em-btn em-btn--secondary em-btn--sm"
+                          href={`/scolarite/etudiant?matricule=${encodeURIComponent(t.student_id)}`}
+                          aria-label={`Ouvrir le compte : ${qui(t)}`}
+                        >
+                          Ouvrir le compte
+                        </a>
+                      )}
+                      {(t.kind === 'inscription' || t.kind === 'prix') && (
+                        <a class="em-btn em-btn--ghost em-btn--sm" href="/scolarite/grille">
+                          Voir la grille
+                        </a>
+                      )}
+                    </div>
+                    {t.needs_manager && !t.can_act && !lit && (
+                      <p>
+                        Ce rattachement revient au responsable de la finance, s’il n’a pas saisi ce paiement lui-même.
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <Pages {...taches} de="lignes" />
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    agit && (
+      <>
+        <Tiroir geste="rejouer_ecriture" titre="Repasser une écriture" bouton="Repasser l’écriture" route={ROUTE}>
+          <p class="tiroir-texte">
+            Le versement ne bouge pas : seule son écriture se refait. Si la cause est encore là, la page le dira.
+          </p>
+        </Tiroir>
+        <Tiroir geste="rejouer_ecritures" titre="Repasser toutes les écritures" bouton="Tout repasser" route={ROUTE}>
+          <p class="tiroir-texte">Aucun versement ne bouge. Celles qui échouent encore restent dans la liste.</p>
+        </Tiroir>
+        <Tiroir geste="pointer" titre="Acompte retrouvé" bouton="Noter la pièce" route={ROUTE}>
+          <Champ
+            nom="piece"
+            libelle="La pièce qui le prouve"
+            aide="La ligne du relevé, le numéro de la transaction, ou le reçu de caisse."
+          />
+        </Tiroir>
+        <Tiroir geste="rejouer_inscription" titre="Rejouer une inscription" bouton="Rejouer la demande" route={ROUTE}>
+          <Champ
+            nom="niveau"
+            libelle="Le niveau, s’il manquait"
+            facultatif
+            aide="Comme dans la grille : L1, L2, M1. Vide : celui que le campus a envoyé."
+          />
+          <p class="tiroir-texte">Ses droits d’inscription et sa scolarité naissent ensemble, au prix d’aujourd’hui.</p>
+        </Tiroir>
+        <Tiroir geste="imputer" titre="Rattacher à un étudiant" bouton="Rattacher le paiement" route={ROUTE}>
+          <div class="em-field">
+            <label class="em-field-label" for="i-matricule">
+              Son matricule
+            </label>
+            <input
+              class="em-input"
+              id="i-matricule"
+              name="matricule"
+              autocomplete="off"
+              data-libelle="le matricule"
+              data-obligatoire
+              data-redemande
+            />
+            <span class="em-field-help">
+              Le paiement ira à ses droits d’inscription. La page vous montre d’abord son nom.
+            </span>
+          </div>
+          <Champ nom="annee" libelle="L’année" facultatif aide="Seulement s’il en doit plusieurs : 2026-2027." />
+          <label class="choix" data-si-refus="PersonneAVerifier" hidden>
+            <input type="checkbox" name="vu" />
+            <span>C’est bien cette personne.</span>
+          </label>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .resume {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    margin: 0 0 var(--space-5);
+    padding: 0;
+    font-size: var(--text-sm);
+  }
+  .recit {
+    flex: 1 1 100%;
+    max-width: 72ch;
+  }
+  .recit p {
+    margin: var(--space-2) 0 0;
+  }
+</style>

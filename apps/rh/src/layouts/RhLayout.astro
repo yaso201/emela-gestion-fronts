@@ -11,6 +11,8 @@ interface Props {
   page?: string;
 }
 const { title, page = '' } = Astro.props;
+// Les pages nomment encore l'application par son ancien nom : son nom se dit ici, une fois.
+const nom = title.replace(/\s+—\s+(emela RH|emela|Back-office.*)$/, '');
 
 // Profils RÉELS de l'utilisateur (dérivés des rôles back, posés par le middleware).
 const profiles = getProfiles();
@@ -168,6 +170,28 @@ const NAV = [
     ],
   },
   {
+    group: 'Scolarité',
+    children: [
+      { item: 'Guichet', icon: 'i-money', page: 'scolarite', href: '/scolarite', roles: 'finance dir' },
+      { item: 'Caisse', icon: 'i-wallet', page: 'scolarite-caisse', href: '/scolarite/caisse', roles: 'finance dir' },
+      {
+        item: 'À traiter',
+        icon: 'i-flag',
+        page: 'scolarite-a-traiter',
+        href: '/scolarite/a-traiter',
+        roles: 'finance dir',
+      },
+      { item: 'Retards', icon: 'i-clock', page: 'scolarite-retards', href: '/scolarite/retards', roles: 'finance dir' },
+      {
+        item: 'Grille des prix',
+        icon: 'i-list',
+        page: 'scolarite-grille',
+        href: '/scolarite/grille',
+        roles: 'finance dir',
+      },
+    ],
+  },
+  {
     group: 'Documents',
     children: [
       { item: 'Courriers', icon: 'i-stamp', page: 'courriers', href: '/courriers', roles: 'gest_rh paie dir admin' },
@@ -214,7 +238,7 @@ for (const node of NAV) {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="/assets/lanem-logo.webp" />
-    <title>{title}</title>
+    <title>{nom} — emela · Gestion</title>
   </head>
   <body data-page={page} data-profiles={profiles.join(' ')}>
     <Sprite />
@@ -227,9 +251,7 @@ for (const node of NAV) {
 
     <!-- Barre latérale (rendue côté serveur) -->
     <aside class="nav-side">
-      <a class="nav-brand" href="/cockpit"
-        ><span class="mark">emela<span>.</span></span><span class="ctx">RH &amp; Paie</span></a
-      >
+      <a class="nav-brand" href="/"><span class="mark">emela<span>.</span></span><span class="ctx">Gestion</span></a>
 
       <nav class="nav-scroll">
         {
