@@ -2,7 +2,7 @@
    chaque pas. Contrat : corpus, gestion/G19/CONTRAT-API-RESTER.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Compte, Periode } from './outils';
 
 const API = 'benin_hr.api.absences';
@@ -64,7 +64,7 @@ test.afterAll(async () => {
 
 async function agir(ecran: Page, bouton: string, tiroir: string) {
   await ecran.getByRole('button', { name: bouton, exact: true }).click();
-  return ecran.getByRole('dialog', { name: tiroir });
+  return tiroirPose(ecran.getByRole('dialog', { name: tiroir }));
 }
 
 test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembourse', async ({ browser }) => {

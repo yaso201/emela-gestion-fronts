@@ -2,7 +2,7 @@
    La preuve d'un geste se lit toujours sur le serveur, par une session distincte. */
 import { readFileSync } from 'node:fs';
 import { expect, request } from '@playwright/test';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
 const env = process.env;
 export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
@@ -265,4 +265,11 @@ export async function amenerMois(periode: Periode, statut: string): Promise<stri
 export async function attendreRefus(page: Page, raison: RegExp): Promise<void> {
   await expect(page.getByRole('alert').filter({ hasText: raison })).toBeVisible();
   await expect(page.locator('.hr-toast.ok, .rh-toast.ok')).toHaveCount(0);
+}
+
+/** Le tiroir, arrivé à sa place : un clic pendant qu'il glisse tombe à côté, et n'envoie rien. */
+export async function tiroirPose(tiroir: Locator): Promise<Locator> {
+  await expect(tiroir).toBeVisible();
+  await tiroir.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished.catch(() => null))));
+  return tiroir;
 }

@@ -2,7 +2,7 @@
    Contrat : corpus, gestion/G19/CONTRAT-API-DEPARTS.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Periode } from './outils';
 
 const API = 'benin_hr.api.departs';
@@ -79,7 +79,7 @@ async function agir(
   remplir?: (t: ReturnType<Page['getByRole']>) => Promise<void>,
 ) {
   await ecran.getByRole('button', { name: bouton, exact: true }).click();
-  const t = ecran.getByRole('dialog', { name: tiroir });
+  const t = await tiroirPose(ecran.getByRole('dialog', { name: tiroir }));
   await remplir?.(t);
   return t;
 }

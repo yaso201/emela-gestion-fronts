@@ -1,7 +1,7 @@
 /* Une augmentation : lue avant et après, demandée, accordée, puis le rappel d'un mois déjà émis. La base relue à chaque pas.
    Contrat : corpus, gestion/G19/CONTRAT-API-RESTER.md. */
 import { expect, test } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH } from './outils';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Periode } from './outils';
 
 const API = 'benin_hr.api.revisions';
@@ -87,20 +87,16 @@ test('[P24] une augmentation : lue, demandée, accordée, et le rappel du mois �
   await expect(ecran.getByRole('button', { name: 'Accorder cette augmentation' })).toHaveCount(0);
   const direction = await ouvrir(browser, RH, 'direction', `/augmentations?revision=${nom}`);
   await direction.getByRole('button', { name: 'Accorder cette augmentation' }).click();
-  await direction
-    .getByRole('dialog', { name: 'Accorder cette augmentation' })
-    .getByRole('button', { name: 'Accorder' })
-    .dblclick();
+  const accord = await tiroirPose(direction.getByRole('dialog', { name: 'Accorder cette augmentation' }));
+  await accord.getByRole('button', { name: 'Accorder' }).dblclick();
   await expect.poll(async () => (await contrat()).base_salary).toBe(apres);
 
   // Le mois émis n'a pas bougé : sa différence se demande en rappel, et une autre personne l'approuvera.
   await ecran.reload();
   await expect(ecran.getByRole('region', { name: 'Rappels des mois déjà émis' })).toContainText(NOM);
   await ecran.getByRole('button', { name: 'Demander les rappels cochés' }).click();
-  await ecran
-    .getByRole('dialog', { name: 'Demander ces rappels' })
-    .getByRole('button', { name: 'Demander ces rappels' })
-    .dblclick();
+  const demande = await tiroirPose(ecran.getByRole('dialog', { name: 'Demander ces rappels' }));
+  await demande.getByRole('button', { name: 'Demander ces rappels' }).dblclick();
   // Un autre parcours a pu laisser un mois d'après émis : seul celui-ci se compte.
   const duMois = async () =>
     (await rappels()).filter((r) => r.origin_year === MOIS.period_year && r.origin_month === MOIS.period_month);
