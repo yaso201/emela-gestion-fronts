@@ -76,7 +76,8 @@ const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : 
 // ------------------------------------------------------------------ à traiter
 
 /** La cause écrite au journal, sans le code que son message porte pour les développeurs. */
-const cause = (t: Tache): string => (t.cause ? ` La cause : ${t.cause.replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '')}` : '');
+export const direCause = (cause?: string | null): string => (cause ?? '').replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '');
+const cause = (t: Tache): string => (t.cause ? ` La cause : ${direCause(t.cause)}` : '');
 
 /** Ce qui s'est passé, ce qu'on risque, le geste. */
 export const TACHE: Record<
@@ -129,6 +130,7 @@ export const TACHE: Record<
         porter: `La caisse de ${t.written_by} est close depuis ${pluriel(t.days ?? 0, 'jour')}. Personne n’en a porté l’argent à la banque.`,
         voir: `${t.written_by} dit l’avoir porté il y a ${pluriel(t.days ?? 0, 'jour')}, bordereau ${t.reference}. Personne ne l’a encore vu à la banque.`,
         ecart: `La banque n’a pas crédité le montant du bordereau ${t.reference}, porté par ${t.written_by}. Personne n’a dit pourquoi.`,
+        relu: `Le bordereau ${t.reference}, porté par ${t.written_by}, est à la banque. Mais son montant a été lu deux fois, et la première fois il n’était pas juste.`,
       })[t.step ?? 'porter'],
     risque: 'De l’argent qui n’est ni au coffre ni à la banque ne se retrouve plus après quelques semaines.',
     geste: (t) =>
@@ -232,7 +234,11 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
   }),
   voir_remise: (r) => ({
     dit: `${francs(r.credited_amount)} vus à la banque`,
-    suite: r.gap ? `L’écart de ${francs(Math.abs(r.gap))} reste à expliquer, plus bas.` : undefined,
+    suite: r.gap
+      ? `L’écart de ${francs(Math.abs(r.gap))} reste à expliquer, plus bas.`
+      : r.first_reading && r.first_reading !== r.credited_amount
+        ? `Vous aviez d’abord lu ${francs(r.first_reading)} : un responsable le lira, plus bas.`
+        : undefined,
   }),
   expliquer_ecart: () => ({ dit: 'Écart expliqué' }),
   retirer_remise: () => ({ dit: 'Bordereau retiré : les caisses attendent de nouveau' }),
@@ -315,6 +321,12 @@ export function sansEffet(geste: string, r: Record<string, any>, c: CorpsScolari
 
 /** Rien n'est écrit : la personne relit, coche, et renvoie. */
 export function aVerifier(geste: string, r: Record<string, any>): RefusDit | null {
+  // La somme attendue ne se dit pas ici : qui lit le relevé la retaperait.
+  if (geste === 'voir_remise' && r.to_reread)
+    return {
+      error: `Ce n’est pas la somme des caisses de ce bordereau. Votre première lecture, ${francs(r.first_reading)}, est gardée avec votre nom. Relisez le relevé. C’est bien le montant que vous venez de taper ? Cochez, puis confirmez. Sinon, corrigez-le.`,
+      type: 'EcartARelire',
+    };
   if (geste !== 'nommer' || r.is_written !== false) return null;
   const autres = r.same_person.map((p: any) => [p.student_id, p.program].filter(Boolean).join(', ')).join(' ; ');
   return {
@@ -322,8 +334,6 @@ export function aVerifier(geste: string, r: Record<string, any>): RefusDit | nul
     type: 'MemePersonne',
   };
 }
-export const direEcart = (attendu: number, lu: number): string =>
-  `Les caisses de ce bordereau font ${francs(attendu)}, et vous lisez ${francs(lu)}. Relisez le relevé. Si c’est bien ce montant, cochez : l’écart de ${francs(Math.abs(lu - attendu))} restera à expliquer.`;
 
 export const COMPTE_CHANGE =
   'Ce compte a changé pendant que vous le lisiez. Rien n’est parti. Rechargez la page, relisez le reste dû, puis recommencez.';

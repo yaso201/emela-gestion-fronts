@@ -8,7 +8,7 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
-import { comparerInscrits, lireGrille, nommer } from '@emela/shared/scolarite';
+import { comparerInscrits, direCause, lireGrille, nommer } from '@emela/shared/scolarite';
 import type { Inscrits } from '@emela/shared/scolarite';
 
 const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
@@ -98,12 +98,10 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
               </dl>
               {vu.faults.length > 0 && (
                 <p class="bloc-note" data-illisibles>
-                  {vu.faults.length} ligne{s(vu.faults.length)} non lue{s(vu.faults.length)} :{' '}
-                  {vu.faults
-                    .slice(0, 10)
-                    .map((f) => `ligne ${f.line}, ${f.cause}`)
-                    .join(' ; ')}
-                  {vu.faults.length > 10 && ' ; et d’autres'}. Corrigez-les, puis comparez de nouveau.
+                  {`${vu.faults.length} ligne${s(vu.faults.length)} à corriger, puis à comparer de nouveau : ${[
+                    ...vu.faults.slice(0, 10).map((f) => `ligne ${f.line}, ${f.cause}`),
+                    ...(vu.faults.length > 10 ? ['et d’autres'] : []),
+                  ].join(' ; ')}.`}
                 </p>
               )}
             </section>
@@ -125,7 +123,7 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
                         <small>
                           {m.program}
                           {m.log
-                            ? ` · son inscription est arrivée, et a été refusée : ${m.cause ?? 'cause inconnue'}`
+                            ? ` · son inscription est arrivée, et a été refusée : ${direCause(m.cause) || 'cause inconnue'}`
                             : m.is_known_program
                               ? ' · le campus n’a jamais envoyé son inscription'
                               : ' · la gestion ne connaît pas ce programme : vérifiez son code, ou créez-le d’abord'}
@@ -259,6 +257,22 @@ const compte = (matricule: string) => `/scolarite/etudiant?matricule=${encodeURI
   .bloc > h2 {
     font-size: var(--text-md);
     margin: 0 0 var(--space-3);
+  }
+  #liste {
+    display: grid;
+    gap: var(--space-5);
+    justify-items: start;
+  }
+  #liste .em-field {
+    width: 100%;
+    margin: 0;
+  }
+  #liste select {
+    max-width: 240px;
+  }
+  #fichier {
+    height: auto;
+    padding-block: var(--space-2);
   }
   textarea {
     font-family: var(--font-mono, monospace);

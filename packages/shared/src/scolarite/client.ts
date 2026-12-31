@@ -5,15 +5,7 @@
    Aucun montant n'est refait ici : ce qui s'affiche est ce que le serveur rend.
    ============================================================ */
 import { fiche, method, resourceCreate, resourceUpdate, writeMethod } from '../rh/client/frappe';
-import {
-  CAISSE_CHANGEE,
-  CAISSIER_CHANGE,
-  COMPTE_CHANGE,
-  dejaAnnule,
-  DEJA_CONFIRME,
-  direEcart,
-  PRIX_CHANGE,
-} from './textes';
+import { CAISSE_CHANGEE, CAISSIER_CHANGE, COMPTE_CHANGE, dejaAnnule, DEJA_CONFIRME, PRIX_CHANGE } from './textes';
 
 const API = 'university_finance.api';
 const LIRE = `${API}.scolarite_lecture`;
@@ -224,9 +216,13 @@ export type Remise = {
   name: string;
   reference: string;
   payment_mode: string;
-  amount: number;
+  /** Rien, pour qui peut encore le lire au relevé. */
+  amount: number | null;
   credited_amount: number;
   gap: number;
+  /** Lu d'abord, s'il n'était pas la somme des caisses. */
+  first_reading: number | null;
+  first_read_by_name: string | null;
   deposited_on: string;
   deposited_by_name: string;
   closings: CaisseClose[];
@@ -321,7 +317,7 @@ export type Tache = {
   written_by?: string;
   days?: number;
   /** Une remise : à porter, à voir à la banque, ou un écart à expliquer. */
-  step?: 'porter' | 'voir' | 'ecart';
+  step?: 'porter' | 'voir' | 'ecart' | 'relu';
   needs_manager?: boolean;
   /** L'écriture a été défaite en comptabilité : elle ne se repasse pas. */
   is_undone?: boolean;
@@ -694,11 +690,6 @@ export async function pageDepassee(geste: string, c: CorpsScolarite): Promise<st
     return mode && repereCaisse(mode) === c.lu ? '' : CAISSE_CHANGEE;
   }
   return '';
-}
-/** Le montant lu à la banque n'est pas celui des caisses : la phrase à relire, ou rien. */
-export async function ecartARelire(c: CorpsScolarite): Promise<string> {
-  const remise = (await lireBanque()).to_confirm.find((r) => r.name === c.remise);
-  return remise && remise.amount !== Number(c.montant) ? direEcart(remise.amount, Number(c.montant)) : '';
 }
 /** Deux collègues au même instant : le serveur n'en a écouté qu'un. L'autre ne doit pas lire que son geste est passé. */
 export async function faitParUnAutre(geste: string, c: CorpsScolarite): Promise<string> {

@@ -94,6 +94,7 @@
 /* Un lien dans une phrase se voit sans la couleur. */
 .em-empty-desc a,
 .bloc-note a,
+.em-alert-text a,
 .recit p a {
   text-decoration: underline;
 }

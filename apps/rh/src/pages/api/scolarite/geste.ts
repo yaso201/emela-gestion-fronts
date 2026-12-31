@@ -7,7 +7,6 @@ import {
   direFaitScolarite,
   direNouveauPrix,
   direRefusScolarite,
-  ecartARelire,
   faireGesteScolarite,
   faitParUnAutre,
   gesteScolariteComplet,
@@ -59,10 +58,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
     const depassee = await pageDepassee(geste, corps);
     if (depassee) return repondre({ error: depassee, recharger: true }, 400);
-    if (geste === 'voir_remise' && !corps.vu) {
-      const ecart = await ecartARelire(corps);
-      if (ecart) return repondre({ error: ecart, type: 'EcartARelire' }, 400);
-    }
     // Un zéro oublié vaudrait aussitôt : on relit l'ancien et le nouveau avant.
     if (geste === 'corriger_tarif' && !corps.vu) {
       const nouveau = direNouveauPrix(await lireTarif(corps.tarif!), corps);

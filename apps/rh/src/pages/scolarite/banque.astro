@@ -27,6 +27,13 @@ const parMode = ['Especes', 'Cheque']
   .map((mode) => ({ mode, caisses: banque?.to_deposit.filter((c) => c.payment_mode === mode) ?? [] }))
   .filter(({ caisses }) => caisses.length > 0);
 const sujet = (r: Remise) => `Bordereau ${r.reference}, ${nomMode(r.payment_mode)}, porté le ${jour(r.deposited_on)}`;
+const sens = (r: Remise) => (r.gap < 0 ? 'moins' : r.gap > 0 ? 'plus' : 'relu');
+const direEcart = (r: Remise) =>
+  ({
+    moins: `${francs(-r.gap)} de moins à la banque`,
+    plus: `${francs(r.gap)} de plus à la banque`,
+    relu: 'le compte est juste, mais il a été lu deux fois',
+  })[sens(r)];
 const aVoir = banque?.to_confirm ?? [];
 const ecarts = banque?.gaps ?? [];
 const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
@@ -115,7 +122,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                   </small>
                 </span>
                 {/* Qui le cherche au relevé tape ce qu'il y lit, sans que la page le lui souffle. */}
-                {!r.can_confirm && <span class="combien num">{francs(r.amount)}</span>}
+                {r.amount != null && <span class="combien num">{francs(r.amount)}</span>}
                 <div class="gestes">
                   {r.can_confirm && (
                     <button
@@ -158,20 +165,25 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
               <li data-ecart={r.name}>
                 <span class="qui">
                   <b>
-                    Bordereau {r.reference} : {francs(Math.abs(r.gap))} {r.gap < 0 ? 'de moins' : 'de plus'} à la banque
+                    Bordereau {r.reference} : {direEcart(r)}
                   </b>
                   <small>
-                    Porté le {jour(r.deposited_on)} par {r.deposited_by_name} · caisses {francs(r.amount)}, banque{' '}
+                    Porté le {jour(r.deposited_on)} par {r.deposited_by_name} · caisses {francs(r.amount ?? 0)}, banque{' '}
                     {francs(r.credited_amount)}
                   </small>
+                  {r.first_reading && r.first_reading !== r.credited_amount && (
+                    <small data-lu-d-abord>
+                      {r.first_read_by_name} a d’abord lu {francs(r.first_reading)}
+                    </small>
+                  )}
                 </span>
                 {r.can_settle ? (
                   <button
                     class="em-btn em-btn--primary em-btn--sm"
                     data-ouvre="expliquer_ecart"
                     data-valeurs={json({ remise: r.name })}
-                    data-traits={r.gap < 0 ? 'moins' : 'plus'}
-                    data-sujet={`${sujet(r)} : ${francs(Math.abs(r.gap))} ${r.gap < 0 ? 'de moins' : 'de plus'}`}
+                    data-traits={r.gap ? `ecart ${sens(r)}` : 'relu'}
+                    data-sujet={`${sujet(r)} : ${direEcart(r)}`}
                     aria-label={`Expliquer l’écart du bordereau ${r.reference}`}
                   >
                     Expliquer
@@ -179,7 +191,7 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
                 ) : (
                   !lit && (
                     <small class="autre">
-                      Un responsable de la finance l’explique, s’il n’a pas porté l’argent lui-même.
+                      Un responsable de la finance l’explique, s’il n’a ni porté l’argent, ni corrigé sa propre lecture.
                     </small>
                   )
                 )}
@@ -210,11 +222,11 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
           nom="montant"
           libelle="Le montant que vous lisez au relevé, en francs"
           chiffres
-          aide="Ouvrez le relevé, et cherchez ce bordereau. Ne demandez le montant à personne."
+          aide="Ouvrez le relevé, et cherchez ce bordereau. Ne demandez le montant à personne : votre première lecture reste écrite."
         />
         <label class="choix" data-si-refus="EcartARelire" hidden>
           <input type="checkbox" name="vu" />
-          <span>J’ai relu : la banque a bien crédité ce montant.</span>
+          <span>J’ai relu : c’est bien ce montant.</span>
         </label>
       </Tiroir>
     )
@@ -235,14 +247,21 @@ const rien = banque && parMode.length + aVoir.length + ecarts.length === 0;
       <Tiroir geste="expliquer_ecart" titre="Expliquer un écart" bouton="Enregistrer l’explication" route={ROUTE}>
         <fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="ce que l’écart est devenu">
           <legend>Qu’est-il devenu ?</legend>
-          <label class="choix">
+          <label class="choix" data-si="relu">
+            <input type="radio" name="issue" value="relu" />
+            <span>
+              <b>La première lecture était fausse</b>
+              <small>J’ai ouvert le relevé : le montant confirmé est le bon.</small>
+            </span>
+          </label>
+          <label class="choix" data-si="ecart">
             <input type="radio" name="issue" value="banque" />
             <span>
               <b>La banque l’a corrigé</b>
               <small>Une autre ligne du relevé le montre.</small>
             </span>
           </label>
-          <label class="choix">
+          <label class="choix" data-si="ecart">
             <input type="radio" name="issue" value="perdu" />
             <span>
               <b data-si="moins">Il ne reviendra pas</b>
