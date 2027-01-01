@@ -26,15 +26,21 @@ import type { Grille, ProgrammesIci, Tarif } from '@emela/shared/scolarite';
 
 let grille: Grille | null = null;
 let poses: ProgrammesIci | null = null;
-let attendent = false; // des échéances sont proposées, et personne ne les a encore activées
+let attendent = false; // des échéances communes sont proposées, et personne ne les a encore activées
+let seules: string[] = []; // les seules filières arrêtées : leurs propres dates attendent un accord (A-367)
 let refus = '';
 try {
   [grille, poses] = await Promise.all([
     lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url)),
     lireProgrammesIci(),
   ]);
-  if (grille.academic_year && grille.rows.some((t) => t.schedule_error))
-    attendent = (await lireGrilleSuivante(grille.academic_year)).schedules.some((e) => !e.is_active && !e.program);
+  const arretes = grille.rows.filter((t) => t.schedule_error);
+  if (grille.academic_year && arretes.length) {
+    const aActiver = (await lireGrilleSuivante(grille.academic_year)).schedules.filter((e) => !e.is_active);
+    attendent = aActiver.some((e) => !e.program);
+    if (!attendent && arretes.every((t) => aActiver.some((e) => e.program === t.program)))
+      seules = [...new Set(arretes.map((t) => t.program_name ?? t.program))];
+  }
 } catch (e) {
   refus = direPanne(e, 'grille');
 }
@@ -139,13 +145,17 @@ const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ??
       sansDates && (
         <div class="em-alert em-alert--warning" data-sans-dates>
           <div>
-            <b>Les échéances de {annee} ne sont pas en vigueur : aucune inscription ne passe.</b>
+            <b>
+              {seules.length
+                ? `Les échéances de ${seules.join(', ')} attendent un accord : aucune inscription n’y passe.`
+                : `Les échéances de ${annee} ne sont pas en vigueur : aucune inscription ne passe.`}
+            </b>
             <p>
-              {attendent
+              {attendent || seules.length
                 ? 'Elles sont proposées. Un autre responsable de la finance les relit, puis les active.'
                 : 'Dites quelle part se paie avant quelle date. Un autre responsable de la finance les active ensuite.'}
             </p>
-            {attendent ? (
+            {attendent || seules.length ? (
               <a
                 class="em-btn em-btn--secondary em-btn--sm"
                 href={`/scolarite/grille-suivante?annee=${encodeURIComponent(annee)}`}
