@@ -16,7 +16,7 @@ export const prerender = false;
 
 const TEXTES = [
   'etat', 'lu', 'motif', 'note', 'piece_nom', 'sorte', 'numero', 'code', 'date', 'montant', 'personne', 'nature', 'grade',
-  'tarif', 'nom', 'type', 'filiere', 'compte', 'debut', 'fin',
+  'tarif', 'nom', 'type', 'filiere', 'compte', 'debut', 'fin', 'reference', 'annee', 'mois',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 

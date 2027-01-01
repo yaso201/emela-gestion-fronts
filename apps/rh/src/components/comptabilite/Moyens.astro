@@ -1,0 +1,81 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import type { CompteArgent, TiroirCaisse } from '@emela/shared/comptabilite';
+import Champ from '../paiement/Champ.astro';
+// Comment l'argent part, et d'où : une banque et une référence, ou une caisse et son tiroir (navigateur : moyens.ts).
+interface Props {
+  comptes: CompteArgent[];
+  tiroirs: TiroirCaisse[] | null;
+  /** Un prélèvement ne règle pas une note de frais. */
+  prelevement?: boolean;
+}
+const { comptes, tiroirs, prelevement = false } = Astro.props;
+const banques = comptes.filter((c) => c.kind === 'Bank');
+const caisses = comptes.filter((c) => c.kind === 'Cash');
+const moyens = [
+  { cle: 'virement', texte: 'Par virement' },
+  { cle: 'cheque', texte: 'Par chèque' },
+  ...(prelevement ? [{ cle: 'prelevement', texte: 'La banque l’a prélevé' }] : []),
+  ...(caisses.length ? [{ cle: 'especes', texte: 'En espèces' }] : []),
+];
+const id = Math.random().toString(36).slice(2, 8);
+---
+
+<fieldset class="un-choix" role="radiogroup" data-obligatoire data-libelle="comment l’argent part" data-moyens>
+  <legend>Comment l’argent part</legend>
+  {
+    moyens.map(({ cle, texte }) => (
+      <label class="choix">
+        <input type="radio" name="moyen" value={cle} />
+        <span>{texte}</span>
+      </label>
+    ))
+  }
+</fieldset>
+<div class="em-field" data-si="banque">
+  <label class="em-field-label" for={`b-${id}`}>De quel compte</label>
+  <select class="em-select" id={`b-${id}`} name="banque" data-obligatoire data-libelle="De quel compte">
+    {banques.map((c) => <option value={c.name}>{c.label}</option>)}
+  </select>
+</div>
+<div data-si="banque">
+  <Champ
+    nom="reference"
+    libelle="Numéro du chèque, ou référence de la banque"
+    aide="C’est lui qui retrouvera la ligne sur le relevé : écrivez-le comme la banque l’écrira."
+  />
+</div>
+{
+  caisses.length === 1 ? (
+    <div data-si="especes">
+      <input type="hidden" name="caisse" value={caisses[0].name} />
+    </div>
+  ) : (
+    <div class="em-field" data-si="especes">
+      <label class="em-field-label" for={`c-${id}`}>
+        De quelle caisse
+      </label>
+      <select class="em-select" id={`c-${id}`} name="caisse" data-obligatoire data-libelle="De quelle caisse">
+        {caisses.map((c) => (
+          <option value={c.name}>{c.label}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+{
+  tiroirs && (
+    <div class="em-field" data-si="especes">
+      <label class="em-field-label" for={`t-${id}`}>
+        De quel tiroir
+      </label>
+      <select class="em-select" id={`t-${id}`} name="tiroir" data-obligatoire data-libelle="De quel tiroir">
+        {tiroirs
+          .filter((t) => !t.closed)
+          .map((t) => (
+            <option value={t.cashier}>{`${t.is_mine ? 'Le mien' : t.name}, ${francs(t.content)}`}</option>
+          ))}
+      </select>
+    </div>
+  )
+}

@@ -1,0 +1,24 @@
+---
+// « Copier le lien de paiement ». La page ne le montre que si le paiement en ligne est ouvert.
+interface Props {
+  matricule?: string;
+  payeur?: string;
+  /** Le nom de la personne, pour qui écoute la page. */
+  qui: string;
+  petit?: boolean;
+}
+const { matricule, payeur, qui, petit } = Astro.props;
+---
+
+<button
+  class:list={['em-btn', 'em-btn--secondary', petit && 'em-btn--sm']}
+  type="button"
+  data-copier-lien={JSON.stringify({ matricule, payeur })}
+  aria-label={`Copier le lien de paiement : ${qui}`}
+>
+  Copier le lien de paiement
+</button>
+
+<script>
+  import './copier';
+</script>

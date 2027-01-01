@@ -2,7 +2,18 @@
    Contrat : corpus, gestion/G19/CONTRAT-API-DEPARTS.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, CAISSE, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
+import {
+  aller,
+  amenerMois,
+  attendreRefus,
+  Base,
+  CAISSE,
+  libererPaiements,
+  ouvrir,
+  PDF,
+  RH,
+  tiroirPose,
+} from './outils';
 import type { Periode } from './outils';
 
 const API = 'benin_hr.api.departs';
@@ -219,7 +230,7 @@ test('la direction refuse avec un motif ; un départ accordé s’annule à deux
 
   const second = await demander();
   await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
-  await direction.goto(RH + page(second));
+  await aller(direction, RH + page(second));
   tiroir = await agir(direction, 'Accorder ce départ', 'Accorder ce départ');
   await tiroir.getByRole('button', { name: 'Accorder ce départ' }).click();
   await expect.poll(async () => (await vivant())?.status).toBe('Approuve');

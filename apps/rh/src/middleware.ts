@@ -4,12 +4,28 @@ import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
 
 // Routes publiques (avant authentification).
-const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/api/mot-de-passe'];
+const PUBLIC = [
+  '/connexion',
+  '/mot-de-passe',
+  '/api/login',
+  '/api/logout',
+  '/api/mot-de-passe',
+  // Payer en ligne : le payeur n'a pas de compte, son lien parle pour lui. Éteint, ces portes disent « introuvable ».
+  '/payer',
+  '/payer/retour',
+  '/api/en-ligne/lien',
+  '/api/en-ligne/payer',
+  '/api/en-ligne/suivi',
+  '/api/en-ligne/recu',
+  '/api/en-ligne/avis',
+];
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
 // Le métier « Caisse » : trouver un étudiant, encaisser, donner le reçu, compter son tiroir. Rien d'autre.
 const GUICHET = [...SCOLARITE, 'caisse'];
+// La comptabilité : la finance y travaille, la direction y lit tout (DEC-386). Ni la RH ni la paie n'y entrent.
+const COMPTABILITE = ['finance', 'dir'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -47,6 +63,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paiement/vacataires': ['paie', 'finance', 'dir'],
   '/vacataires': ['gest_rh', 'dir', 'admin'],
   '/vacataires/heures': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/campus': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/etat': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/saisie': ['gest_rh', 'admin'],
   '/vacataires/notes': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
@@ -78,6 +95,16 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/tiers': SCOLARITE,
   '/scolarite/relances': SCOLARITE,
   '/scolarite/grille-suivante': SCOLARITE,
+  '/scolarite/en-ligne': SCOLARITE,
+  '/comptabilite': COMPTABILITE,
+  '/comptabilite/depenses': COMPTABILITE,
+  '/comptabilite/mois': COMPTABILITE,
+  '/comptabilite/banque': COMPTABILITE,
+  '/comptabilite/etats': COMPTABILITE,
+  '/comptabilite/compte': COMPTABILITE,
+  '/comptabilite/plan': COMPTABILITE,
+  '/comptabilite/echeances': COMPTABILITE,
+  '/scolarite/creances': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -101,6 +128,11 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
+  // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
+  '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
+  // Un classeur entier de personnes et de salaires : l'administrateur seul, comme au serveur.
+  '/reprise': ['admin'],
+  '/reprise/fiche': ['admin'],
   // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
   '/parametres': ['admin', 'gestion_sm', 'dir'],
   '/audit-acces': ['admin', 'dir'],
@@ -123,6 +155,10 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/contrats/suspendre': ['gest_rh', 'admin'],
   '/api/contrats/suspensions': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/contrats/piece': ['gest_rh', 'paie', 'dir', 'admin'],
+  '/api/reprise/geste': ['admin'],
+  '/api/reprise/etat': ['admin'],
+  '/api/reprise/document': ['admin'],
+  '/api/liaisons/geste': ['finance', 'gest_rh', 'admin'], // le serveur tranche selon ce qui se rejoue
   // La RH propose, la direction approuve, la RH ou la paie applique : le serveur tranche geste par geste.
   '/api/contrats/avenant': ['gest_rh', 'paie', 'dir', 'admin'],
   '/api/separations/avant': ['gest_rh', 'paie', 'dir', 'admin'],
@@ -149,10 +185,18 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': GUICHET,
+  '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
+  '/api/comptabilite/piece': COMPTABILITE,
+  '/api/comptabilite/releve': ['finance'],
+  '/api/comptabilite/classeur': COMPTABILITE,
+  '/api/comptabilite/ecritures': COMPTABILITE,
   '/api/scolarite/tiroir': SCOLARITE,
   '/api/scolarite/recu': GUICHET,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
+  '/api/en-ligne/geste': SCOLARITE,
+  '/api/en-ligne/copier': ['finance'],
+  '/api/scolarite/creances/geste': ['finance'],
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les états, et ce qui se paie aux organismes : le serveur tranche, geste par geste.
   '/api/declarations/generate': DECLARATIONS,
@@ -186,17 +230,21 @@ const API_FERMEES = [
   '/api/paiement/',
   '/api/primes/',
   '/api/contrats/',
+  '/api/reprise/',
   '/api/separations/',
   '/api/absences/',
   '/api/augmentations/',
   '/api/vacataires/',
   '/api/factures/',
   '/api/scolarite/',
+  '/api/en-ligne/',
+  '/api/comptabilite/',
   '/api/declarations/',
   '/api/cloture/',
   '/api/beneficiaires/',
   '/api/comptes/',
   '/api/audit-acces/',
+  '/api/liaisons/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {

@@ -1,0 +1,93 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Lectures from '../../components/comptabilite/Lectures.astro';
+import { direPanne } from '../../components/comptabilite/lire';
+import { dateFr } from '@emela/shared/rh-data';
+import { jourCourant } from '../../components/paiement/jour';
+import { ligne, lireEcheancier } from '@emela/shared/comptabilite';
+import type { Echeancier } from '@emela/shared/comptabilite';
+
+const demandee = Astro.url.searchParams.get('annee') ?? '';
+let echeancier: Echeancier | null = null;
+let refus = '';
+try {
+  echeancier = await lireEcheancier(/^20\d{2}$/.test(demandee) ? demandee : '');
+} catch (e) {
+  refus = direPanne(e, 'echeances');
+}
+const suivante = echeancier?.rows.find((r) => !r.passed);
+// Une année à venir a une première échéance ; « la prochaine » est de cette année.
+const cetteAnnee = echeancier?.rows.some((r) => r.passed) || echeancier?.year === Number(jourCourant().slice(0, 4));
+const rang = cetteAnnee ? 'La prochaine' : 'La première';
+---
+
+<Layout title="Échéances" page="comptabilite-etats">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Échéances{echeancier && ` de ${echeancier.year}`}</h1>
+        <p class="sub">
+          Ce que l’université déclare et paie, et quand. Cette page rappelle les dates ; elle ne dit pas ce qui est déjà
+          payé.
+        </p>
+      </div>
+    </div>
+    <Lectures ici="echeances" />
+    {refus && <Panne refus={refus} />}
+    {
+      echeancier && (
+        <section class="rh-card bloc" aria-labelledby="echeances-titre" data-echeancier={echeancier.year}>
+          <div class="bloc-tete">
+            <div>
+              <h2 id="echeances-titre">{ligne(echeancier.rows.length, 'échéance')}</h2>
+              <p>
+                {suivante
+                  ? `${rang} : ${suivante.impot}, le ${dateFr(suivante.date)}.`
+                  : echeancier.rows.length > 0 && 'Toutes les dates de cette année sont passées.'}
+              </p>
+            </div>
+            <nav class="actions" aria-label="Année">
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={`/comptabilite/echeances?annee=${echeancier.year - 1}`}
+              >
+                {echeancier.year - 1}
+              </a>
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={`/comptabilite/echeances?annee=${echeancier.year + 1}`}
+              >
+                {echeancier.year + 1}
+              </a>
+            </nav>
+          </div>
+          {echeancier.rows.length === 0 && (
+            <Vide title="Aucune échéance" icon="i-clock">
+              L’administrateur écrit les échéances dans les réglages fiscaux.
+            </Vide>
+          )}
+          <ul class="lignes">
+            {echeancier.rows.map((r) => (
+              <li data-echeance={r.date}>
+                <span class="qui">
+                  <b>{r.impot}</b>
+                  <small>{[r.periodicite, r.taux].filter(Boolean).join(', ')}</small>
+                </span>
+                <span class="num">{dateFr(r.date)}</span>
+                <span class={`em-badge em-badge--${r.passed ? 'neutral' : r === suivante ? 'warning' : 'info'}`}>
+                  {r.passed ? 'Passée' : r === suivante ? rang : 'À venir'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+</Layout>

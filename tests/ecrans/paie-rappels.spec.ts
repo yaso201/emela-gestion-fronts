@@ -187,6 +187,8 @@ test('[P19] 44 000 F oubliés : proposés, demandés, approuvés par une autre p
   };
   await base.creer('Prime Assignment', prime);
 
+  // Une pièce à elle : Frappe range deux contenus égaux sous une seule adresse, et celle d'un autre parcours s'y joindrait.
+  const sienne = Buffer.concat([PDF, Buffer.from(`\n% ${Date.now()}\n`)]);
   const paie = await ouvrir(browser, RH, 'paie');
   const tiroir = await preparer(paie, SEPTEMBRE);
   await expect(tiroir.locator('#rappel-dit')).toContainText(
@@ -213,7 +215,7 @@ test('[P19] 44 000 F oubliés : proposés, demandés, approuvés par une autre p
 
   await tiroir
     .getByLabel(/Pièce qui le justifie/)
-    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: PDF });
+    .setInputFiles({ name: 'note.pdf', mimeType: 'application/pdf', buffer: sienne });
   await tiroir.getByRole('button', { name: 'Demander ce rappel' }).dblclick();
   await expect(paie.locator('.rh-toast.ok')).toContainText(/Rappel demandé, 44\s000\sF à verser/);
   const [demande, ...trop] = await vivants();

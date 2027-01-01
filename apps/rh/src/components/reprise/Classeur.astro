@@ -1,0 +1,31 @@
+---
+import Tiroir from '../paiement/Tiroir.astro';
+
+// Joindre un classeur : le navigateur le lit et l'envoie avec le geste (navigateur.ts). Il part se contrôler aussitôt.
+interface Props {
+  titre: string;
+  bouton: string;
+}
+const { titre, bouton } = Astro.props;
+---
+
+<div data-vers="/reprise/fiche?nom={ecriture}">
+  <Tiroir geste="deposer" titre={titre} bouton={bouton} route="/api/reprise/geste">
+    <div class="em-field">
+      <label class="em-field-label" for="classeur">Le classeur rempli</label>
+      <input
+        class="em-input"
+        type="file"
+        id="classeur"
+        data-piece-jointe
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        aria-describedby="classeur-aide"
+      />
+      <span class="em-field-help" id="classeur-aide">
+        Le classeur Excel téléchargé ici, 5 Mo au plus. Seul l’administrateur le lit, et il quitte le serveur une fois
+        écrit.
+      </span>
+    </div>
+    <p class="tiroir-texte">Il se contrôle d’abord : rien ne s’écrit avant votre accord sur les totaux.</p>
+  </Tiroir>
+</div>
