@@ -910,7 +910,7 @@ test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par 
   await valider.getByRole('button', { name: 'Valider', exact: true }).click();
   await attendreRefus(chef, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
   await expect(valider.getByRole('checkbox', { name: /c’est un autre argent/ })).not.toBeChecked();
-  await valider.getByRole('button', { name: 'Annuler' }).click();
+  await valider.getByRole('button', { name: 'Revenir' }).click();
   await ligneBanque(chef, 'PR-1')
     .getByRole('button', { name: /^Refuser/ })
     .click();
