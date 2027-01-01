@@ -12,6 +12,7 @@ import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/li
 import { dateFr, francs } from '@emela/shared/rh-data';
 import {
   direArgent,
+  direEnLigne,
   direResultat,
   ETATS_EXERCICE,
   ligne,
@@ -64,10 +65,15 @@ const aExpliquer = mois?.lines.filter((l) => l.level !== 'bloquant') ?? [];
 const court = (label: string) => label.replace(/ \d{4}$/, '');
 const total = avant.length + aExpliquer.length;
 // Ce que le résultat d'un exercice ne compte pas, avant de le fermer.
-const manque = (e: Exercice) =>
-  e.closing?.unwritten?.count
-    ? `Ce résultat ne compte pas ${ligne(e.closing.unwritten.count, 'pièce')} sans écriture${direArgent(e.closing.unwritten)}.`
-    : '';
+const manque = (e: Exercice) => {
+  const u = e.closing?.unwritten;
+  return [
+    u?.count ? `Ce résultat ne compte pas ${ligne(u.count, 'pièce')} sans écriture${direArgent(u)}.` : '',
+    u?.online ? `Il manque à ce résultat l’argent en ligne : ${direEnLigne(u.online)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+};
 const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year);
 ---
 
@@ -268,7 +274,10 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
                   <button
                     class="em-btn em-btn--primary em-btn--sm"
                     data-ouvre="fermer_exercice"
-                    data-valeurs={json({ exercice: e.name, lu: String(e.closing.unwritten?.count ?? 0) })}
+                    data-valeurs={json({
+                      exercice: e.name,
+                      lu: String((e.closing.unwritten?.count ?? 0) + (e.closing.unwritten?.online ?? 0)),
+                    })}
                     data-sujet={`Exercice ${e.name}`}
                     data-textes={json({ resultat: `${direResultat(e.closing.result)}.`, manque: manque(e) })}
                     data-traits={manque(e) ? 'incomplet' : ''}

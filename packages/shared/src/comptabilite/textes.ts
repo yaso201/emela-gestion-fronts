@@ -37,6 +37,12 @@ export const direArgent = (a: { received?: number; returned?: number }): string 
   return dit && ` : ${dit}`;
 };
 
+/** « 2 paiements en ligne sont reçus et pas encore comptés. » : ils ne se rattrapent pas ici. Rien s'il n'y en a pas. */
+export const direEnLigne = (combien = 0): string =>
+  combien
+    ? `${ligne(combien, 'paiement en ligne est reçu et pas encore compté', 'paiements en ligne sont reçus et pas encore comptés')}.`
+    : '';
+
 export const ETATS_EXERCICE: Record<Exercice['state'], { label: string; variant: string }> = {
   closed: { label: 'Clos', variant: 'neutral' },
   past: { label: 'Fini, à clore', variant: 'warning' },
@@ -185,10 +191,13 @@ export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta
       };
     case 'rouvrir_exercice':
       return { dit: `L’exercice ${rep.fiscal_year} est rouvert. Ses mois restent fermés.` };
+    case 'demander_compte':
     case 'demander_ecritures':
       return { dit: 'Demande enregistrée. Une autre personne l’accorde.' };
     case 'accorder_ecritures':
       return { dit: rep.enabled ? 'C’est allumé : chaque versement entre en comptabilité.' : 'C’est éteint.' };
+    case 'accorder_compte':
+      return { dit: 'Le compte est changé. Ce qui est déjà écrit ne bouge pas.' };
     case 'refuser_ecritures':
       return { dit: 'Demande refusée : rien ne change.' };
     case 'retirer_ecritures':
@@ -249,7 +258,9 @@ const REVIENT: Record<string, string> = {
   fermer_exercice: 'au chef comptable',
   rouvrir_exercice: 'au chef comptable ou à la direction',
   demander_ecritures: 'au chef comptable',
+  demander_compte: 'au chef comptable',
   accorder_ecritures: 'au chef comptable ou à la direction',
+  accorder_compte: 'au chef comptable ou à la direction',
   refuser_ecritures: 'au chef comptable ou à la direction',
   rattraper: 'au chef comptable',
 };

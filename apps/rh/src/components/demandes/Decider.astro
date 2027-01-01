@@ -1,0 +1,43 @@
+---
+// Les deux boutons d'une demande. Chacun ouvre un tiroir qui relit la demande : rien ne part au premier clic (C3 de l'année jouée).
+interface Props {
+  /** La route de `/api/validations`. */
+  type: string;
+  nom: string;
+  qui: string;
+  /** Ce qui est demandé, en une phrase. */
+  quoi: string;
+  oui: string;
+  fait?: string;
+  sansRefus?: boolean;
+  /** Ce qu'un accord change, s'il faut le dire. */
+  suite?: string;
+}
+const { type, nom, qui, quoi, oui, fait = 'Demande validée', sansRefus, suite } = Astro.props;
+const gestes = [
+  ...(sansRefus ? [] : [{ approve: false, dit: 'Refuser', fait: 'Demande refusée', ouvre: 'refuser_demande' }]),
+  { approve: true, dit: oui, fait, ouvre: 'accorder_demande' },
+];
+---
+
+<div class="pv-act">
+  {
+    gestes.map((g) => (
+      <button
+        class={`em-btn em-btn--${g.approve ? 'primary' : 'secondary'} em-btn--sm`}
+        data-act={type}
+        data-name={nom}
+        data-approve={String(g.approve)}
+        data-ouvre={g.ouvre}
+        data-valeurs={JSON.stringify({ type, name: nom, approve: g.approve })}
+        data-textes={JSON.stringify({ quoi, suite: g.approve ? (suite ?? '') : '' })}
+        data-sujet={qui}
+        data-bouton={g.dit}
+        data-fait={g.fait}
+        aria-label={`${g.dit} : ${qui}`}
+      >
+        {g.dit}
+      </button>
+    ))
+  }
+</div>

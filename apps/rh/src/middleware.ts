@@ -305,7 +305,7 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   }
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
-  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, async () => {
+  return avecSession({ sid, profiles: prof.profiles, roles: prof.roles, fullName: prof.fullName }, async () => {
     try {
       return await next();
     } catch (e) {

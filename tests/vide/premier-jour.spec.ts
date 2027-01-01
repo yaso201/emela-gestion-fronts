@@ -315,6 +315,7 @@ test('un congé se demande et s’accorde : du samedi au lundi, deux jours compt
   await expect(approuver).toHaveCount(1);
   await expect(rh.locator('main')).toContainText(' · 2 j');
   await approuver.click();
+  await tiroir(rh).locator('[data-envoyer]').click();
   await expect(approuver).toHaveCount(0);
   await page.goto(`${ESS}/conges`);
   await expect(page.locator('[data-conge]').first()).toContainText(/Approuvé|Validé|Accordé/i);

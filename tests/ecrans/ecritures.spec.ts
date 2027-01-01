@@ -154,6 +154,58 @@ test('[A0] éteinte, elle se dit à la caisse et à la comptabilité ; deux pers
   await expect(bloc(chef)).toContainText('Rien n’attend entre ces deux dates.');
 });
 
+test('[G28] un compte où elle écrit se change à deux : la direction lit l’ancien et le nouveau, et le bureau le refuse', async ({
+  browser,
+}) => {
+  const comptes = async () => (await chefAuServeur.lire(`${PONT}.read_posting`)).accounts as any[];
+  const banque = (await comptes()).find((c) => c.field === 'account_bank')!;
+  const autre = banque.choices.find((c: { number: string }) => c.number !== banque.number)!;
+  const ligneBanque = (page: Page) => bloc(page).locator('[data-comptes] li').first();
+
+  const chef = await chez(browser, 'chefcompta', REGLAGE);
+  await expect(ligneBanque(chef)).toContainText(`${banque.number}, ${banque.name}`);
+  await chef.getByRole('button', { name: 'Choisir un autre compte pour la banque' }).click();
+  const demander = chef.getByRole('dialog', { name: 'Demander un autre compte' });
+  await demander.getByLabel('Le nouveau compte de banque').selectOption(autre.number);
+  await demander.getByLabel('D’après quoi ?').fill('RF-G24 convention de la seconde banque');
+  await demander.getByRole('button', { name: 'Demander', exact: true }).click();
+  await attendreFait(chef, /Une autre personne l’accorde/);
+  await expect(ligneBanque(chef)).toContainText(banque.number); // une demande ne change rien
+  await expect(bloc(chef).getByRole('button', { name: 'Accorder' })).toHaveCount(0);
+
+  const direction = await chez(browser, 'direction', REGLAGE);
+  await bloc(direction).getByRole('button', { name: 'Accorder' }).click();
+  const accorder = direction.getByRole('dialog', { name: 'Accorder ce compte' });
+  await expect(accorder).toContainText(
+    `un autre compte pour la banque : ${autre.number}, ${autre.name}, au lieu de ${banque.number}, ${banque.name}`,
+  );
+  await accorder.getByRole('button', { name: 'Accorder', exact: true }).click();
+  await attendreFait(direction, /Le compte est changé/);
+  await expect(ligneBanque(direction)).toContainText(`${autre.number}, ${autre.name}`);
+  await expect(bloc(direction).locator('[data-etat]')).toHaveText('Allumée');
+
+  // Une personne seule ne le remet pas au bureau de Frappe, même l'administration.
+  for (const compte of ['direction', 'admin'] as const) {
+    const bureau = await Base.ouvrir(compte);
+    expect(
+      await bureau.tenter('Fiscal Social Settings', 'Fiscal Social Settings', { account_bank: null }),
+      compte,
+    ).toBe(403);
+    await bureau.fermer();
+  }
+  // Et l'ancien revient, à deux.
+  await chefAuServeur.appeler(`${PONT}.request_account`, {
+    field: 'account_bank',
+    number: banque.number,
+    source: 'RF-G24 remise en place',
+  });
+  const { pending } = await chefAuServeur.lire(`${PONT}.read_posting`);
+  const accord = await Base.ouvrir('direction');
+  await accord.appeler(`${PONT}.decide_posting`, { name: pending.name, decision: 'approve', seen: pending.seen });
+  await accord.fermer();
+  expect((await comptes()).find((c) => c.field === 'account_bank')!.number).toBe(banque.number);
+});
+
 test('[A0] chacun son droit : la comptable lit et ne demande pas, la RH et la paie n’y entrent pas', async ({
   browser,
 }) => {
@@ -163,6 +215,7 @@ test('[A0] chacun son droit : la comptable lit et ne demande pas, la RH et la pa
   await expect(comptable.locator('main [data-roles]:not([data-roles~="finance"])').first()).toBeHidden();
   const gestes: Record<string, Record<string, unknown>> = {
     request_posting: { enable: 0, source: 'x' },
+    request_account: { field: 'account_bank', number: '5211', source: 'x' },
     decide_posting: { name: 'x', decision: 'approve', seen: 'x' },
     write_catch_up: { from_date: jour(), to_date: jour(), seen: 'x' },
   };

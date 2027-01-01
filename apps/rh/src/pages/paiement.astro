@@ -11,6 +11,7 @@ import Champ from '../components/paiement/Champ.astro';
 import ChoixTiroir from '../components/paiement/ChoixTiroir.astro';
 import ComptesManquants from '../components/paiement/ComptesManquants.astro';
 import MotifPaiement from '../components/paiement/MotifPaiement.astro';
+import SansEspeces from '../components/paiement/SansEspeces.astro';
 import RetourCaisse from '../components/paiement/RetourCaisse.astro';
 import Tiroir from '../components/paiement/Tiroir.astro';
 import TiroirsOrdre from '../components/paiement/TiroirsOrdre.astro';
@@ -463,6 +464,9 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                     })}
                   </ul>
                 </details>
+                {peutPayer && g.due_count > 0 && mode === 'Cash' && (
+                  <SansEspeces tiroirs={tiroirs} somme={g.due_total} />
+                )}
                 {peutPayer && g.due_count > 0 && mode && mode !== 'Cheque' && (
                   <div class="actions">
                     {mode === 'Mobile Money' && (

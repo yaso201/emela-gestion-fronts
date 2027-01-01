@@ -320,6 +320,8 @@ export type Note = {
   reason: string | null;
   /** Le montant exact à écrire sur la facture normalisée, et d'où vient la retenue : à lire avant de déposer. */
   explains: string[];
+  /** Ce que le reçu de l'AIB devrait porter ; `null` tant que l'expert-comptable n'a pas donné le taux, ou si l'université retient. */
+  receipt_expected: number | null;
 };
 export type SortePiece = 'Facture normalisee' | 'Recu AIB';
 export type StatutPiece = 'Deposee' | 'Acceptee' | 'Refusee' | 'Remplacee' | 'Annulee';
