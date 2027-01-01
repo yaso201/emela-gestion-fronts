@@ -1,5 +1,6 @@
 /* « Autre dépense » demande sa nature ; tout autre objet la cache, et elle ne part pas. */
 import '../paiement/navigateur';
+import { garderLeRefus } from './refus';
 
 const objet = document.querySelector<HTMLSelectElement>('#t-saisir_depense [name="objet"]');
 const nature = document.querySelector<HTMLElement>('#t-saisir_depense [data-autre]');
@@ -27,13 +28,7 @@ if (saisie && vues) {
   });
 }
 // « Jamais parti », et le relevé montre des sorties qui lui ressemblent : la case ne vaut que pour celles que l'on vient de lire.
-const defaire = document.getElementById('t-defaire_paiement');
-defaire?.addEventListener('repondu', (e) => {
-  const rendu = (e as CustomEvent).detail?.data;
-  if (rendu?.type !== 'PerhapsOnStatementError') return;
-  defaire.querySelector<HTMLInputElement>('[name="vues"]')!.value = rendu.error ?? '';
-  defaire.querySelector<HTMLInputElement>('[name="confirme"]')!.checked = false;
-});
+garderLeRefus(document.getElementById('t-defaire_paiement'), 'PerhapsOnStatementError');
 // Une autre somme, un autre numéro, un autre jour : ce n'est plus la même ressemblance, elle se redemande.
 for (const nom of ['montant', 'numero', 'jour'])
   document.querySelector<HTMLElement>(`#t-saisir_depense [name="${nom}"]`)?.setAttribute('data-redemande', '');

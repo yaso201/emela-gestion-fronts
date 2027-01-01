@@ -22,10 +22,10 @@ const PUBLIC = [
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
-// Le métier « Caisse » : trouver un étudiant, encaisser, donner le reçu, compter son tiroir. Rien d'autre.
-const GUICHET = [...SCOLARITE, 'caisse'];
 // La comptabilité : la finance y travaille, la direction y lit tout (DEC-386). Ni la RH ni la paie n'y entrent.
 const COMPTABILITE = ['finance', 'dir'];
+// Le métier « Caisse » : trouver un étudiant, encaisser, donner le reçu, compter son tiroir. Rien d'autre.
+const GUICHET = [...SCOLARITE, 'caisse'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -130,11 +130,14 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
   '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
+  // Nos filières et nos services : la responsable RH les tient, la direction les lit.
+  '/services': ['gest_rh', 'dir', 'admin'],
   // Un classeur entier de personnes et de salaires : l'administrateur seul, comme au serveur.
   '/reprise': ['admin'],
   '/reprise/fiche': ['admin'],
-  // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
-  '/parametres': ['admin', 'gestion_sm', 'dir'],
+  // La direction y accorde les réglages de la fin d'exercice ; la finance y lit, et demande, la comptabilité des versements. Les taux restent à
+  // l'administration : le serveur les refuse aux autres.
+  '/parametres': ['admin', 'gestion_sm', 'dir', 'finance'],
   '/audit-acces': ['admin', 'dir'],
   // La direction y marque « à retirer » ; elle ne retire rien.
   '/comptes': ['admin', 'gestion_sm', 'dir'],
@@ -171,6 +174,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/audit-acces/revue': ['admin', 'dir'],
   '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
   '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
+  '/api/comptes/direction': ['admin'], // une fois, à l'installation
+  '/api/services/geste': ['gest_rh', 'admin'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
   '/api/factures/transmission': ['gest_rh', 'dir', 'admin'],
@@ -185,7 +190,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': GUICHET,
-  '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
+  // La direction rouvre un mois et accorde l'allumage ; l'administration le demande. Le reste, le serveur le leur refuse.
+  '/api/comptabilite/geste': [...COMPTABILITE, 'admin', 'gestion_sm'],
   '/api/comptabilite/piece': COMPTABILITE,
   '/api/comptabilite/releve': ['finance'],
   '/api/comptabilite/classeur': COMPTABILITE,
@@ -245,6 +251,7 @@ const API_FERMEES = [
   '/api/comptes/',
   '/api/audit-acces/',
   '/api/liaisons/',
+  '/api/services/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {

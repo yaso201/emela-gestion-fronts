@@ -76,7 +76,7 @@ const pert = [
 {
   v.instalments.length > 0 && (
     <p class="bloc-note">
-      Ses échéances : {v.instalments.map((e) => `${francs(e.amount)} avant le ${jour(e.due_date)}`).join(' ; ')}.
+      Ses échéances : {v.instalments.map((e) => `${francs(e.amount)} au plus tard le ${jour(e.due_date)}`).join(' ; ')}.
     </p>
   )
 }

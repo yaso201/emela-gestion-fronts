@@ -25,7 +25,7 @@ const TEXTES = [
   'frais', 'montant', 'mode', 'reference', 'versement', 'motif', 'jour', 'arrete', 'piece', 'demande', 'niveau', 'paiement',
   'annee', 'debut', 'fin', 'tarif', 'lu', 'programme', 'droits', 'scolarite', 'acompte', 'matricule', 'caissier', 'cause',
   'remise', 'issue', 'nom', 'prenoms', 'naissance', 'telephone', 'papier', 'cle', 'payeur', 'genre', 'contact', 'courriel',
-  'ifu', 'adresse', 'virement', 'absence', 'hausse', 'hausse_droits', 'dates', 'statut',
+  'ifu', 'adresse', 'virement', 'absence', 'hausse', 'hausse_droits', 'dates', 'statut', 'campus',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 

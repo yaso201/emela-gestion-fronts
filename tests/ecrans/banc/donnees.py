@@ -39,7 +39,10 @@ comptes = json.loads(COMPTES.read_text()) if COMPTES.exists() else {}
 
 
 def creer(doctype, **champs):
-    return frappe.get_doc({"doctype": doctype, **champs}).insert(ignore_permissions=True)
+    doc = frappe.get_doc({"doctype": doctype, **champs})
+    # Le calendrier des congés se choisit à deux (MANDAT-G27) : ici, l'accord est donné.
+    doc.flags.two_people = doctype == "Holiday List" or "holiday_list" in champs
+    return doc.insert(ignore_permissions=True)
 
 
 def adresse(cle):

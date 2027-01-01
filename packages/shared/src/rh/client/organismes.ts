@@ -85,7 +85,8 @@ export type Archives = {
     kind: SorteArchive;
     is_running: boolean;
     can_make: boolean;
-    archives: { name: string; made_on: string; size: number }[];
+    /** `asked_by` : qui l'a demandée. Vide pour celles que le serveur fait seul, ou d'avant que ce soit écrit. */
+    archives: { name: string; made_on: string; size: number; asked_by: string | null }[];
   }[];
 };
 export const getArchives = (): Promise<Archives> => method(`${GARDER}.list_archives`);

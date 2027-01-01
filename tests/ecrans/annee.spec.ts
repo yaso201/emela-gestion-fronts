@@ -321,7 +321,7 @@ test('[S18] la grille d’après : proposée avec sa hausse, corrigée, puis act
   await expect(dates.locator('[data-somme-parts]')).toHaveText('Total : 110 %.');
   await dates.locator('[data-part]').nth(1).fill('40');
   await faire(page, 'corriger_dates');
-  await expect(page.locator('[data-dates]')).toContainText('40 % avant le 15/03/2033');
+  await expect(page.locator('[data-dates]')).toContainText('40 % au plus tard le 15/03/2033');
   await expect(page.locator('[data-activer]')).toContainText('un autre responsable');
   await expect(page.getByRole('button', { name: 'Tout activer' })).toHaveCount(0);
 

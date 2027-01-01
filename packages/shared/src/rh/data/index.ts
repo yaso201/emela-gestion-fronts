@@ -114,6 +114,7 @@ export * from '../client/revisions';
 export * from '../client/suspensions';
 export * from '../client/vacataires';
 export * from '../client/comptes';
+export * from '../client/services';
 export * from '../absences-textes';
 export * from '../paie-textes';
 export * from '../paiement-textes';

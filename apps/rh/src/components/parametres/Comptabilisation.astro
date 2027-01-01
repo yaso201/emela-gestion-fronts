@@ -1,0 +1,260 @@
+---
+import { direPanne, lectureSeule } from '../comptabilite/lire';
+import { dateFr, francs, RefusServeur } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
+import { direArgent, direAttente, ligne, lireEcritures, lireRattrapage } from '@emela/shared/comptabilite';
+import type { Ecritures, Rattrapage } from '@emela/shared/comptabilite';
+
+// La comptabilité des versements : éteinte à la livraison, allumée par deux personnes, puis ce qui attendait se rattrape, lot par lot.
+interface Props {
+  /** Les deux dates du rattrapage, demandées par la personne. */
+  du?: string;
+  au?: string;
+}
+const { du, au } = Astro.props;
+let e: Ecritures | null = null;
+let r: Rattrapage | null = null;
+let refus = '';
+let ferme = false; // ce compte règle la fin d'exercice, pas les versements : il n'en lit rien
+let refusDates = '';
+try {
+  e = await lireEcritures();
+} catch (err) {
+  ferme = err instanceof RefusServeur && err.status === 403;
+  if (!ferme) refus = direPanne(err, 'ecritures');
+}
+if (e?.enabled && (e.waiting.count > 0 || du || au))
+  try {
+    r = await lireRattrapage(du, au);
+  } catch (err) {
+    refusDates = direPanne(err, 'rattrapage');
+  }
+const json = JSON.stringify;
+const attend = e?.pending;
+const geste = attend && json({ demande: attend.name, lu: attend.seen });
+const voulu = attend?.enable ? 'Allumer la comptabilité des versements' : 'Éteindre la comptabilité des versements';
+const quoi =
+  attend &&
+  `${attend.by} demande ${attend.enable ? 'de l’allumer' : 'de l’éteindre'}, le ${dateFr(attend.on)}. D’après : ${attend.source}.`;
+const lot = r?.lot;
+// L'administrateur technique n'entre pas à la scolarité : la page lui est nommée, sans lien.
+const suit = !lectureSeule() || getProfiles().includes('dir');
+const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dateFr(a)} au ${dateFr(b)}`);
+---
+
+<section class="rh-card bloc" id="versements" aria-labelledby="versements-titre" data-ecritures hidden={ferme}>
+  <div class="bloc-tete">
+    <div>
+      <h2 id="versements-titre">La comptabilité des versements</h2>
+      <p>
+        Quand elle est allumée, chaque versement d’un étudiant ou d’un candidat entre en comptabilité le jour même. Elle
+        se change à deux, à la date décidée avec l’expert-comptable.
+      </p>
+    </div>
+    {
+      e && (
+        <span class={`em-badge em-badge--${e.enabled ? 'success' : 'warning'}`} data-etat>
+          {e.enabled ? 'Allumée' : 'Éteinte'}
+        </span>
+      )
+    }
+  </div>
+  {refus && <p class="bloc-note">{refus}</p>}
+  {
+    e && (
+      <>
+        {!e.enabled && (
+          <p class="bloc-note" data-attente>
+            {e.waiting.count > 0
+              ? `${direAttente(e.waiting)}${direArgent(e.waiting)}. L’allumer ne les écrit pas : un bouton les rattrape ensuite, ici.`
+              : 'Rien n’attend pour l’instant.'}
+          </p>
+        )}
+        {e.current && (
+          <p class="bloc-note" data-qui>
+            {`${e.current.enable ? 'Allumée' : 'Éteinte'} à la demande de ${e.current.by}, avec l’accord de ${e.current.approved_by}, le ${dateFr(e.current.approved_on)}. D’après : ${e.current.source}.`}
+          </p>
+        )}
+        {!e.enabled && e.missing.length > 0 && (
+          <div class="em-alert em-alert--warning" data-manque>
+            <div class="em-alert-body">
+              <div class="em-alert-title">Il manque {ligne(e.missing.length, 'compte')}</div>
+              <div class="em-alert-text">
+                Aucun compte n’est choisi pour {e.missing.join(', ')}. L’administrateur le choisit au bureau, aux
+                réglages fiscaux. On allume ensuite.
+              </div>
+            </div>
+          </div>
+        )}
+        {attend ? (
+          <div class="em-alert em-alert--info" data-demande>
+            <div class="em-alert-body">
+              <div class="em-alert-title">Une demande attend</div>
+              <div class="em-alert-text">{quoi}</div>
+              <div class="actions">
+                {attend.mine ? (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="retirer_ecritures"
+                    data-valeurs={geste}
+                    data-sujet={voulu}
+                  >
+                    Retirer ma demande
+                  </button>
+                ) : (
+                  e.can_decide && (
+                    <>
+                      {(!attend.enable || e.missing.length === 0) && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="accorder_ecritures"
+                          data-valeurs={geste}
+                          data-traits={attend.enable ? 'allumer' : 'eteindre'}
+                          data-textes={json({ demande: quoi })}
+                          data-sujet={voulu}
+                        >
+                          Accorder
+                        </button>
+                      )}
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="refuser_ecritures"
+                        data-valeurs={geste}
+                        data-sujet={voulu}
+                      >
+                        Refuser
+                      </button>
+                    </>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          e.can_ask &&
+          (e.enabled || e.missing.length === 0) && (
+            <div class="actions">
+              <button
+                class={`em-btn em-btn--${e.enabled ? 'ghost' : 'primary'} em-btn--sm`}
+                data-ouvre="demander_ecritures"
+                data-valeurs={json({ devenu: e.enabled ? 'eteindre' : 'allumer' })}
+                data-traits={e.enabled ? 'eteindre' : 'allumer'}
+              >
+                {e.enabled ? 'Demander à l’éteindre' : 'Demander à l’allumer'}
+              </button>
+            </div>
+          )
+        )}
+        {e.enabled && (r || refusDates) && (
+          <div data-rattrapage>
+            <h3>Ce qui attend encore son écriture</h3>
+            <form class="recherche" method="GET" action="/parametres#versements">
+              <div class="em-field">
+                <label class="em-field-label" for="rattrape-du">
+                  Du
+                </label>
+                <input class="em-input" type="date" id="rattrape-du" name="du" value={du ?? r?.from_date} />
+              </div>
+              <div class="em-field">
+                <label class="em-field-label" for="rattrape-au">
+                  Au
+                </label>
+                <input class="em-input" type="date" id="rattrape-au" name="au" value={au ?? r?.to_date} />
+              </div>
+              <button class="em-btn em-btn--secondary">Voir ces dates</button>
+            </form>
+            {refusDates && <p class="bloc-note">{refusDates}</p>}
+            {r && !lot && <p class="bloc-note">Rien n’attend entre ces deux dates.</p>}
+            {r && lot && (
+              <>
+                <p class="bloc-note" data-reste>
+                  {`${ligne(r.waiting.count, 'pièce attend', 'pièces attendent')} entre ces deux dates${direArgent(r.waiting)}.`}
+                  {lot.count < r.waiting.count &&
+                    ` Elles s’écrivent par lots : voici les ${lot.count} premières, ${jours(lot.from_date, lot.to_date)}.`}
+                </p>
+                <ul class="lignes" data-lot>
+                  {lot.kinds.map((s) => (
+                    <li>
+                      <span class="qui">
+                        <b>{s.kind}</b>
+                        <small>{ligne(s.count, 'pièce')}</small>
+                      </span>
+                      <span class="combien num">{francs(s.amount)}</span>
+                    </li>
+                  ))}
+                  <li>
+                    <span class="qui">
+                      <b>Total à écrire</b>
+                      <small>{ligne(lot.count, 'pièce')}</small>
+                    </span>
+                    <span class="combien num" data-total>
+                      {francs(lot.amount)}
+                    </span>
+                  </li>
+                </ul>
+                {lot.moved > 0 && (
+                  <p class="bloc-note" data-deplacees>
+                    {lot.moved > 1
+                      ? `${lot.moved} sont d’un mois déjà fermé : elles s’écriront à la date d’aujourd’hui, et diront le jour où l’argent est venu.`
+                      : 'Une est d’un mois déjà fermé : elle s’écrira à la date d’aujourd’hui, et dira le jour où l’argent est venu.'}
+                  </p>
+                )}
+                {lot.stop && (
+                  <div class="em-alert em-alert--warning" data-arret>
+                    <div class="em-alert-body">
+                      <div class="em-alert-title">
+                        {ligne(lot.stop.others + 1, 'pièce arrêterait', 'pièces arrêteraient')} ce lot
+                      </div>
+                      <div class="em-alert-text">
+                        {lot.stop.kind}, {lot.stop.name}, du {dateFr(lot.stop.day)}, {francs(lot.stop.amount)} :{' '}
+                        {lot.stop.cause} {lot.stop.others > 0 && `Et ${ligne(lot.stop.others, 'autre')}. `}
+                        Essayez quand même : ce qui arrête sera mis à part, à la page{' '}
+                        {suit ? <a href="/scolarite/a-traiter">À traiter</a> : '« À traiter »'}, et le reste passera au
+                        second essai.
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {r.can_write ? (
+                  <div class="actions">
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="rattraper"
+                      data-valeurs={json({ du: r.from_date, au: r.to_date, lu: lot.seen })}
+                      data-textes={json({
+                        lot: `${ligne(lot.count, 'pièce')}, ${jours(lot.from_date, lot.to_date)}. Total à écrire : ${francs(lot.amount)}.`,
+                      })}
+                    >
+                      Écrire {lot.count > 1 ? `ces ${lot.count} pièces` : 'cette pièce'}
+                    </button>
+                  </div>
+                ) : (
+                  <p class="bloc-note">Le chef comptable les écrit.</p>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </>
+    )
+  }
+</section>
+
+<style>
+  .em-alert {
+    margin-top: var(--space-4);
+  }
+  h3 {
+    font-size: var(--text-sm);
+    margin: var(--space-6) 0 var(--space-3);
+  }
+  .recherche {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-4);
+  }
+  .bloc-tete p {
+    max-width: 68ch;
+  }
+</style>

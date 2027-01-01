@@ -1,0 +1,160 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
+import Layout from '../layouts/RhLayout.astro';
+import StatusBadge from '../components/StatusBadge.astro';
+import Vide from '../components/Vide.astro';
+import Champ from '../components/paiement/Champ.astro';
+import Tiroir from '../components/paiement/Tiroir.astro';
+import { direUsage, lireServices, RefusServeur } from '@emela/shared/rh-data';
+import type { Services } from '@emela/shared/rh-data';
+
+export const prerender = false;
+
+const ROUTE = '/api/services/geste';
+let vu: Services | null = null;
+let refus = '';
+try {
+  vu = await lireServices();
+} catch (e) {
+  const code = e instanceof RefusServeur ? e.status : 0;
+  console.error('[services]', code || 'sans réponse');
+  refus =
+    code === 403
+      ? 'Votre compte ne lit pas cette page.'
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const json = JSON.stringify;
+const ouverts = vu?.services.filter((s) => s.is_open) ?? [];
+const fermes = vu?.services.filter((s) => !s.is_open) ?? [];
+---
+
+<Layout title="Filières et services" page="services">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Filières et services</h1>
+        <p class="sub">Ceux que l’on choisit pour une embauche, un vacataire ou ses heures.</p>
+      </div>
+      {
+        vu?.can_edit && (
+          <button class="em-btn em-btn--primary" data-ouvre="ajouter_service">
+            Ajouter
+          </button>
+        )
+      }
+    </div>
+    {
+      refus && (
+        <div class="em-alert em-alert--error" role="alert">
+          <div class="em-alert-body">
+            <span class="em-alert-text">{refus}</span>
+          </div>
+        </div>
+      )
+    }
+    {
+      vu && (
+        <section class="rh-card bloc" aria-labelledby="t-ouverts">
+          <div class="bloc-tete">
+            <h2 id="t-ouverts">Ouverts</h2>
+          </div>
+          {ouverts.length === 0 ? (
+            <Vide title="Aucun service" icon="i-building">
+              {vu.can_edit
+                ? 'Ajoutez la première filière, ou le premier service.'
+                : 'La responsable RH les ajoute ici.'}
+            </Vide>
+          ) : (
+            <ul class="lignes">
+              {ouverts.map((s) => (
+                <li data-service={s.label}>
+                  <span class="qui">
+                    <b>{s.label}</b>
+                    <small>{direUsage(s)}</small>
+                  </span>
+                  {vu!.can_edit && !(s.people || s.teachers || s.certifiers) && (
+                    <span class="etat">
+                      <button
+                        class="em-btn em-btn--ghost em-btn--sm"
+                        data-ouvre="fermer_service"
+                        data-valeurs={json({ service: s.name })}
+                        data-sujet={s.label}
+                        aria-label={`Fermer : ${s.label}`}
+                      >
+                        Fermer
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!vu.can_edit && <p class="bloc-note">La responsable RH en ajoute et en ferme.</p>}
+        </section>
+      )
+    }
+    {
+      fermes.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-fermes">
+          <div class="bloc-tete">
+            <h2 id="t-fermes">Fermés</h2>
+          </div>
+          <ul class="lignes">
+            {fermes.map((s) => (
+              <li data-service={s.label}>
+                <span class="qui">
+                  <b>{s.label}</b>
+                  <small>{direUsage(s)}</small>
+                </span>
+                <span class="etat">
+                  <StatusBadge variant="neutral" sm>
+                    Fermé
+                  </StatusBadge>
+                  {vu!.can_edit && (
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="rouvrir_service"
+                      data-valeurs={json({ service: s.name })}
+                      data-sujet={s.label}
+                      aria-label={`Rouvrir : ${s.label}`}
+                    >
+                      Rouvrir
+                    </button>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    vu?.can_edit && (
+      <>
+        <Tiroir geste="ajouter_service" titre="Ajouter une filière ou un service" bouton="Ajouter" route={ROUTE}>
+          <Champ
+            nom="nom"
+            libelle="Son nom"
+            aide="En entier, comme sur un contrat : Filière informatique, Scolarité."
+          />
+        </Tiroir>
+        <Tiroir geste="fermer_service" titre="Fermer ce service" bouton="Fermer ce service" route={ROUTE} defait>
+          <p class="tiroir-texte">
+            Il ne se propose plus. Ce qui le nomme déjà, contrats et heures passées, ne change pas.
+          </p>
+        </Tiroir>
+        <Tiroir geste="rouvrir_service" titre="Rouvrir ce service" bouton="Rouvrir" route={ROUTE}>
+          <p class="tiroir-texte">Il se propose de nouveau, pour une embauche comme pour un vacataire.</p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../components/paiement/navigateur';
+</script>

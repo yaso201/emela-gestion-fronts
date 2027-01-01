@@ -1,0 +1,44 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+import { ROUTE } from '../comptabilite/lire';
+
+// Les gestes de la comptabilité des versements, à poser hors de <main>.
+---
+
+<Tiroir geste="demander_ecritures" titre="Demander le changement" bouton="Demander" route={ROUTE}>
+  <p class="tiroir-texte" data-si="allumer">
+    Rien ne change tant qu’une autre personne n’a pas accordé. Ensuite, chaque versement entre en comptabilité le jour
+    même. Ceux d’avant se rattrapent à part.
+  </p>
+  <p class="tiroir-texte" data-si="eteindre">
+    Rien ne change tant qu’une autre personne n’a pas accordé. Éteinte, plus aucun versement n’entre en comptabilité, et
+    un versement déjà écrit ne peut plus s’annuler.
+  </p>
+  <Champ
+    nom="motif"
+    libelle="D’après quoi ?"
+    sorte="long"
+    aide="L’avis de l’expert-comptable, une décision : nommez la pièce, en 140 lettres au plus."
+  />
+</Tiroir>
+<Tiroir geste="accorder_ecritures" titre="Accorder ce changement" bouton="Accorder" route={ROUTE}>
+  <p class="tiroir-texte" data-dit="demande"></p>
+  <p class="tiroir-texte" data-si="allumer">
+    Dès maintenant, chaque versement entre en comptabilité. Ceux d’avant attendent qu’on les rattrape.
+  </p>
+  <p class="tiroir-texte" data-si="eteindre">Dès maintenant, plus aucun versement n’entre en comptabilité.</p>
+</Tiroir>
+<Tiroir geste="refuser_ecritures" titre="Refuser cette demande" bouton="Refuser" route={ROUTE} defait>
+  <p class="tiroir-texte">Rien ne change. Une autre demande pourra être faite.</p>
+</Tiroir>
+<Tiroir geste="retirer_ecritures" titre="Retirer ma demande" bouton="Retirer" route={ROUTE} defait>
+  <p class="tiroir-texte">Rien ne change.</p>
+</Tiroir>
+<Tiroir geste="rattraper" titre="Écrire ces pièces en comptabilité" bouton="Écrire" route={ROUTE}>
+  <p class="tiroir-texte" data-dit="lot"></p>
+  <p class="tiroir-texte">
+    Le lot s’écrit en entier, ou pas du tout. Une écriture passée ne s’efface pas : elle se reprend en annulant la pièce
+    elle-même. Cela peut prendre une demi-minute.
+  </p>
+</Tiroir>

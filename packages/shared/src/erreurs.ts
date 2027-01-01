@@ -118,6 +118,7 @@ const REFUS_LONGS = new Set([
   'ArrearsRefusedError',
   'ChequeRefusedError',
   'PerhapsOnStatementError',
+  'AlreadyOursError',
 ]);
 
 /** Message brut du serveur → phrase montrable, ou '' s'il n'y en a pas. */

@@ -693,6 +693,8 @@ export type OnboardingContext = {
   can_create: boolean;
   current_user: string;
   genders: string[];
+  /** Les services ouverts. */
+  departments: string[];
   companies: string[];
   default_company: string | null;
 };

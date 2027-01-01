@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { adresse, attendreRefus, Base, ESS, motDePasse, ouvrir, RH, sessionVivante } from './outils';
+import { adresse, aller, attendreRefus, Base, ESS, motDePasse, ouvrir, RH, sessionVivante } from './outils';
 import { ouvrirBoite } from './boite';
 
 /** Le lien du dernier courriel reçu par ce compte. */
@@ -103,7 +103,7 @@ test('[T10] mot de passe perdu : un inconnu n’apprend rien, le lien sert une f
     expect(sorties.some((s) => s.includes(cle) || s.includes(nouveau))).toBe(false);
 
     await page.getByRole('link', { name: 'Revenir à la connexion' }).click();
-    await page.goto(`${RH}/connexion`);
+    await aller(page, `${RH}/connexion`);
     await page.locator('#usr').fill(qui);
     await page.locator('#pwd').fill(nouveau);
     await page.getByRole('button', { name: 'Se connecter' }).click();

@@ -238,7 +238,7 @@ const papier = (quoi: string, de: string) => ({
               {!compte.campus.is_current && ' Le dernier envoi n’est pas passé.'}
             </>
           )}
-          {!compte.campus.is_current && (
+          {!compte.campus.is_current && !seul && (
             <>
               {' '}
               <a href="/liaisons">Voir les liaisons</a>
@@ -280,7 +280,13 @@ const papier = (quoi: string, de: string) => ({
             </div>
           </div>
           <p class="bloc-note">
-            Il reste <b class="num">{francs(recu.f.outstanding_amount)}</b> à payer sur ce compte.
+            {recu.f.outstanding_amount > 0 ? (
+              <>
+                Il reste <b class="num">{francs(recu.f.outstanding_amount)}</b> à payer sur ce compte.
+              </>
+            ) : (
+              'Ce compte est entièrement payé.'
+            )}
             {recu.v.overpaid_amount > 0 &&
               ` Il a versé ${francs(recu.v.overpaid_amount)} de plus que son dû : dites-lui que cette somme est gardée à son compte, en avoir.`}
           </p>

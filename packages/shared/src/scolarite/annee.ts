@@ -11,6 +11,7 @@ const API = 'university_finance.api';
 const TIERS = `${API}.fee_payer`;
 const CHANGER = `${API}.fee_change`;
 const GRILLE = `${API}.fee_tariff`;
+const REFERENTIEL = `${API}.referential_sync`;
 const plein = (p: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(Object.entries(p).filter((e): e is [string, string] => Boolean(e[1])));
 
@@ -269,6 +270,32 @@ export type GrilleSuivante = {
 export const lireGrilleSuivante = (academic_year: string): Promise<GrilleSuivante> =>
   method(`${GRILLE}.read_next_year`, { academic_year });
 
+// ------------------------------------------------- les programmes posés ici, tant que le campus ne parle pas
+
+export type ProgrammePose = {
+  program: string;
+  program_name: string;
+  can_remove: boolean;
+  /** Un étudiant y est facturé : deux personnes disent qu'il est le même que celui du campus. */
+  needs_two: boolean;
+  /** Ce qu'une première personne a dit, et qui. */
+  same_as: string | null;
+  asked_by_name: string | null;
+  is_mine: boolean;
+};
+export type ProgrammesIci = {
+  /** Le campus est branché : il envoie la liste, et rien ne s'y ajoute d'ici. */
+  plugged: boolean;
+  can_add: boolean;
+  can_match: boolean;
+  here: ProgrammePose[];
+  /** Posés ici, et que le campus n'a pas dans sa liste. */
+  strangers: string[];
+  /** Ceux du campus, pour dire « c'est le même que… ». */
+  known: { program: string; program_name: string }[];
+};
+export const lireProgrammesIci = (): Promise<ProgrammesIci> => method(`${REFERENTIEL}.programs_here`);
+
 // ------------------------------------------------------------------ les gestes
 
 type Reponse = Record<string, any>;
@@ -411,6 +438,26 @@ export const GESTES_ANNEE: Record<string, Geste> = {
         tuition_increase: c.hausse ?? 0,
         registration_increase: c.hausse_droits ?? 0,
       }),
+  },
+  ajouter_programme: {
+    exige: ['programme', 'nom'],
+    faire: (c) => writeMethod(`${REFERENTIEL}.add_program`, { program: c.programme, program_name: c.nom }),
+  },
+  retirer_programme: {
+    exige: ['programme'],
+    faire: (c) => writeMethod(`${REFERENTIEL}.remove_program`, { program: c.programme }),
+  },
+  rapprocher_programme: {
+    exige: ['programme', 'campus'],
+    faire: (c) => writeMethod(`${REFERENTIEL}.match_program`, { program: c.programme, campus_program: c.campus }),
+  },
+  retirer_rapprochement: {
+    exige: ['programme'],
+    faire: (c) => writeMethod(`${REFERENTIEL}.drop_match`, { program: c.programme }),
+  },
+  poser_dates: {
+    exige: ['annee', 'dates'],
+    faire: (c) => writeMethod(`${GRILLE}.propose_schedule`, { academic_year: c.annee, value: c.dates }),
   },
   corriger_dates: {
     exige: ['demande', 'dates'],
