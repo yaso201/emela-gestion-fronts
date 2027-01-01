@@ -1,6 +1,7 @@
 ---
-import { direPanne } from '../comptabilite/lire';
-import { dateFr, francs } from '@emela/shared/rh-data';
+import { direPanne, lectureSeule } from '../comptabilite/lire';
+import { dateFr, francs, RefusServeur } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 import { direAttente, ligne, lireEcritures, lireRattrapage } from '@emela/shared/comptabilite';
 import type { Ecritures, Rattrapage } from '@emela/shared/comptabilite';
 
@@ -14,11 +15,13 @@ const { du, au } = Astro.props;
 let e: Ecritures | null = null;
 let r: Rattrapage | null = null;
 let refus = '';
+let ferme = false; // ce compte règle la fin d'exercice, pas les versements : il n'en lit rien
 let refusDates = '';
 try {
   e = await lireEcritures();
 } catch (err) {
-  refus = direPanne(err, 'ecritures');
+  ferme = err instanceof RefusServeur && err.status === 403;
+  if (!ferme) refus = direPanne(err, 'ecritures');
 }
 if (e?.enabled && (e.waiting.count > 0 || du || au))
   try {
@@ -34,10 +37,12 @@ const quoi =
   attend &&
   `${attend.by} demande ${attend.enable ? 'de l’allumer' : 'de l’éteindre'}, le ${dateFr(attend.on)}. D’après : ${attend.source}.`;
 const lot = r?.lot;
+// L'administrateur technique n'entre pas à la scolarité : la page lui est nommée, sans lien.
+const suit = !lectureSeule() || getProfiles().includes('dir');
 const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dateFr(a)} au ${dateFr(b)}`);
 ---
 
-<section class="rh-card bloc" id="versements" aria-labelledby="versements-titre" data-ecritures>
+<section class="rh-card bloc" id="versements" aria-labelledby="versements-titre" data-ecritures hidden={ferme}>
   <div class="bloc-tete">
     <div>
       <h2 id="versements-titre">La comptabilité des versements</h2>
@@ -99,16 +104,18 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
                 ) : (
                   e.can_decide && (
                     <>
-                      <button
-                        class="em-btn em-btn--primary em-btn--sm"
-                        data-ouvre="accorder_ecritures"
-                        data-valeurs={geste}
-                        data-traits={attend.enable ? 'allumer' : 'eteindre'}
-                        data-textes={json({ demande: quoi })}
-                        data-sujet={voulu}
-                      >
-                        Accorder
-                      </button>
+                      {(!attend.enable || e.missing.length === 0) && (
+                        <button
+                          class="em-btn em-btn--primary em-btn--sm"
+                          data-ouvre="accorder_ecritures"
+                          data-valeurs={geste}
+                          data-traits={attend.enable ? 'allumer' : 'eteindre'}
+                          data-textes={json({ demande: quoi })}
+                          data-sujet={voulu}
+                        >
+                          Accorder
+                        </button>
+                      )}
                       <button
                         class="em-btn em-btn--ghost em-btn--sm"
                         data-ouvre="refuser_ecritures"
@@ -196,11 +203,15 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
                 {lot.stop && (
                   <div class="em-alert em-alert--warning" data-arret>
                     <div class="em-alert-body">
-                      <div class="em-alert-title">Une pièce arrêterait ce lot</div>
+                      <div class="em-alert-title">
+                        {ligne(lot.stop.others + 1, 'pièce arrêterait', 'pièces arrêteraient')} ce lot
+                      </div>
                       <div class="em-alert-text">
                         {lot.stop.kind}, {lot.stop.name}, du {dateFr(lot.stop.day)}, {francs(lot.stop.amount)} :{' '}
-                        {lot.stop.cause} Essayez quand même : elle sera mise à part, à la page{' '}
-                        <a href="/scolarite/a-traiter">À traiter</a>, et le lot passera sans elle au second essai.
+                        {lot.stop.cause} {lot.stop.others > 0 && `Et ${ligne(lot.stop.others, 'autre')}. `}
+                        Essayez quand même : ce qui arrête sera mis à part, à la page{' '}
+                        {suit ? <a href="/scolarite/a-traiter">À traiter</a> : '« À traiter »'}, et le reste passera au
+                        second essai.
                       </div>
                     </div>
                   </div>

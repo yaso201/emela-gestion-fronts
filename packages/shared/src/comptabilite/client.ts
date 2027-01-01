@@ -230,7 +230,7 @@ export type Rattrapage = {
   from_date: string | null;
   to_date: string;
   waiting: { count: number; amount: number; since: string | null };
-  /** Le prochain lot. `moved` : les écritures qui prendront la date du jour, leur mois étant fermé ; `stop` : la pièce qui l'arrêterait. */
+  /** Le prochain lot. `moved` : les écritures qui prendront la date du jour, leur mois étant fermé ; `stop` : la première pièce qui l'arrêterait, et combien d'autres avec elle. */
   lot: {
     count: number;
     from_date: string;
@@ -238,7 +238,7 @@ export type Rattrapage = {
     amount: number;
     kinds: { kind: string; count: number; amount: number }[];
     moved: number;
-    stop: { kind: string; name: string; day: string; amount: number; cause: string } | null;
+    stop: { kind: string; name: string; day: string; amount: number; cause: string; others: number } | null;
     seen: string;
   } | null;
   can_write: boolean;
