@@ -2,6 +2,7 @@
 import ChoixPersonne from '../paie/ChoixPersonne.astro';
 import Vide from '../Vide.astro';
 import {
+  direCategorie,
   direChangements,
   direCout,
   direDepuis,
@@ -74,7 +75,7 @@ const demande = JSON.stringify(termes);
               <optgroup label={titre}>
                 {valeurs.map((x) => (
                   <option value={`${cle}:${x}`} selected={v('groupe') === `${cle}:${x}`}>
-                    {x}
+                    {cle === 'Categorie' ? direCategorie(x) : x}
                   </option>
                 ))}
               </optgroup>
@@ -145,7 +146,7 @@ const demande = JSON.stringify(termes);
       {
         choix.categories.map((x) => (
           <option value={x} selected={v('categorie') === x}>
-            {x}
+            {direCategorie(x)}
           </option>
         ))
       }

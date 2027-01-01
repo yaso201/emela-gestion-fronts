@@ -4,6 +4,7 @@
 import type { RefusServeur } from '../erreurs';
 import type { LigneRevision, Revision, StatutRevision, Termes } from './client/revisions';
 import type { RefusDit } from './paie-textes';
+import { direCategorie } from './embauche-textes';
 import { francs } from './paiement-textes';
 import { direMois } from './retenues-textes';
 
@@ -17,7 +18,7 @@ export const direHausse = (t: Termes): string =>
   [
     t.raise_kind === 'Pourcentage' && `+ ${Number(t.raise_value).toLocaleString('fr-FR')} %`,
     t.raise_kind === 'Montant' && `+ ${francs(Number(t.raise_value))} par mois`,
-    t.new_salary_category && `catégorie ${t.new_salary_category}`,
+    t.new_salary_category && `catégorie ${direCategorie(t.new_salary_category)}`,
     t.new_designation && `poste ${t.new_designation}`,
   ]
     .filter(Boolean)
@@ -28,7 +29,8 @@ export const direDepuis = (t: Pick<Termes, 'effective_date'>): string =>
 export const direChangements = (l: LigneRevision): string =>
   [
     l.new_salary && `${francs(l.old_salary ?? 0)} → ${francs(l.new_salary)}`,
-    l.new_category && `${l.old_category || 'sans catégorie'} → ${l.new_category}`,
+    l.new_category &&
+      `${l.old_category ? direCategorie(l.old_category) : 'sans catégorie'} → ${direCategorie(l.new_category)}`,
     l.new_designation && `${l.old_designation || 'sans poste'} → ${l.new_designation}`,
   ]
     .filter(Boolean)

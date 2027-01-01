@@ -1,28 +1,40 @@
 ---
 import '../components/paie/blocs.css';
 import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
+import Calendrier from '../components/parametres/Calendrier.astro';
+import Conges from '../components/parametres/Conges.astro';
+import Employeur from '../components/parametres/Employeur.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
+import Paiements from '../components/parametres/Paiements.astro';
 import Gestes from '../components/parametres/Gestes.astro';
+import Comptabilisation from '../components/parametres/Comptabilisation.astro';
+import GestesComptabilisation from '../components/parametres/GestesComptabilisation.astro';
 import {
   direAVenir,
   direQuiEtQuand,
-  getHolidays,
+  getEmployeur,
+  getCalendrier,
   getPayrollParameters,
   getReglages,
   fcfa,
 } from '@emela/shared/rh-data';
-import type { PublicHoliday } from '@emela/shared/rh-data';
 
-// La direction n'y lit que la fin d'exercice : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
-const [params, reglages] = await Promise.all([
+const jourDe = (nom: string) => {
+  const lu = Astro.url.searchParams.get(nom) ?? '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(lu) ? lu : undefined;
+};
+// La direction n'y lit que ce qui se change à deux, la finance que la comptabilité des versements : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
+const [params, reglages, employeur] = await Promise.all([
   getPayrollParameters().catch((e) => {
     if ((e as { status?: number }).status === 403) return [];
     throw e;
   }),
   getReglages().catch(() => 'panne' as const),
+  // Rien pour qui ne la lit pas : le serveur décide.
+  getEmployeur().catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const))),
 ]);
 const valeur = (cle: string) => params.find((p) => p.key === cle)?.value ?? null;
 /** Paramètre structuré (JSON) du back, ou null s'il est absent ou illisible. */
@@ -68,16 +80,8 @@ const n = (v: number) => v.toLocaleString('fr-FR');
 const bareme: { min: number; max: number | null; rate: number }[] = structure('PAYROLL.ITS.BAREME') ?? [];
 const tranche = (t: (typeof bareme)[number]) => (t.max ? `${n(t.min)} — ${n(t.max)}` : `à partir de ${n(t.min)}`);
 
-const annee = String(new Date().getFullYear());
-let feries: PublicHoliday[] = [];
-let erreurFeries = false;
-try {
-  feries = await getHolidays(annee);
-} catch {
-  erreurFeries = true;
-}
-const jour = (iso: string) =>
-  new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const annee = new Date().getFullYear();
+const calendriers = await Promise.all([annee, annee + 1].map((an) => getCalendrier(an).catch(() => 'panne' as const)));
 ---
 
 <Layout title="Paramètres de paie — emela RH" page="parametres">
@@ -123,6 +127,8 @@ const jour = (iso: string) =>
     }
     .fin-exercice {
       margin-top: var(--space-7);
+      display: grid;
+      gap: var(--space-6);
     }
   </style>
 
@@ -130,10 +136,12 @@ const jour = (iso: string) =>
     <div class="rh-pagehead">
       <div>
         <h1>Paramètres</h1>
-        <p class="sub" data-roles="admin">Taux, barèmes et référentiels en vigueur, lus sur le serveur.</p>
+        <p class="sub" data-roles="admin">Taux, barèmes, comptes et jours fériés en vigueur, lus sur le serveur.</p>
         <p class="sub" data-roles="gestion_sm dir">
-          Les réglages de la fin de l’exercice. Les taux de la paie restent à l’administration.
+          L’employeur, les comptes qui paient, les jours fériés, les congés, la comptabilité et la fin de l’exercice.
+          Les taux de la paie restent à l’administration.
         </p>
+        <p class="sub" data-roles="finance">Ce que la comptabilité règle, à deux personnes.</p>
       </div>
     </div>
 
@@ -141,7 +149,6 @@ const jour = (iso: string) =>
     <div data-roles="admin">
       <div class="em-tabs" id="ptabs" style="margin-bottom:var(--space-7)">
         <button class="em-tab is-active" data-tab="paie">Paramètres de paie</button>
-        <button class="em-tab" data-tab="ref">Référentiels</button>
         <button class="em-tab" data-tab="mig">Migration / reprise</button>
       </div>
 
@@ -262,42 +269,6 @@ const jour = (iso: string) =>
         </div>
       </div>
 
-      <!-- REFERENTIELS -->
-      <div class="tabpane" data-pane="ref">
-        <div class="rh-card" style="max-width:760px">
-          <div class="rh-card-head">
-            <span class="rh-card-title"
-              ><svg class="ico-sm" style="color:var(--text-tertiary)"><use href="#i-cal"></use></svg>Jours fériés {
-                annee
-              }</span
-            >
-          </div>
-          <div>
-            {
-              feries.map((f) => (
-                <div class="param-row">
-                  <div class="lbl">
-                    <div class="t">{f.holiday_name}</div>
-                  </div>
-                  <span class="val" style="font-family:var(--font-sans)">
-                    {jour(f.holiday_date)}
-                  </span>
-                </div>
-              ))
-            }
-            {
-              feries.length === 0 && (
-                <Vide title={erreurFeries ? 'Jours fériés indisponibles' : `Aucun jour férié en ${annee}`} icon="i-cal">
-                  {erreurFeries
-                    ? "Le serveur n'a pas rendu la liste. Rechargez la page dans un instant."
-                    : 'Le calendrier se règle dans le bureau Frappe.'}
-                </Vide>
-              )
-            }
-          </div>
-        </div>
-      </div>
-
       <!-- MIGRATION -->
       <div class="tabpane" data-pane="mig">
         <div class="rh-card" style="max-width:760px">
@@ -318,21 +289,25 @@ const jour = (iso: string) =>
                 >
               </div>
             </div>
-            <div style="display:flex;gap:var(--space-5);flex-wrap:wrap">
-              <Bientot icon="i-play">Lancer un essai à blanc</Bientot>
-              <Bientot icon="i-refresh">Lancer la migration</Bientot>
-            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- La fin d'exercice : l'administration demande, la direction accorde. -->
+    <!-- Ce qui se change à deux : l'administration demande, la direction accorde. -->
     <div data-roles="admin gestion_sm dir" class="fin-exercice">
+      {employeur && <Employeur lu={employeur} />}
+      <Paiements lu={reglages} />
+      {calendriers.map((lu, rang) => <Calendrier lu={lu} annee={annee + rang} />)}
+      <Conges lu={reglages} />
       <FinExercice lu={reglages} />
     </div>
+    <div data-roles="admin gestion_sm dir finance" class="fin-exercice">
+      <Comptabilisation du={jourDe('du')} au={jourDe('au')} />
+    </div>
   </main>
-  <Gestes />
+  <Gestes lu={reglages} employeur={employeur === 'panne' ? null : employeur} />
+  <GestesComptabilisation />
   <script>
     import '../components/paiement/navigateur';
   </script>

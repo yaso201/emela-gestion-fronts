@@ -37,8 +37,8 @@
 | Élément                  | Valeur constatée                                                                                                                                                                                                              |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Apps / paquets           | `pnpm-workspace.yaml` : `@emela/self-service`, `@emela/rh`, `@emela/design-system`, `@emela/shared`                                                                                                                           |
-| Suites de tests          | aucune suite de tests · CI (`.github/workflows/ci.yml`) : `pnpm -r check`, `pnpm -r build`, `pnpm format:check` (constatée, non exécutée)                                                                                     |
-| Baseline de référence    | à re-mesurer (MEP-11) — aucune baseline valide au 10/11/2026                                                                                                                                                                  |
+| Suites de tests          | CI (`.github/workflows/ci.yml`) : types, construction, mise en forme, `pnpm test:statique` · parcours d'écran : `pnpm test:ecrans`, sur un banc, jamais en CI                                                                 |
+| Baseline de référence    | 01/01/2027, troisième train (G19 à G27) : @MESURE@                                                                                                                                                                            |
 | Dépendances inter-dépôts | appelle `emela-gestion-back` (`benin_hr.api.*` dont `cockpit`, `self_requests`, `courriers_rh`, `declarations`, `ess_facture` ; PDF ; `/api/resource/<Doctype>`) par `PUBLIC_FRAPPE_URL`                                      |
 | Pièges connus            | DEC-083 (paie en 4 étapes ; statuts sans accents) · DEC-014 (HRMS / benin_hr source de vérité ; le front ne calcule rien) · DEC-280 (vacataire : facture ESS, pas de bulletin) · DEC-082 (le salarié ne voit que son dossier) |
 
@@ -53,6 +53,17 @@
 - jetons de design : le système du dépôt, sans en mélanger un autre — `--ink-*` / `--sand-*` de `@emela/design-system` (alias `--ln-*`)
 - aucune **nouvelle** ressource externe (3G Bénin) ; écarts existants : Google Fonts (`packages/design-system/src/base.css`)
 - un acte = un bouton branché **prouvé par clic** depuis la version servie, jamais par lecture du code
+
+**Parcours d'écran (`tests/ecrans`)** : préparer le banc, corpus `gestion/BANC-GESTION.md` §6
+
+- G26, lot c (`f2147b5`) · l'heure est celle de **Porto-Novo**, au serveur d'écrans (`TZ`, posé par `servir.sh`) comme au navigateur : sans elle, de minuit à une heure, les pages vivent la veille
+- A-298 · **un seul passage à la fois** sur un banc : deux passages partagent les comptes et la base, et chacun défait l'autre
+- V-LEARN-G19-05 (rapport G19), A-352 · un parcours se rejoue **deux fois de suite sans relancer les données** : c'est là que se voient les états laissés
+- G26, `b390fe0` · une session s'ouvre par `ouvrir()` (`outils.ts`), qui referme celles du fichier d'avant : trois cents onglets prenaient 12 Go, et la machine en tuait un
+- G27, A-355 · un parcours ne partage pas un **tiroir de caisse** : qui encaisse des espèces pour la caissière fausse `[S05 S06]` ; prendre un autre compte, ou un chèque
+- V-LEARN-G24-07 (rapport G24) · un parcours qui date son geste du jour ne prouve rien d'une règle qui dépend du jour du mois : il choisit sa date
+- G26, A-352 · `[P10]` (`gardes.spec.ts`) prend deux minutes seul, cinq au plus : sur une machine chargée, rejouer seul avant de dire rouge ; pas d'ouvrier ni de parcours pendant une suite du serveur
+- V-LEARN-G22-01 (rapport G22) · un effet se lit d'où la personne le voit, pas par la fonction qui l'a produit
 
 ## 5. Le rapport
 

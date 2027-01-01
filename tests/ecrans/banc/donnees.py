@@ -39,7 +39,10 @@ comptes = json.loads(COMPTES.read_text()) if COMPTES.exists() else {}
 
 
 def creer(doctype, **champs):
-    return frappe.get_doc({"doctype": doctype, **champs}).insert(ignore_permissions=True)
+    doc = frappe.get_doc({"doctype": doctype, **champs})
+    # Le calendrier des congés se choisit à deux (MANDAT-G27) : ici, l'accord est donné.
+    doc.flags.two_people = doctype == "Holiday List" or "holiday_list" in champs
+    return doc.insert(ignore_permissions=True)
 
 
 def adresse(cle):
@@ -363,7 +366,7 @@ for nom in frappe.get_all("Prime Assignment", {"target_employee": ["in", list(pa
     frappe.delete_doc("Prime Assignment", nom, force=1, ignore_permissions=True)
 
 for mois in ("09", "11"):
-    if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois}):
+    if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois, "status": ["!=", "Annulee"]}):
         continue
     campagne = creer("Payroll Run", period_month=mois, period_year="2026", company=SOCIETE, status="Preparation")
     bulletin = creer("Payroll Slip", payroll_run=campagne.name, employee=employe, gross_salary=250000)
@@ -418,6 +421,18 @@ for rang, (nom, coordonnees) in enumerate(A_PAYER):
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# --- Le premier jour (premier-jour.spec.ts) : une personne payée par Celtiis, en novembre 2026 seulement ---
+NOVEMBRE = ("2026-11-01", "2026-11-30")
+celtiis = frappe.db.get_value("Employee", {"first_name": "Rf-g", "last_name": "Celtiis"}) or creer(
+    "Employee", custom_person_id="PERS-90095", first_name="Rf-g", last_name="Celtiis", gender="Female", date_of_birth="1990-01-01",
+    date_of_joining=NOVEMBRE[0], relieving_date=NOVEMBRE[1], company=SOCIETE, status="Active", holiday_list=FERIES, create_user_permission=0,
+).name
+frappe.db.set_value("Employee", celtiis, {"salary_mode": "Mobile Money", "custom_mobile_money_operator": "Celtiis", "custom_mobile_money_number": "0140000095"})
+if not frappe.db.exists("Localized Contract", {"employee": celtiis}):
+    contrat = creer("Localized Contract", employee=celtiis, contract_type="CDI", start_date=NOVEMBRE[0], base_salary=100000,
+                    payroll_profile="Administratif", status="Brouillon")
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
 # --- Les vacataires (vacataires.spec.ts). Leurs dossiers, heures, notes et paiements d'avant s'en vont : un parcours
 #     engage de vraies personnes, et une heure payée ne se saisit pas deux fois. ---
 from benin_hr.hr_localization.doctype.vacation_course_type.vacation_course_type import deliver_course_types  # noqa: E402
@@ -660,6 +675,7 @@ for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
     inscrire(rang, "Nadia")
     frappe.db.set_value("UF Person", {"person_id": f"PERS-930{rang}"}, {"last_name": "Rf-g Homonyme", "date_of_birth": naissance})
 inscrire(16)
+inscrire(47, "Solange")  # au guichet de qui n'a que le métier « Caisse » (guichet.spec.ts)
 # Trois étudiants de l'ancien suivi, importés par l'administrateur : à jour, en retard, et avec une remise.
 from university_finance.api import takeover, takeover_exit  # noqa: E402
 
@@ -699,6 +715,19 @@ for cle, valeur in {
     "PAYROLL.ACCOUNT.PAYMENT_FEES": "6611",
 }.items():
     frappe.db.set_value("Payroll Parameter", {"parameter_key": cle}, "parameter_value", valeur)
+# Le premier jour : personne n'a encore choisi le compte de Celtiis, et aucune demande n'attend. Les parcours refont le reste.
+frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.PETTY_CASH.AMOUNT"})
+frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.ACCOUNT.PAYMENT_%"], "is_active": 0})
+# La banque demandée à l'écran laisse une ligne par demande : une seule reste, sans fin.
+frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.BANK.ACCOUNT"})
+frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.HOLIDAYS.%"]})
+for cle in ("NAME", "BRANCH", "ADDRESS", "ACCOUNT_HOLDER", "DEBIT_ACCOUNT", "SIGNATORIES"):
+    premiere, *suivantes = frappe.get_all("Payroll Parameter", {"parameter_key": f"PAYROLL.BANK.{cle}"}, pluck="name", order_by="effective_from asc")
+    frappe.db.set_value("Payroll Parameter", premiere, {"effective_to": None, "is_active": 1}, update_modified=False)
+    frappe.db.delete("Payroll Parameter", {"name": ["in", suivantes or ["—"]]})
+celtiis = frappe.get_all("Payroll Parameter", {"parameter_key": "PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS"}, pluck="name", order_by="effective_from asc")
+frappe.db.set_value("Payroll Parameter", celtiis[0], {"parameter_value": "à renseigner", "effective_to": None, "approved_by": None}, update_modified=False)
+frappe.db.delete("Payroll Parameter", {"name": ["in", celtiis[1:] or ["—"]]})
 # Un carnet neuf : les chèques des passages précédents, et leurs numéros dans les écritures, ne comptent plus.
 frappe.db.delete("Payroll Cheque")
 frappe.db.sql("update `tabJournal Entry` set cheque_no = null where user_remark like '%. Chèque %'")
@@ -722,9 +751,23 @@ mouvements = frappe.get_all("Journal Entry Account", {"account": boite or "—"}
 for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("File", "attached_to_name"), ("Journal Entry", "name")):
     frappe.db.delete(doctype, {lien: ["in", mouvements or ["—"]]})
 montant = {"parameter_key": "FINANCE.PETTY_CASH.AMOUNT"}
+frappe.db.set_value("Finance Parameter", montant, "parameter_value", "50000")  # un passage arrêté en route l’a changé
 if not frappe.db.exists("Finance Parameter", montant):
-    creer("Finance Parameter", **montant, parameter_value="50000", effective_from="2026-01-01", is_active=1, description="Essai")
+    boite_fixee = frappe.get_doc({"doctype": "Finance Parameter", **montant, "parameter_value": "50000", "effective_from": "2026-01-01", "is_active": 1, "description": "Essai"})
+    boite_fixee.flags.two_people = True  # elle se fixe à deux : ici, l'accord est donné (MANDAT-G27)
+    boite_fixee.insert(ignore_permissions=True)
 compte("caissiere", "Caissière", "Accounts User")
+# Au guichet, rien d'autre. Son dossier existe ; son compte, c'est guichet.spec.ts qui l'ouvre, à l'écran.
+qui = adresse("guichet")
+frappe.db.delete("User Permission", {"user": qui})
+frappe.db.delete("Has Role", {"parent": qui, "parenttype": "User"})
+frappe.db.delete("User", {"name": qui})
+frappe.clear_cache(user=qui)
+guichetier = frappe.db.get_value("Employee", {"company_email": qui}) or creer(
+    "Employee", custom_person_id="PERS-90098", first_name="Rf-g", last_name="Guichet", gender="Female", date_of_birth="1990-01-01",
+    date_of_joining="2024-01-15", company=SOCIETE, status="Active", company_email=qui, holiday_list=FERIES, create_user_permission=1).name  # fmt: skip
+frappe.db.set_value("Employee", guichetier, {"user_id": None, "employee_number": "RFG-GUICHET"})
+comptes.setdefault("guichet", "Rf-" + secrets.token_urlsafe(18) + "-9z")
 frappe.clear_cache(user=adresse("caissiere"))
 manque = 5_000_000 - cash_desk.day_total(adresse("caissiere"), frappe.utils.today(), "Especes")[1]
 if manque > 0:

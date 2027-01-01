@@ -11,6 +11,8 @@ import { jourCourant } from '../../components/paiement/jour';
 import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/lire';
 import { dateFr, francs } from '@emela/shared/rh-data';
 import {
+  direArgent,
+  direResultat,
   ETATS_EXERCICE,
   ligne,
   lireExercices,
@@ -61,6 +63,11 @@ const avant = mois?.lines.filter((l) => l.level === 'bloquant') ?? [];
 const aExpliquer = mois?.lines.filter((l) => l.level !== 'bloquant') ?? [];
 const court = (label: string) => label.replace(/ \d{4}$/, '');
 const total = avant.length + aExpliquer.length;
+// Ce que le résultat d'un exercice ne compte pas, avant de le fermer.
+const manque = (e: Exercice) =>
+  e.closing?.unwritten?.count
+    ? `Ce résultat ne compte pas ${ligne(e.closing.unwritten.count, 'pièce')} sans écriture${direArgent(e.closing.unwritten)}.`
+    : '';
 const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year);
 ---
 
@@ -240,10 +247,45 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
                     {e.open_months.length > 0 &&
                       ` · ${ligne(e.open_months.length, 'mois fini et encore ouvert', 'mois finis et encore ouverts')}`}
                   </small>
+                  {e.closing && (
+                    <small data-resultat>
+                      {`${direResultat(e.closing.result)}. ${
+                        e.state === 'closed' && e.closing.last
+                          ? `Fermé par ${e.closing.last.by}, le ${dateFr(e.closing.last.on)}.`
+                          : 'Tous ses mois sont fermés.'
+                      }`}
+                    </small>
+                  )}
+                  {manque(e) && <small data-manque>{manque(e)}</small>}
+                  {e.state === 'closed' && e.closing?.last?.reason && (
+                    <small>Écrit en fermant : {e.closing.last.reason}</small>
+                  )}
                 </span>
                 <span class={`em-badge em-badge--${ETATS_EXERCICE[e.state].variant}`}>
                   {ETATS_EXERCICE[e.state].label}
                 </span>
+                {e.closing?.can_close && (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="fermer_exercice"
+                    data-valeurs={json({ exercice: e.name, lu: String(e.closing.unwritten?.count ?? 0) })}
+                    data-sujet={`Exercice ${e.name}`}
+                    data-textes={json({ resultat: `${direResultat(e.closing.result)}.`, manque: manque(e) })}
+                    data-traits={manque(e) ? 'incomplet' : ''}
+                  >
+                    Fermer l’exercice
+                  </button>
+                )}
+                {e.closing?.can_reopen && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="rouvrir_exercice"
+                    data-valeurs={json({ exercice: e.name })}
+                    data-sujet={`Exercice ${e.name}`}
+                  >
+                    Rouvrir l’exercice
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -259,6 +301,38 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
           personne rouvre le mois.
         </p>
         <div data-si="expliquer">
+          {mois.before && (
+            <div class="reprise" data-avant>
+              <p class="tiroir-texte">
+                Pour {mois.before.label.toLowerCase()}, {mois.before.by} a écrit : « {mois.before.reason} »
+              </p>
+              {mois.before.more.length > 0 && (
+                <>
+                  <p class="tiroir-texte">Depuis, il y en a plus. Relisez la phrase avant de la reprendre :</p>
+                  <ul class="lignes" data-grossi>
+                    {mois.before.more.map((m) => (
+                      <li>
+                        <span class="qui">
+                          <b>{m.message}</b>
+                          <small>
+                            {[0, 1]
+                              .map(
+                                (i) =>
+                                  `${i ? mois!.label : mois!.before!.label} : ${ligne(m.count[i], 'pièce')}${m.amount[i] ? `, ${francs(m.amount[i])}` : ''}`,
+                              )
+                              .join(' ; ')}
+                          </small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <button type="button" class="em-btn em-btn--secondary em-btn--sm" data-reprendre={mois.before.reason}>
+                Reprendre cette phrase
+              </button>
+            </div>
+          )}
           <Champ
             nom="motif"
             libelle="Expliquez les points qui restent"
@@ -277,15 +351,59 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
       </Tiroir>
     )
   }
+  {
+    exercices.some((e) => e.closing?.can_close) && (
+      <Tiroir geste="fermer_exercice" titre="Fermer cet exercice" bouton="Fermer l’exercice" route={ROUTE}>
+        <p class="tiroir-texte">
+          <b data-dit="resultat" />
+        </p>
+        <p class="tiroir-texte">
+          Il passe au bilan de l’exercice suivant. Aucun chiffre de celui-ci ne change. Fermez-le quand
+          l’expert-comptable a relu ses comptes.
+        </p>
+        <p class="tiroir-texte" data-si="incomplet">
+          <b data-dit="manque" /> Ce qui s’écrit plus tard va à l’exercice suivant. Pour le compter ici, rouvrez le
+          mois, puis <a href="/parametres#versements">rattrapez</a>.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi fermer quand même" sorte="long" si="incomplet" />
+      </Tiroir>
+    )
+  }
+  {
+    exercices.some((e) => e.closing?.can_reopen) && (
+      <Tiroir geste="rouvrir_exercice" titre="Rouvrir cet exercice" bouton="Rouvrir l’exercice" defait route={ROUTE}>
+        <p class="tiroir-texte">
+          Son résultat ressort du bilan de l’exercice suivant. Ses mois restent fermés : ils se rouvrent un par un.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi le rouvrir" sorte="long" />
+      </Tiroir>
+    )
+  }
 </Layout>
 
 <script>
   import '../../components/paiement/navigateur';
+
+  document.querySelector<HTMLButtonElement>('[data-reprendre]')?.addEventListener('click', (e) => {
+    const bouton = e.currentTarget as HTMLButtonElement;
+    const champ = bouton.closest('[data-si]')!.querySelector('textarea')!;
+    champ.value = bouton.dataset.reprendre!;
+    champ.focus();
+  });
 </script>
 
 <style>
   .bloc > h2 {
     font-size: var(--text-md);
     margin: 0 0 var(--space-3);
+  }
+  .reprise {
+    margin-bottom: var(--space-5);
+  }
+  .reprise .lignes {
+    margin-block: var(--space-2) var(--space-3);
+  }
+  .lignes small + small {
+    display: block;
   }
 </style>

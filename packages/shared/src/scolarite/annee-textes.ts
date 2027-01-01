@@ -90,6 +90,35 @@ export const FAIT_ANNEE: Record<string, (r: Record<string, any>, c: CorpsScolari
       ? `${r.kept} prix existai${r.kept > 1 ? 'en' : ''}t déjà : ils n’ont pas bougé.`
       : 'Rien ne sert encore. Corrigez ligne à ligne ; une autre personne active.',
   }),
-  corriger_dates: () => ({ dit: 'Échéances corrigées' }),
-  activer_annee: (r) => ({ dit: `${r.academic_year} : ${r.activated} prix actif${s(r.activated)}` }),
+  ajouter_programme: (r) => ({
+    dit: `${r.program_name} : programme ajouté`,
+    suite: 'Donnez-lui son prix : sans prix, aucun étudiant ne s’y facture.',
+  }),
+  retirer_programme: () => ({ dit: 'Programme retiré' }),
+  rapprocher_programme: (r) =>
+    r.waits
+      ? {
+          dit: 'C’est noté',
+          suite: 'Des étudiants y sont facturés : un autre responsable de la finance le confirme ici.',
+        }
+      : {
+          dit: `Un seul programme, sous le code ${r.program}`,
+          suite: 'Ses prix et ses étudiants ont suivi. Aucun montant n’a changé.',
+        },
+  retirer_rapprochement: () => ({ dit: 'Demande retirée : rien n’a bougé' }),
+  poser_dates: () => ({
+    dit: 'Échéances proposées',
+    suite: 'Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.',
+  }),
+  corriger_dates: (r) => ({
+    dit: 'Échéances corrigées',
+    suite: r.withdrawn
+      ? 'Elles ne servent plus. Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.'
+      : undefined,
+  }),
+  activer_annee: (r) => ({
+    dit: r.activated
+      ? `${r.academic_year} : ${r.activated} prix actif${s(r.activated)}`
+      : `${r.academic_year} : les échéances sont actives`,
+  }),
 };

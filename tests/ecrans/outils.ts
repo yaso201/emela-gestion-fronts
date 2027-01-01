@@ -52,6 +52,7 @@ export type Compte =
   | 'partant'
   | 'endormi'
   | 'caissiere'
+  | 'guichet'
   | 'entree'
   | 'sortie'
   | 'absente'

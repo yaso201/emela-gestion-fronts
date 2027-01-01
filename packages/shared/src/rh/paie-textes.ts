@@ -93,6 +93,10 @@ export const ALERTES: Table = {
     texte: 'Un contrat suspendu sans dates couvre le reste du mois : ces jours ne sont pas payés.',
     remede: 'Les RH donnent les jours de la suspension, dans sa fiche de contrat.',
   },
+  SETTLEMENT_ONLY: {
+    texte: 'Son bulletin ne porte que son solde de tout compte : ce mois ne lui doit pas de salaire.',
+    remede: 'Vérifiez que c’est voulu.',
+  },
   ARREARS_ONLY: {
     texte: 'Son bulletin ne porte que son rappel : rien d’autre ne lui est dû ce mois.',
     remede: 'Vérifiez que c’est voulu.',

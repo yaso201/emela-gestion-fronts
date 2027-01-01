@@ -1,8 +1,9 @@
 /* Les échéances d'une année, en lignes « part, date » ; le serveur les reçoit en une seule phrase, et la revérifie. */
 import '../paiement/navigateur';
 
-const tiroir = document.getElementById('t-corriger_dates');
-if (tiroir) {
+for (const geste of ['corriger_dates', 'poser_dates']) {
+  const tiroir = document.getElementById(`t-${geste}`);
+  if (!tiroir) continue;
   const lignes = [...tiroir.querySelectorAll<HTMLElement>('[data-echeance]')].map((l) => ({
     part: l.querySelector<HTMLInputElement>('[data-part]')!,
     jour: l.querySelector<HTMLInputElement>('[data-jour]')!,
@@ -21,7 +22,7 @@ if (tiroir) {
   tiroir.addEventListener('input', ecrire);
   let ouvert: { share: number; due_date: string }[] = [];
   document.addEventListener('click', (e) => {
-    const bouton = (e.target as Element).closest<HTMLElement>('[data-ouvre="corriger_dates"]');
+    const bouton = (e.target as Element).closest<HTMLElement>(`[data-ouvre="${geste}"]`);
     if (bouton) ouvert = JSON.parse(bouton.dataset.echeances ?? '[]');
   }, true); // prettier-ignore
   tiroir.addEventListener('ouvert', () => {

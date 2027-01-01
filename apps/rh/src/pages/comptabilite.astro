@@ -7,7 +7,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Panne from '../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule } from '../components/comptabilite/lire';
 import { dateFr, francs } from '@emela/shared/rh-data';
-import { ligne, lireAccueil } from '@emela/shared/comptabilite';
+import { direArgent, direAttente, jourEtDate, ligne, lireAccueil } from '@emela/shared/comptabilite';
 import type { Accueil } from '@emela/shared/comptabilite';
 
 // Ce qui attend quelqu'un ce matin. Chaque nombre est celui de la page où il mène.
@@ -20,6 +20,7 @@ try {
   refus = direPanne(e, 'accueil');
 }
 const {
+  posting: ecritures,
   expenses: depenses,
   claims: notes,
   bank: banque,
@@ -54,6 +55,23 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
     {
       accueil && (
         <>
+          {(!ecritures.enabled || ecritures.count > 0) && (
+            <div class="em-alert em-alert--warning compta-avis" data-eteinte>
+              <div class="em-alert-body">
+                <div class="em-alert-title">
+                  {ecritures.enabled
+                    ? 'Des pièces d’avant attendent leur écriture'
+                    : 'Les versements des étudiants n’entrent pas encore en comptabilité'}
+                </div>
+                <div class="em-alert-text">
+                  {ecritures.count > 0
+                    ? `${direAttente(ecritures)}${direArgent(ecritures)}. `
+                    : 'Rien n’attend pour l’instant. '}
+                  <a href="/parametres#versements">{ecritures.enabled ? 'Les rattraper' : 'Voir ce réglage'}</a>
+                </div>
+              </div>
+            </div>
+          )}
           <div class="compta-attentes">
             <section class="rh-card bloc" aria-labelledby="a-depenses" data-attente="depenses">
               <h2 id="a-depenses">Dépenses à payer</h2>
@@ -135,7 +153,7 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
                     <span class="qui">
                       <b>{e.impot}</b>
                       <small>
-                        Le {dateFr(e.date)}, {dans(e.dans_jours)}
+                        Au plus tard le {jourEtDate(e.date)}, {dans(e.dans_jours)}
                       </small>
                     </span>
                   </li>

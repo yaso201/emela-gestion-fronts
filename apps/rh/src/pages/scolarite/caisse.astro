@@ -11,7 +11,7 @@ import Mouvements from '../../components/scolarite/Mouvements.astro';
 import MouvementsGestes from '../../components/scolarite/MouvementsGestes.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
-import { direPanne, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
+import { direPanne, guichetSeul, lectureSeule, pageDemandee, ROUTE } from '../../components/scolarite/lire';
 import { jourCourant } from '../../components/paiement/jour';
 import { francs, lireTiroirs } from '@emela/shared/rh-data';
 import type { TiroirCaisse } from '@emela/shared/rh-data';
@@ -26,6 +26,7 @@ import {
   nommer,
   repereCaisse,
 } from '@emela/shared/scolarite';
+import { direAttente, lireAttente } from '@emela/shared/comptabilite';
 import type { Boite, Caisse, CaisseOuverte, ModeCaisse, Page, Retraits } from '@emela/shared/scolarite';
 
 const { searchParams } = Astro.url;
@@ -34,18 +35,22 @@ const demande = /^\d{4}-\d{2}-\d{2}$/.test(jourLu) ? jourLu : undefined;
 let caisse: Caisse | null = null;
 let ouvertes: Page<CaisseOuverte> | null = null;
 let refus = '';
+// Au guichet seul : sa caisse, et rien des autres ni de la boîte des menues dépenses.
+const seul = guichetSeul();
 try {
   [caisse, ouvertes] = await Promise.all([
     lireCaisse(demande, searchParams.get('caissier') ?? undefined),
-    lireCaissesOuvertes(pageDemandee(Astro.url)),
+    seul ? null : lireCaissesOuvertes(pageDemandee(Astro.url)),
   ]);
 } catch (e) {
   refus = direPanne(e, 'caisse');
 }
+// Un métier qui ne lit pas ce réglage, ou une panne, n'empêche personne d'encaisser.
+const attente = caisse && (await lireAttente().catch(() => null));
 // L'argent hors guichet se lit à part : sa panne n'empêche personne de compter sa caisse.
 let mouvements: { retraits: Retraits; boite: Boite; tiroirs: TiroirCaisse[] } | null = null;
 let panneMouvements = '';
-if (caisse)
+if (caisse && !seul)
   try {
     const [retraits, boite, tiroirs] = await Promise.all([lireRetraits(), lireBoite(), lireTiroirs()]);
     mouvements = { retraits, boite, tiroirs };
@@ -61,7 +66,12 @@ const aQui = caisse?.is_mine ? 'Ma caisse' : `Caisse de ${caisse?.cashier_name}`
 const aveugle = (m: ModeCaisse) => Boolean(caisse?.is_mine && m.can_count && !m.closing?.is_counted);
 const e30 = caisse?.recent_gaps;
 const ecarts = e30?.count
-  ? `Ses écarts sur ${e30.days} jours : ${e30.count}. Il manquait ${francs(e30.missing)}, et ${francs(e30.extra)} étaient en trop.`
+  ? `Ses écarts sur ${e30.days} jours : ${e30.count}. ${[
+      e30.missing > 0 && `Il manquait ${francs(e30.missing)}`,
+      e30.extra > 0 && `${francs(e30.extra)} étaient en trop`,
+    ]
+      .filter(Boolean)
+      .join(', et ')}.`
   : '';
 /** Un versement d'un autre jour annulé, un remboursement : le total du jour peut passer sous zéro. */
 const sortDuJour = (m: ModeCaisse) => m.lines.some((l) => l.amount < 0);
@@ -84,6 +94,15 @@ const etat = (m: ModeCaisse) =>
       </div>
     </div>
     {refus && <Panne refus={refus} />}
+    {
+      attente && !attente.enabled && (
+        <p class="bloc-note entete" data-eteinte>
+          Les versements n’entrent pas encore en comptabilité
+          {attente.count > 0 && ` : ${direAttente(attente, 'versement')}`}. Encaissez et donnez vos reçus comme
+          d’habitude : rien ne se perd.
+        </p>
+      )
+    }
     {
       caisse && (
         <>
@@ -249,7 +268,7 @@ const etat = (m: ModeCaisse) =>
                   )}
                 </div>
               )}
-              {m.close_by_other && !lit && (
+              {m.close_by_other && (!lit || seul) && (
                 <p class="bloc-note">Vous l’avez comptée : un collègue la clôt, depuis sa page Caisse.</p>
               )}
               <details class="groupe">

@@ -63,7 +63,7 @@ const TRADUCTIONS: [RegExp, string][] = [
   ],
   [
     /holiday list|liste (de|des) (vacances|fêtes|jours fériés|jours non travaillés)/i,
-    'Le calendrier des jours fériés n’est pas réglé pour votre dossier : adressez-vous aux RH.',
+    'Le calendrier des congés n’est pas encore relié à l’université : le logiciel le relie cette nuit. Demain, si rien n’a changé, prévenez l’administrateur.',
   ],
   [/self-approval for leaves/i, 'Vous ne pouvez pas valider votre propre congé.'],
   // Mot de passe
@@ -89,7 +89,8 @@ const TRADUCTIONS: [RegExp, string][] = [
 /** Messages d'accompagnement de Frappe, sans rapport avec le refus. */
 const BRUIT = /^(please set default template|shared document with|email sent to)/i;
 
-const FRANCAIS = /[àâçéèêîôùûœ]|\b(le|la|les|un|une|des|du|est|doit|ne|pas|vous|votre|être|avec|pour|dans)\b/i;
+const FRANCAIS =
+  /[àâçéèêîôùûœ]|\b[ldn]['’]\p{L}|\b(le|la|les|un|une|des|du|est|doit|ne|pas|vous|votre|être|avec|pour|dans)\b/iu;
 
 /** Ôte le balisage, les adresses et les renvois de spécification (« (D10 §17.1) »). */
 function nettoyer(message: string): string {
@@ -117,6 +118,7 @@ const REFUS_LONGS = new Set([
   'ArrearsRefusedError',
   'ChequeRefusedError',
   'PerhapsOnStatementError',
+  'AlreadyOursError',
 ]);
 
 /** Message brut du serveur → phrase montrable, ou '' s'il n'y en a pas. */

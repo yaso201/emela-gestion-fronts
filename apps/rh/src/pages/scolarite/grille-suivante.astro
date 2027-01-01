@@ -9,6 +9,7 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import ChampsTarif from '../../components/scolarite/ChampsTarif.astro';
 import Panne from '../../components/scolarite/Panne.astro';
+import TiroirDates from '../../components/scolarite/TiroirDates.astro';
 import { direPanne, ROUTE } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
 import { filiere, jour, lireGrilleSuivante } from '@emela/shared/scolarite';
@@ -25,8 +26,9 @@ try {
 }
 const json = JSON.stringify;
 const avant = annee.replace(/\d{4}/g, (a) => String(Number(a) - 1));
+/** L'année n'a pas de prix à préparer ici : on vient pour ses échéances seules. */
+const seulesDates = Boolean(g && g.lines.length === 0 && g.schedules.length > 0);
 const vide = g && g.lines.length === 0 && g.schedules.length === 0;
-const RANGS = [1, 2, 3, 4, 5, 6];
 const etat = (actif: 0 | 1) =>
   actif ? { variant: 'success', label: 'Actif' } : { variant: 'warning', label: 'À activer' };
 const s = (n: number) => (n > 1 ? 's' : '');
@@ -35,14 +37,17 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
   l.before[cle] != null && l.before[cle] !== l[cle] ? `${francs(l.before[cle]!)} en ${avant}` : `comme en ${avant}`;
 ---
 
-<Layout title={`Préparer ${annee}`} page="scolarite-grille">
+<Layout title={seulesDates ? `Échéances ${annee}` : `Préparer ${annee}`} page="scolarite-grille">
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Préparer {annee || 'une année'}</h1>
+        <h1>{seulesDates ? `Échéances ${annee}` : `Préparer ${annee || 'une année'}`}</h1>
         <p class="sub">
-          Les prix et les échéances de {avant || 'l’année d’avant'}, repris et corrigés. Rien ne sert avant qu’une autre
-          personne n’active.
+          {
+            seulesDates
+              ? 'Quelle part se paie, et quand. Rien ne sert avant qu’une autre personne n’active.'
+              : `Les prix et les échéances de ${avant || 'l’année d’avant'}, repris et corrigés. Rien ne sert avant qu’une autre personne n’active.`
+          }
         </p>
       </div>
       <a class="em-btn em-btn--secondary" href="/scolarite/grille">La grille en vigueur</a>
@@ -119,14 +124,14 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
               <li data-dates={c.name}>
                 <span class="qui">
                   <b>{c.program ?? 'Toutes les filières'}</b>
-                  <small>{c.dates.map((d) => `${d.share} % avant le ${jour(d.due_date)}`).join(' ; ')}</small>
+                  <small>{c.dates.map((d) => `${d.share} % au plus tard le ${jour(d.due_date)}`).join(' ; ')}</small>
                   <small>Écrit par {c.written_by_name}</small>
                 </span>
                 <span class="etat">
                   <StatusBadge {...etat(c.is_active)} sm>
                     {etat(c.is_active).label}
                   </StatusBadge>
-                  {g!.can_edit && !c.is_active && (
+                  {g!.can_edit && (
                     <button
                       class="em-btn em-btn--ghost em-btn--sm"
                       data-ouvre="corriger_dates"
@@ -232,24 +237,12 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
             <span>C’est bien le nouveau prix.</span>
           </label>
         </Tiroir>
-        <Tiroir geste="corriger_dates" titre="Corriger les échéances" bouton="Corriger les échéances" route={ROUTE}>
-          <input type="hidden" name="dates" />
-          <p class="tiroir-texte">Les parts font 100 %. Une ligne vide ne compte pas.</p>
-          {RANGS.map((n) => (
-            <fieldset class="echeance" data-echeance={n}>
-              <legend>Échéance {n}</legend>
-              <label>
-                Part, en %
-                <input class="em-input" inputmode="decimal" autocomplete="off" data-part />
-              </label>
-              <label>
-                Avant le
-                <input class="em-input" type="date" data-jour />
-              </label>
-            </fieldset>
-          ))}
-          <p class="tiroir-texte" role="status" data-somme-parts />
-        </Tiroir>
+        <TiroirDates geste="corriger_dates" titre="Corriger les échéances" bouton="Corriger les échéances">
+          <p class="tiroir-texte">
+            Une autre personne les active. Si elles servent déjà, elles s’arrêtent d’ici là : aucune inscription ne
+            passe. Un étudiant déjà inscrit garde ses dates.
+          </p>
+        </TiroirDates>
       </>
     )
   }
@@ -277,18 +270,5 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
   .au-centre {
     justify-content: center;
     padding-bottom: var(--space-6);
-  }
-  .echeance {
-    display: grid;
-    grid-template-columns: 1fr 2fr;
-    gap: var(--space-3);
-    margin: 0 0 var(--space-4);
-    padding: 0;
-    border: 0;
-    font-size: var(--text-sm);
-  }
-  .echeance legend {
-    font-weight: 600;
-    padding: 0 0 var(--space-2);
   }
 </style>

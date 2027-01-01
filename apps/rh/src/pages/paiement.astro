@@ -9,6 +9,7 @@ import Personnes from '../components/paie/Personnes.astro';
 import AnnulerPaiement from '../components/paiement/AnnulerPaiement.astro';
 import Champ from '../components/paiement/Champ.astro';
 import ChoixTiroir from '../components/paiement/ChoixTiroir.astro';
+import ComptesManquants from '../components/paiement/ComptesManquants.astro';
 import MotifPaiement from '../components/paiement/MotifPaiement.astro';
 import RetourCaisse from '../components/paiement/RetourCaisse.astro';
 import Tiroir from '../components/paiement/Tiroir.astro';
@@ -20,6 +21,7 @@ import {
   ETAT_ORDRE,
   francs,
   getCampagne,
+  getComptesManquants,
   getNets,
   getOrdres,
   getPayrollRuns,
@@ -47,6 +49,8 @@ let ordres: Ordre[] = [];
 let payeur = false;
 let panne = false;
 let annees: string[] = [];
+// Ce qui arrêterait un paiement se dit avant le jour de la paie. Sans réponse, la page s'ouvre quand même.
+const manque = await getComptesManquants().catch(() => []);
 try {
   const runs = await getPayrollRuns();
   annees = runs.map((r) => r.periodYear);
@@ -150,6 +154,8 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
         </p>
       )
     }
+
+    <ComptesManquants manque={manque} vers />
 
     {
       panne ? (

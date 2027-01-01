@@ -37,6 +37,7 @@ export {
   decideNoteDeFrais,
   decideHeuresSup,
   decideConge,
+  rendreFerie,
   decideAttestation,
   provisionUser,
   updatePayrollParameter,
@@ -65,7 +66,6 @@ export {
   createContract,
   getEmployeeFile,
   getHeadcountBy,
-  getHolidays,
 } from '../client/frappe';
 export type { Contract, DirectoryEmployee, PayrollRun, PayrollRunStatus, PayrollSlipRow } from '../types';
 export { repondre, repondreRefus } from '../../erreurs';
@@ -73,7 +73,6 @@ export type {
   ContractInput,
   EmployeeFile,
   HeadcountGroup,
-  PublicHoliday,
   DecisionResult,
   PendingValidations,
   PendingRow,
@@ -115,6 +114,7 @@ export * from '../client/revisions';
 export * from '../client/suspensions';
 export * from '../client/vacataires';
 export * from '../client/comptes';
+export * from '../client/services';
 export * from '../absences-textes';
 export * from '../paie-textes';
 export * from '../paiement-textes';

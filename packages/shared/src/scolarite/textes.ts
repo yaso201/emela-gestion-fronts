@@ -80,6 +80,16 @@ const pluriel = (n: number, mot: string): string => `${n} ${mot}${n > 1 ? 's' : 
 export const direCause = (cause?: string | null): string => (cause ?? '').replace(/^[A-Z]\d+ \([^)]*\)\s*:\s*/, '');
 const cause = (t: Tache): string => (t.cause ? ` La cause : ${direCause(t.cause)}` : '');
 
+/** Les écritures qui manquent et qui ne sont pas d'un versement : comment la pièce s'appelle. */
+const SANS_ECRITURE: Record<string, string> = {
+  'Fee Refund': 'Ce remboursement',
+  'Fee Adjustment': 'Cet avoir utilisé',
+  'Fee Credit Note': 'Cet avoir',
+  'Applicant Fee Payment': 'Ce paiement d’un candidat',
+  'Cash Closing': 'Cet écart de caisse',
+  'Remise Banque': 'Cette remise à la banque',
+};
+
 /** Ce qui s'est passé, ce qu'on risque, le geste. */
 export const TACHE: Record<
   SorteTache,
@@ -96,7 +106,7 @@ export const TACHE: Record<
     passe: (t) =>
       t.doctype === 'Student Fee Payment'
         ? `L’argent est compté à l’étudiant, pas en comptabilité.${cause(t)}`
-        : `Ce remboursement, ou cet avoir, est fait pour l’étudiant, pas en comptabilité.${cause(t)}`,
+        : `${SANS_ECRITURE[t.doctype ?? ''] ?? 'Cette pièce'}, ${t.name}, manque en comptabilité.${cause(t)}`,
     risque: 'Les comptes ne disent pas l’argent qu’on a vraiment.',
     geste: (t) =>
       t.is_undone
@@ -421,6 +431,11 @@ const REVIENT: Record<string, string> = {
   compter_absent: 'au responsable de la finance',
   preparer_annee: 'au responsable de la finance',
   corriger_dates: 'au responsable de la finance',
+  poser_dates: 'au responsable de la finance',
+  ajouter_programme: 'au responsable de la finance',
+  retirer_programme: 'au responsable de la finance',
+  rapprocher_programme: 'au responsable de la finance',
+  retirer_rapprochement: 'au responsable de la finance',
   activer_annee: 'à un autre responsable de la finance que celui qui l’a proposée',
   refacturer: 'au responsable de la finance',
 };

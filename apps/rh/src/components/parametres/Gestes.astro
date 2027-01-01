@@ -2,8 +2,21 @@
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 
-// Demander, accorder, refuser ou retirer un réglage de fin d'exercice, à poser hors de <main>.
+import { EMPLOYEUR, REGLAGES_DITS, nomDuReglage } from '@emela/shared/rh-data';
+import type { Employeur, NomEmployeur, Reglages } from '@emela/shared/rh-data';
+
+// Demander, accorder, refuser ou retirer un réglage qui se change à deux, à poser hors de <main>.
+interface Props {
+  lu: Reglages | 'panne';
+  employeur: Employeur | null;
+}
+const { lu, employeur } = Astro.props;
 const route = '/api/parametres';
+/** Un compte se choisit dans le plan comptable : il ne se tape pas. */
+const comptes =
+  lu === 'panne'
+    ? []
+    : lu.accounts.map((r) => ({ nom: nomDuReglage(r.key), choix: r.choices })).filter((c) => c.choix.length);
 ---
 
 <Tiroir geste="demander_reglage" titre="Demander un changement" bouton="Demander" route={route}>
@@ -24,14 +37,50 @@ const route = '/api/parametres';
       <option value="0">Ne se compte pas</option>
     </select>
   </div>
-  <Champ
-    nom="depuis"
-    libelle="À partir du"
-    sorte="date"
-    aide="Un exercice lit la valeur de son dernier jour."
-    aEcrire
-    futur
-  />
+  <div class="em-field" data-si="dimanches">
+    <label class="em-field-label" for="dimanches-valeur">Les dimanches</label>
+    <select class="em-select" id="dimanches-valeur" name="valeur" data-libelle="Les dimanches" data-obligatoire>
+      <option value="">Choisir</option>
+      <option value="1">Ne se comptent pas</option>
+      <option value="0">Se comptent</option>
+    </select>
+  </div>
+  {
+    comptes.map(({ nom, choix }) => (
+      <div class="em-field" data-si={nom}>
+        <label class="em-field-label" for={`${nom}-valeur`}>
+          {REGLAGES_DITS[nom].titre}
+        </label>
+        <select
+          class="em-select"
+          id={`${nom}-valeur`}
+          name="valeur"
+          data-libelle={REGLAGES_DITS[nom].titre}
+          data-obligatoire
+        >
+          <option value="">Choisir</option>
+          {choix.map((c) => (
+            <option value={c.number}>
+              {c.number}, {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ))
+  }
+  <div data-si="boite">
+    <Champ nom="valeur" libelle="Son montant, en francs" aide="En francs entiers. Par exemple 50 000." chiffres />
+  </div>
+  <div data-si="date">
+    <Champ
+      nom="depuis"
+      libelle="À partir du"
+      sorte="date"
+      aide="Un exercice lit la valeur de son dernier jour ; un paiement, celle du jour où il s’écrit ; un congé, celle de ses jours."
+      aEcrire
+      futur
+    />
+  </div>
   <Champ
     nom="source"
     libelle="D’après quoi ?"
@@ -39,9 +88,64 @@ const route = '/api/parametres';
     aide="L’avis de l’expert, une décision, un texte : nommez la pièce, en 140 lettres au plus."
   />
 </Tiroir>
+<Tiroir geste="demander_banque" titre="Le compte de banque de l’université" bouton="Demander" route={route}>
+  <p class="tiroir-texte">
+    Recopiez-le du relevé d’identité bancaire. Rien ne change tant qu’une autre personne n’a pas accordé.
+  </p>
+  <Champ nom="banque" libelle="La banque" />
+  <Champ nom="agence" libelle="L’agence" />
+  <Champ nom="adresse_banque" libelle="L’adresse de la banque" />
+  <Champ nom="titulaire" libelle="Au nom de" aide="Tel que la banque l’écrit : elle refuse un ordre à un autre nom." />
+  <Champ nom="numero" libelle="Le numéro du compte" />
+  <Champ nom="depuis" libelle="À partir du" sorte="date" futur />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : relevé d’identité bancaire du 4 janvier 2027." />
+</Tiroir>
+<Tiroir geste="demander_signataires" titre="Qui signe l’ordre de virement" bouton="Demander" route={route}>
+  <p class="tiroir-texte">
+    Une fonction par signature, jamais un nom. Rien ne change tant qu’une autre personne n’a pas accordé.
+  </p>
+  <Champ nom="signe_1" libelle="Première signature" aide="Par exemple : Le Directeur." />
+  <Champ nom="signe_2" libelle="Deuxième signature" facultatif />
+  <Champ nom="signe_3" libelle="Troisième signature" facultatif />
+  <Champ nom="signe_4" libelle="Quatrième signature" facultatif />
+  <Champ nom="depuis" libelle="À partir du" sorte="date" futur />
+  <Champ nom="source" libelle="D’après quoi ?" aide="La décision qui le dit, ou la convention avec la banque." />
+</Tiroir>
+<Tiroir geste="ajouter_ferie" titre="Ajouter un jour férié" bouton="Demander" route={route}>
+  <p class="tiroir-texte">Rien ne change tant qu’une autre personne n’a pas accordé.</p>
+  <Champ nom="jour" libelle="Quel jour ?" sorte="date" aEcrire futur />
+  <Champ nom="nom" libelle="Son nom" />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
+<Tiroir geste="deplacer_ferie" titre="Déplacer ce jour férié" bouton="Demander" route={route}>
+  <p class="tiroir-texte">L’ancien jour redevient un jour ordinaire, dès l’accord d’une autre personne.</p>
+  <Champ nom="jour" libelle="Nouveau jour" sorte="date" aEcrire futur />
+  <Champ nom="nom" libelle="Son nom" />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
+<Tiroir geste="retirer_ferie" titre="Retirer ce jour férié" bouton="Demander le retrait" route={route} defait>
+  <p class="tiroir-texte">Il redevient un jour ordinaire, dès l’accord d’une autre personne.</p>
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
+{
+  employeur?.can_write && (
+    <Tiroir geste="ecrire_employeur" titre="L’employeur, sur nos papiers" bouton="Enregistrer" route={route}>
+      <p class="tiroir-texte">Une case vide reste vide au papier. Un papier déjà remis ne change pas.</p>
+      {(Object.keys(EMPLOYEUR) as NomEmployeur[]).map((nom) => (
+        <Champ
+          nom={nom}
+          libelle={EMPLOYEUR[nom]}
+          facultatif={nom !== 'raison_sociale'}
+          chiffres={nom === 'ifu'}
+          aide={nom === 'ifu' ? 'Treize chiffres.' : undefined}
+        />
+      ))}
+    </Tiroir>
+  )
+}
 <Tiroir geste="accorder_reglage" titre="Accorder ce réglage" bouton="Accorder" route={route}>
   <p class="tiroir-texte" data-dit="demande"></p>
-  <p class="tiroir-texte">Il changera ce que la page « Fin de l’exercice » propose. Aucun bulletin ne bouge.</p>
+  <p class="tiroir-texte" data-dit="effet"></p>
 </Tiroir>
 <Tiroir geste="refuser_reglage" titre="Refuser cette demande" bouton="Refuser" route={route} defait>
   <p class="tiroir-texte">La valeur en vigueur reste la même. Une autre demande pourra être faite.</p>

@@ -754,7 +754,7 @@ test('[C09] l’impôt s’estime sur le résultat lu, et les échéances ont le
   // L'impôt sur les salaires se verse le 10 de chaque mois : douze dates dans l'année.
   const salaires = page.locator('[data-echeance]').filter({ hasText: 'ITS sur salaires' });
   await expect(salaires).toHaveCount(12);
-  await expect(salaires.nth(5)).toContainText('10/06/2026');
+  await expect(salaires.nth(5)).toContainText('mercredi 10/06/2026');
 });
 
 test('[C10] juin se ferme avec deux points, dits en clair ; l’inconnu s’explique plus tard sans toucher à juin', async ({
@@ -897,6 +897,29 @@ test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par 
   await attendreRefus(comptable, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
   expect([await juillet('6318'), await juillet('6052')]).toEqual([0, 7_000]); // comptée une fois
 
+  // Elle dit que c'est un autre argent. Qui valide lit la même question, et refuse l'explication au lieu de la valider.
+  await tiroir.getByRole('checkbox', { name: /c’est un autre argent/ }).check();
+  await tiroir.getByRole('button', { name: 'Écrire l’explication' }).click();
+  await attendreFait(comptable, /Explication écrite : 7.000.F/);
+  await chef.goto(`${RH}/comptabilite/banque`);
+  await ligneBanque(chef, 'PR-1')
+    .getByRole('button', { name: /^Valider/ })
+    .click();
+  const valider = chef.getByRole('dialog', { name: 'Valider cette explication' });
+  await valider.getByRole('checkbox', { name: /J’ai vu cette ligne/ }).check();
+  await valider.getByRole('button', { name: 'Valider', exact: true }).click();
+  await attendreRefus(chef, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
+  await expect(valider.getByRole('checkbox', { name: /c’est un autre argent/ })).not.toBeChecked();
+  await valider.getByRole('button', { name: 'Revenir' }).click();
+  await ligneBanque(chef, 'PR-1')
+    .getByRole('button', { name: /^Refuser/ })
+    .click();
+  const refuser = chef.getByRole('dialog', { name: 'Défaire cette explication' });
+  await refuser.getByLabel('Pourquoi').fill('RF-G24 c’est l’électricité');
+  await refuser.getByRole('button', { name: 'Défaire', exact: true }).click();
+  await attendreFait(chef, /de nouveau à expliquer : 7.000.F/);
+  expect([await juillet('6318'), await juillet('6052')]).toEqual([0, 7_000]);
+
   await chef.goto(`${RH}/comptabilite/depenses?vue=payees`);
   await depense(chef, 'RF-G24-Papeterie')
     .filter({ hasText: /8.000.F/ })
@@ -948,13 +971,16 @@ test('[S10] un versement du guichet se retrouve au grand livre : les droits et l
   };
   await encaisser(/^\s*Scolarité 2026-2027/, '200000');
   await encaisser(/^\s*Droits d’inscription 2026-2027/, '50000');
+  await expect(page.locator('[data-recu]')).toContainText('Ce compte est entièrement payé.');
+  const versement = (await page.locator('[data-recu]').getAttribute('data-recu'))!;
 
   // La caisse a reçu 200 000 + 50 000 ; la scolarité va au 7066, les droits d'inscription au 7068, au crédit.
   const apres: number[] = [];
   for (const numero of comptes) apres.push(await lire(numero));
   expect(apres.map((n, i) => n - avant[i])).toEqual([250_000, -200_000, -50_000]);
-  const recues = page.locator('[data-livre="7068"] [data-ecriture]').last();
-  expect((await cases(recues, 3)).slice(0, 2)).toEqual([0, 50_000]);
+  // La ligne de ce versement-là : un banc déjà joué en porte d'autres, du même jour.
+  const recue = page.locator('[data-livre="7068"] [data-ecriture]').filter({ hasText: versement });
+  expect((await cases(recue, 3)).slice(0, 2)).toEqual([0, 50_000]);
 });
 
 // ------------------------------------------------------------------ qui peut quoi
@@ -1043,4 +1069,91 @@ test('la direction ouvre chaque page de la comptabilité et n’écrit rien ; la
       403,
     );
   }
+});
+
+// ------------------------------------------------------------------ la fin de l'exercice (MANDAT-G27)
+
+test('[C13] l’exercice dit son résultat avant d’être fermé, et après ; [C14] juillet reprend les mots écrits pour juin', async ({
+  browser,
+}) => {
+  // Le virement 4471 attend de nouveau son nom. Juin se rouvre, et se ferme avec cette raison ; juillet la redit.
+  const session = await Base.ouvrir('direction');
+  const rouvrirMois = (mois: string) =>
+    session.appeler(`${API}.period_closing.reopen_month`, { month: mois, reason: 'RF-G24 pour le parcours' });
+  await rouvrirMois('2026-06');
+  const raison = 'RF-G24 la banque cherche encore le virement 4471';
+  const chef = await chez(browser, 'chefcompta', '/comptabilite/mois?mois=2026-06');
+  const deJuin = await points(chef);
+  expect(deJuin).toEqual(['BANK_ENTRY_NOT_CLEARED', 'STATEMENT_LINE_UNEXPLAINED', 'PAYMENT_CANCELLED']);
+  await expect(chef.locator('[data-avant]')).toHaveCount(0); // mai n'avait rien à expliquer
+  await fermer(chef, 'juin', raison);
+  await attendreFait(chef, /Juin 2026 est fermé/);
+
+  // Juillet n'a aucun point que juin n'avait : la phrase se reprend d'un bouton.
+  await chef.goto(`${RH}/comptabilite/mois?mois=2026-07`);
+  expect(await points(chef)).toEqual(deJuin);
+  await chef.getByRole('button', { name: 'Fermer juillet' }).click();
+  const juillet = chef.getByRole('dialog', { name: 'Fermer ce mois' });
+  await expect(juillet.locator('[data-avant]')).toContainText(
+    `Pour juin 2026, Rf-g Chef comptable a écrit : « ${raison} »`,
+  );
+  // Deux paiements de plus attendent leur relevé : la page le dit, avec les deux nombres, avant que l'on reprenne la phrase.
+  await expect(juillet.locator('[data-grossi]')).toContainText(/Juin 2026 : \d+ pièces? ; Juillet 2026 : \d+ pièces/);
+  await juillet.getByRole('button', { name: 'Reprendre cette phrase' }).click();
+  await expect(juillet.getByLabel('Expliquez les points qui restent')).toHaveValue(raison);
+  await juillet.getByRole('button', { name: 'Fermer le mois' }).click();
+  await attendreFait(chef, /Juillet 2026 est fermé/);
+
+  // Août finit l'exercice : un point que juillet n'avait pas. Il veut ses propres mots.
+  const exercice = (page: Page) => page.locator('[data-exercice="2025-2026"]');
+  await expect(exercice(chef).getByRole('button', { name: 'Fermer l’exercice' })).toHaveCount(0); // août est ouvert
+  await chef.goto(`${RH}/comptabilite/mois?mois=2026-08`);
+  expect(await points(chef)).toContain('YEAR_END_NOT_DONE');
+  await expect(chef.locator('[data-avant]')).toHaveCount(0);
+  await fermer(chef, 'août', 'RF-G24 exercice d’essai, sans paie');
+  await attendreFait(chef, /Août 2026 est fermé/);
+
+  // Juin : 768 560. Juillet : 7 000 d'électricité et 8 000 de fournitures. 768 560 − 7 000 − 8 000 = 753 560.
+  const resultat = async () => {
+    await chef.goto(`${RH}/comptabilite/etats?etat=resultat&exercice=2025-2026`);
+    return (await cases(total(chef, 'Résultat net'), 2)).at(-1);
+  };
+  expect(await resultat()).toBe(753_560);
+  await chef.goto(`${RH}/comptabilite/mois`);
+  await expect(exercice(chef).locator('[data-resultat]')).toHaveText(
+    /Bénéfice de 753.560.F\. Tous ses mois sont fermés\./,
+  );
+  await exercice(chef).getByRole('button', { name: 'Fermer l’exercice' }).click();
+  const fermerExercice = chef.getByRole('dialog', { name: 'Fermer cet exercice' });
+  await expect(fermerExercice).toContainText(/Bénéfice de 753.560.F\./);
+  // Un paiement d'août n'a pas d'écriture : ce résultat ne le compte pas. Le serveur refuse sans un motif, et le garde.
+  const manque = /Ce résultat ne compte pas 1 pièce sans écriture : 45.000.F reçus\./;
+  await expect(exercice(chef).locator('[data-manque]')).toHaveText(manque);
+  await expect(fermerExercice).toContainText(manque);
+  const chefAuServeur = await Base.ouvrir('chefcompta');
+  expect(
+    await chefAuServeur.essayer(`${API}.period_closing.close_year`, { fiscal_year: '2025-2026' }),
+  ).toBeGreaterThanOrEqual(400);
+  await chefAuServeur.fermer();
+  await fermerExercice.getByLabel('Pourquoi fermer quand même').fill('RF-G24 reçu dans l’ancienne comptabilité');
+  await fermerExercice.getByRole('button', { name: 'Fermer l’exercice' }).click();
+  await attendreFait(chef, /L’exercice 2025-2026 est fermé/);
+  await expect(exercice(chef)).toContainText('Clos');
+  await expect(exercice(chef).locator('[data-resultat]')).toHaveText(
+    /Bénéfice de 753.560.F\. Fermé par Rf-g Chef comptable, le /,
+  );
+  await expect(exercice(chef)).toContainText('Écrit en fermant : RF-G24 reçu dans l’ancienne comptabilité');
+  await expect(exercice(chef).getByRole('button')).toHaveCount(0); // qui l'a fermé ne le rouvre pas
+  expect(await resultat()).toBe(753_560); // fermer n'a changé aucun chiffre
+
+  // La direction le rouvre avec un motif, puis les deux mois : les parcours suivants retrouvent leur été ouvert.
+  const direction = await chez(browser, 'direction', '/comptabilite/mois');
+  await exercice(direction).getByRole('button', { name: 'Rouvrir l’exercice' }).click();
+  const rouvrir = direction.getByRole('dialog', { name: 'Rouvrir cet exercice' });
+  await rouvrir.getByLabel('Pourquoi le rouvrir').fill('RF-G24 une facture oubliée');
+  await rouvrir.getByRole('button', { name: 'Rouvrir l’exercice' }).click();
+  await attendreFait(direction, /L’exercice 2025-2026 est rouvert/);
+  await expect(exercice(direction).locator('[data-resultat]')).toHaveText(/Bénéfice de 753.560.F/);
+  for (const mois of ['2026-08', '2026-07']) await rouvrirMois(mois);
+  await session.fermer();
 });

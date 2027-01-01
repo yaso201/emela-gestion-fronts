@@ -29,13 +29,14 @@ const PROFILE_LABELS: Record<string, string> = {
   gest_rh: 'Gestionnaire RH',
   paie: 'Responsable paie',
   finance: 'Finance',
+  caisse: 'Caisse',
   dir: 'Direction',
   admin: 'Admin technique',
   gestion_sm: 'Gestion système',
 };
 const fullName = getFullName();
 // Libellé = profil le plus privilégié (pas le premier de la liste).
-const PROFILE_PRIORITY = ['admin', 'dir', 'gestion_sm', 'finance', 'paie', 'gest_rh', 'manager'];
+const PROFILE_PRIORITY = ['admin', 'dir', 'gestion_sm', 'finance', 'paie', 'gest_rh', 'caisse', 'manager'];
 const primary = PROFILE_PRIORITY.find((p) => profiles.includes(p)) ?? '';
 const profileLabel = primary ? (PROFILE_LABELS[primary] ?? '') : '';
 const initials =
@@ -77,6 +78,13 @@ const NAV = [
         page: 'recrutement',
         href: '/recrutement',
         roles: 'manager gest_rh dir admin',
+      },
+      {
+        item: 'Filières et services',
+        icon: 'i-building',
+        page: 'services',
+        href: '/services',
+        roles: 'gest_rh dir admin',
       },
       { item: 'Contrats', icon: 'i-doc', page: 'contrats', href: '/contrats', roles: 'gest_rh paie dir admin' },
       {
@@ -228,8 +236,14 @@ const NAV = [
   {
     group: 'Scolarité',
     children: [
-      { item: 'Guichet', icon: 'i-money', page: 'scolarite', href: '/scolarite', roles: 'finance dir' },
-      { item: 'Caisse', icon: 'i-wallet', page: 'scolarite-caisse', href: '/scolarite/caisse', roles: 'finance dir' },
+      { item: 'Guichet', icon: 'i-money', page: 'scolarite', href: '/scolarite', roles: 'finance dir caisse' },
+      {
+        item: 'Caisse',
+        icon: 'i-wallet',
+        page: 'scolarite-caisse',
+        href: '/scolarite/caisse',
+        roles: 'finance dir caisse',
+      },
       { item: 'Banque', icon: 'i-building', page: 'scolarite-banque', href: '/scolarite/banque', roles: 'finance dir' },
       {
         item: 'À traiter',
@@ -338,7 +352,13 @@ const NAV = [
       { item: 'Liaisons', icon: 'i-refresh', page: 'liaisons', href: '/liaisons', roles: 'finance gest_rh dir admin' },
       { item: 'Reprise', icon: 'i-download', page: 'reprise', href: '/reprise', roles: 'admin' },
       { item: 'Audit des accès', icon: 'i-eye', page: 'audit-acces', href: '/audit-acces', roles: 'admin dir' },
-      { item: 'Paramètres', icon: 'i-sliders', page: 'parametres', href: '/parametres', roles: 'admin gestion_sm dir' },
+      {
+        item: 'Paramètres',
+        icon: 'i-sliders',
+        page: 'parametres',
+        href: '/parametres',
+        roles: 'admin gestion_sm dir finance',
+      },
     ],
   },
 ];

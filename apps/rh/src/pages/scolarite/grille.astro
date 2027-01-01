@@ -10,15 +10,37 @@ import Tiroir from '../../components/paiement/Tiroir.astro';
 import ChampsTarif from '../../components/scolarite/ChampsTarif.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
+import TiroirDates from '../../components/scolarite/TiroirDates.astro';
+import Liste from '../../components/vacataires/Liste.astro';
 import { direPanne, pageDemandee, ROUTE } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
-import { anneeApres, ETAT_TARIF, jour, lireGrille } from '@emela/shared/scolarite';
-import type { Grille, Tarif } from '@emela/shared/scolarite';
+import {
+  anneeApres,
+  ETAT_TARIF,
+  jour,
+  lireGrille,
+  lireGrilleSuivante,
+  lireProgrammesIci,
+} from '@emela/shared/scolarite';
+import type { Grille, ProgrammesIci, Tarif } from '@emela/shared/scolarite';
 
 let grille: Grille | null = null;
+let poses: ProgrammesIci | null = null;
+let attendent = false; // des échéances communes sont proposées, et personne ne les a encore activées
+let seules: string[] = []; // les seules filières arrêtées : leurs propres dates attendent un accord (A-367)
 let refus = '';
 try {
-  grille = await lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url));
+  [grille, poses] = await Promise.all([
+    lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url)),
+    lireProgrammesIci(),
+  ]);
+  const arretes = grille.rows.filter((t) => t.schedule_error);
+  if (grille.academic_year && arretes.length) {
+    const aActiver = (await lireGrilleSuivante(grille.academic_year)).schedules.filter((e) => !e.is_active);
+    attendent = aActiver.some((e) => !e.program);
+    if (!attendent && arretes.every((t) => aActiver.some((e) => e.program === t.program)))
+      seules = [...new Set(arretes.map((t) => t.program_name ?? t.program))];
+  }
 } catch (e) {
   refus = direPanne(e, 'grille');
 }
@@ -26,6 +48,13 @@ const json = JSON.stringify;
 const annee = grille?.academic_year ?? '';
 const nom = (t: Tarif) => `${t.program_name ?? t.program}, ${t.academic_level || 'tous niveaux'}`;
 const corrige = Boolean(grille?.can_edit);
+const pose = (code: string) => poses?.here.find((p) => p.program === code);
+const etrangers = poses?.here.filter((p) => poses!.strangers.includes(p.program)) ?? [];
+const duCampus = (code: string) =>
+  `${poses!.known.find((k) => k.program === code)?.program_name ?? 'un programme du campus'} (${code})`;
+const sansDates = Boolean(grille?.rows.some((t) => t.schedule_error));
+/** Une note écrite par la machine dit « à vérifier avant d'activer » : une fois le prix actif, elle ment. */
+const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ?? '') ? '' : t.notes);
 ---
 
 <Layout title="Grille des prix" page="scolarite-grille">
@@ -43,13 +72,112 @@ const corrige = Boolean(grille?.can_edit);
       </div>
       {
         corrige && (
-          <button class="em-btn em-btn--secondary" data-ouvre="preremplir" data-remplis={json({ annee })}>
-            Préremplir une année
-          </button>
+          <div class="actions">
+            {poses?.can_add && (
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="ajouter_programme"
+                data-sujet="Tant que le campus n’est pas branché"
+              >
+                Ajouter un programme
+              </button>
+            )}
+            <button class="em-btn em-btn--secondary" data-ouvre="preremplir" data-remplis={json({ annee })}>
+              Préremplir une année
+            </button>
+          </div>
         )
       }
     </div>
     {refus && <Panne refus={refus} />}
+    {
+      etrangers.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-etrangers" data-etrangers>
+          <h2 id="t-etrangers">Le campus ne connaît pas ces programmes</h2>
+          <p class="bloc-note seul">
+            Ils sont posés ici. L’un d’eux porte un autre code ou un autre nom au campus ? Dites-le : ses prix et ses
+            étudiants suivent, et aucun montant ne change. Sinon, la scolarité le crée au campus.
+          </p>
+          <ul class="lignes">
+            {etrangers.map((p) => (
+              <li data-etranger={p.program}>
+                <span class="qui">
+                  <b>{p.program_name}</b>
+                  <small>{p.program}</small>
+                  {p.same_as && (
+                    <small data-rapprochement>
+                      {p.asked_by_name} dit que c’est {duCampus(p.same_as)}.{' '}
+                      {p.is_mine
+                        ? 'Un autre responsable de la finance le confirme.'
+                        : 'Des étudiants y sont facturés : comparez, puis confirmez.'}
+                    </small>
+                  )}
+                </span>
+                {poses!.can_match && !p.is_mine && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="rapprocher_programme"
+                    data-valeurs={json({ programme: p.program, ...(p.same_as ? { campus: p.same_as } : {}) })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`${p.same_as ? 'Confirmer' : 'C’est le même que…'} : ${p.program_name}`}
+                  >
+                    {p.same_as ? 'Confirmer' : 'C’est le même que…'}
+                  </button>
+                )}
+                {poses!.can_match && p.same_as && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="retirer_rapprochement"
+                    data-valeurs={json({ programme: p.program })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`Retirer la demande : ${p.program_name}`}
+                  >
+                    Retirer la demande
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
+    }
+    {
+      sansDates && (
+        <div class="em-alert em-alert--warning" data-sans-dates>
+          <div>
+            <b>
+              {seules.length
+                ? `Les échéances de ${seules.join(', ')} attendent un accord : aucune inscription n’y passe.`
+                : `Les échéances de ${annee} ne sont pas en vigueur : aucune inscription ne passe.`}
+            </b>
+            <p>
+              {attendent || seules.length
+                ? 'Elles sont proposées. Un autre responsable de la finance les relit, puis les active.'
+                : 'Dites quelle part se paie avant quelle date. Un autre responsable de la finance les active ensuite.'}
+            </p>
+            {attendent || seules.length ? (
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={`/scolarite/grille-suivante?annee=${encodeURIComponent(annee)}`}
+              >
+                Relire les échéances
+              </a>
+            ) : (
+              corrige && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="poser_dates"
+                  data-valeurs={json({ annee })}
+                  data-sujet={`Toutes les filières, ${annee}`}
+                >
+                  Poser les échéances
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )
+    }
     {
       grille && grille.years.length > 0 && (
         <form class="rh-card bloc recherche" method="GET">
@@ -69,6 +197,11 @@ const corrige = Boolean(grille?.can_edit);
           <a class="em-btn em-btn--ghost" href={`/scolarite/mauvais-prix?annee=${encodeURIComponent(annee)}`}>
             Frais à un autre prix
           </a>
+          {grille.count > 0 && !sansDates && (
+            <a class="em-btn em-btn--ghost" href={`/scolarite/grille-suivante?annee=${encodeURIComponent(annee)}`}>
+              Échéances
+            </a>
+          )}
           <a
             class="em-btn em-btn--ghost"
             href={`/scolarite/grille-suivante?annee=${encodeURIComponent(anneeApres(annee))}`}
@@ -97,8 +230,19 @@ const corrige = Boolean(grille?.can_edit);
               <li>
                 <span class="qui">
                   <b>{p.program_name}</b>
-                  <small>{p.program}</small>
+                  <small>{`${p.program}${pose(p.program) ? ', posé ici' : ''}`}</small>
                 </span>
+                {corrige && pose(p.program)?.can_remove && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="retirer_programme"
+                    data-valeurs={json({ programme: p.program })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`Retirer le programme : ${p.program_name}`}
+                  >
+                    Retirer
+                  </button>
+                )}
                 {corrige && (
                   <button
                     class="em-btn em-btn--secondary em-btn--sm"
@@ -126,6 +270,7 @@ const corrige = Boolean(grille?.can_edit);
               <p>
                 {annee}, depuis le {jour(t.effective_from)}
                 {t.effective_to && `, jusqu’au ${jour(t.effective_to)}`}
+                {pose(t.program) && '. Programme posé ici'}
               </p>
             </div>
             <StatusBadge variant={ETAT_TARIF[t.state].variant} sm>
@@ -148,8 +293,8 @@ const corrige = Boolean(grille?.can_edit);
               </div>
             ))}
           </dl>
-          {t.schedule_error && <p class="bloc-note">Échéances impossibles : {t.schedule_error}</p>}
-          {t.notes && <p class="bloc-note">{t.notes}</p>}
+          {t.schedule_error && <p class="bloc-note">Sans échéances en vigueur, ce prix ne se facture pas encore.</p>}
+          {note(t) && <p class="bloc-note">{note(t)}</p>}
           {corrige && (
             <div class="actions">
               {!t.is_active && (
@@ -235,6 +380,52 @@ const corrige = Boolean(grille?.can_edit);
             Les montants viennent des paramètres. Chaque ligne naît à activer : rien ne change avant votre relecture.
           </p>
         </Tiroir>
+        <TiroirDates geste="poser_dates" titre={`Les échéances de ${annee}`} bouton="Proposer ces échéances">
+          <p class="tiroir-texte">
+            Elles valent pour toutes les filières. Rien ne sert avant qu’une autre personne les active.
+          </p>
+        </TiroirDates>
+        <Tiroir geste="ajouter_programme" titre="Ajouter un programme" bouton="Ajouter le programme" route={ROUTE}>
+          <Champ nom="nom" libelle="Son nom" aide="En entier, comme sur l’attestation : Licence d’informatique." />
+          <Champ
+            nom="programme"
+            libelle="Son code"
+            aide="Celui du campus, si vous le connaissez. Lettres, chiffres, tirets : LIS."
+          />
+          <p class="tiroir-texte">
+            Il est marqué « posé ici ». Le jour où le campus envoie sa liste, sa fiche prend la place de celle-ci : même
+            code ou même nom, rien ne se double.
+          </p>
+        </Tiroir>
+        <Tiroir
+          geste="retirer_programme"
+          titre="Retirer un programme"
+          bouton="Retirer ce programme"
+          route={ROUTE}
+          defait
+        >
+          <p class="tiroir-texte">Aucun prix, aucun étudiant ne le porte : il disparaît de la liste.</p>
+        </Tiroir>
+        <Tiroir geste="rapprocher_programme" titre="C’est le même que…" bouton="C’est le même" route={ROUTE}>
+          <Liste
+            nom="campus"
+            libelle="Le programme du campus"
+            choix={(poses?.known ?? []).map((p) => [p.program, `${p.program_name} (${p.program})`])}
+          />
+          <p class="tiroir-texte">
+            Ses prix, ses étudiants et ses échéances passent sous le code du campus. Aucun montant ne change. Cela ne se
+            défait pas.
+          </p>
+        </Tiroir>
+        <Tiroir
+          geste="retirer_rapprochement"
+          titre="Retirer la demande"
+          bouton="Retirer la demande"
+          route={ROUTE}
+          defait
+        >
+          <p class="tiroir-texte">Ce n’est pas le même programme : chacun garde son code, et rien ne bouge.</p>
+        </Tiroir>
         <Tiroir geste="ajouter_tarif" titre="Ajouter un prix" bouton="Ajouter la ligne" route={ROUTE}>
           <Champ nom="annee" libelle="Année" aide="Comme 2026-2027." />
           <Champ nom="niveau" libelle="Niveau" facultatif aide="L1, L2, M1. Vide : tous les niveaux." />
@@ -285,7 +476,7 @@ const corrige = Boolean(grille?.can_edit);
 </Layout>
 
 <script>
-  import '../../components/paiement/navigateur';
+  import '../../components/scolarite/echeances';
 </script>
 
 <style>

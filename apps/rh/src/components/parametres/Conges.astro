@@ -1,0 +1,50 @@
+---
+import Reglage from './Reglage.astro';
+import type { Reglages } from '@emela/shared/rh-data';
+
+// Ce qu'un congé compte. Sans la liste des jours reliée à l'université, aucun congé ne se demande : la page le dit.
+interface Props {
+  lu: Reglages | 'panne';
+}
+const { lu } = Astro.props;
+---
+
+<section class="rh-card bloc" aria-labelledby="conges-titre" data-conges>
+  <h2 id="conges-titre">Les congés</h2>
+  <p class="bloc-note seul">
+    Un jour férié ne se compte pas dans un congé, et le samedi se compte. S’il est annoncé après l’accord du congé, la
+    RH rend le jour à « Demandes à valider ». Les dimanches se règlent à deux. <b>À confirmer par l’expert.</b>
+  </p>
+  {
+    lu !== 'panne' && !lu.leave_ready && (
+      <div class="em-alert em-alert--warning avis" data-sans-liste>
+        <div class="em-alert-body">
+          <div class="em-alert-title">Aucun congé ne peut se demander</div>
+          <div class="em-alert-text">
+            Le calendrier n’est pas relié à l’université. Le logiciel le relie chaque nuit : si ce message est encore là
+            demain, l’administrateur du serveur doit agir.
+          </div>
+        </div>
+      </div>
+    )
+  }
+  {
+    lu === 'panne' ? (
+      <p class="bloc-note">Ce réglage n’a pas pu être lu. Rechargez la page dans un instant.</p>
+    ) : (
+      <ul class="lignes">
+        <Reglage r={lu.leave} demande={lu.can_ask} />
+      </ul>
+    )
+  }
+</section>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+</style>

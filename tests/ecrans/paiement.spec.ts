@@ -130,7 +130,7 @@ test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis u
   expect(refait.cheque).toBe(plus(decales[9]));
 
   // Annulé à tort : son numéro se rend, et le paiement refait depuis ne bouge pas.
-  await ecran.goto(`${RH}/paiement/carnet#n-${perdu.cheque}`);
+  await aller(ecran, `${RH}/paiement/carnet#n-${perdu.cheque}`);
   await ecran.getByRole('button', { name: `Noté par erreur : chèque ${perdu.cheque}` }).click();
   await tiroir(ecran).getByLabel('Pourquoi ?').fill('Annulé à la place d’un autre');
   await tiroir(ecran).getByRole('button', { name: 'Confirmer' }).click();
