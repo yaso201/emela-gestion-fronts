@@ -248,6 +248,7 @@ test.describe('ce que le campus sait', () => {
         await page.goto(fiche);
         await expect(su).toHaveText(dit, { timeout: 1_000 });
       }).toPass({ timeout: 40_000 });
+    /** Par chèque : des espèces changeraient ce que [S05 S06] compte dans le même tiroir, et un virement resterait à voir au relevé. */
     const verser = async (montant: string, lu: string) => {
       await page.goto(fiche);
       await bloc(page, SCOLARITE)
@@ -255,7 +256,8 @@ test.describe('ce que le campus sait', () => {
         .click();
       const tiroir = page.getByRole('dialog', { name: 'Encaisser' });
       await tiroir.getByLabel('Montant reçu, en francs').fill(montant);
-      await tiroir.getByLabel('Espèces', { exact: true }).check();
+      await tiroir.getByLabel('Chèque', { exact: true }).check();
+      await tiroir.locator('#v-piece').fill(`CHQ-${qui.matricule}-${montant.replace(' ', '')}`);
       await tiroir.getByRole('button', { name: 'Relire avant d’encaisser' }).click();
       await tiroir.getByRole('button', { name: new RegExp(`^Encaisser ${lu}`) }).click();
       await expect(page.locator('[data-recu]')).toContainText(new RegExp(lu));
