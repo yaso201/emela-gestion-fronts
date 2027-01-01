@@ -3,6 +3,7 @@ import type { ApercuReleve, LigneReleve } from '@emela/shared/comptabilite';
 import { lireFichier } from '../../../../../packages/shared/src/navigateur/fichier';
 import { francs } from '../../../../../packages/shared/src/rh/paiement-textes';
 import { montrerTraits } from '../paiement/navigateur';
+import { garderLeRefus } from './refus';
 
 const tiroir = (geste: string) => document.getElementById(`t-${geste}`);
 const element = <T extends keyof HTMLElementTagNameMap>(nom: T, texte = '', classe = ''): HTMLElementTagNameMap[T] => {
@@ -191,6 +192,8 @@ if (explication) {
   });
   radios.forEach((r) => r.addEventListener('change', montrer));
 }
+// Nous avons déjà ce montant : qui explique, puis qui valide, disent que c'est un autre argent.
+for (const geste of ['expliquer_ligne', 'valider_explication']) garderLeRefus(tiroir(geste), 'AlreadyOursError');
 
 // Arrivée par une recherche : la page se recharge après un geste sans demander « renvoyer le formulaire ? ».
 if (document.querySelector('[data-cherche]')) history.replaceState(null, '', location.href);

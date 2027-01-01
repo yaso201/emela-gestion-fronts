@@ -48,7 +48,7 @@ const json = JSON.stringify;
 const vers = (nom: string) =>
   `/comptabilite/banque?${new URLSearchParams({ vue: nom, ...(compte ? { compte } : {}) })}`;
 const nommee = (l: LigneBanque) => l.label || 'Ligne sans libellé';
-const explication = (l: LigneBanque) => l.pieces?.some((p) => p.is_explanation);
+const explication = (l: LigneBanque) => l.pieces?.find((p) => p.is_explanation);
 const sens = (way: Sens) => (way === 'in' ? 'Reçu' : 'Sorti');
 const dite = (l: LigneBanque) =>
   `${nommee(l)}, le ${dateFr(l.day)} : ${sens(l.way).toLowerCase()} ${francs(l.left || Math.abs(l.amount))}`;
@@ -288,7 +288,7 @@ const objets = banque?.objects ?? {};
                         <button
                           class="em-btn em-btn--ghost em-btn--sm"
                           data-ouvre="reprendre_explication"
-                          data-valeurs={json({ ligne: l.name })}
+                          data-valeurs={json({ ligne: l.name, lu: l.pending.read })}
                           data-sujet={`${dite(l)}. ${l.pending.text}.`}
                           data-traits={l.pending.undoes ? 'inverse' : 'annule'}
                           aria-label={`${l.pending.is_mine ? 'Reprendre' : 'Refuser'} : ${nommee(l)}`}
@@ -382,7 +382,7 @@ const objets = banque?.objects ?? {};
                   <button
                     class="em-btn em-btn--ghost em-btn--sm"
                     data-ouvre="reprendre_explication"
-                    data-valeurs={json({ ligne: l.name })}
+                    data-valeurs={json({ ligne: l.name, lu: explication(l)!.name })}
                     data-sujet={`${nommee(l)}, le ${dateFr(l.day)} : ${francs(Math.abs(l.amount))}`}
                     data-traits={l.is_unknown ? 'annule sait' : 'annule'}
                     aria-label={`${l.is_unknown ? 'On sait de qui' : 'Ce n’était pas cela'} : ${nommee(l)}`}
@@ -547,6 +547,7 @@ const objets = banque?.objects ?? {};
               <input type="checkbox" name="confirme" data-obligatoire data-libelle="c’est un autre argent" disabled />
               <span>J’ai vérifié : c’est un autre argent.</span>
             </label>
+            <input type="hidden" name="vues" value="" disabled />
           </div>
         </Tiroir>
         <Tiroir geste="valider_explication" titre="Valider cette explication" bouton="Valider" route={ROUTE}>
@@ -554,6 +555,13 @@ const objets = banque?.objects ?? {};
             <input type="checkbox" name="verifie" data-obligatoire data-libelle="vous avez vu la ligne du relevé" />
             <span>J’ai vu cette ligne sur le relevé de la banque, et l’explication est juste.</span>
           </label>
+          <div data-si-refus="AlreadyOursError" hidden>
+            <label class="choix">
+              <input type="checkbox" name="confirme" data-obligatoire data-libelle="c’est un autre argent" disabled />
+              <span>J’ai vérifié : c’est un autre argent.</span>
+            </label>
+            <input type="hidden" name="vues" value="" disabled />
+          </div>
         </Tiroir>
         <Tiroir geste="reprendre_explication" titre="Défaire cette explication" bouton="Défaire" defait route={ROUTE}>
           <p class="tiroir-texte" data-si="sait">

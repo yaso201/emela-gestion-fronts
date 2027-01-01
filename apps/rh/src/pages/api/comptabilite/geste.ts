@@ -8,7 +8,7 @@ export const prerender = false;
 const TEXTES = [
   'fournisseur', 'objet', 'autre', 'montant', 'jour', 'numero', 'precision', 'avant', 'depense', 'reste', 'moyen', 'banque', 'caisse',
   'reference', 'tiroir', 'paiement', 'devenu', 'motif', 'nom', 'telephone', 'ifu', 'note', 'mois', 'lu', 'vues',
-  'ligne', 'pieces', 'empreinte',
+  'ligne', 'pieces', 'empreinte', 'exercice', 'demande', 'du', 'au',
 ] as const; // prettier-ignore
 const texte = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '');
 const RIEN = 'Rien n’est parti.';

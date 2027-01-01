@@ -59,7 +59,12 @@ frappe.db.delete("Supplier", {"name": ["in", fournisseurs or ["—"]]})
 for periode in noms("Accounting Period", company=SOCIETE, start_date=["between", ["2026-05-01", "2026-08-31"]]):
     frappe.db.delete("Closed Document", {"parent": periode})
     frappe.db.delete("Accounting Period", {"name": periode})
-frappe.db.delete("Cloture Mensuelle", {"company": SOCIETE, "period": ["in", MOIS]})
+frappe.db.delete("Cloture Mensuelle", {"company": SOCIETE, "period": ["in", [*MOIS, EXERCICE]]})
+clotures = noms("Period Closing Voucher", fiscal_year=EXERCICE, company=SOCIETE)
+if clotures:
+    frappe.db.delete("Process Period Closing Voucher", {"parent_pcv": ["in", clotures]})
+    frappe.db.delete("Account Closing Balance", {"period_closing_voucher": ["in", clotures]})
+effacer("Period Closing Voucher", clotures)
 frais = noms("Student Fee", student_id=["like", SIEN]) or ["—"]
 versements = noms("Student Fee Payment", student_fee=["in", frais])
 effacer("Journal Entry", [e for v in versements for e in noms("Journal Entry", cheque_no=["like", f"%{v}%"])], "Journal Entry Account")
@@ -122,6 +127,12 @@ for doctype, cle, champs in (
         ("UF Person", {"person_id": "PERS-98001"}, {"first_name": "Essai", "last_name": "Rf-g Comptabilité", "financial_person_status": "student"})):
     if not frappe.db.exists(doctype, cle):
         frappe.get_doc({"doctype": doctype, **cle, **champs}).insert(ignore_permissions=True)
+# 2 bis. En août, 45 000 F d'un candidat sont entrés sans écriture, comme quand la comptabilisation est éteinte : l'exercice le dit avant de se fermer.
+frappe.db.delete("Applicant Fee Payment", {"name": "RF-G24-AOUT"})
+frappe.get_doc({
+    "doctype": "Applicant Fee Payment", "name": "RF-G24-AOUT", "payment_status": "Confirmé", "amount_paid": 45000, "payment_mode": "Especes",
+    "provider_reference": "RF-G24-AOUT", "idempotency_key": "RF-G24-AOUT", "receipt_number": "RF-G24-AOUT", "paid_at": "2026-08-20 10:00:00"}).db_insert()
+
 rendu = create_student_fee(student_id="RF-G24-ETU", person_id="PERS-98001", program=FILIERE, academic_year=ANNEE)
 if rendu.get("status") != "success":
     sys.exit(f"L'étudiant : {rendu}")

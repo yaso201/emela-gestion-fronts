@@ -8,9 +8,8 @@ import Vide from '../../components/Vide.astro';
 import Panne from '../../components/scolarite/Panne.astro';
 import Lectures from '../../components/comptabilite/Lectures.astro';
 import { direPanne } from '../../components/comptabilite/lire';
-import { dateFr } from '@emela/shared/rh-data';
 import { jourCourant } from '../../components/paiement/jour';
-import { ligne, lireEcheancier } from '@emela/shared/comptabilite';
+import { jourEtDate, ligne, lireEcheancier } from '@emela/shared/comptabilite';
 import type { Echeancier } from '@emela/shared/comptabilite';
 
 const demandee = Astro.url.searchParams.get('annee') ?? '';
@@ -48,7 +47,7 @@ const rang = cetteAnnee ? 'La prochaine' : 'La première';
               <h2 id="echeances-titre">{ligne(echeancier.rows.length, 'échéance')}</h2>
               <p>
                 {suivante
-                  ? `${rang} : ${suivante.impot}, le ${dateFr(suivante.date)}.`
+                  ? `${rang} : ${suivante.impot}, au plus tard le ${jourEtDate(suivante.date)}.`
                   : echeancier.rows.length > 0 && 'Toutes les dates de cette année sont passées.'}
               </p>
             </div>
@@ -79,7 +78,7 @@ const rang = cetteAnnee ? 'La prochaine' : 'La première';
                   <b>{r.impot}</b>
                   <small>{[r.periodicite, r.taux].filter(Boolean).join(', ')}</small>
                 </span>
-                <span class="num">{dateFr(r.date)}</span>
+                <span class="num">{jourEtDate(r.date)}</span>
                 <span class={`em-badge em-badge--${r.passed ? 'neutral' : r === suivante ? 'warning' : 'info'}`}>
                   {r.passed ? 'Passée' : r === suivante ? rang : 'À venir'}
                 </span>
