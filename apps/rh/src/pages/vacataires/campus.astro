@@ -17,18 +17,21 @@ import {
   getMesRoles,
   getSeancesCampus,
   jourFr,
+  quand as leJour,
   moisCourant,
   moisDemande,
   nomDuMois,
   RefusServeur,
   seances,
 } from '@emela/shared/rh-data';
-import type { SeanceCampus } from '@emela/shared/rh-data';
+import type { RefuseeCampus, SeanceCampus } from '@emela/shared/rh-data';
 
 // Ce que le campus a envoyé : ce qui attend un geste, tous mois confondus, puis tout ce qui est arrivé pour un mois.
 const mois = moisDemande(Astro.url) ?? moisCourant();
 let recues: SeanceCampus[] = [];
 let attente: SeanceCampus[] = [];
+let refusees: RefuseeCampus[] = [];
+let muettes: SeanceCampus[] = [];
 let silence: string | null = null;
 let filieres: [string, string][] = [];
 let saisit = false;
@@ -36,7 +39,7 @@ let refus = '';
 try {
   const [lues, attend, roles] = await Promise.all([getSeancesCampus(mois), getAttenteCampus(), getMesRoles()]);
   recues = lues;
-  ({ waiting: attente, silence } = attend);
+  ({ waiting: attente, refused: refusees, unanswered: muettes, silence } = attend);
   saisit = roles.some((r) => ['HR User', 'System Manager'].includes(r));
   if (saisit && attente.some((s) => s.waiting_code === 'DEPARTMENT'))
     filieres = (await getFilieres()).map((f) => [f.name, f.department_name]);
@@ -141,6 +144,7 @@ for (const s of attente) {
                           </small>
                         )}
                         {s.missing && <small>{s.missing}</small>}
+                        {s.advice && <small data-conseil>{s.advice}</small>}
                       </span>
                       <span class="etat">
                         <span class={`em-badge em-badge--${ETAT_CAMPUS[s.status].variant} em-badge--sm`}>
@@ -148,7 +152,9 @@ for (const s of attente) {
                           {ETAT_CAMPUS[s.status].label}
                         </span>
                         {s.service_state && <a href={etat(s)}>Voir les heures certifiées</a>}
-                        {s.waiting_code === 'STATE_CERTIFIED' && <a href={heures(s)}>Voir les heures du mois</a>}
+                        {(s.waiting_code === 'STATE_CERTIFIED' || s.advice) && (
+                          <a href={heures(s)}>Voir les heures du mois</a>
+                        )}
                         {saisit && s.status === 'Ecart' && (
                           <button
                             class="em-btn em-btn--secondary em-btn--sm"
@@ -189,6 +195,56 @@ for (const s of attente) {
               </ul>
             )}
           </section>
+
+          {refusees.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="refus-titre" data-refusees>
+              <div class="bloc-tete">
+                <h2 id="refus-titre">Refusées à l’entrée</h2>
+                <p>Ces séances ne se paient pas. Demandez au campus de les corriger et de les renvoyer.</p>
+              </div>
+              <ul class="lignes">
+                {refusees.map((r) => (
+                  <li data-refusee={r.reference}>
+                    <span class="qui">
+                      <b>{r.person_name ?? (r.reference ? 'Personne non reconnue' : 'Sans référence lisible')}</b>
+                      <small>
+                        {r.reference && `Séance ${r.reference}`}
+                        {r.session_date && ` du ${jourFr(r.session_date)}`}
+                        {r.reference && ' · '}
+                        {r.times > 1
+                          ? `${r.times} essais depuis le ${leJour(r.since)}, le dernier le ${leJour(r.last_on)}`
+                          : `le ${leJour(r.since)}`}
+                      </small>
+                      <small class="ecart">{r.reason}</small>
+                    </span>
+                    <span class="etat">{!r.reference && <a href="/liaisons">La classer sur « Liaisons »</a>}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {muettes.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="muettes-titre" data-sans-nouvelle>
+              <div class="bloc-tete">
+                <h2 id="muettes-titre">Cours passés, sans nouvelle</h2>
+                <p>Le campus ne dit pas s’ils ont eu lieu. Rien ne se paie tant qu’il ne l’a pas dit : demandez-lui.</p>
+              </div>
+              <ul class="lignes">
+                {muettes.map((s) => (
+                  <li data-muette={s.reference}>
+                    <span class="qui">
+                      <b>{nom(s)}</b>
+                      <small>
+                        {quand(s)} · {s.course_type}, {s.subject}
+                      </small>
+                      <small>{direCampus(s)}.</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <section class="rh-card bloc" aria-labelledby="recu-titre" data-recu>
             <div class="bloc-tete">

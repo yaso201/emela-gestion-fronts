@@ -273,6 +273,18 @@ export type SeanceCampus = {
   decision_reason: string | null;
   /** Déjà signée au nom d'une autre personne : celle qui a fait cours attend. */
   signed_for: { name: string; amount: number; noted: boolean } | null;
+  /** La note est émise, et le campus dit plus d'heures : comment payer la différence. */
+  advice: string | null;
+};
+/** Refusée à l'entrée, et pas encore revenue corrigée. */
+export type RefuseeCampus = {
+  reference: string | null;
+  reason: string;
+  times: number;
+  since: string;
+  last_on: string;
+  session_date: string | null;
+  person_name: string | null;
 };
 export const getSeancesCampus = ({ annee, mois }: Mois): Promise<SeanceCampus[]> =>
   method(`${CAMPUS}.list_campus_sessions`, { year: annee, month: mois });
@@ -281,6 +293,9 @@ export const getAttenteCampus = (): Promise<{
   last_contact: string | null;
   silence: string | null;
   waiting: SeanceCampus[];
+  refused: RefuseeCampus[];
+  /** Passés, et toujours « prévus » ou à zéro heure pour le campus. */
+  unanswered: SeanceCampus[];
 }> => method(`${CAMPUS}.list_campus_waiting`);
 
 // ----------------------------------------------------------------------- les notes
