@@ -205,7 +205,8 @@ test('[T08 salariés] un classeur avec une faute : lue, corrigée, deux salarié
   expect(await contrat(koffi)).toEqual({ contract_type: 'CDD', base_salary: 180_000 });
   // Le classeur portait des salaires : il a quitté le serveur, et aucune version d'avant n'y reste.
   const nom = new URL(page.url()).searchParams.get('nom')!;
-  expect(await admin.liste('File', { attached_to_doctype: FICHE, attached_to_name: nom })).toEqual([]);
+  // Il part juste après l'enregistrement du lot, que la page annonce déjà.
+  await expect.poll(() => admin.liste('File', { attached_to_doctype: FICHE, attached_to_name: nom })).toEqual([]);
 
   // Effacer : plus personne, plus de service ni de fonction.
   await effacer(page);
