@@ -166,7 +166,9 @@ test('la direction lit les liaisons sans un bouton ; les ressources humaines nâ€
   await direction.context().close();
   const rh = await ouvrir(browser, RH, 'rh', '/liaisons');
   await expect(rh.locator('[data-cote="envois"]')).toContainText('Fiches du personnel');
-  await expect(rh.locator('[data-cote="campus"], [data-cote="admission"]')).toHaveCount(0);
+  // Du campus, les heures de ses vacataires et elles seules ; de l'admission, rien.
+  await expect(rh.locator('[data-cote="campus"] [data-porte]')).toHaveText([/Heures des vacataires/]);
+  await expect(rh.locator('[data-cote="admission"]')).toHaveCount(0);
   await expect(rh.locator('main')).not.toContainText(/\sF\b/);
   await rh.context().close();
 });
