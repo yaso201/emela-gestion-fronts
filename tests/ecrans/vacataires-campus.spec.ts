@@ -131,6 +131,24 @@ test('[V11] le campus envoie les heures : la RH règle ce qui manque, le respons
   await expect(attend).toHaveCount(0);
   await expect(recue('5')).toContainText('Dans les heures du mois');
 
+  // --- Ce qui ne se paie pas et que rien d'autre ne dit : une séance refusée à l'entrée, et un cours passé laissé « confirmé ».
+  const neuf = cours({ ref: '9', jour: 9, de: '08:00', a: '10:00', faites: 0, prevues: 2 }, { status: 'Confirmé' });
+  expect(await deposer([{ ...neuf, end_time: '10h' }])).toEqual(['refused']);
+  await rh.reload();
+  const refusee = rh.locator(`[data-refusee="${PASSAGE}-9"]`);
+  await expect(refusee).toContainText(NOM.replace('Rf-g ', ''), { ignoreCase: true });
+  await expect(refusee).toContainText(`Séance ${PASSAGE}-9 du 09/11/2026`);
+  await expect(refusee).toContainText("L'heure s'écrit HH:MM.");
+  expect(await deposer([neuf])).toEqual(['written']);
+  await rh.reload();
+  await expect(refusee).toHaveCount(0);
+  await expect(rh.locator(`[data-muette="${PASSAGE}-9"]`)).toContainText('Le campus la dit confirmée : 2 h prévues');
+  expect(
+    await deposer([cours({ ref: '9', jour: 9, de: '08:00', a: '10:00', faites: 0 }, { status: 'Annulé' })]),
+  ).toEqual(['replaced']);
+  await rh.reload();
+  await expect(rh.locator(`[data-muette="${PASSAGE}-9"]`)).toHaveCount(0);
+
   // --- Chaque ligne dit d'où elle vient.
   await recue('5')
     .getByRole('link', { name: `Voir les heures de ${NOM}` })
