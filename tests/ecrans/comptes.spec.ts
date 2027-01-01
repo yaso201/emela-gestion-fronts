@@ -234,7 +234,7 @@ test('la revue : la direction note « à retirer », l’administration retire, 
 test('ouvrir un compte : chaque métier dit ce qu’il permet, et la RH ne voit que les siens', async ({ browser }) => {
   const page = await ouvrir(browser, RH, 'admin', '/onboarding');
   const metiers = page.locator('.ob-metier:visible');
-  await expect(metiers).toHaveCount(9);
+  await expect(metiers).toHaveCount(11);
   for (const m of ['Payment User', 'Payment Manager'])
     await expect(metiers.filter({ has: page.locator(`[value="${m}"]`) })).toContainText('Pas la même personne');
   for (const m of await metiers.all()) await expect(m.locator('.ob-permet')).not.toBeEmpty();

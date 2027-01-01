@@ -669,6 +669,7 @@ for rang, naissance in ((14, "2004-03-05"), (15, "2006-11-20")):
     inscrire(rang, "Nadia")
     frappe.db.set_value("UF Person", {"person_id": f"PERS-930{rang}"}, {"last_name": "Rf-g Homonyme", "date_of_birth": naissance})
 inscrire(16)
+inscrire(47, "Solange")  # au guichet de qui n'a que le métier « Caisse » (guichet.spec.ts)
 # Trois étudiants de l'ancien suivi, importés par l'administrateur : à jour, en retard, et avec une remise.
 from university_finance.api import takeover, takeover_exit  # noqa: E402
 
@@ -742,6 +743,17 @@ if not frappe.db.exists("Finance Parameter", montant):
     boite_fixee.flags.two_people = True  # elle se fixe à deux : ici, l'accord est donné (MANDAT-G27)
     boite_fixee.insert(ignore_permissions=True)
 compte("caissiere", "Caissière", "Accounts User")
+# Au guichet, rien d'autre. Son dossier existe ; son compte, c'est guichet.spec.ts qui l'ouvre, à l'écran.
+qui = adresse("guichet")
+frappe.db.delete("User Permission", {"user": qui})
+frappe.db.delete("Has Role", {"parent": qui, "parenttype": "User"})
+frappe.db.delete("User", {"name": qui})
+frappe.clear_cache(user=qui)
+guichetier = frappe.db.get_value("Employee", {"company_email": qui}) or creer(
+    "Employee", custom_person_id="PERS-90098", first_name="Rf-g", last_name="Guichet", gender="Female", date_of_birth="1990-01-01",
+    date_of_joining="2024-01-15", company=SOCIETE, status="Active", company_email=qui, holiday_list=FERIES, create_user_permission=1).name  # fmt: skip
+frappe.db.set_value("Employee", guichetier, {"user_id": None, "employee_number": "RFG-GUICHET"})
+comptes.setdefault("guichet", "Rf-" + secrets.token_urlsafe(18) + "-9z")
 frappe.clear_cache(user=adresse("caissiere"))
 manque = 5_000_000 - cash_desk.day_total(adresse("caissiere"), frappe.utils.today(), "Especes")[1]
 if manque > 0:
