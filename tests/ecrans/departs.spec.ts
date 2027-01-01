@@ -125,9 +125,15 @@ test('[P22] un départ : demandé, accordé, soldé, payé, et le certificat rem
     const conges = t.getByRole('group', { name: /ongés/ });
     await conges.getByLabel('Montant brut, en francs').fill('90 000');
     await conges.getByLabel('Nombre de jours payés').fill('9');
-    await conges.getByRole('checkbox', { name: /Imposé/ }).check();
-    await conges.getByRole('checkbox', { name: /Soumis à la CNSS/ }).check();
   });
+  // Un oubli n'est pas un « non » : la somme ne part pas tant que les deux questions n'ont pas leur réponse.
+  const conges = tiroir.getByRole('group', { name: /ongés/ });
+  await tiroir.getByRole('button', { name: 'Saisir ce solde' }).click();
+  await attendreRefus(gestpaie, /imposé ou non/);
+  await conges.getByLabel('Imposé ?').selectOption('oui');
+  await tiroir.getByRole('button', { name: 'Saisir ce solde' }).click();
+  await attendreRefus(gestpaie, /soumis à la CNSS ou non/);
+  await conges.getByLabel('Soumis à la CNSS ?').selectOption('oui');
   await tiroir.getByRole('button', { name: 'Saisir ce solde' }).click();
   await attendreRefus(gestpaie, /calcul|règle|source/i);
   expect((await lu(nom)).settlement_status).toBe('A saisir');

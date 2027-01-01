@@ -1,4 +1,4 @@
-import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
+import { estRefus, VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
@@ -277,5 +277,13 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   }
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
-  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
+  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, async () => {
+    try {
+      return await next();
+    } catch (e) {
+      // Un profil de l'écran couvre plusieurs rôles : le menu montre une page que le serveur ferme. On le dit, une fois.
+      if (isApi || !estRefus(e)) throw e;
+      return context.redirect('/acces-refuse?page=1');
+    }
+  });
 };

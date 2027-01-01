@@ -12,6 +12,7 @@ import {
   nomDuMois,
   PAYROLL_STATUS,
   VOIENT_LES_MONTANTS,
+  laisserLeRefus,
 } from '@emela/shared/rh-data';
 import type { Campagne, MoisVide, PayrollRun } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -30,7 +31,8 @@ try {
       : (moisDemande(Astro.url) ??
           (recente ? { annee: recente.periodYear, mois: recente.periodMonth } : moisCourant())),
   );
-} catch {
+} catch (e) {
+  laisserLeRefus(e);
   campagne = null;
 }
 const mois = campagne ? { annee: campagne.period_year, mois: campagne.period_month } : moisCourant();
