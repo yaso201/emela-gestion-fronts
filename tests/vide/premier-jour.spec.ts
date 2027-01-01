@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { adresse, Base, ESS, motDePasse, ouvrir, RH } from '../ecrans/outils';
+import { adresse, Base, choisirCaisse, ESS, motDePasse, ouvrir, RH } from '../ecrans/outils';
 import type { Compte } from '../ecrans/outils';
 import { ouvrirBoite } from '../ecrans/boite';
 import type { Boite } from '../ecrans/boite';
@@ -264,28 +264,62 @@ test('la première paie : ouverte, contrôlée, validée deux fois, émise, en c
   await sien.context().close();
 });
 
-// Le droit naît de la paie émise : deux jours par mois. Du samedi au lundi, trois jours au calendrier ; le dimanche ne se compte pas.
+// Le droit s'ouvre la nuit du premier du mois : deux jours. Du samedi au lundi, trois jours au calendrier ; le dimanche ne se compte pas.
 test('un congé se demande et s’accorde : du samedi au lundi, deux jours comptés', async ({ browser }) => {
+  const page = await ouvrir(browser, ESS, 'compta', '/conges');
+  await page.locator('[data-drawer-open="drawer-conge"]').first().click();
+  await expect(page.locator('#drawer-conge')).toContainText('Aucun droit à congé n’est ouvert');
+  // L'horloge du serveur, pas un geste : le travail du premier du mois, avancé.
+  const horloge = await Base.ouvrir('admin');
+  await horloge.appeler('frappe.core.doctype.scheduled_job_type.scheduled_job_type.execute_event', {
+    doc: JSON.stringify({ name: 'leave_accrual.accrue_monthly_leave' }),
+  });
+  await horloge.fermer();
+  await expect(async () => {
+    await page.reload();
+    await page.locator('[data-drawer-open="drawer-conge"]').first().click();
+    await expect(page.locator('#dc-type')).toContainText('2 j restants', { timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+
   const samedi = new Date(AN, maintenant.getMonth() + 1, 15, 12);
   while (samedi.getDay() !== 6) samedi.setDate(samedi.getDate() + 1);
   const lundi = new Date(samedi);
   lundi.setDate(lundi.getDate() + 2);
   const iso = (d: Date) => d.toISOString().slice(0, 10);
-  const page = await ouvrir(browser, ESS, 'compta', '/conges');
-  await page.locator('[data-drawer-open="drawer-conge"]').first().click();
   await page.getByLabel('Du', { exact: true }).fill(iso(samedi));
   await page.getByLabel('Au', { exact: true }).fill(iso(lundi));
   await page.getByRole('button', { name: 'Envoyer la demande' }).click();
   await expect(page.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
 
-  const rh = await chez(browser, 'drh', '/validation');
-  const demande = rh.locator('[data-demande]').first();
-  const numero = await demande.getAttribute('data-demande');
-  await expect(demande).toContainText('2 j');
-  await demande.getByRole('button', { name: /^Approuver/ }).click();
-  await expect(demande).toContainText('Congé approuvé');
+  const rh = await chez(browser, 'drh', '/demandes');
+  const approuver = rh.locator('[data-act="conge"][data-approve="true"]');
+  await expect(approuver).toHaveCount(1);
+  await expect(rh.locator('main')).toContainText(' · 2 j');
+  await approuver.click();
+  await expect(approuver).toHaveCount(0);
   await page.goto(`${ESS}/conges`);
-  await expect(page.locator(`[data-conge="${numero}"]`)).toContainText(/Approuvé|Validé|Accordé/i);
+  await expect(page.locator('[data-conge]').first()).toContainText(/Approuvé|Validé|Accordé/i);
+
+  // Après l'accord, son lundi devient férié : demandé, accordé par la direction. La RH rend le jour.
+  const annee = iso(lundi).slice(0, 4);
+  const admin = await chez(browser, 'admin', '/parametres');
+  await admin.getByRole('button', { name: `Ajouter un jour férié en ${annee}` }).click();
+  await tiroir(admin).getByLabel('Quel jour ?').fill(iso(lundi));
+  await tiroir(admin).getByLabel('Son nom').fill('Fête fictive');
+  await tiroir(admin).getByLabel('D’après quoi ?').fill('Communiqué fictif');
+  await envoyer(admin, 'ajouter_ferie');
+  const direction = await chez(browser, 'direction', '/parametres');
+  await direction
+    .locator(`[data-feries="${annee}"]`)
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await envoyer(direction, 'accorder_reglage');
+  await rh.reload();
+  await expect(rh.locator('[data-ferie]')).toContainText(`Férié depuis : le ${date(iso(lundi))}, Fête fictive`);
+  await rh.getByRole('button', { name: /^Rendre ce jour/ }).click();
+  await expect(rh.locator('[data-ferie]')).toHaveCount(0);
+  await page.goto(`${ESS}/conges`);
+  await expect(page.locator('[data-conge]').first()).toContainText(/\b1\b/);
   await page.context().close();
 });
 
@@ -297,6 +331,31 @@ test('elle est payée : un ordre de virement, une liste MTN, les espèces', asyn
   await page.getByRole('button', { name: 'Noter qu’il est payé' }).click();
   await tiroir(page).getByRole('button', { name: 'Noter qu’il est payé' }).click();
   await expect(tiroir(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Préparer la liste MTN' }).click();
+  await tiroir(page).getByRole('button', { name: 'Préparer' }).click();
+  await expect(page.locator('[data-mode="Mobile Money"]')).toContainText('Dans');
+  await page.getByRole('button', { name: 'Noter qu’il est payé' }).click();
+  await tiroir(page).getByLabel('Référence donnée par l’opérateur').fill('MTN-FICTIF-1');
+  await tiroir(page).getByRole('button', { name: 'Noter qu’il est payé' }).click();
+  await expect(tiroir(page)).toHaveCount(0);
+  // Les espèces sortent d'un tiroir : la comptable y fait entrer un retrait de banque, sa responsable le valide.
+  const compta = await chez(browser, 'compta', '/scolarite/caisse');
+  await compta.getByRole('button', { name: 'Préparer un retrait' }).click();
+  await tiroir(compta).locator('[name="banque"]').selectOption({ index: 1 });
+  await tiroir(compta).getByLabel('Montant, en francs').fill('200 000');
+  await tiroir(compta).getByLabel('Numéro du chèque ou du bordereau').fill('CHQ-FICTIF-1');
+  await choisirCaisse(tiroir(compta));
+  await envoyer(compta, 'retirer_banque');
+  const chef = await chez(browser, 'chefcompta', '/scolarite/caisse');
+  await chef.getByRole('button', { name: /^Valider : Retrait de banque/ }).click();
+  await envoyer(chef, 'valider_mouvement');
+  await page.reload();
+  await page.getByRole('button', { name: 'Noter les espèces remises' }).click();
+  await choisirCaisse(tiroir(page));
+  await tiroir(page).getByRole('button', { name: 'Noter ce paiement' }).click();
+  await expect(tiroir(page)).toHaveCount(0);
+
+  // En base : les six nets sont payés, chacun une fois, par une écriture.
   const base = await Base.ouvrir('finance');
   const { payroll_run } = await base.lire('benin_hr.api.payroll_cycle.get_cycle', {
     period_year: String(AN),
@@ -304,7 +363,13 @@ test('elle est payée : un ordre de virement, une liste MTN, les espèces', asyn
   });
   const { groups } = await base.appeler('benin_hr.api.payroll_payment.get_net_payment_list', { payroll_run });
   await base.fermer();
-  const virements = groups.filter((g: any) => g.payment_mode === 'Virement').flatMap((g: any) => g.lines);
-  expect(virements.length).toBeGreaterThan(0);
-  expect(virements.every((l: any) => l.payment_journal_entry)).toBe(true);
+  const lignes = groups.flatMap((g: any) => g.lines.map((l: any) => [g.payment_mode, !!l.payment_journal_entry]));
+  expect(lignes.sort()).toEqual([
+    ['Bank', true],
+    ['Bank', true],
+    ['Bank', true],
+    ['Bank', true],
+    ['Cash', true],
+    ['Mobile Money', true],
+  ]);
 });

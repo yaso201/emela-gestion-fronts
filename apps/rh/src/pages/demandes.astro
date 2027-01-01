@@ -28,6 +28,7 @@ let pending: PendingValidations = {
   notes_de_frais: [],
   conges: [],
   attestations: [],
+  feries: [],
 };
 let fetchError = false;
 try {
@@ -40,7 +41,8 @@ const total =
   pending.notes_de_frais.length +
   pending.heures_sup.length +
   pending.conges.length +
-  pending.attestations.length;
+  pending.attestations.length +
+  pending.feries.length;
 ---
 
 <Layout title="Demandes à valider — emela RH" page="demandes">
@@ -277,6 +279,36 @@ const total =
               ))}
             </Card>
           )}
+          {pending.feries.length > 0 && (
+            <Card title={`Jours fériés à rendre (${pending.feries.length})`} icon="i-cal">
+              {pending.feries.map((c) => (
+                <div class="pv-row" data-ferie={c.name}>
+                  <span class="pv-ic">
+                    <Icon name="i-cal" cls="ico-sm" />
+                  </span>
+                  <div class="pv-main">
+                    <div class="t">{c.employee_name}</div>
+                    <div class="m">
+                      {c.leave_type}, déjà accordé, du {dateFr(c.from_date)} au {dateFr(c.to_date)}. Férié depuis :{' '}
+                      {c.days.map((j) => `le ${dateFr(j.date)}, ${j.name}`).join(' ; ')}.
+                    </div>
+                  </div>
+                  <div class="pv-act">
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-act="ferie"
+                      data-name={c.name}
+                      data-approve="true"
+                      data-fait="Rendu : ce jour ne se compte plus dans son congé"
+                      aria-label={`${c.days.length > 1 ? 'Rendre ces jours' : 'Rendre ce jour'} : ${c.employee_name}`}
+                    >
+                      {c.days.length > 1 ? 'Rendre ces jours' : 'Rendre ce jour'}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </Card>
+          )}
           {pending.attestations.length > 0 && (
             <Card title={`Attestations (${pending.attestations.length})`} icon="i-stamp">
               {pending.attestations.map((a) => (
@@ -342,7 +374,7 @@ const total =
               return {};
             });
             if (res.ok) {
-              rhToast(approve ? 'Demande validée' : 'Demande refusée', true);
+              rhToast(btn.getAttribute('data-fait') || (approve ? 'Demande validée' : 'Demande refusée'), true);
               setTimeout(function () {
                 location.reload();
               }, 700);

@@ -12,9 +12,8 @@ const { lu } = Astro.props;
 <section class="rh-card bloc" aria-labelledby="conges-titre" data-conges>
   <h2 id="conges-titre">Les congés</h2>
   <p class="bloc-note seul">
-    Un jour férié ne se compte jamais dans un congé, et le samedi se compte. Les dimanches se règlent à deux. <b
-      >À confirmer par l’expert.</b
-    >
+    Un jour férié ne se compte pas dans un congé, et le samedi se compte. S’il est annoncé après l’accord du congé, la
+    RH rend le jour à « Demandes à valider ». Les dimanches se règlent à deux. <b>À confirmer par l’expert.</b>
   </p>
   {
     lu !== 'panne' && !lu.leave_ready && (

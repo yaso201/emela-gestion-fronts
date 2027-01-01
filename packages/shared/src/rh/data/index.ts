@@ -37,6 +37,7 @@ export {
   decideNoteDeFrais,
   decideHeuresSup,
   decideConge,
+  rendreFerie,
   decideAttestation,
   provisionUser,
   updatePayrollParameter,

@@ -138,6 +138,10 @@ export type PendingValidations = {
   notes_de_frais: PendingRow[];
   conges: PendingRow[];
   attestations: PendingRow[];
+  /** Congés accordés qu'un férié annoncé depuis traverse : ces jours sont à rendre. */
+  feries: (Pick<PendingRow, 'name' | 'employee' | 'employee_name' | 'leave_type' | 'from_date' | 'to_date'> & {
+    days: { date: string; name: string }[];
+  })[];
 };
 
 /** Demandes en attente que l'utilisateur connecté est autorisé à valider. */
@@ -161,6 +165,10 @@ export const decideHeuresSup = (name: string, approve: boolean): Promise<Decisio
 /** Validation/refus d'une demande de congé (Leave Application HRMS). */
 export const decideConge = (name: string, approve: boolean): Promise<DecisionResult> =>
   writeMethod(`${SELF}.decide_conge`, { name, approve });
+
+/** Rend au solde les jours devenus fériés après l'accord d'un congé. */
+export const rendreFerie = (name: string): Promise<{ name: string; given: number }> =>
+  writeMethod('benin_hr.api.holidays.give_back_holidays', { name });
 
 /** Délivrance/refus d'une demande d'attestation. */
 export const decideAttestation = (name: string, approve: boolean): Promise<DecisionResult> =>
