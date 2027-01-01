@@ -59,6 +59,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paiement/vacataires': ['paie', 'finance', 'dir'],
   '/vacataires': ['gest_rh', 'dir', 'admin'],
   '/vacataires/heures': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/campus': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/etat': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/saisie': ['gest_rh', 'admin'],
   '/vacataires/notes': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
