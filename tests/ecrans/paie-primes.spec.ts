@@ -256,6 +256,20 @@ function moisProchain(): Periode {
   return { period_year: String(d.getFullYear()), period_month: String(d.getMonth() + 1).padStart(2, '0') };
 }
 
+/** Avant le 15, la règle refuse l'acompte : rien ne se dépose. La même demande part ensuite, datée du 15 du mois d'avant. */
+async function passerLe15(page: Page): Promise<void> {
+  const jour = new Date();
+  if (jour.getDate() >= 15) return;
+  await page.locator('#dd-submit').click();
+  // L'écran du salarié tait encore la raison ; le jour où il la dira, le parcours l'acceptera aussi.
+  await expect(page.locator('.hr-toast')).toContainText(/Échec du dépôt|à partir du 15 du mois/);
+  expect(await base.liste('Acompte', { employee: paye, status: 'Demande' })).toEqual([]);
+  const avant = new Date(jour.getFullYear(), jour.getMonth() - 1, 15, 12).toISOString().slice(0, 10);
+  await page.route('**/api/requests/acompte', (route) =>
+    route.continue({ postData: JSON.stringify({ ...route.request().postDataJSON(), request_date: avant }) }),
+  );
+}
+
 /** Le salarié demande, les ressources humaines décident, et le mois suivant en tient compte. */
 async function demanderPuisDecider(
   browser: Browser,
@@ -282,7 +296,10 @@ test('[P05 acompte] demandé par le salarié, décidé, puis repris sur son bull
   const { salarie, piece } = await demanderPuisDecider(
     browser,
     { type: 'acompte', doctype: 'Acompte', geste: 'acompte' },
-    (page) => page.locator('#dd-amt').fill('30000'),
+    async (page) => {
+      await page.locator('#dd-amt').fill('30000');
+      await passerLe15(page);
+    },
   );
   const b = await bulletin(await amenerMois(prochain, 'Generee'));
   expect(b.acompte_deduction).toBe(30000);
