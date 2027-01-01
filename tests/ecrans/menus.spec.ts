@@ -26,6 +26,8 @@ for (const [lieu, application, accueil, comptes] of METIERS)
         .locator('nav a[href^="/"]')
         .evaluateAll((a) => [...new Set(a.map((l) => l.getAttribute('href')!))]);
       expect(liens.length, 'son menu').toBeGreaterThan(1);
+      // La directrice RH valide et signe les courriers : son menu les lui montre (A-379).
+      if (compte === 'drh') expect(liens).toContain('/courriers');
       const faux: string[] = [];
       for (const lien of liens) {
         const r = await page.goto(application + lien, { waitUntil: 'domcontentloaded' });
