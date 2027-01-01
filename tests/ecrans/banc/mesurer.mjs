@@ -11,7 +11,7 @@ const [, , comptesJson, journal, sortie, seuls] = process.argv;
 const RH = process.env.EMELA_RH_URL ?? 'http://127.0.0.1:4322';
 const ESS = process.env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
 const secrets = JSON.parse(readFileSync(comptesJson, 'utf8'));
-const METIERS = (seuls ?? 'caissiere,compta,chefcompta,finance,direction,gestpaie,rh,drh,filiere,admin,guichet').split(',');
+const METIERS = (seuls ?? 'caissiere,compta,chefcompta,finance,direction,gestpaie,rh,drh,filiere,admin').split(',');
 const depart = [
   '/', '/absences', '/audit-acces', '/augmentations', '/beneficiaires-externes', '/cloture', '/cockpit', '/comptabilite', '/comptabilite/banque',
   '/comptabilite/compte', '/comptabilite/depenses', '/comptabilite/echeances', '/comptabilite/etats', '/comptabilite/mois', '/comptabilite/plan',
@@ -68,8 +68,9 @@ async function visiter(application, compte, chemins) {
   }
   await contexte.close();
 }
-for (const compte of METIERS) await visiter(RH, compte, depart);
-if (!seuls) for (const compte of ['salarie', 'vacataire', 'responsable']) await visiter(ESS, compte, ['/']);
+const dire = (compte) => (e) => console.log(`${compte} n'a pas été visité : ${String(e).split('\n')[0]}`);
+for (const compte of METIERS) await visiter(RH, compte, depart).catch(dire(compte));
+if (!seuls) for (const compte of ['salarie', 'vacataire', 'responsable']) await visiter(ESS, compte, ['/']).catch(dire(compte));
 await navigateur.close();
 
 rendu.sort((a, b) => b.s - a.s);

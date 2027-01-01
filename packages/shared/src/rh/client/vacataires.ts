@@ -379,6 +379,8 @@ export const getNotesSiPermis = (): Promise<Note[] | null> =>
     throw e;
   });
 export const getPieces = (note: string): Promise<Piece[]> => method(`${NOTES}.list_note_pieces`, { note });
+/** Celles de toutes les notes en cours, en une demande : chaque pièce dit la sienne. */
+export const getPiecesEnCours = (): Promise<Piece[]> => method(`${NOTES}.list_note_pieces`);
 /** Les factures que la finance a validées, parmi celles-ci. `null` : ce compte ne lit pas la comptabilité. */
 export async function getFacturesValidees(factures: string[]): Promise<Set<string> | null> {
   if (!factures.length) return new Set();
