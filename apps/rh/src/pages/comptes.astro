@@ -88,6 +88,27 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
         </section>
       )
     }
+    {
+      premiere?.waiting && (
+        <section class="rh-card bloc" aria-labelledby="t-attendue" data-direction-attendue>
+          <div class="bloc-tete">
+            <h2 id="t-attendue">Le compte de la direction, {premiere.waiting.full_name}, n’a pas encore servi</h2>
+          </div>
+          <p class="bloc-note">
+            Son lien est parti à {premiere.waiting.user}. Passé trois jours, la personne clique « Mot de passe oublié ?
+            », à la page de connexion. Cette adresse est fausse ? Corrigez-la ici, tant que personne n’est entré.
+            {!premiere.mail_ready && ' Il faut d’abord qu’un courriel parte de ce serveur.'}
+          </p>
+          {premiere.mail_ready && (
+            <div class="actions">
+              <button class="em-btn em-btn--secondary" data-ouvre="corriger-direction">
+                Corriger son adresse
+              </button>
+            </div>
+          )}
+        </section>
+      )
+    }
     <section class="rh-card bloc" aria-labelledby="t-chercher">
       <div class="bloc-tete"><h2 id="t-chercher">Chercher une personne</h2></div>
       <form class="chercher" id="chercher">
@@ -307,6 +328,26 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
         <p class="tiroir-texte">
           Son dossier de salarié naît avec le compte. Aucun mot de passe ne s’écrit nulle part : elle choisit le sien.
         </p>
+      </Tiroir>
+    )
+  }
+  {
+    premiere?.waiting && (
+      <Tiroir
+        geste="corriger-direction"
+        titre="Corriger son adresse"
+        bouton="Corriger et renvoyer le lien"
+        route="/api/comptes/direction"
+      >
+        <p class="tiroir-texte">
+          Le lien parti à {premiere.waiting.user} ne servira plus. Un lien neuf part à la bonne adresse.
+        </p>
+        <Champ
+          nom="adresse"
+          libelle="Sa bonne adresse professionnelle"
+          aide="Ni la vôtre, ni celle d’un compte déjà ouvert."
+        />
+        <Champ nom="adresse2" libelle="La même adresse, encore une fois" />
       </Tiroir>
     )
   }

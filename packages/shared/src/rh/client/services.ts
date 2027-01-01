@@ -57,7 +57,15 @@ export function direUsage(s: Service): string {
 
 // ------------------------------------------------------------------ le premier compte de direction
 
-export type PremiereDirection = { is_open: boolean; mail_ready: boolean | null; genders: string[] };
+export type PremiereDirection = {
+  is_open: boolean;
+  mail_ready: boolean | null;
+  /** Son compte est ouvert et personne n'y est encore entré : son adresse se corrige. */
+  waiting: { user: string; full_name: string } | null;
+  genders: string[];
+};
+export const corrigerPremiereDirection = (adresse: string): Promise<{ user: string; invitation_sent: boolean }> =>
+  writeMethod('benin_hr.api.provisioning.correct_first_direction', { email: adresse });
 export const lirePremiereDirection = (): Promise<PremiereDirection> =>
   method('benin_hr.api.provisioning.first_direction');
 export type CorpsDirection = {
