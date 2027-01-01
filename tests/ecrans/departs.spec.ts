@@ -34,15 +34,15 @@ const lu = async (nom: string) => paie.lire(`${API}.get_departure`, { depart: no
 /** La personne revient par les gestes du serveur : le mois est annulé, puis le départ, à deux. */
 async function nettoyer(): Promise<void> {
   await libererPaiements(MOIS);
-  const d = await vivant();
-  if (!d) return;
-  // Un autre parcours a pu émettre un mois d'après : payé sans elle, il tient ce départ.
+  // Un autre parcours a pu émettre un mois d'après : il tient ce départ, et l'accord du solde demande alors pourquoi il ne se reprend pas.
   const cle = (m: Periode) => `${m.period_year}-${m.period_month.padStart(2, '0')}`;
   for (const m of await paie.liste('Payroll Run', { status: ['not in', ['Annulee', 'Preparation']] }, [
     'period_year',
     'period_month',
   ]))
     if (cle(m) > cle(MOIS)) await libererPaiements({ period_year: m.period_year, period_month: m.period_month });
+  const d = await vivant();
+  if (!d) return;
   if (!d.cancel_requested_by)
     await rh.appeler(`${API}.request_cancellation`, { depart: d.name, reason: MOTIF, seen: d.modified });
   const reste = await vivant();
