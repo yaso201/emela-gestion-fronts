@@ -22,7 +22,7 @@ export const ETAT_OBLIGATION: Record<EtatObligation, { variant: string; label: s
 };
 /** Où l'on en est, en une phrase. */
 export function direObligation(o: Obligation): string {
-  const limite = `À payer avant le ${jour(o.due_date)}`;
+  const limite = `À payer au plus tard le ${jour(o.due_date)}`;
   const reste = o.days_late
     ? `${limite} : ${jours(o.days_late)} de retard.`
     : o.days_left

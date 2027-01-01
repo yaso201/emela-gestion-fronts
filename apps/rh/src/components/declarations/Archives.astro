@@ -45,7 +45,7 @@ const fichier = (nom: string) => `/api/declarations/fichier?quoi=archive&nom=${e
                           {l.is_running
                             ? 'Elle se prépare. Rechargez la page dans quelques minutes.'
                             : derniere
-                              ? `Faite le ${quand(derniere.made_on.slice(0, 10))}, ${taille(derniere.size)}${l.archives.length > 1 ? `. ${l.archives.length} archives gardées` : ''}`
+                              ? `Faite le ${quand(derniere.made_on.slice(0, 10))}, ${taille(derniere.size)}${derniere.asked_by ? `, demandée par ${derniere.asked_by}` : ''}${l.archives.length > 1 ? `. ${l.archives.length} archives gardées` : ''}`
                               : 'Pas encore d’archive'}
                         </small>
                       </span>

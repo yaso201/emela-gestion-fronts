@@ -1,0 +1,51 @@
+---
+import Tiroir from '../paiement/Tiroir.astro';
+import { ROUTE } from './lire';
+
+// Les échéances d'une année, en lignes « part, date » : on les pose, ou on corrige celles qui attendent. `echeances.ts` les assemble.
+interface Props {
+  geste: 'poser_dates' | 'corriger_dates';
+  titre: string;
+  bouton: string;
+}
+const { geste, titre, bouton } = Astro.props;
+const RANGS = [1, 2, 3, 4, 5, 6];
+---
+
+<Tiroir geste={geste} titre={titre} bouton={bouton} route={ROUTE}>
+  <input type="hidden" name="dates" />
+  <p class="tiroir-texte">Les parts font 100 %. Une ligne vide ne compte pas.</p>
+  {
+    RANGS.map((n) => (
+      <fieldset class="echeance" data-echeance={n}>
+        <legend>Échéance {n}</legend>
+        <label>
+          Part, en %
+          <input class="em-input" inputmode="decimal" autocomplete="off" data-part />
+        </label>
+        <label>
+          Au plus tard le
+          <input class="em-input" type="date" data-jour />
+        </label>
+      </fieldset>
+    ))
+  }
+  <p class="tiroir-texte" role="status" data-somme-parts></p>
+  <slot />
+</Tiroir>
+
+<style>
+  .echeance {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    border: 0;
+    font-size: var(--text-sm);
+  }
+  .echeance legend {
+    font-weight: 600;
+    padding: 0 0 var(--space-2);
+  }
+</style>

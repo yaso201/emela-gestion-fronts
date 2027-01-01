@@ -182,12 +182,15 @@ test('[S12 sans année] le campus n’a pas envoyé l’année : « Liaisons » 
     effective_from: '2026-09-01',
     is_active: 1,
   });
-  await admin.creer('Finance Parameter', {
+  const cle = await admin.creer('Finance Parameter', {
     parameter_key: `FINANCE.FEE.SCHEDULE.${annee}`,
     parameter_value: `50@${debut}-10-31; 50@${debut + 1}-02-28`,
     effective_from: '2026-01-01',
-    is_active: 1,
+    is_active: 0,
   });
+  const autre = await Base.ouvrir('ajuste2'); // une autre personne les active
+  await autre.modifier('Finance Parameter', cle, { is_active: 1 });
+  await autre.fermer();
   const rendu = await machine.appeler(`${UF}.student_fees.create_student_fee`, {
     student_id: matricule,
     person_id: personne,

@@ -7,16 +7,19 @@ import StatusBadge from '../components/StatusBadge.astro';
 import Vide from '../components/Vide.astro';
 import Champ from '../components/paiement/Champ.astro';
 import Tiroir from '../components/paiement/Tiroir.astro';
+import Liste from '../components/vacataires/Liste.astro';
 import {
   dateFr,
   direDernier,
   direQuiRouvre,
   direReste,
   getCompte,
+  lirePremiereDirection,
   nomMetier,
   RefusServeur,
 } from '@emela/shared/rh-data';
-import type { Compte } from '@emela/shared/rh-data';
+import type { Compte, PremiereDirection } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
 
 export const prerender = false;
 
@@ -33,6 +36,16 @@ if (repere)
         ? 'Ce compte n’existe pas. Cherchez la personne par son nom.'
         : 'Le serveur n’a pas répondu. Rechargez la page.';
   }
+// À l'installation seulement : tant que personne n'a jamais tenu la direction, l'administrateur ouvre son compte ici.
+let premiere: PremiereDirection | null = null;
+if (getProfiles().includes('admin'))
+  try {
+    premiere = await lirePremiereDirection();
+  } catch {
+    console.error('[comptes] premiere direction');
+  }
+const GENRES: Record<string, string> = { Male: 'Homme', Female: 'Femme' };
+const connus = premiere?.genders.filter((g) => GENRES[g]) ?? [];
 const ROUTE = '/api/comptes/geste';
 const json = JSON.stringify;
 const reste = (sans: string) =>
@@ -53,6 +66,49 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
   <main class="rh-page" style="max-width:880px">
     <PageHead title="Comptes" sub="Ce que chacun peut faire, et ce qui s’arrête quand on le lui retire." />
 
+    {
+      premiere?.is_open && (
+        <section class="rh-card bloc" aria-labelledby="t-direction" data-premiere-direction>
+          <div class="bloc-tete">
+            <h2 id="t-direction">Personne ne tient encore la direction</h2>
+          </div>
+          <p class="bloc-note">
+            Sans elle, aucune embauche ne se valide. Ouvrez son compte une fois, ici ; les suivants passent par «
+            Embauches et accès ».
+            {!premiere.mail_ready &&
+              ' Aucun courriel ne part encore de ce serveur : réglez-le d’abord. Le lien pour choisir son mot de passe arrive à la direction, et à elle seule.'}
+          </p>
+          {premiere.mail_ready && (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-ouvre="direction">
+                Ouvrir le compte de la direction
+              </button>
+            </div>
+          )}
+        </section>
+      )
+    }
+    {
+      premiere?.waiting && (
+        <section class="rh-card bloc" aria-labelledby="t-attendue" data-direction-attendue>
+          <div class="bloc-tete">
+            <h2 id="t-attendue">Le compte de la direction, {premiere.waiting.full_name}, n’a pas encore servi</h2>
+          </div>
+          <p class="bloc-note">
+            Son lien est parti à {premiere.waiting.user}. Passé trois jours, la personne clique « Mot de passe oublié ?
+            », à la page de connexion. Cette adresse est fausse ? Corrigez-la ici, tant que personne n’est entré.
+            {!premiere.mail_ready && ' Il faut d’abord qu’un courriel parte de ce serveur.'}
+          </p>
+          {premiere.mail_ready && (
+            <div class="actions">
+              <button class="em-btn em-btn--secondary" data-ouvre="corriger-direction">
+                Corriger son adresse
+              </button>
+            </div>
+          )}
+        </section>
+      )
+    }
     <section class="rh-card bloc" aria-labelledby="t-chercher">
       <div class="bloc-tete"><h2 id="t-chercher">Chercher une personne</h2></div>
       <form class="chercher" id="chercher">
@@ -246,6 +302,55 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
     }
   </main>
 
+  {
+    premiere?.is_open && (
+      <Tiroir
+        geste="direction"
+        titre="Le compte de la direction"
+        bouton="Ouvrir ce compte"
+        route="/api/comptes/direction"
+      >
+        <Champ nom="prenom" libelle="Son prénom" />
+        <Champ nom="nom" libelle="Son nom" />
+        <Champ
+          nom="adresse"
+          libelle="Son adresse professionnelle"
+          aide="Son lien y arrive. Ni la vôtre, ni celle d’un compte déjà ouvert."
+        />
+        <Champ nom="adresse2" libelle="La même adresse, encore une fois" />
+        <Liste
+          nom="genre"
+          libelle="Genre"
+          choix={(connus.length ? connus : premiere.genders).map((g) => [g, GENRES[g] ?? g])}
+        />
+        <Champ nom="naissance" libelle="Date de naissance" sorte="date" aEcrire />
+        <Champ nom="entree" libelle="Date d’entrée à l’université" sorte="date" aEcrire futur />
+        <p class="tiroir-texte">
+          Son dossier de salarié naît avec le compte. Aucun mot de passe ne s’écrit nulle part : elle choisit le sien.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    premiere?.waiting && (
+      <Tiroir
+        geste="corriger-direction"
+        titre="Corriger son adresse"
+        bouton="Corriger et renvoyer le lien"
+        route="/api/comptes/direction"
+      >
+        <p class="tiroir-texte">
+          Le lien parti à {premiere.waiting.user} ne servira plus. Un lien neuf part à la bonne adresse.
+        </p>
+        <Champ
+          nom="adresse"
+          libelle="Sa bonne adresse professionnelle"
+          aide="Ni la vôtre, ni celle d’un compte déjà ouvert."
+        />
+        <Champ nom="adresse2" libelle="La même adresse, encore une fois" />
+      </Tiroir>
+    )
+  }
   <Tiroir geste="retirer" titre="Retirer ce métier" bouton="Retirer" route={ROUTE} defait>
     <p class="tiroir-texte dit-fort" data-dit="dernier"></p>
     <p class="tiroir-texte" data-dit="attend"></p>

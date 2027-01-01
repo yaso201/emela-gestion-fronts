@@ -121,7 +121,7 @@ const PAR_COMPTE: [Compte, string[]][] = [
       ...['heures', 'saisie', 'notes', 'comptes'].map((p) => `/vacataires/${p}`),
     ],
   ],
-  ['drh', ['/vacataires/reglages']],
+  ['drh', ['/vacataires/reglages', '/services']],
   ['finance', ['/paiement/vacataires', '/vacataires/notes', '/vacataires/registre', '/vacataires/comptes']],
 ];
 for (const [compte, adresses] of PAR_COMPTE) {

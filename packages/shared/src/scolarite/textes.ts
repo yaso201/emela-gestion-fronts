@@ -421,6 +421,11 @@ const REVIENT: Record<string, string> = {
   compter_absent: 'au responsable de la finance',
   preparer_annee: 'au responsable de la finance',
   corriger_dates: 'au responsable de la finance',
+  poser_dates: 'au responsable de la finance',
+  ajouter_programme: 'au responsable de la finance',
+  retirer_programme: 'au responsable de la finance',
+  rapprocher_programme: 'au responsable de la finance',
+  retirer_rapprochement: 'au responsable de la finance',
   activer_annee: 'à un autre responsable de la finance que celui qui l’a proposée',
   refacturer: 'au responsable de la finance',
 };
