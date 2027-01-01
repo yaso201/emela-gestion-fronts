@@ -220,10 +220,7 @@ const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ??
               <li>
                 <span class="qui">
                   <b>{p.program_name}</b>
-                  <small>
-                    {p.program}
-                    {pose(p.program) && ', posé ici'}
-                  </small>
+                  <small>{`${p.program}${pose(p.program) ? ', posé ici' : ''}`}</small>
                 </span>
                 {corrige && pose(p.program)?.can_remove && (
                   <button

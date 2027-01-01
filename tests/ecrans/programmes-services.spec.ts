@@ -18,6 +18,19 @@ test.beforeAll(async () => {
 test.afterAll(() => Promise.all([machine?.fermer(), admin?.fermer()]));
 
 const tiroir = (page: Page, nom: string | RegExp) => page.getByRole('dialog', { name: nom });
+/** Un geste forcé, de la page même : le navigateur y joint la session, comme à qui contournerait le bouton. */
+const envoyer = (page: Page, adresse: string, corps: object) =>
+  page.evaluate(
+    async ([a, c]) => {
+      const r = await fetch(a as string, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(c),
+      });
+      return { status: r.status, dit: String((await r.json().catch(() => null))?.error ?? '') };
+    },
+    [adresse, corps] as const,
+  );
 const fait = (page: Page, texte: string | RegExp) => expect(page.locator('.rh-toast.ok')).toContainText(texte);
 
 test('[A4] un programme posé ici se facture au franc, puis prend le code du campus à deux personnes, sans qu’un franc bouge', async ({
@@ -179,11 +192,12 @@ test('[A4] qui n’écrit pas la grille n’y ajoute aucun programme', async ({ 
     const page = await ouvrir(browser, RH, compte, '/scolarite/grille');
     await expect(page.getByRole('heading', { level: 1, name: 'Grille des prix' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Ajouter un programme' })).toHaveCount(0);
-    const essai = await page.request.post(`${RH}/api/scolarite/geste`, {
-      data: { geste: 'ajouter_programme', programme: 'RF-G27-NON', nom: 'Refusé' },
-      headers: { Origin: RH },
+    const essai = await envoyer(page, '/api/scolarite/geste', {
+      geste: 'ajouter_programme',
+      programme: 'RF-G27-NON',
+      nom: 'Refusé',
     });
-    expect(essai.status()).toBe(403);
+    expect(essai.status).toBe(403);
     await page.context().close();
   }
   expect(await admin.liste('UF Program Ref', { name: 'RF-G27-NON' })).toEqual([]);
@@ -204,7 +218,7 @@ test('[A5] une filière s’ajoute, se choisit, se ferme et se rouvre ; celles d
 
   // Elle se choisit à l'embauche ; un service d'usine, non.
   const recrute = await ouvrir(browser, RH, 'gestrh', '/recrutement');
-  const choix = recrute.getByLabel(/^Filière ou service/);
+  const choix = recrute.getByLabel('Filière ou service');
   await expect(choix.locator('option', { hasText: nom })).toHaveCount(1);
   await expect(choix.locator('option', { hasText: 'Marketing' })).toHaveCount(0);
 
@@ -222,11 +236,8 @@ test('[A5] une filière s’ajoute, se choisit, se ferme et se rouvre ; celles d
   const direction = await ouvrir(browser, RH, 'direction', '/services');
   await expect(direction.locator(`[data-service="${nom}"]`)).toBeVisible();
   await expect(direction.getByRole('button', { name: /^(Ajouter|Fermer|Rouvrir)/ })).toHaveCount(0);
-  const essai = await direction.request.post(`${RH}/api/services/geste`, {
-    data: { geste: 'ajouter_service', nom: 'Rf-g Refusé' },
-    headers: { Origin: RH },
-  });
-  expect(essai.status()).toBe(403);
+  const essai = await envoyer(direction, '/api/services/geste', { geste: 'ajouter_service', nom: 'Rf-g Refusé' });
+  expect(essai.status).toBe(403);
   expect(await admin.liste('Department', { department_name: 'Rf-g Refusé' })).toEqual([]);
   await direction.context().close();
 
@@ -241,20 +252,17 @@ test('[A1] une direction existe : la porte du premier compte est fermée, à l�
   const page = await ouvrir(browser, RH, 'admin', '/comptes');
   await expect(page.getByRole('heading', { name: 'Chercher une personne' })).toBeVisible();
   await expect(page.locator('[data-premiere-direction]')).toHaveCount(0);
-  const essai = await page.request.post(`${RH}/api/comptes/direction`, {
-    data: {
-      adresse: 'rf-g27-intrus@exemple.test',
-      adresse2: 'rf-g27-intrus@exemple.test',
-      prenom: 'Awa',
-      nom: 'Essai Intrus',
-      genre: 'Female',
-      naissance: '1980-01-01',
-      entree: '2027-01-01',
-    },
-    headers: { Origin: RH },
+  const essai = await envoyer(page, '/api/comptes/direction', {
+    adresse: 'rf-g27-intrus@exemple.test',
+    adresse2: 'rf-g27-intrus@exemple.test',
+    prenom: 'Awa',
+    nom: 'Essai Intrus',
+    genre: 'Female',
+    naissance: '1980-01-01',
+    entree: '2027-01-01',
   });
-  expect(essai.status()).toBe(403);
-  expect((await essai.json()).error).toContain('a déjà son compte');
+  expect(essai.status).toBe(403);
+  expect(essai.dit).toContain('a déjà son compte');
   expect(await admin.liste('User', { name: 'rf-g27-intrus@exemple.test' })).toEqual([]);
   expect(await admin.liste('Employee', { company_email: 'rf-g27-intrus@exemple.test' })).toEqual([]);
   await page.context().close();
