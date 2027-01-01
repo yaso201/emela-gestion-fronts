@@ -109,8 +109,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/modeles': ['gest_rh', 'paie', 'dir', 'admin', 'gestion_sm'],
   // Les ressources humaines embauchent, la direction approuve ; ouvrir un compte reste à l'administrateur.
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
-  // La direction y accorde les deux réglages de la fin d'exercice ; les taux restent à l'administration.
-  '/parametres': ['admin', 'gestion_sm', 'dir'],
+  // La direction y accorde les réglages de la fin d'exercice ; la finance y lit, et demande, la comptabilité des versements. Les taux restent à
+  // l'administration : le serveur les refuse aux autres.
+  '/parametres': ['admin', 'gestion_sm', 'dir', 'finance'],
   '/audit-acces': ['admin', 'dir'],
   // La direction y marque « à retirer » ; elle ne retire rien.
   '/comptes': ['admin', 'gestion_sm', 'dir'],
@@ -157,7 +158,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': ['finance', 'dir'],
-  '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
+  // La direction rouvre un mois et accorde l'allumage ; l'administration le demande. Le reste, le serveur le leur refuse.
+  '/api/comptabilite/geste': [...COMPTABILITE, 'admin', 'gestion_sm'],
   '/api/comptabilite/piece': COMPTABILITE,
   '/api/comptabilite/releve': ['finance'],
   '/api/comptabilite/classeur': COMPTABILITE,

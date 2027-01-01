@@ -16,9 +16,20 @@ const MOYENS: Record<Moyen | 'banque' | 'bureau', string> = {
 };
 export const nomMoyen = (moyen: PaiementFait['way']): string => MOYENS[moyen];
 export const ligne = (n: number, un: string, plusieurs = `${un}s`): string => `${n} ${n > 1 ? plusieurs : un}`;
+const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+/** « samedi 10/10/2026 » : une échéance qui tombe un jour sans banque se voit. */
+export const jourEtDate = (iso: string): string =>
+  `${JOURS[new Date(`${iso.slice(0, 10)}T00:00:00Z`).getUTCDay()]} ${dateFr(iso)}`;
 /** « A, B ou C » : à qui le demander. */
 export const nommerPersonnes = (noms: string[]): string =>
   noms.length > 1 ? `${noms.slice(0, -1).join(', ')} ou ${noms.at(-1)}` : (noms[0] ?? 'personne pour l’instant');
+
+/** « Bénéfice de 10 F », « Perte de 10 F » : un nombre négatif ne se lit pas seul. */
+export const direResultat = (montant: number): string =>
+  montant === 0 ? 'Ni bénéfice, ni perte' : `${montant > 0 ? 'Bénéfice' : 'Perte'} de ${francs(Math.abs(montant))}`;
+/** « 12 versements attendent depuis le 3 janvier 2027 » */
+export const direAttente = (a: { count: number; since: string | null }): string =>
+  `${ligne(a.count, 'versement attend', 'versements attendent')} depuis le ${dateFr(a.since)}`;
 
 export const ETATS_EXERCICE: Record<Exercice['state'], { label: string; variant: string }> = {
   closed: { label: 'Clos', variant: 'neutral' },
@@ -161,6 +172,28 @@ export function direFaitCompta(geste: string, rep: ReponseCompta, c: CorpsCompta
       return { dit: `${rep.label} est fermé.` };
     case 'rouvrir_mois':
       return { dit: `${rep.label} est rouvert.` };
+    case 'fermer_exercice':
+      return {
+        dit: `L’exercice ${rep.fiscal_year} est fermé.`,
+        suite: `L’exercice ${rep.fiscal_year} est fermé. ${direResultat(rep.result)}.`,
+      };
+    case 'rouvrir_exercice':
+      return { dit: `L’exercice ${rep.fiscal_year} est rouvert. Ses mois restent fermés.` };
+    case 'demander_ecritures':
+      return { dit: 'Demande enregistrée. Une autre personne l’accorde.' };
+    case 'accorder_ecritures':
+      return { dit: rep.enabled ? 'C’est allumé : chaque versement entre en comptabilité.' : 'C’est éteint.' };
+    case 'refuser_ecritures':
+      return { dit: 'Demande refusée : rien ne change.' };
+    case 'retirer_ecritures':
+      return { dit: 'Demande retirée.' };
+    case 'rattraper':
+      return {
+        dit: `${ligne(rep.count, 'pièce écrite', 'pièces écrites')} : ${francs(rep.amount)}.`,
+        suite: rep.left.count
+          ? `${ligne(rep.count, 'pièce écrite', 'pièces écrites')}, ${francs(rep.amount)}. Il en reste ${rep.left.count} : voici le lot suivant.`
+          : `${ligne(rep.count, 'pièce écrite', 'pièces écrites')}, ${francs(rep.amount)}. Plus rien n’attend entre ces deux dates.`,
+      };
     case 'ecrire_releve':
       return {
         dit: `${ligne(rep.written, 'ligne lue', 'lignes lues')}.`,
@@ -207,10 +240,16 @@ const REVIENT: Record<string, string> = {
   ajouter_fournisseur: 'au chef comptable',
   fermer_mois: 'au chef comptable',
   rouvrir_mois: 'au chef comptable ou à la direction',
+  fermer_exercice: 'au chef comptable',
+  rouvrir_exercice: 'au chef comptable ou à la direction',
+  demander_ecritures: 'au chef comptable',
+  accorder_ecritures: 'au chef comptable ou à la direction',
+  refuser_ecritures: 'au chef comptable ou à la direction',
+  rattraper: 'au chef comptable',
 };
 /** Ce qu'il faut relire avant de recommencer : la page montrait autre chose. */
 const PERIME =
-  /relisez|(attend|attendait) (une autre personne|plus personne)|déjà (annulée?|écrit|fermé|validé|une explication|son écriture)|d.explication à reprendre|n’est plus à payer|n'est plus à payer|n’est pas fermé|n'est pas fermé/i;
+  /relisez|arrête le lot|est déjà clos|n'est pas clos|attend déjà|(attend|attendait) (une autre personne|plus personne)|déjà (annulée?|écrit|fermé|validé|une explication|son écriture)|d.explication à reprendre|n’est plus à payer|n'est plus à payer|n’est pas fermé|n'est pas fermé/i;
 /** Un refus : la raison du serveur, et ce qu'elle appelle. */
 export function direRefusCompta(e: RefusServeur, geste: string): { error: string; type: string; recharger?: boolean } {
   const { type, raison, status } = e;

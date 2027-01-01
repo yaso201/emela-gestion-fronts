@@ -59,7 +59,12 @@ frappe.db.delete("Supplier", {"name": ["in", fournisseurs or ["—"]]})
 for periode in noms("Accounting Period", company=SOCIETE, start_date=["between", ["2026-05-01", "2026-08-31"]]):
     frappe.db.delete("Closed Document", {"parent": periode})
     frappe.db.delete("Accounting Period", {"name": periode})
-frappe.db.delete("Cloture Mensuelle", {"company": SOCIETE, "period": ["in", MOIS]})
+frappe.db.delete("Cloture Mensuelle", {"company": SOCIETE, "period": ["in", [*MOIS, EXERCICE]]})
+clotures = noms("Period Closing Voucher", fiscal_year=EXERCICE, company=SOCIETE)
+if clotures:
+    frappe.db.delete("Process Period Closing Voucher", {"parent_pcv": ["in", clotures]})
+    frappe.db.delete("Account Closing Balance", {"period_closing_voucher": ["in", clotures]})
+effacer("Period Closing Voucher", clotures)
 frais = noms("Student Fee", student_id=["like", SIEN]) or ["—"]
 versements = noms("Student Fee Payment", student_fee=["in", frais])
 effacer("Journal Entry", [e for v in versements for e in noms("Journal Entry", cheque_no=["like", f"%{v}%"])], "Journal Entry Account")

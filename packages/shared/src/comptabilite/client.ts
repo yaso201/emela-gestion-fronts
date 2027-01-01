@@ -11,6 +11,7 @@ const BUREAU = `${API}.expense_desk`;
 const LIRE = `${API}.compta_lecture`;
 const MOIS = `${API}.period_closing`;
 const NOTES = `${API}.expense_payment`;
+const PONT = `${API}.accounting_bridge`;
 
 // ------------------------------------------------------------------ l'accueil
 
@@ -22,8 +23,11 @@ export type Echeance = {
   taux: string | null;
   domaine: string | null;
 };
+/** Les versements qui n'entrent pas en comptabilité. `amount` : pour qui lit les comptes ; la caisse n'en reçoit pas. */
+export type Attente = { enabled: boolean; count: number; since: string | null; amount?: number };
 export type Accueil = {
   today: string;
+  posting: Attente;
   expenses: { count: number; total: number; mine: number; late: number; oldest: string | null };
   claims: { count: number; total: number };
   /** `waiting` : les lignes expliquées qu'une autre personne doit valider ; `undoing` : celles dont l'explication est à défaire. */
@@ -166,6 +170,7 @@ export type EtatMois = {
   on: string | null;
   reason: string | null;
 };
+type DernierGeste = { action: string; by: string; on: string; reason: string | null };
 export type MoisLu = {
   month: string;
   label: string;
@@ -178,7 +183,9 @@ export type MoisLu = {
   closers: string[];
   reopeners: string[];
   first_open: { month: string; label: string } | null;
-  last: { action: string; by: string; on: string; reason: string | null } | null;
+  last: DernierGeste | null;
+  /** Ce que l'on avait écrit en fermant le mois d'avant, s'il avait déjà tous les points de celui-ci. */
+  before: { label: string; by: string; reason: string } | null;
   lines: PointDuMois[];
 };
 export type Tableau = { fiscal_year: string; closed: boolean; closing_status: string | null; months: EtatMois[] };
@@ -189,11 +196,55 @@ export type Exercice = {
   state: 'past' | 'current' | 'next' | 'closed';
   /** Les mois finis qui restent à fermer, `AAAA-MM`. */
   open_months: string[];
+  /** Un exercice clos, ou que plus aucun mois ne retient : son résultat, et ce que l'on peut en faire. */
+  closing: { result: number; last: DernierGeste | null; can_close: boolean; can_reopen: boolean } | null;
 };
 export const lireMois = (month: string): Promise<MoisLu> => method(`${LIRE}.read_month`, { month });
 export const lireTableau = (fiscal_year = ''): Promise<Tableau> =>
   method(`${MOIS}.closing_board`, fiscal_year ? { fiscal_year } : {});
 export const lireExercices = (): Promise<Exercice[]> => method(`${LIRE}.read_years`);
+
+// ------------------------------------------------------------------ la comptabilité des versements (MANDAT-G27)
+
+export const lireAttente = (): Promise<Attente> => method(`${PONT}.read_posting_notice`);
+export type DemandeEcritures = {
+  enable: boolean;
+  source: string;
+  by: string;
+  on: string;
+  approved_by: string | null;
+  approved_on: string | null;
+};
+export type Ecritures = {
+  enabled: boolean;
+  current: DemandeEcritures | null;
+  pending: (DemandeEcritures & { name: string; mine: boolean; seen: string }) | null;
+  /** Ce qui n'a pas de compte : « la caisse ». Rien ne s'allume tant qu'il en manque un. */
+  missing: string[];
+  can_ask: boolean;
+  can_decide: boolean;
+  waiting: Required<Attente>;
+};
+export const lireEcritures = (): Promise<Ecritures> => method(`${PONT}.read_posting`);
+export type Rattrapage = {
+  from_date: string | null;
+  to_date: string;
+  waiting: { count: number; amount: number; since: string | null };
+  /** Le prochain lot. `moved` : les écritures qui prendront la date du jour, leur mois étant fermé ; `stop` : la pièce qui l'arrêterait. */
+  lot: {
+    count: number;
+    from_date: string;
+    to_date: string;
+    amount: number;
+    kinds: { kind: string; count: number; amount: number }[];
+    moved: number;
+    stop: { kind: string; name: string; day: string; amount: number; cause: string } | null;
+    seen: string;
+  } | null;
+  can_write: boolean;
+};
+export const lireRattrapage = (from_date?: string, to_date?: string): Promise<Rattrapage> =>
+  method(`${PONT}.read_catch_up`, { ...(from_date && { from_date }), ...(to_date && { to_date }) });
 
 // ------------------------------------------------------------------ les gestes
 
@@ -230,6 +281,11 @@ export type CorpsCompta = {
   pieces?: string;
   /** L'empreinte du relevé que la personne a vu. */
   empreinte?: string;
+  exercice?: string;
+  /** La demande d'allumer, ou d'éteindre, la comptabilité des versements ; et les deux dates d'un rattrapage. */
+  demande?: string;
+  du?: string;
+  au?: string;
   /** Le fichier, en base64. */
   contenu?: string;
 };
@@ -238,8 +294,31 @@ export type Geste = { exige: (keyof CorpsCompta)[]; faire: (c: CorpsCompta) => P
 /** Le compte d'où part l'argent : une caisse pour des espèces, une banque sinon. */
 const compteDe = (c: CorpsCompta) => (c.moyen === 'especes' ? c.caisse : c.banque);
 
+const trancher = (decision: string): Geste => ({
+  exige: ['demande', 'lu'],
+  faire: (c) => writeMethod(`${PONT}.decide_posting`, { name: c.demande, decision, seen: c.lu }),
+});
 const GESTES: Record<string, Geste> = {
   ...GESTES_BANQUE,
+  demander_ecritures: {
+    exige: ['devenu', 'motif'],
+    faire: (c) => writeMethod(`${PONT}.request_posting`, { enable: c.devenu === 'allumer' ? 1 : 0, source: c.motif }),
+  },
+  accorder_ecritures: trancher('approve'),
+  refuser_ecritures: trancher('reject'),
+  retirer_ecritures: trancher('withdraw'),
+  rattraper: {
+    exige: ['du', 'au', 'lu'],
+    faire: (c) => writeMethod(`${PONT}.write_catch_up`, { from_date: c.du, to_date: c.au, seen: c.lu }),
+  },
+  fermer_exercice: {
+    exige: ['exercice'],
+    faire: (c) => writeMethod(`${MOIS}.close_year`, { fiscal_year: c.exercice }),
+  },
+  rouvrir_exercice: {
+    exige: ['exercice', 'motif'],
+    faire: (c) => writeMethod(`${MOIS}.reopen_year`, { fiscal_year: c.exercice, reason: c.motif }),
+  },
   saisir_depense: {
     exige: ['fournisseur', 'objet', 'montant', 'jour', 'contenu'],
     faire: (c) =>
