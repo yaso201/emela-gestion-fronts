@@ -95,10 +95,17 @@ export const FAIT_ANNEE: Record<string, (r: Record<string, any>, c: CorpsScolari
     suite: 'Donnez-lui son prix : sans prix, aucun étudiant ne s’y facture.',
   }),
   retirer_programme: () => ({ dit: 'Programme retiré' }),
-  rapprocher_programme: (r) => ({
-    dit: `C’est noté : un seul programme, sous le code ${r.program}`,
-    suite: 'Ses prix et ses étudiants ont suivi. Aucun montant n’a changé.',
-  }),
+  rapprocher_programme: (r) =>
+    r.waits
+      ? {
+          dit: 'C’est noté',
+          suite: 'Des étudiants y sont facturés : un autre responsable de la finance le confirme ici.',
+        }
+      : {
+          dit: `Un seul programme, sous le code ${r.program}`,
+          suite: 'Ses prix et ses étudiants ont suivi. Aucun montant n’a changé.',
+        },
+  retirer_rapprochement: () => ({ dit: 'Demande retirée : rien n’a bougé' }),
   poser_dates: () => ({
     dit: 'Échéances proposées',
     suite: 'Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.',

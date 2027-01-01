@@ -44,6 +44,8 @@ const nom = (t: Tarif) => `${t.program_name ?? t.program}, ${t.academic_level ||
 const corrige = Boolean(grille?.can_edit);
 const pose = (code: string) => poses?.here.find((p) => p.program === code);
 const etrangers = poses?.here.filter((p) => poses!.strangers.includes(p.program)) ?? [];
+const duCampus = (code: string) =>
+  `${poses!.known.find((k) => k.program === code)?.program_name ?? 'un programme du campus'} (${code})`;
 const sansDates = Boolean(grille?.rows.some((t) => t.schedule_error));
 /** Une note écrite par la machine dit « à vérifier avant d'activer » : une fois le prix actif, elle ment. */
 const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ?? '') ? '' : t.notes);
@@ -83,30 +85,55 @@ const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ??
     </div>
     {refus && <Panne refus={refus} />}
     {
-      etrangers.map((p) => (
-        <div class="em-alert em-alert--warning" data-etranger={p.program}>
-          <div>
-            <b>
-              Le campus ne connaît pas {p.program_name} ({p.program}).
-            </b>
-            <p>
-              Ce programme est posé ici. S’il porte un autre code ou un autre nom au campus, dites-le : ses prix et ses
-              étudiants suivent, et aucun montant ne change. Sinon, la scolarité le crée au campus.
-            </p>
-            {poses!.can_match && (
-              <button
-                class="em-btn em-btn--secondary em-btn--sm"
-                data-ouvre="rapprocher_programme"
-                data-valeurs={json({ programme: p.program })}
-                data-sujet={`${p.program_name} (${p.program})`}
-                aria-label={`C’est le même que… : ${p.program_name}`}
-              >
-                C’est le même que…
-              </button>
-            )}
-          </div>
-        </div>
-      ))
+      etrangers.length > 0 && (
+        <section class="rh-card bloc" aria-labelledby="t-etrangers" data-etrangers>
+          <h2 id="t-etrangers">Le campus ne connaît pas ces programmes</h2>
+          <p class="bloc-note seul">
+            Ils sont posés ici. L’un d’eux porte un autre code ou un autre nom au campus ? Dites-le : ses prix et ses
+            étudiants suivent, et aucun montant ne change. Sinon, la scolarité le crée au campus.
+          </p>
+          <ul class="lignes">
+            {etrangers.map((p) => (
+              <li data-etranger={p.program}>
+                <span class="qui">
+                  <b>{p.program_name}</b>
+                  <small>{p.program}</small>
+                  {p.same_as && (
+                    <small data-rapprochement>
+                      {p.asked_by_name} dit que c’est {duCampus(p.same_as)}.{' '}
+                      {p.is_mine
+                        ? 'Un autre responsable de la finance le confirme.'
+                        : 'Des étudiants y sont facturés : comparez, puis confirmez.'}
+                    </small>
+                  )}
+                </span>
+                {poses!.can_match && !p.is_mine && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="rapprocher_programme"
+                    data-valeurs={json({ programme: p.program, ...(p.same_as ? { campus: p.same_as } : {}) })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`${p.same_as ? 'Confirmer' : 'C’est le même que…'} : ${p.program_name}`}
+                  >
+                    {p.same_as ? 'Confirmer' : 'C’est le même que…'}
+                  </button>
+                )}
+                {poses!.can_match && p.same_as && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="retirer_rapprochement"
+                    data-valeurs={json({ programme: p.program })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`Retirer la demande : ${p.program_name}`}
+                  >
+                    Retirer la demande
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )
     }
     {
       sansDates && (
@@ -377,6 +404,15 @@ const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ??
             Ses prix, ses étudiants et ses échéances passent sous le code du campus. Aucun montant ne change. Cela ne se
             défait pas.
           </p>
+        </Tiroir>
+        <Tiroir
+          geste="retirer_rapprochement"
+          titre="Retirer la demande"
+          bouton="Retirer la demande"
+          route={ROUTE}
+          defait
+        >
+          <p class="tiroir-texte">Ce n’est pas le même programme : chacun garde son code, et rien ne bouge.</p>
         </Tiroir>
         <Tiroir geste="ajouter_tarif" titre="Ajouter un prix" bouton="Ajouter la ligne" route={ROUTE}>
           <Champ nom="annee" libelle="Année" aide="Comme 2026-2027." />

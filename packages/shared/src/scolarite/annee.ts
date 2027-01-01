@@ -272,7 +272,17 @@ export const lireGrilleSuivante = (academic_year: string): Promise<GrilleSuivant
 
 // ------------------------------------------------- les programmes posés ici, tant que le campus ne parle pas
 
-export type ProgrammePose = { program: string; program_name: string; can_remove: boolean };
+export type ProgrammePose = {
+  program: string;
+  program_name: string;
+  can_remove: boolean;
+  /** Un étudiant y est facturé : deux personnes disent qu'il est le même que celui du campus. */
+  needs_two: boolean;
+  /** Ce qu'une première personne a dit, et qui. */
+  same_as: string | null;
+  asked_by_name: string | null;
+  is_mine: boolean;
+};
 export type ProgrammesIci = {
   /** Le campus est branché : il envoie la liste, et rien ne s'y ajoute d'ici. */
   plugged: boolean;
@@ -440,6 +450,10 @@ export const GESTES_ANNEE: Record<string, Geste> = {
   rapprocher_programme: {
     exige: ['programme', 'campus'],
     faire: (c) => writeMethod(`${REFERENTIEL}.match_program`, { program: c.programme, campus_program: c.campus }),
+  },
+  retirer_rapprochement: {
+    exige: ['programme'],
+    faire: (c) => writeMethod(`${REFERENTIEL}.drop_match`, { program: c.programme }),
   },
   poser_dates: {
     exige: ['annee', 'dates'],

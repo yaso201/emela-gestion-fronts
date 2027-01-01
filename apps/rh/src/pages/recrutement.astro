@@ -15,6 +15,7 @@ let ctx: OnboardingContext = {
   can_create: false,
   current_user: '',
   genders: [],
+  departments: [],
   companies: [],
   default_company: null,
 };
@@ -152,9 +153,14 @@ const me = ctx.current_user;
                 </div>
                 <div class="em-field">
                   <label class="em-field-label" for="ob-dept">
-                    Département / équipe <span class="em-field-label-opt">(optionnel)</span>
+                    Filière ou service <span class="em-field-label-opt">(optionnel)</span>
                   </label>
-                  <input class="em-input" id="ob-dept" placeholder="ex. Finance" />
+                  <select class="em-select" id="ob-dept">
+                    <option value="">Choisir…</option>
+                    {ctx.departments.map((d) => (
+                      <option value={d}>{d}</option>
+                    ))}
+                  </select>
                 </div>
                 <div class="em-field">
                   <label class="em-field-label" for="ob-reason">

@@ -1,0 +1,29 @@
+import type { APIRoute } from 'astro';
+import { ouvrirPremiereDirection, repondre, repondreRefus } from '@emela/shared/rh-data';
+
+export const prerender = false;
+
+const CHAMPS = ['adresse', 'prenom', 'nom', 'genre', 'naissance', 'entree'] as const;
+const texte = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+/** Le premier compte de direction, à l'installation. Le serveur n'ouvre cette porte qu'une fois. */
+export const POST: APIRoute = async ({ request, cookies }) => {
+  if (!cookies.get('sid')?.value) return repondre({ error: 'Non authentifié.' }, 401);
+  const lu = await request.json().catch(() => null);
+  const corps = Object.fromEntries(CHAMPS.map((cle) => [cle, texte(lu?.[cle])])) as Record<
+    (typeof CHAMPS)[number],
+    string
+  >;
+  if (CHAMPS.some((cle) => !corps[cle]))
+    return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
+  try {
+    const fait = await ouvrirPremiereDirection(corps);
+    return repondre({
+      suite: fait.invitation_sent
+        ? `Le compte de ${corps.prenom} ${corps.nom} est ouvert, et son lien est parti à ${fait.user}. Il sert une fois, pendant trois jours.`
+        : `Le compte de ${corps.prenom} ${corps.nom} est ouvert, mais aucun lien n’est parti : ce serveur n’envoie pas encore de courriel. Réglez-le ; la personne clique ensuite « Mot de passe oublié ? », à la page de connexion.`,
+    });
+  } catch (e) {
+    return repondreRefus(e, 'api/comptes/direction', 'Le serveur a refusé. Rien n’est enregistré.');
+  }
+};

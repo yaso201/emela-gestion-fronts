@@ -425,6 +425,7 @@ const REVIENT: Record<string, string> = {
   ajouter_programme: 'au responsable de la finance',
   retirer_programme: 'au responsable de la finance',
   rapprocher_programme: 'au responsable de la finance',
+  retirer_rapprochement: 'au responsable de la finance',
   activer_annee: 'à un autre responsable de la finance que celui qui l’a proposée',
   refacturer: 'au responsable de la finance',
 };

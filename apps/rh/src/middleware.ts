@@ -116,6 +116,8 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/onboarding': ['gest_rh', 'dir', 'admin', 'gestion_sm'],
   // Le campus et l'admission : la finance rejoue une inscription, les RH un badge ; l'administrateur voit si la liaison tient.
   '/liaisons': ['finance', 'gest_rh', 'dir', 'admin'],
+  // Nos filières et nos services : la responsable RH les tient, la direction les lit.
+  '/services': ['gest_rh', 'dir', 'admin'],
   // Un classeur entier de personnes et de salaires : l'administrateur seul, comme au serveur.
   '/reprise': ['admin'],
   '/reprise/fiche': ['admin'],
@@ -157,6 +159,8 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/audit-acces/revue': ['admin', 'dir'],
   '/api/comptes/chercher': ['admin', 'gestion_sm', 'dir'],
   '/api/comptes/geste': ['admin', 'gestion_sm', 'dir'],
+  '/api/comptes/direction': ['admin'], // une fois, à l'installation
+  '/api/services/geste': ['gest_rh', 'admin'],
   // Factures externes : le back gate finement (only_for + SoD contrôleur).
   '/api/factures/decision': ['gest_rh', 'dir', 'admin'],
   '/api/factures/transmission': ['gest_rh', 'dir', 'admin'],
@@ -224,6 +228,7 @@ const API_FERMEES = [
   '/api/comptes/',
   '/api/audit-acces/',
   '/api/liaisons/',
+  '/api/services/',
 ];
 
 export const onRequest = defineMiddleware(async (context, next) => {
