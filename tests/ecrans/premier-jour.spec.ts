@@ -32,8 +32,8 @@ const appeler = async (compte: Compte, geste: string, corps: Record<string, unkn
 };
 /** Une demande laissée par un passage arrêté en route. */
 async function retirerLesDemandes(): Promise<void> {
-  const { accounts, petty } = await reglages();
-  for (const { pending } of [...accounts, petty])
+  const { accounts, petty, bank } = await reglages();
+  for (const { pending } of [...accounts, petty, bank])
     if (pending)
       await appeler('direction', 'decide_setting', { name: pending.name, decision: 'reject', seen: pending.seen });
 }
@@ -122,6 +122,7 @@ test('le compte de Celtiis manque : « Paie » et « Paiement » le disent, il s
     expect(sorties.map((a: any) => [a.account.split(' ')[0], a.credit])).toEqual([[choisi, amount]]);
   } finally {
     await libererPaiements(NOVEMBRE);
+    await amenerMois(NOVEMBRE, 'Generee'); // declarations.spec.ts la lit, au passage suivant
   }
 });
 
@@ -177,4 +178,91 @@ test('la boîte des menues dépenses : l’administration demande, la direction 
   const { name, seen } = (await lue()).pending;
   await appeler('direction', 'decide_setting', { name, decision: 'approve', seen });
   expect((await lue()).current.value).toBe(avant);
+});
+
+test('le compte de banque : demandé d’un bloc, accordé par une autre personne, lu par l’ordre de virement', async ({
+  browser,
+}) => {
+  await retirerLesDemandes();
+  const lue = async () => (await reglages()).bank;
+  const avant = (await lue()).current.value; // donné au bureau, avant la page
+  const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+  await expect(ligne(admin, 'banque')).toContainText(JSON.parse(avant).number);
+  await ligne(admin, 'banque')
+    .getByRole('button', { name: /^Demander un changement/ })
+    .click();
+  await expect(tiroir(admin).getByLabel('La banque', { exact: true })).toHaveValue(JSON.parse(avant).bank);
+  await tiroir(admin).getByLabel('La banque', { exact: true }).fill('Banque fictive du port');
+  await tiroir(admin).getByLabel('Le numéro du compte').fill('');
+  await tiroir(admin).getByLabel('D’après quoi ?').fill('Relevé d’identité bancaire fictif');
+  await admin.locator('[data-envoyer="demander_banque"]').click();
+  await attendreRefus(admin, /À remplir : Le numéro du compte/);
+  await tiroir(admin).getByLabel('Le numéro du compte').fill('FICTIF-PORT-0007');
+  await envoyer(admin, 'demander_banque');
+  await expect(ligne(admin, 'banque').locator('[data-demande]')).toContainText('FICTIF-PORT-0007');
+  await expect(ligne(admin, 'banque').getByRole('button', { name: /^Accorder/ })).toHaveCount(0);
+  expect((await lue()).current.value).toBe(avant);
+
+  const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+  await ligne(direction, 'banque')
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await expect(tiroir(direction)).toContainText('Un ordre déjà préparé garde le sien');
+  await envoyer(direction, 'accorder_reglage');
+  await expect(ligne(direction, 'banque')).toContainText('Banque fictive du port');
+  expect(JSON.parse((await lue()).current.value)).toMatchObject({
+    bank: 'Banque fictive du port',
+    number: 'FICTIF-PORT-0007',
+    branch: JSON.parse(avant).branch,
+  });
+
+  // Rendue comme elle était.
+  await appeler('admin', 'request_setting', {
+    parameter_key: 'PAYROLL.BANK.ACCOUNT',
+    parameter_value: avant,
+    effective_from: (await lue()).current.since,
+    source: 'Fin du parcours',
+  });
+  const { name, seen } = (await lue()).pending;
+  await appeler('direction', 'decide_setting', { name, decision: 'approve', seen });
+  expect((await lue()).current.value).toBe(avant);
+});
+
+test('l’employeur : l’administration l’écrit, la direction le lit, la paie ne le voit pas', async ({ browser }) => {
+  const lire = async () => {
+    const base = await Base.ouvrir('direction');
+    const lu = await base.lire(`${CONFIG}.get_employer`);
+    await base.fermer();
+    return lu;
+  };
+  const { fields: avant } = await lire();
+  const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+  const bloc = (page: Page) => page.locator('[data-employeur]');
+  try {
+    await admin.getByRole('button', { name: 'Modifier l’employeur' }).click();
+    await tiroir(admin).getByLabel(/^IFU/).fill('123');
+    await admin.locator('[data-envoyer="ecrire_employeur"]').click();
+    await attendreRefus(admin, /treize chiffres/);
+    await tiroir(admin).getByLabel(/^IFU/).fill('3201 0000 00001');
+    await tiroir(admin)
+      .getByLabel(/^Téléphone/)
+      .fill('01 21 00 00 00');
+    await envoyer(admin, 'ecrire_employeur');
+    await expect(bloc(admin)).toContainText('3201000000001');
+    await expect(bloc(admin)).toContainText(/Écrit par Rf-g Admin, le \d\d\/\d\d\/\d{4}/);
+    expect((await lire()).fields).toMatchObject({
+      ifu: '3201000000001',
+      telephone: '01 21 00 00 00',
+      ville: avant.ville,
+    });
+
+    const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+    await expect(bloc(direction)).toContainText('3201000000001');
+    await expect(direction.getByRole('button', { name: 'Modifier l’employeur' })).toHaveCount(0);
+    const paye = await Base.ouvrir('paie');
+    expect(await paye.sonder(`${CONFIG}.get_employer`)).toBe(403);
+    await paye.fermer();
+  } finally {
+    await appeler('admin', 'save_employer', { fields: JSON.stringify(avant), seen: (await lire()).seen });
+  }
 });

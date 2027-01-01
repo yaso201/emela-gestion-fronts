@@ -41,12 +41,15 @@ export type Reglage = {
 };
 export type CompteAuPlan = { number: string; name: string };
 /** Un compte à donner avant la paie ; `operator: null` : celui des frais de l'opérateur. */
-export type CompteManquant = { operator: 'MTN' | 'Celtiis' | null; people: number };
+export type CompteManquant = { operator: 'MTN' | 'Celtiis' | 'Banque' | null; people: number };
+/** Le compte de banque de l'université, tel que l'ordre de virement l'imprime. Il se demande d'un bloc. */
+export type CompteBanque = { bank: string; branch: string; address: string; holder: string; number: string };
 export type Reglages = {
   rates: Reglage[];
   year_end: Reglage[];
   /** `choices` : vide pour qui ne demande pas. */
   accounts: (Reglage & { choices: CompteAuPlan[] })[];
+  bank: Reglage;
   petty: Reglage;
   missing: CompteManquant[];
   can_ask: boolean;
@@ -54,6 +57,15 @@ export type Reglages = {
   can_decide_petty: boolean;
 };
 export const getReglages = (): Promise<Reglages> => method(`${API}.get_settings`);
+/** L'employeur, tel que nos papiers l'impriment. Une case vide reste vide au papier. */
+export type Employeur = {
+  fields: Record<NomEmployeur, string>;
+  seen: string;
+  by: string | null;
+  on: string | null;
+  can_write: boolean;
+};
+export const getEmployeur = (): Promise<Employeur> => method(`${API}.get_employer`);
 export const getComptesManquants = (): Promise<CompteManquant[]> => method(`${API}.get_missing_accounts`);
 
 /** Le nom de chaque réglage à l'écran, et sa clé au serveur : la page ne montre jamais la clé. */
@@ -64,10 +76,33 @@ export const CLES_REGLAGE = {
   celtiis: 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS',
   frais: 'PAYROLL.ACCOUNT.PAYMENT_FEES',
   boite: 'PAYROLL.PETTY_CASH.AMOUNT',
+  banque: 'PAYROLL.BANK.ACCOUNT',
 } as const;
 export type NomReglage = keyof typeof CLES_REGLAGE;
 export const nomDuReglage = (cle: string): NomReglage =>
   (Object.keys(CLES_REGLAGE) as NomReglage[]).find((nom) => CLES_REGLAGE[nom] === cle)!;
+
+/** Les cases de l'employeur, et leur nom à l'écran. */
+export const EMPLOYEUR = {
+  raison_sociale: 'Nom complet',
+  sigle: 'Sigle',
+  forme_juridique: 'Forme juridique',
+  ifu: 'IFU',
+  cnss_employeur: 'Numéro d’employeur à la CNSS',
+  rccm: 'RCCM',
+  adresse: 'Adresse',
+  boite_postale: 'Boîte postale',
+  ville: 'Ville',
+  pays: 'Pays',
+  telephone: 'Téléphone',
+  email: 'Courriel',
+  site_web: 'Site web',
+  signataire_nom: 'Nom de qui signe',
+  signataire_fonction: 'Fonction de qui signe',
+  lieu_emission: 'Ville écrite après « Fait à »',
+} as const;
+export type NomEmployeur = keyof typeof EMPLOYEUR;
+const BANQUE = ['banque', 'agence', 'adresse_banque', 'titulaire', 'numero'] as const;
 
 export type CorpsReglage = {
   reglage?: string;
@@ -76,7 +111,17 @@ export type CorpsReglage = {
   source?: string;
   demande?: string;
   lu?: string;
-};
+} & Partial<Record<(typeof BANQUE)[number] | NomEmployeur, string>>;
+export const CHAMPS_REGLAGE: (keyof CorpsReglage)[] = [
+  'reglage',
+  'valeur',
+  'depuis',
+  'source',
+  'demande',
+  'lu',
+  ...BANQUE,
+  ...(Object.keys(EMPLOYEUR) as NomEmployeur[]),
+];
 const decider = (decision: string) => (c: CorpsReglage) =>
   writeMethod(`${API}.decide_setting`, { name: c.demande, decision, seen: c.lu });
 const GESTES: Record<string, [(keyof CorpsReglage)[], (c: CorpsReglage) => Promise<unknown>]> = {
@@ -89,6 +134,33 @@ const GESTES: Record<string, [(keyof CorpsReglage)[], (c: CorpsReglage) => Promi
         parameter_value: c.reglage === 'boite' ? c.valeur?.replace(/\s/g, '') : c.valeur,
         effective_from: c.depuis ?? '', // la boîte change le jour de l'accord : elle n'a pas de date
         source: c.source,
+      }),
+  ],
+  demander_banque: [
+    [...BANQUE, 'depuis', 'source'],
+    (c) =>
+      writeMethod(`${API}.request_setting`, {
+        parameter_key: CLES_REGLAGE.banque,
+        parameter_value: JSON.stringify({
+          bank: c.banque,
+          branch: c.agence,
+          address: c.adresse_banque,
+          holder: c.titulaire,
+          number: c.numero,
+        } satisfies Record<keyof CompteBanque, string | undefined>),
+        effective_from: c.depuis,
+        source: c.source,
+      }),
+  ],
+  // Une case vidée part vide : elle le sera au papier. `lu` manque quand personne n'a encore rien écrit.
+  ecrire_employeur: [
+    ['raison_sociale'],
+    (c) =>
+      writeMethod(`${API}.save_employer`, {
+        fields: JSON.stringify(
+          Object.fromEntries((Object.keys(EMPLOYEUR) as NomEmployeur[]).map((nom) => [nom, c[nom] ?? ''])),
+        ),
+        seen: c.lu ?? '',
       }),
   ],
   accorder_reglage: [['demande', 'lu'], decider('approve')],

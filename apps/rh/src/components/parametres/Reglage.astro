@@ -7,7 +7,7 @@ import {
   nomDuReglage,
   REGLAGES_DITS,
 } from '@emela/shared/rh-data';
-import type { NomReglage, Reglage } from '@emela/shared/rh-data';
+import type { CompteBanque, NomReglage, Reglage } from '@emela/shared/rh-data';
 
 // Un réglage qui se change à deux : sa valeur, qui l'a donnée, la demande qui attend, et le geste de qui lit la page.
 interface Props {
@@ -27,11 +27,21 @@ const EFFETS: Record<NomReglage, string> = {
   mtn: PAIE,
   celtiis: PAIE,
   frais: PAIE,
+  banque: 'Les prochains ordres de virement partiront de ce compte. Un ordre déjà préparé garde le sien.',
   boite: 'La caisse pourra recharger la boîte jusqu’à ce montant.',
 };
 const nom = nomDuReglage(r.key);
 const { titre, aide } = REGLAGES_DITS[nom];
 const geste = r.pending && json({ demande: r.pending.name, lu: r.pending.seen });
+// Une agence change sans que le reste change : le tiroir s'ouvre sur ce qui vaut aujourd'hui.
+const compte: CompteBanque | null = nom === 'banque' && r.current ? JSON.parse(r.current.value) : null;
+const banque = compte && {
+  banque: compte.bank,
+  agence: compte.branch,
+  adresse_banque: compte.address,
+  titulaire: compte.holder,
+  numero: compte.number,
+};
 const venir = direAVenir(r, (v) => direValeurReglage(r.key, v, r.coming?.label));
 ---
 
@@ -91,8 +101,9 @@ const venir = direAVenir(r, (v) => direValeurReglage(r.key, v, r.coming?.label))
       demande && (
         <button
           class="em-btn em-btn--secondary em-btn--sm"
-          data-ouvre="demander_reglage"
-          data-valeurs={json({ reglage: nom })}
+          data-ouvre={nom === 'banque' ? 'demander_banque' : 'demander_reglage'}
+          data-valeurs={json(nom === 'banque' ? {} : { reglage: nom })}
+          data-remplis={banque && json(banque)}
           data-traits={`${nom}${nom === 'boite' ? '' : ' date'}`}
           data-sujet={titre}
           aria-label={`Demander un changement : ${titre}`}

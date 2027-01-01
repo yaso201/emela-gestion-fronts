@@ -3,12 +3,14 @@ import '../components/paie/blocs.css';
 import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
 import Vide from '../components/Vide.astro';
+import Employeur from '../components/parametres/Employeur.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
 import Paiements from '../components/parametres/Paiements.astro';
 import Gestes from '../components/parametres/Gestes.astro';
 import {
   direAVenir,
   direQuiEtQuand,
+  getEmployeur,
   getHolidays,
   getPayrollParameters,
   getReglages,
@@ -17,12 +19,14 @@ import {
 import type { PublicHoliday } from '@emela/shared/rh-data';
 
 // La direction n'y lit que ce qui se change à deux : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
-const [params, reglages] = await Promise.all([
+const [params, reglages, employeur] = await Promise.all([
   getPayrollParameters().catch((e) => {
     if ((e as { status?: number }).status === 403) return [];
     throw e;
   }),
   getReglages().catch(() => 'panne' as const),
+  // Rien pour qui ne la lit pas : le serveur décide.
+  getEmployeur().catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const))),
 ]);
 const valeur = (cle: string) => params.find((p) => p.key === cle)?.value ?? null;
 /** Paramètre structuré (JSON) du back, ou null s'il est absent ou illisible. */
@@ -134,7 +138,7 @@ const jour = (iso: string) =>
         <h1>Paramètres</h1>
         <p class="sub" data-roles="admin">Taux, barèmes et référentiels en vigueur, lus sur le serveur.</p>
         <p class="sub" data-roles="gestion_sm dir">
-          Les comptes qui paient, et la fin de l’exercice. Les taux de la paie restent à l’administration.
+          L’employeur, les comptes qui paient, et la fin de l’exercice. Les taux de la paie restent à l’administration.
         </p>
       </div>
     </div>
@@ -327,11 +331,12 @@ const jour = (iso: string) =>
 
     <!-- Ce qui se change à deux : l'administration demande, la direction accorde. -->
     <div data-roles="admin gestion_sm dir" class="fin-exercice">
+      {employeur && <Employeur lu={employeur} />}
       <Paiements lu={reglages} />
       <FinExercice lu={reglages} />
     </div>
   </main>
-  <Gestes lu={reglages} />
+  <Gestes lu={reglages} employeur={employeur === 'panne' ? null : employeur} />
   <script>
     import '../components/paiement/navigateur';
   </script>

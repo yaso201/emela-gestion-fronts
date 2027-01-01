@@ -2,14 +2,15 @@
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 
-import { REGLAGES_DITS, nomDuReglage } from '@emela/shared/rh-data';
-import type { Reglages } from '@emela/shared/rh-data';
+import { EMPLOYEUR, REGLAGES_DITS, nomDuReglage } from '@emela/shared/rh-data';
+import type { Employeur, NomEmployeur, Reglages } from '@emela/shared/rh-data';
 
 // Demander, accorder, refuser ou retirer un réglage qui se change à deux, à poser hors de <main>.
 interface Props {
   lu: Reglages | 'panne';
+  employeur: Employeur | null;
 }
-const { lu } = Astro.props;
+const { lu, employeur } = Astro.props;
 const route = '/api/parametres';
 /** Un compte se choisit dans le plan comptable : il ne se tape pas. */
 const comptes =
@@ -79,6 +80,34 @@ const comptes =
     aide="L’avis de l’expert, une décision, un texte : nommez la pièce, en 140 lettres au plus."
   />
 </Tiroir>
+<Tiroir geste="demander_banque" titre="Le compte de banque de l’université" bouton="Demander" route={route}>
+  <p class="tiroir-texte">
+    Recopiez-le du relevé d’identité bancaire. Rien ne change tant qu’une autre personne n’a pas accordé.
+  </p>
+  <Champ nom="banque" libelle="La banque" />
+  <Champ nom="agence" libelle="L’agence" />
+  <Champ nom="adresse_banque" libelle="L’adresse de la banque" />
+  <Champ nom="titulaire" libelle="Au nom de" aide="Tel que la banque l’écrit : elle refuse un ordre à un autre nom." />
+  <Champ nom="numero" libelle="Le numéro du compte" />
+  <Champ nom="depuis" libelle="À partir du" sorte="date" futur />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : relevé d’identité bancaire du 4 janvier 2027." />
+</Tiroir>
+{
+  employeur?.can_write && (
+    <Tiroir geste="ecrire_employeur" titre="L’employeur, sur nos papiers" bouton="Enregistrer" route={route}>
+      <p class="tiroir-texte">Une case vide reste vide au papier. Un papier déjà remis ne change pas.</p>
+      {(Object.keys(EMPLOYEUR) as NomEmployeur[]).map((nom) => (
+        <Champ
+          nom={nom}
+          libelle={EMPLOYEUR[nom]}
+          facultatif={nom !== 'raison_sociale'}
+          chiffres={nom === 'ifu'}
+          aide={nom === 'ifu' ? 'Treize chiffres.' : undefined}
+        />
+      ))}
+    </Tiroir>
+  )
+}
 <Tiroir geste="accorder_reglage" titre="Accorder ce réglage" bouton="Accorder" route={route}>
   <p class="tiroir-texte" data-dit="demande"></p>
   <p class="tiroir-texte" data-dit="effet"></p>

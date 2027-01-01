@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import {
+  CHAMPS_REGLAGE,
   direFaitReglage,
   direRefusReglage,
   faireGesteReglage,
@@ -13,12 +14,10 @@ import type { CorpsReglage } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
-const TEXTES = ['reglage', 'valeur', 'depuis', 'source', 'demande', 'lu'] as const;
-
-/** Les deux réglages de la fin d'exercice : demander, puis accorder ou refuser. Le serveur décide de tout. */
+/** Ce qui se change à deux : demander, puis accorder ou refuser ; et l'employeur. Le serveur décide de tout. */
 async function reglerADeux(lu: any): Promise<Response> {
   const corps: CorpsReglage = Object.fromEntries(
-    TEXTES.map((cle) => [cle, typeof lu[cle] === 'string' && lu[cle].trim() ? lu[cle].trim() : undefined]),
+    CHAMPS_REGLAGE.map((cle) => [cle, typeof lu[cle] === 'string' && lu[cle].trim() ? lu[cle].trim() : undefined]),
   );
   if (!gesteReglageComplet(lu.geste, corps))
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);

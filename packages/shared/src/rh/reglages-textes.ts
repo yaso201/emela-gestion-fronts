@@ -3,7 +3,7 @@
    ============================================================ */
 import type { RefusServeur } from '../erreurs';
 import { nomDuReglage } from './client/reglages';
-import type { CompteManquant, Reglage, ValeurReglee } from './client/reglages';
+import type { CompteBanque, CompteManquant, Reglage, ValeurReglee } from './client/reglages';
 import { francs } from './paiement-textes';
 import type { RefusDit } from './paie-textes';
 
@@ -33,6 +33,10 @@ export const REGLAGES_DITS = {
     titre: 'La boîte des menues dépenses',
     aide: 'Ce qu’elle contient quand elle est pleine. Sans montant, il n’y a pas de boîte.',
   },
+  banque: {
+    titre: 'Le compte de banque de l’université',
+    aide: 'L’ordre de virement demande à la banque de prendre les salaires sur ce compte.',
+  },
 } as const;
 
 export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: string | null): string {
@@ -40,6 +44,10 @@ export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: str
   if (nom === 'treizieme') return valeur === '1' ? 'Compté' : 'Pas compté';
   if (nom === 'diviseur') return `Le mois divisé par ${valeur.replace('.', ',')}`;
   if (nom === 'boite') return francs(Number(valeur));
+  if (nom === 'banque') {
+    const c: CompteBanque = JSON.parse(valeur);
+    return `${c.bank}, ${c.branch}, ${c.address}. Compte ${c.number}, au nom de ${c.holder}`;
+  }
   return nomDuCompte ? `${valeur}, ${nomDuCompte}` : `Compte ${valeur}`;
 }
 
@@ -47,8 +55,10 @@ export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: str
 export const direComptesManquants = (manque: CompteManquant[]): string[] =>
   manque.map((m) => {
     const gens = `${m.people} personne${m.people > 1 ? 's' : ''}`;
+    const pas = `${gens} ne ${m.people > 1 ? 'pourront' : 'pourra'} pas être payée${m.people > 1 ? 's' : ''}`;
+    if (m.operator === 'Banque') return `Le compte de banque de l’université n’est pas donné : ${pas} par virement.`;
     return m.operator
-      ? `Le compte qui paie par ${m.operator} n’est pas choisi : ${gens} ne ${m.people > 1 ? 'pourront' : 'pourra'} pas être payée${m.people > 1 ? 's' : ''}.`
+      ? `Le compte qui paie par ${m.operator} n’est pas choisi : ${pas}.`
       : 'Le compte des frais de l’opérateur n’est pas choisi : ces frais ne pourront pas s’écrire.';
   });
 
@@ -76,6 +86,11 @@ const FAITS: Record<string, { dit: string; suite?: string }> = {
     dit: 'Demande enregistrée',
     suite: 'Demande enregistrée. Rien ne change encore : une autre personne l’accorde ou la refuse.',
   },
+  demander_banque: {
+    dit: 'Demande enregistrée',
+    suite: 'Demande enregistrée. Rien ne change encore : une autre personne l’accorde ou la refuse.',
+  },
+  ecrire_employeur: { dit: 'Employeur enregistré' },
   accorder_reglage: { dit: 'Réglage accordé' },
   refuser_reglage: { dit: 'Demande refusée : rien n’a changé' },
   retirer_reglage: { dit: 'Demande retirée : rien n’a changé' },

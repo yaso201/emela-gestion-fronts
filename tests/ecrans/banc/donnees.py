@@ -363,7 +363,7 @@ for nom in frappe.get_all("Prime Assignment", {"target_employee": ["in", list(pa
     frappe.delete_doc("Prime Assignment", nom, force=1, ignore_permissions=True)
 
 for mois in ("09", "11"):
-    if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois}):
+    if frappe.db.exists("Payroll Run", {"period_year": "2026", "period_month": mois, "status": ["!=", "Annulee"]}):
         continue
     campagne = creer("Payroll Run", period_month=mois, period_year="2026", company=SOCIETE, status="Preparation")
     bulletin = creer("Payroll Slip", payroll_run=campagne.name, employee=employe, gross_salary=250000)
@@ -712,6 +712,12 @@ for cle, valeur in {
 # Le premier jour : personne n'a encore choisi le compte de Celtiis, et aucune demande n'attend. Les parcours refont le reste.
 frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.PETTY_CASH.AMOUNT"})
 frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.ACCOUNT.PAYMENT_%"], "is_active": 0})
+# La banque demandée à l'écran laisse une ligne par demande : une seule reste, sans fin.
+frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.BANK.ACCOUNT"})
+for cle in ("NAME", "BRANCH", "ADDRESS", "ACCOUNT_HOLDER", "DEBIT_ACCOUNT"):
+    premiere, *suivantes = frappe.get_all("Payroll Parameter", {"parameter_key": f"PAYROLL.BANK.{cle}"}, pluck="name", order_by="effective_from asc")
+    frappe.db.set_value("Payroll Parameter", premiere, {"effective_to": None, "is_active": 1}, update_modified=False)
+    frappe.db.delete("Payroll Parameter", {"name": ["in", suivantes or ["—"]]})
 celtiis = frappe.get_all("Payroll Parameter", {"parameter_key": "PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS"}, pluck="name", order_by="effective_from asc")
 frappe.db.set_value("Payroll Parameter", celtiis[0], {"parameter_value": "à renseigner", "effective_to": None, "approved_by": None}, update_modified=False)
 frappe.db.delete("Payroll Parameter", {"name": ["in", celtiis[1:] or ["—"]]})

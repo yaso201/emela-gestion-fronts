@@ -137,7 +137,9 @@ test('les autres portes : la page renvoie, et le serveur refuse le geste forcé'
       });
       return { statut: r.status, texte: await r.text() };
     }, corps);
-  const frais = await page.locator('section[data-frais]').first().getAttribute('data-frais');
+  const base = await Base.ouvrir('compta');
+  const avant = await base.lire('university_finance.api.scolarite_lecture.read_account', { student_id: 'ETU-RFG-47' });
+  const { name: frais, outstanding_amount: reste } = avant.fees[0];
   for (const corps of [
     {
       geste: 'encaisser',
@@ -145,6 +147,7 @@ test('les autres portes : la page renvoie, et le serveur refuse le geste forcé'
       montant: '1000',
       mode: 'Virement',
       reference: 'RFG-GUICHET-VIR',
+      lu: String(reste),
       matricule: 'ETU-RFG-47',
     },
     { geste: 'annuler_versement', versement, matricule: 'ETU-RFG-47', motif: 'Essai', cause: 'erreur' },
@@ -154,7 +157,6 @@ test('les autres portes : la page renvoie, et le serveur refuse le geste forcé'
     const r = await geste(corps);
     expect(r.statut, `${corps.geste} : ${r.texte}`).toBe(403);
   }
-  const base = await Base.ouvrir('compta');
   const { fees } = await base.lire('university_finance.api.scolarite_lecture.read_account', {
     student_id: 'ETU-RFG-47',
   });
