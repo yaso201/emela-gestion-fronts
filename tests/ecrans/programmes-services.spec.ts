@@ -64,10 +64,10 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   const dates = tiroir(page, `Les échéances de ${annee}`);
   const ligne = (rang: number) => dates.getByRole('group', { name: `Échéance ${rang}` });
   await ligne(1).getByLabel('Part, en %').fill('40');
-  await ligne(1).getByLabel('Avant le').fill(`${debut}-10-31`);
+  await ligne(1).getByLabel('Au plus tard le').fill(`${debut}-10-31`);
   await ligne(2).getByLabel('Part, en %').fill('50');
   await ligne(2)
-    .getByLabel('Avant le')
+    .getByLabel('Au plus tard le')
     .fill(`${debut + 1}-02-28`);
   await expect(dates.getByRole('status')).toContainText('Total : 90 %');
   await dates.getByRole('button', { name: 'Proposer ces échéances' }).click();
@@ -81,7 +81,7 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   // Une autre personne les relit et les active, puis le prix.
   const autre = await ouvrir(browser, RH, 'ajuste2', `/scolarite/grille?annee=${annee}`);
   await autre.getByRole('link', { name: 'Relire les échéances' }).click();
-  await expect(autre.locator('[data-dates]')).toContainText(`40 % avant le 31/10/${debut}`);
+  await expect(autre.locator('[data-dates]')).toContainText(`40 % au plus tard le 31/10/${debut}`);
   await autre.getByRole('button', { name: 'Tout activer' }).click();
   await tiroir(autre, `Activer ${annee}`).getByRole('button', { name: 'Tout activer' }).click();
   await fait(autre, 'les échéances sont actives');

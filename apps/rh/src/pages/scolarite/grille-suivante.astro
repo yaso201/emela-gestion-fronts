@@ -122,7 +122,7 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
               <li data-dates={c.name}>
                 <span class="qui">
                   <b>{c.program ?? 'Toutes les filières'}</b>
-                  <small>{c.dates.map((d) => `${d.share} % avant le ${jour(d.due_date)}`).join(' ; ')}</small>
+                  <small>{c.dates.map((d) => `${d.share} % au plus tard le ${jour(d.due_date)}`).join(' ; ')}</small>
                   <small>Écrit par {c.written_by_name}</small>
                 </span>
                 <span class="etat">
