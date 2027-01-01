@@ -35,7 +35,7 @@ try {
   const voulu = demande('mois', /^\d{4}-(0[1-9]|1[0-2])$/);
   // L'exercice du mois demandé ; sinon celui que l'on choisit ; sinon celui d'aujourd'hui.
   const sien = voulu && exercices.find((e) => e.start.slice(0, 7) <= voulu && voulu <= e.end.slice(0, 7))?.name;
-  const choisi = exercices.find((e) => e.name === demande('exercice', /^[\w .-]{1,60}$/))?.name;
+  const choisi = exercices.find((e) => e.name === Astro.url.searchParams.get('exercice'))?.name;
   // Rien de demandé : l'exercice du plus ancien mois à fermer. En janvier, décembre est souvent dans celui d'avant.
   const enRetard = exercices
     .filter((e) => e.open_months.length)

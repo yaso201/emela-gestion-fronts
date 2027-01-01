@@ -145,6 +145,8 @@ export type PieceDuMois = {
   amount: number | null;
   /** La ligne du relevé que cette pièce explique, tant que l'autre personne ne l'a pas validée. */
   line?: string;
+  /** Le compte de banque où cette pièce se voit. */
+  bank_account?: string;
   /** Cette explication en défait une autre : elle se lit avec les lignes expliquées. */
   undoes?: number;
 };
@@ -205,7 +207,7 @@ export type CorpsCompta = {
   precision?: string;
   avant?: string;
   confirme?: boolean;
-  /** Combien de dépenses qui se ressemblent la personne a vues, et écartées. */
+  /** Ce que la personne a vu, et écarté : combien de dépenses qui se ressemblent, ou le refus qui nomme les lignes du relevé. */
   vues?: string;
   depense?: string;
   reste?: string;
@@ -287,7 +289,8 @@ const GESTES: Record<string, Geste> = {
             payment: c.paiement,
             reason: c.motif,
             cash_drawer: c.tiroir,
-            confirmed: c.confirme ? 1 : 0,
+            // Ce que la personne a lu, rendu tel quel : une ligne de plus au relevé depuis, et le serveur redemande.
+            confirmed: c.confirme ? c.vues : undefined,
           }),
   },
   ajouter_fournisseur: {

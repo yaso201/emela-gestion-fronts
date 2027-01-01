@@ -29,6 +29,8 @@ export type GrandLivre = {
   debit: number;
   credit: number;
   closing: number;
+  /** L'exercice est clos : son écriture de clôture n'est pas comptée, comme à la balance. */
+  closed: boolean;
   count: number;
   page: number;
   pages: number;

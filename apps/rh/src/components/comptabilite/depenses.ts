@@ -26,6 +26,14 @@ if (saisie && vues) {
     if ('redemande' in (e.target as HTMLElement).dataset) recompter();
   });
 }
+// « Jamais parti », et le relevé montre des sorties qui lui ressemblent : la case ne vaut que pour celles que l'on vient de lire.
+const defaire = document.getElementById('t-defaire_paiement');
+defaire?.addEventListener('repondu', (e) => {
+  const rendu = (e as CustomEvent).detail?.data;
+  if (rendu?.type !== 'PerhapsOnStatementError') return;
+  defaire.querySelector<HTMLInputElement>('[name="vues"]')!.value = rendu.error ?? '';
+  defaire.querySelector<HTMLInputElement>('[name="confirme"]')!.checked = false;
+});
 // Une autre somme, un autre numéro, un autre jour : ce n'est plus la même ressemblance, elle se redemande.
 for (const nom of ['montant', 'numero', 'jour'])
   document.querySelector<HTMLElement>(`#t-saisir_depense [name="${nom}"]`)?.setAttribute('data-redemande', '');

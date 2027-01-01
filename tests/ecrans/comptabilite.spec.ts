@@ -911,7 +911,7 @@ test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par 
     /Le relevé montre, sans explication : une sortie de 8.000 F, le 03\/07\/2026, « VIR EMIS DIVERS »/,
   );
   expect(await juillet('5211')).toBe(-8_000); // rien n'est annulé
-  await defaire.getByRole('checkbox', { name: /n’est pas ce paiement/ }).check();
+  await defaire.getByRole('checkbox', { name: /rien de ce que le relevé montre ici n’est ce paiement/ }).check();
   await defaire.getByRole('button', { name: 'Défaire le paiement' }).click();
   await attendreFait(chef, /Paiement annulé : 8.000.F/);
   expect([await juillet('5211'), await juillet('4011')]).toEqual([0, -15_000]); // 7 000 + 8 000 à payer

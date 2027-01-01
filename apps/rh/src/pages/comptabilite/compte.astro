@@ -117,6 +117,11 @@ const montant = (n: number) => (n ? francs(n) : '');
               </dd>
             </div>
           </dl>
+          {livre.closed && (
+            <p class="bloc-note">
+              L’exercice est clos : l’écriture de clôture n’est pas comptée ici, comme dans la balance.
+            </p>
+          )}
           {livre.count > 0 ? (
             <div class="compta-tableau" tabindex="0" role="region" aria-label="Tableau : les écritures">
               <table class="em-table em-table--dense">

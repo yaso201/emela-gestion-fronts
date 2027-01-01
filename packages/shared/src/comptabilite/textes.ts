@@ -4,7 +4,7 @@
 import { dateFr } from '../dates';
 import type { RefusServeur } from '../erreurs';
 import { francs } from '../rh/paiement-textes';
-import type { CorpsCompta, Exercice, Moyen, PaiementFait, PointDuMois, ReponseCompta } from './client';
+import type { CorpsCompta, Exercice, Moyen, PaiementFait, PieceDuMois, PointDuMois, ReponseCompta } from './client';
 
 const MOYENS: Record<Moyen | 'banque' | 'bureau', string> = {
   virement: 'Virement',
@@ -39,11 +39,7 @@ const EN_LIGNE: Reglage = { vers: '/scolarite/en-ligne', texte: 'Voir les paieme
 const CREANCES: Reglage = { vers: '/scolarite/creances', texte: 'Voir ce que doivent les étudiants' };
 const REGLAGES: Record<string, Reglage> = {
   MONTH_NOT_OVER: { texte: 'Le mois se ferme à partir du premier jour du mois suivant.' },
-  DRAFT: {
-    vers: '/comptabilite/banque',
-    texte:
-      'Une explication de banque se valide sur la page « Relevé de banque ». Les autres pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.',
-  },
+  DRAFT: { texte: 'Ces pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime.' },
   ENTRY_FAILED: A_TRAITER,
   RECEIPT_NOT_BOOKED: A_TRAITER,
   REFUND_NOT_BOOKED: A_TRAITER,
@@ -80,9 +76,17 @@ const REGLAGES: Record<string, Reglage> = {
   NOTE_NOT_IN_LEDGER: VACATAIRES,
   NOTE_NOT_PAID: VACATAIRES,
 };
+/** La page de la banque, sur le compte de cette pièce : avec deux comptes, l'autre ne la montrerait pas. */
+const laBanque = (piece?: PieceDuMois, vue = ''): string => {
+  const suite = new URLSearchParams({
+    ...(vue && { vue }),
+    ...(piece?.bank_account && { compte: piece.bank_account }),
+  });
+  return `/comptabilite/banque${suite.size ? `?${suite}` : ''}`;
+};
 /** Ce qui règle ce point. Un point que l'on ne connaît pas vient du contrôle de la paie : les autres ont leur ligne ci-dessus. */
 export const reglageDe = (
-  point: Pick<PointDuMois, 'code' | 'details'>,
+  point: Pick<PointDuMois, 'code' | 'count' | 'details'>,
   mois: { month: string; first_open: { month: string; label: string } | null },
 ): Reglage => {
   if (point.code === 'PREVIOUS_MONTH_OPEN' && mois.first_open)
@@ -91,11 +95,16 @@ export const reglageDe = (
       texte: `Fermer d’abord ${mois.first_open.label.toLowerCase()}`,
     };
   // Une explication de banque attend l'autre personne : elle se valide sur la page de la banque, et ne se finit pas au bureau.
-  if (point.code === 'DRAFT' && point.details.length > 0 && point.details.every((d) => d.line))
+  const enBanque = point.code === 'DRAFT' ? point.details.filter((d) => d.line) : [];
+  if (enBanque.length)
     return {
-      vers: `/comptabilite/banque${point.details.every((d) => d.undoes) ? '?vue=expliquees' : ''}`,
-      texte: 'Des explications de banque attendent une autre personne : les valider',
+      vers: laBanque(enBanque[0], enBanque.every((d) => d.undoes) ? 'expliquees' : ''),
+      texte:
+        enBanque.length === point.count
+          ? 'Des explications de banque attendent une autre personne : les valider'
+          : 'Valider les explications de banque. Les autres pièces ont été commencées au bureau : qui les a commencées les finit ou les supprime',
     };
+  if (point.code === 'STATEMENT_LINE_UNEXPLAINED') return { ...BANQUE, vers: laBanque(point.details[0]) };
   const [annee, numero] = mois.month.split('-');
   const reglage = REGLAGES[point.code] ?? PAIE;
   if (reglage === PAIE) return { ...PAIE, vers: `${PAIE.vers}?annee=${annee}&mois=${numero}` };
