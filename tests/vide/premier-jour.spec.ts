@@ -337,6 +337,7 @@ test('un congé se demande et s’accorde : du samedi au lundi, deux jours compt
   await rh.reload();
   await expect(rh.locator('[data-ferie]')).toContainText(`Férié depuis : le ${date(iso(lundi))}, Fête fictive`);
   await rh.getByRole('button', { name: /^Rendre ce jour/ }).click();
+  await tiroir(rh).locator('[data-envoyer]').click();
   await expect(rh.locator('[data-ferie]')).toHaveCount(0);
   await page.goto(`${ESS}/conges`);
   await expect(page.locator('[data-conge]').first()).toContainText(/\b1\b/);
