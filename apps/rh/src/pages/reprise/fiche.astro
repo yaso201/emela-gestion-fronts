@@ -1,0 +1,321 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import StatusBadge from '../../components/StatusBadge.astro';
+import Vide from '../../components/Vide.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import Classeur from '../../components/reprise/Classeur.astro';
+import { RefusServeur } from '@emela/shared/rh-data';
+import { heure, jour } from '@emela/shared/scolarite';
+import { etatReprise, lireNomsAbsents, lireReprise, titreReprise } from '@emela/shared/reprise';
+import type { Anomalie, NomAbsent, Reprise } from '@emela/shared/reprise';
+
+const ROUTE = '/api/reprise/geste';
+let r: Reprise | null = null;
+let absents: NomAbsent[] = [];
+let refus = '';
+try {
+  r = await lireReprise(Astro.url.searchParams.get('nom') ?? '');
+  // Un nom que le site n'a pas se crée d'ici. La liste se relit au serveur : le classeur a pu changer.
+  if (r.status === 'To fix' && r.issues.some((i) => i.sheet === 'Listes' && i.severity === 'Error'))
+    absents = await lireNomsAbsents(r.name);
+} catch (e) {
+  const code = e instanceof RefusServeur ? e.status : 0;
+  console.error('[reprise/fiche]', code || 'sans réponse');
+  if (!r)
+    refus =
+      code === 403
+        ? 'Votre compte ne lit pas cette page. Elle revient à l’administrateur.'
+        : code === 404
+          ? 'Cette reprise n’existe pas, ou elle a été retirée.'
+          : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const tourne = r?.status === 'Running' && !r.est_arretee;
+const erreurs = r?.issues.filter((i) => i.severity === 'Error').length ?? 0;
+const aVerifier = (r?.issues.length ?? 0) - erreurs;
+/** Tant que rien n'est écrit, le classeur se remplace. Les étudiants, eux, se reprennent au bureau. */
+const auBureau = r?.kind === 'etudiants';
+const ouverte = Boolean(r && !tourne && !r.est_importee && r.status !== 'Erased' && !auBureau);
+const nombre = (n: number) => n.toLocaleString('fr-FR');
+const s = (n: number) => (n > 1 ? 's' : '');
+/** L'endroit, comme Excel le montre. */
+const ou = (i: Anomalie) =>
+  [i.sheet, i.row_number && `ligne ${i.row_number}`].filter(Boolean).join(', ') +
+  (i.column_label && i.column_label !== i.sheet ? ` : ${i.column_label}` : '');
+const valeurs = JSON.stringify({ fiche: r?.name });
+---
+
+<Layout title="Reprise" page="reprise">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <p class="retour"><a href="/reprise">Toutes les reprises</a></p>
+        <h1>{r ? `Reprise : ${titreReprise(r)}` : 'Reprise'}</h1>
+        {
+          r && (
+            <p class="sub">
+              {`${r.name}, ouverte le ${jour(r.creation)} à ${heure(r.creation)}${r.cutover_date ? `. Bascule le ${jour(r.cutover_date)}` : ''}.`}
+            </p>
+          )
+        }
+      </div>
+    </div>
+    {
+      refus && (
+        <div class="rh-card">
+          <Vide title="Rien à lire" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      )
+    }
+    {
+      r && (
+        <>
+          <section
+            class="rh-card bloc"
+            aria-label="Où en est cette reprise"
+            data-etat={r.status}
+            data-suivre={tourne ? r.name : undefined}
+          >
+            <h2>
+              Où en est-elle
+              <StatusBadge variant={etatReprise(r.status).variant}>{etatReprise(r.status).label}</StatusBadge>
+            </h2>
+            <p class="mois-suite" role="status">
+              {tourne && 'Le serveur y travaille. Vous pouvez quitter cette page et revenir : elle se relit seule.'}
+              {r.est_arretee && 'La machine s’est arrêtée au milieu. Rien n’a été enregistré : relancez la lecture.'}
+              {r.status === 'Draft' && 'Le classeur n’est pas encore lu.'}
+              {r.status === 'To fix' && `${erreurs} erreur${s(erreurs)} à corriger dans le classeur. Rien n’est écrit.`}
+              {r.status === 'Checked' &&
+                'Le classeur est juste. Rien n’est écrit : comparez ses totaux à ceux de votre ancien fichier.'}
+              {r.status === 'Failed' &&
+                'L’écriture s’est arrêtée, et rien n’a été enregistré. Le compte-rendu dit pourquoi.'}
+              {r.est_importee && !tourne && 'Tout est écrit. Le compte-rendu, plus bas, se garde.'}
+              {r.status === 'Erased' && 'Ce que ce classeur avait créé n’est plus là.'}
+            </p>
+            {ouverte && r.workbook && r.jours_au_serveur > 0 && (
+              <p class="bloc-note">
+                Le classeur est sur le serveur depuis {r.jours_au_serveur} jour{s(r.jours_au_serveur)} : écrivez-le, ou
+                retirez-le.
+              </p>
+            )}
+            {auBureau && !tourne && (
+              <p class="bloc-note">Les étudiants se reprennent au bureau : leurs vingt premiers se relisent un à un.</p>
+            )}
+            {r.status === 'Checked' && r.modifiees > 0 && (
+              <div class="em-alert em-alert--warning" data-modifiees={r.modifiees}>
+                <div class="em-alert-body">
+                  <span class="em-alert-text">
+                    {`${r.modifiees} ligne${s(r.modifiees)} change${r.modifiees > 1 ? 'nt' : ''} une fiche déjà dans emela. Lisez-les au compte-rendu avant d’écrire.`}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div class="actions">
+              {ouverte && r.status === 'Checked' && (
+                <button
+                  class="em-btn em-btn--primary"
+                  data-ouvre="importer"
+                  data-valeurs={JSON.stringify({ fiche: r.name, empreinte: r.fingerprint })}
+                >
+                  Écrire dans emela
+                </button>
+              )}
+              {ouverte && absents.length > 0 && (
+                <button class="em-btn em-btn--primary" data-ouvre="creer_noms" data-valeurs={valeurs}>
+                  Créer les noms manquants
+                </button>
+              )}
+              {ouverte && (
+                <button
+                  class={`em-btn em-btn--${r.status === 'To fix' && !absents.length ? 'primary' : 'secondary'}`}
+                  data-ouvre="deposer"
+                  data-valeurs={valeurs}
+                >
+                  Joindre le classeur corrigé
+                </button>
+              )}
+              {ouverte && r.workbook && r.status !== 'Checked' && (
+                <button class="em-btn em-btn--secondary" data-ouvre="controler" data-valeurs={valeurs}>
+                  Relire le même classeur
+                </button>
+              )}
+              {ouverte && (
+                <button class="em-btn em-btn--secondary" data-ouvre="retirer" data-valeurs={valeurs}>
+                  Retirer cette reprise
+                </button>
+              )}
+              {!tourne && r.est_site_d_essai && r.a_cree && (
+                <button class="em-btn em-btn--secondary" data-ouvre="effacer" data-valeurs={valeurs}>
+                  Effacer du site d’essai
+                </button>
+              )}
+            </div>
+          </section>
+
+          {r.issues.length > 0 && !tourne && (
+            <section class="rh-card bloc" aria-labelledby="a-corriger" data-anomalies={r.issues.length}>
+              <h2 id="a-corriger">
+                {[erreurs && `À corriger : ${erreurs}`, aVerifier && `À vérifier : ${aVerifier}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </h2>
+              <ul class="lignes">
+                {r.issues.map((i) => (
+                  <li data-anomalie={i.severity}>
+                    <span class="qui">
+                      <b>{ou(i)}</b>
+                      {i.severity === 'Warning' && <small>À vérifier : n’empêche pas d’écrire</small>}
+                    </span>
+                    <div class="recit">
+                      <p>{i.message}</p>
+                      {i.fix && (
+                        <p>
+                          <b>Quoi faire.</b> {i.fix}
+                        </p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {r.compte_rendu && !tourne && (
+            <section class="rh-card bloc compte-rendu" aria-labelledby="compte-rendu" data-compte-rendu>
+              <h2 id="compte-rendu">Le compte-rendu</h2>
+              <div set:html={r.compte_rendu} />
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+
+  {ouverte && <Classeur titre="Joindre le classeur corrigé" bouton="Lire ce classeur" />}
+  {
+    ouverte && r?.status === 'Checked' && (
+      <Tiroir geste="importer" titre="Écrire dans emela" bouton="Écrire" route={ROUTE}>
+        <dl class="chiffres" data-totaux>
+          {r.totaux.map((t) => (
+            <div data-total={t.cle}>
+              <dt>{t.libelle}</dt>
+              <dd>{nombre(t.valeur)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p class="tiroir-texte">
+          Tout s’écrit, ou rien. Les totaux se relisent ensuite dans emela : à un franc près, tout s’annule.
+        </p>
+        <label class="choix">
+          <input
+            type="checkbox"
+            name="accord"
+            data-obligatoire
+            data-libelle="ces totaux sont ceux de l’ancien fichier"
+          />
+          <span>Ces totaux sont ceux de l’ancien fichier.</span>
+        </label>
+      </Tiroir>
+    )
+  }
+  {
+    ouverte && absents.length > 0 && (
+      <Tiroir geste="creer_noms" titre="Créer les noms manquants" bouton="Créer ces noms" route={ROUTE}>
+        <p class="tiroir-texte">
+          Ces noms du classeur n’existent pas encore ici. Une faute de frappe se corrige dans le classeur, pas ici.
+        </p>
+        <ul data-noms-absents>
+          {absents.map((a) => (
+            <li>
+              {a.list} : {a.name}
+            </li>
+          ))}
+        </ul>
+      </Tiroir>
+    )
+  }
+  {
+    ouverte && (
+      <>
+        <Tiroir geste="controler" titre="Relire le même classeur" bouton="Relire" route={ROUTE}>
+          <p class="tiroir-texte">Utile quand c’est emela qui a changé : un nom créé, une fiche corrigée.</p>
+        </Tiroir>
+        <div data-vers="/reprise">
+          <Tiroir geste="retirer" titre="Retirer cette reprise" bouton="Retirer" defait route={ROUTE}>
+            <p class="tiroir-texte">
+              Le classeur quitte le serveur avec elle. Rien de ce qu’il contient n’a été écrit.
+            </p>
+          </Tiroir>
+        </div>
+      </>
+    )
+  }
+  {
+    r?.est_site_d_essai && r.a_cree && !tourne && (
+      <Tiroir geste="effacer" titre="Effacer du site d’essai" bouton="Tout effacer" defait route={ROUTE}>
+        <p class="tiroir-texte">
+          Toutes les fiches créées par cette reprise s’effacent, sans retour. Un vrai site n’a pas ce bouton.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+
+  // Le travail se fait en file : on redemande où il en est, et la page se recharge quand il finit.
+  const suivi = document.querySelector<HTMLElement>('[data-suivre]');
+  if (suivi) {
+    const redemander = async () => {
+      const lu = await fetch(`/api/reprise/etat?nom=${encodeURIComponent(suivi.dataset.suivre!)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+      if (lu?.etat && lu.etat !== suivi.dataset.etat) location.reload();
+      else setTimeout(redemander, 3000);
+    };
+    setTimeout(redemander, 1500);
+  }
+</script>
+
+<style>
+  .bloc > h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .retour {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .recit {
+    flex: 1 1 24rem;
+    max-width: 68ch;
+  }
+  .recit p {
+    margin: 0;
+  }
+  .compte-rendu :global(h3) {
+    font-size: var(--text-base);
+  }
+  .compte-rendu :global(table) {
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+    margin: var(--space-4) 0;
+  }
+  .compte-rendu :global(:is(th, td)) {
+    border-top: 1px solid var(--border-subtle);
+    padding: var(--space-2) var(--space-4) var(--space-2) 0;
+    text-align: left;
+  }
+  .compte-rendu :global(:is(th, td) + :is(th, td)) {
+    text-align: right;
+  }
+</style>

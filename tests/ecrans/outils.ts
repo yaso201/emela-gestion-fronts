@@ -29,6 +29,7 @@ export type Compte =
   | 'finance'
   | 'compta'
   | 'compta2'
+  | 'machine'
   | 'paye'
   | 'retenu'
   | 'sortant'
