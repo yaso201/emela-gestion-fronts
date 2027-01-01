@@ -63,7 +63,7 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   // Son prix : 50 000 F de droits, 600 000 F de scolarité.
   await sansPrix.getByRole('button', { name: `Ajouter un prix : ${nom}` }).click();
   const prix = tiroir(page, 'Ajouter un prix');
-  await prix.getByLabel('Année').fill(annee);
+  await prix.getByRole('textbox', { name: /^Année/ }).fill(annee);
   await prix.getByLabel('Droits d’inscription, en francs').fill('50 000');
   await prix.getByLabel('Scolarité de l’année, en francs').fill('600 000');
   await prix.getByLabel('À partir du').fill('2026-09-01');
@@ -230,7 +230,7 @@ test('[A5] une filière s’ajoute, se choisit, se ferme et se rouvre ; celles d
   await ligne.getByRole('button', { name: `Rouvrir : ${nom}` }).click();
   await tiroir(page, 'Rouvrir ce service').getByRole('button', { name: 'Rouvrir' }).click();
   await fait(page, 'est rouvert');
-  await Promise.all([page.context().close(), recrute.context().close()]);
+  await recrute.context().close();
 
   // La direction lit ; le serveur refuse ses gestes.
   const direction = await ouvrir(browser, RH, 'direction', '/services');
@@ -242,8 +242,10 @@ test('[A5] une filière s’ajoute, se choisit, se ferme et se rouvre ; celles d
   await direction.context().close();
 
   // Refermée : les listes des autres parcours ne s'allongent pas à chaque passage.
-  const [{ name: fiche }] = await admin.liste('Department', { department_name: nom });
-  await admin.modifier('Department', fiche, { disabled: 1 });
+  await ligne.getByRole('button', { name: `Fermer : ${nom}` }).click();
+  await tiroir(page, 'Fermer ce service').getByRole('button', { name: 'Fermer ce service' }).click();
+  await fait(page, 'est fermé');
+  await page.context().close();
 });
 
 test('[A1] une direction existe : la porte du premier compte est fermée, à l’écran comme au serveur', async ({
