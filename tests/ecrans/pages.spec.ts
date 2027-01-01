@@ -95,12 +95,29 @@ const PAR_COMPTE: [Compte, string[]][] = [
   // Les mêmes pages, avec les boutons et les lignes propres à ces métiers.
   [
     'gestrh',
-    ['/personnel', '/demandes', '/contrats', '/recrutement', '/separations', '/courriers', '/retraite', '/primes'],
+    [
+      '/personnel',
+      '/demandes',
+      '/contrats',
+      '/recrutement',
+      '/separations',
+      '/absences',
+      '/courriers',
+      '/retraite',
+      '/primes',
+    ],
   ],
   ['responsable', ['/cockpit', '/demandes', '/validation', '/recrutement']],
   ['gestion', AILLEURS],
   ['paie', ['/paie', '/declarations', '/retraite', '/courriers']],
-  ['rh', ['/vacataires', ...['heures', 'saisie', 'notes', 'comptes'].map((p) => `/vacataires/${p}`)]],
+  [
+    'rh',
+    [
+      '/augmentations?preparer=1&groupe=Tous&hausse=5',
+      '/vacataires',
+      ...['heures', 'saisie', 'notes', 'comptes'].map((p) => `/vacataires/${p}`),
+    ],
+  ],
   ['drh', ['/vacataires/reglages']],
   ['finance', ['/paiement/vacataires', '/vacataires/notes', '/vacataires/registre', '/vacataires/comptes']],
 ];

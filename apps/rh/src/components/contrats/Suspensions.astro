@@ -19,6 +19,9 @@ const { ecrit } = Astro.props;
 
   type Periode = {
     ligne: string;
+    debut: string;
+    fin: string;
+    part: string;
     dates: string;
     paye: string;
     motif: string;
@@ -38,13 +41,21 @@ const { ecrit } = Astro.props;
     e.textContent = texte;
     return e;
   };
-  function geste(quoi: string, dit: string, valeurs: object, sujet: string, dates: string): HTMLButtonElement {
+  function geste(
+    quoi: string,
+    dit: string,
+    valeurs: object,
+    sujet: string,
+    dates: string,
+    remplis = {},
+  ): HTMLButtonElement {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'em-btn em-btn--secondary em-btn--sm';
     b.textContent = dit;
     b.dataset.ouvre = quoi;
     b.dataset.valeurs = JSON.stringify(valeurs);
+    b.dataset.remplis = JSON.stringify(remplis);
     b.dataset.sujet = `${sujet}. ${dates}`;
     b.setAttribute('aria-label', `${dit} : ${dates}`);
     return b;
@@ -100,8 +111,19 @@ const { ecrit } = Astro.props;
         }
         li.append(qui);
         const valeurs = { ...commun, ligne: p.ligne };
-        if (ecrit && p.reprend) li.append(geste('reprendre', 'Reprendre le contrat', valeurs, nom, p.dates));
-        else if (ecrit && lu.suspendable && !lu.suspendu) li.append(geste('retirer', 'Retirer', valeurs, nom, p.dates));
+        // Son dernier jour déjà écrit ne se déplace qu'à deux : il part tel quel.
+        if (ecrit && p.reprend)
+          li.append(
+            geste('reprendre', 'Reprendre le contrat', { ...valeurs, ...(p.fin && { fin: p.fin }) }, nom, p.dates),
+          );
+        if (ecrit && lu.suspendable)
+          li.append(
+            geste('corriger_suspension', 'Corriger', { contrat: id, ligne: p.ligne }, nom, p.dates, {
+              debut: p.debut,
+              fin: p.fin,
+              part: p.part,
+            }),
+          );
         return li;
       }),
     );

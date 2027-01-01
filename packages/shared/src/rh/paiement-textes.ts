@@ -32,8 +32,12 @@ const MANQUES: Record<string, string> = {
   account: 'le numéro de compte',
   operator: 'l’opérateur de mobile money',
   mobile_number: 'le numéro de mobile money',
+  payee: 'la personne à qui verser, après le décès',
 };
-export const direManques = (codes: string[]): string => `Il manque ${codes.map((c) => MANQUES[c] ?? c).join(' et ')}.`;
+export const direManques = (codes: string[]): string =>
+  codes.includes('departure')
+    ? 'Son départ est accordé : cet acompte ne se verse plus, aucune paie ne le reprendrait. Faites-le rejeter par la RH.'
+    : `Il manque ${codes.map((c) => MANQUES[c] ?? c).join(' et ')}.`;
 
 export const ETAT_ORDRE: Record<Ordre['status'], { variant: string; label: string }> = {
   Prepare: { variant: 'warning', label: 'En attente de la banque' },

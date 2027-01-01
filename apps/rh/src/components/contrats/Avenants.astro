@@ -1,0 +1,190 @@
+---
+import { CONTRACT_TYPE, getContratSuspendable, getCorrections, getNomsComptes, jourFr } from '@emela/shared/rh-data';
+import type { Avenant, Contract } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
+
+// Corriger un contrat signé : la RH propose, la direction approuve, puis la RH ou la paie applique.
+interface Props {
+  contrats: Contract[];
+  /** Ce compte tient-il les contrats ? Le serveur le vérifie de toute façon. */
+  ecrit: boolean;
+}
+const { contrats, ecrit } = Astro.props;
+const profils = getProfiles();
+const direction = profils.includes('dir') || profils.includes('admin');
+const applique = ecrit || profils.includes('paie');
+const ROUTE = '/api/contrats/avenant';
+const json = JSON.stringify;
+
+let corrections: Avenant[] = [];
+let illisibles = false;
+try {
+  corrections = await getCorrections();
+} catch (e) {
+  illisibles = (e as { status?: number }).status !== 403;
+}
+const noms = await getNomsComptes(corrections.map((a) => a.validated_by_hr));
+const dates = (du: string | null, au: string | null) =>
+  au ? `du ${jourFr(du)} au ${jourFr(au)}` : `depuis le ${jourFr(du)}, sans date de fin`;
+const paye = (part: number) => (part ? `${part} % du salaire maintenu` : 'sans salaire');
+const type = (t: string | null) => CONTRACT_TYPE[t as keyof typeof CONTRACT_TYPE] ?? t;
+const lignes = await Promise.all(
+  corrections.map(async (a) => {
+    const contrat = contrats.find((c) => c.id === a.contract);
+    if (a.amendment_type === 'Contrat')
+      return {
+        a,
+        nom: contrat?.employeeName ?? a.employee,
+        avant: contrat ? `${type(contrat.contractType)}, ${dates(contrat.startDate, contrat.endDate)}` : '',
+        apres: `${type(a.new_contract_type)}, ${dates(a.new_start_date, a.new_end_date)}`,
+      };
+    const lue = await getContratSuspendable(a.contract).catch(() => null);
+    const s = lue?.suspensions.find((x) => x.name === a.suspension);
+    return {
+      a,
+      nom: contrat?.employeeName ?? a.employee,
+      avant: s
+        ? `Suspendu ${dates(s.start_date, s.end_date)}, ${paye(s.paid_percent)}`
+        : 'Cette suspension n’y est plus',
+      apres: a.suspension_removed
+        ? 'Cette suspension n’a pas eu lieu : ces jours sont payés'
+        : `Suspendu ${dates(a.new_start_date, a.new_end_date)}, ${paye(a.new_paid_percent)}`,
+    };
+  }),
+);
+const ETAT: Record<string, { variant: string; label: string }> = {
+  Brouillon: { variant: 'neutral', label: 'Pas encore envoyée' },
+  'Valide RH': { variant: 'warning', label: 'À approuver' },
+  'Valide Direction': { variant: 'warning', label: 'À approuver' },
+  Signe: { variant: 'info', label: 'À appliquer' },
+};
+---
+
+{
+  illisibles && (
+    <div class="em-alert em-alert--warning" role="status">
+      <div class="em-alert-body">
+        <div class="em-alert-text">Les corrections en attente ne s’affichent pas. Rechargez la page.</div>
+      </div>
+    </div>
+  )
+}
+{
+  lignes.length > 0 && (
+    <section class="rh-card corrections" aria-labelledby="corrections">
+      <h2 id="corrections">Corrections de contrats signés</h2>
+      <ul class="lignes">
+        {lignes.map(({ a, nom, avant, apres }) => {
+          const valeurs = json({ avenant: a.name, vu: a.modified });
+          const textes = json({ avant, apres, motif: a.reason });
+          const enAttente = ['Valide RH', 'Valide Direction'].includes(a.status);
+          return (
+            <li data-avenant={a.name}>
+              <div class="qui">
+                <b>{nom}</b>
+                <small>Aujourd’hui : {avant}</small>
+                <small>Corrigé : {apres}</small>
+                <small>
+                  « {a.reason} »
+                  {a.validated_by_hr && ` Proposé par ${noms[a.validated_by_hr] ?? 'une autre personne'}.`}
+                </small>
+                {a.document && (
+                  <a
+                    href={`${ROUTE}?avenant=${encodeURIComponent(a.name)}`}
+                    target="_blank"
+                    aria-label={`Voir la pièce de ${nom} (nouvel onglet)`}
+                  >
+                    Voir la pièce
+                  </a>
+                )}
+              </div>
+              <div class="etat">
+                <span class={`em-badge em-badge--${ETAT[a.status].variant} em-badge--sm`}>{ETAT[a.status].label}</span>
+                {enAttente && direction && (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="approuver_avenant"
+                    data-valeurs={valeurs}
+                    data-sujet={nom}
+                    data-textes={textes}
+                    aria-label={`Approuver la correction : ${nom}`}
+                  >
+                    Approuver
+                  </button>
+                )}
+                {a.status === 'Brouillon' && ecrit && (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="envoyer_avenant"
+                    data-valeurs={valeurs}
+                    data-sujet={nom}
+                    data-textes={textes}
+                    aria-label={`Envoyer la correction à la direction : ${nom}`}
+                  >
+                    Envoyer
+                  </button>
+                )}
+                {a.status === 'Signe' && applique && (
+                  <button
+                    class="em-btn em-btn--primary em-btn--sm"
+                    data-ouvre="appliquer_avenant"
+                    data-valeurs={valeurs}
+                    data-sujet={nom}
+                    data-textes={textes}
+                    aria-label={`Appliquer la correction : ${nom}`}
+                  >
+                    Appliquer
+                  </button>
+                )}
+                {a.status !== 'Signe' && (ecrit || direction) && (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="refuser_avenant"
+                    data-valeurs={valeurs}
+                    data-sujet={nom}
+                    data-textes={textes}
+                    aria-label={`Refuser la correction : ${nom}`}
+                  >
+                    Refuser
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  )
+}
+
+<style is:global>
+  .corrections {
+    padding: var(--space-6) var(--space-7);
+    margin-bottom: var(--space-6);
+  }
+  .corrections h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-4);
+  }
+  .fiche {
+    margin: 0;
+  }
+  .fiche div {
+    display: grid;
+    grid-template-columns: 9em minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: var(--space-3) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .fiche div:first-child {
+    border-top: 0;
+  }
+  .fiche dt {
+    color: var(--text-secondary);
+  }
+  .fiche dd {
+    margin: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+</style>

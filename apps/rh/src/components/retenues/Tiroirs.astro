@@ -182,7 +182,27 @@ const route = '/api/paie/retenue';
           saisissez-en une autre.
         </p>
         <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
-        <Piece libelle="Papier qui porte ce compte (facultatif)" />
+        <Piece
+          libelle="Papier qui porte ce compte"
+          aide="Obligatoire : le relevé d’identité, ou la lettre du bénéficiaire. PDF ou photo, 5 Mo au plus. La personne qui approuve le lit."
+        />
+      </Tiroir>
+
+      <Tiroir
+        geste="renoncer"
+        titre="Abandonner ce prêt"
+        sous="Une autre personne approuvera."
+        bouton="Demander l’abandon"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Son versement a été annulé, et une paie en a déjà retenu <b data-dit="retenu" />. L’abandonner, c’est ne plus
+          le verser, et rendre cette somme à la personne. <b>Le verser de nouveau reste possible</b> : dans ce cas,
+          n’abandonnez pas.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" aide="Ce motif reste au dossier." />
+        <Piece libelle="Pièce qui le justifie (facultatif)" />
       </Tiroir>
     </>
   )
@@ -230,6 +250,9 @@ const route = '/api/paie/retenue';
   <p class="tiroir-texte" data-si="mois">
     Les paies déjà validées ne bougent pas. Une paie en préparation est à générer de nouveau.
   </p>
+  <p class="tiroir-texte" data-si="abandon">
+    Le prêt ne sera plus versé. Ce qui en était retenu paraît alors « À verser » : une autre personne le rend.
+  </p>
   <p class="tiroir-texte" data-si="compte">
     <b>Changer un compte détourne de l’argent, si la demande est fausse.</b> Vérifiez le nouveau sur un papier du bénéficiaire,
     pas sur un message reçu. Tout ce qui n’est pas encore versé y partira.
@@ -247,6 +270,9 @@ const route = '/api/paie/retenue';
         <p class="tiroir-texte">
           <span data-dit="objet" />. <span data-dit="ou" />
         </p>
+        <p class="tiroir-texte" data-si="comptes">
+          <b data-dit="comptes" />
+        </p>
         <p class="tiroir-texte" data-si="Cash">
           <b>Notez d’abord, donnez ensuite.</b> Si l’écran refuse, l’argent reste en caisse.
         </p>
@@ -263,6 +289,13 @@ const route = '/api/paie/retenue';
           <Champ nom="frais" libelle="Frais de l’opérateur, en francs" chiffres facultatif />
         </div>
         <Champ nom="date" libelle="Date du versement" sorte="date" />
+        <label class="choix" data-si-refus="SameTransferError" hidden>
+          <input type="checkbox" name="meme" data-libelle="ce que vous confirmez" data-obligatoire disabled />
+          <span>
+            <b>C’est le même virement</b>
+            J’ai fait un seul virement pour les deux retenues, et sa somme les couvre.
+          </span>
+        </label>
         <div class="suite" data-si-refus="ChequeRefusedError" hidden>
           <p class="tiroir-texte">
             <b>Des numéros ont été sautés ?</b> Dites ce qu’ils sont devenus.
