@@ -135,7 +135,9 @@ export const direTropVerse = (d: DepartLu): string =>
 
 /** L'impôt du solde, avec le dernier mois ou à part : l'expert n'a pas encore tranché. */
 export const direImpot = (t: NonNullable<DepartLu['tax']>): string =>
-  `Payé en ${direMois(t.pays_in)}, le solde s’impose sur ce mois-là : ${francs(t.tax_apart)} d’impôt sur les deux mois, au lieu de ${francs(t.tax_together)} s’il s’imposait avec ${direMois(t.last_month)}. La personne touche ${francs(Math.abs(t.difference))} de ${t.difference >= 0 ? 'plus' : 'moins'}. L’expert-comptable n’a pas encore dit laquelle est la règle.`;
+  !t.difference
+    ? `Payé en ${direMois(t.pays_in)} ou avec ${direMois(t.last_month)}, l’impôt est le même : ${francs(t.tax_apart)} sur les deux mois.`
+    : `Payé en ${direMois(t.pays_in)}, le solde s’impose sur ce mois-là : ${francs(t.tax_apart)} d’impôt sur les deux mois, au lieu de ${francs(t.tax_together)} s’il s’imposait avec ${direMois(t.last_month)}. La personne touche ${francs(Math.abs(t.difference))} de ${t.difference >= 0 ? 'plus' : 'moins'}. L’expert-comptable n’a pas encore dit laquelle est la règle.`;
 
 export function direRefusDepart(e: RefusServeur, geste: string): RefusDit {
   const { type, raison } = e;

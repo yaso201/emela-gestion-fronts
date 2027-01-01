@@ -102,6 +102,30 @@ test('[P02 contrat] création puis renouvellement : deux brouillons en base, le 
   expect(suite).toMatchObject({ status: 'Brouillon', employee: salarie, start_date: '2027-07-01' });
 });
 
+test('[P02 contrat] un contrat fini et toujours actif : l’accueil le dit, au lieu de « aucun terme proche »', async ({
+  browser,
+}) => {
+  const [{ name: employee }] = await rh.liste('Employee', { last_name: 'Autre' });
+  const page = await ouvrir(browser, RH, 'gestrh', '/cockpit');
+  const ligne = page.getByRole('link', { name: /Contrats à échéance/ });
+  await expect(ligne).toBeVisible();
+  await expect(ligne).not.toContainText('dépassé');
+  const nom = await rh.creer('Localized Contract', {
+    employee,
+    contract_type: 'CDD',
+    start_date: '2026-10-01',
+    end_date: '2026-10-31',
+    base_salary: 200000,
+    payroll_profile: PROFIL,
+  });
+  const autre = await Base.ouvrir('rh');
+  await autre.modifier('Localized Contract', nom, { status: 'Actif' });
+  await autre.fermer();
+  await page.reload();
+  await expect(ligne).toContainText('1 contrat a dépassé son terme');
+  await expect(ligne).not.toContainText('aucun terme proche');
+});
+
 test('[P02 contrat] un contrat signé se corrige par un avenant : proposé, approuvé, appliqué', async ({ browser }) => {
   test.setTimeout(120_000);
   const [{ name: employee }] = await rh.liste('Employee', { last_name: 'Autre' });

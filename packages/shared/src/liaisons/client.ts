@@ -46,6 +46,8 @@ export type Liaisons = {
   refused_count: number;
   received: Arrive[];
   is_connected: boolean;
+  /** Le site nomme le compte du campus : sans lui, aucune heure de vacataire n'entre. */
+  has_campus_account?: boolean;
   /** Au-delà de ce nombre de jours sans rien, on le signale. */
   silent_after: number;
   /** Les années du campus. Vide pour qui n'y peut rien. */

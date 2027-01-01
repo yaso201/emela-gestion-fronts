@@ -107,6 +107,40 @@ const NAV = [
     ],
   },
   {
+    group: 'Comptabilité',
+    children: [
+      { item: 'Aujourd’hui', icon: 'i-grid', page: 'comptabilite', href: '/comptabilite', roles: 'finance dir' },
+      {
+        item: 'Dépenses',
+        icon: 'i-coins',
+        page: 'comptabilite-depenses',
+        href: '/comptabilite/depenses',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Relevé de banque',
+        icon: 'i-building',
+        page: 'comptabilite-banque',
+        href: '/comptabilite/banque',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Fermer un mois',
+        icon: 'i-check',
+        page: 'comptabilite-mois',
+        href: '/comptabilite/mois',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Lire les comptes',
+        icon: 'i-doc',
+        page: 'comptabilite-etats',
+        href: '/comptabilite/etats',
+        roles: 'finance dir',
+      },
+    ],
+  },
+  {
     group: 'Paie',
     children: [
       { item: 'Paie du mois', icon: 'i-coins', page: 'paie', href: '/paie', roles: 'paie finance dir admin' },
@@ -266,6 +300,13 @@ const NAV = [
         icon: 'i-wallet',
         page: 'scolarite-en-ligne',
         href: '/scolarite/en-ligne',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Créances',
+        icon: 'i-list',
+        page: 'scolarite-creances',
+        href: '/scolarite/creances',
         roles: 'finance dir',
       },
       {

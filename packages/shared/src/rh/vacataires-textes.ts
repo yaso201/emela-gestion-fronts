@@ -8,7 +8,10 @@ import type {
   Avis,
   DossierVacataire,
   ReponseVacataire,
+  Seance,
+  SeanceCampus,
   SortePiece,
+  StatutCampus,
   StatutHeures,
   StatutNote,
   StatutPiece,
@@ -23,6 +26,22 @@ export const ETAT_HEURES: Record<StatutHeures, Etat> = {
   Certifie: { variant: 'success', label: 'Certifié' },
   'Note emise': { variant: 'success', label: 'Note émise' },
   Annule: { variant: 'neutral', label: 'Annulé' },
+};
+/** Ce que chaque séance du campus est devenue ici. */
+export const ETAT_CAMPUS: Record<StatutCampus, Etat> = {
+  Attend: { variant: 'warning', label: 'Attend un geste' },
+  "Sur l'etat": { variant: 'info', label: 'Dans les heures du mois' },
+  'Rien a payer': { variant: 'neutral', label: 'Rien à payer' },
+  Titulaire: { variant: 'neutral', label: 'Payée par le salaire' },
+  Certifiee: { variant: 'success', label: 'Certifiée' },
+  Ecart: { variant: 'error', label: 'Changée après la signature' },
+  'Ecart clos': { variant: 'neutral', label: 'Certifiée, écart accepté' },
+};
+const DIT_CAMPUS: Record<SeanceCampus['campus_status'], string> = {
+  Planifie: 'prévue',
+  Confirme: 'confirmée',
+  Realise: 'faite',
+  Annule: 'annulée',
 };
 export const ETAT_NOTE: Record<StatutNote, Etat> = {
   'A transmettre': { variant: 'warning', label: 'À transmettre' },
@@ -49,6 +68,21 @@ export const duree = (minutes: number): string => {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   return [h ? `${h} h` : '', m ? (h ? String(m).padStart(2, '0') : `${m} min`) : ''].filter(Boolean).join(' ') || '0 h';
 };
+const enHeures = (heures: number): string => duree(Math.round(heures * 60));
+/** « Le campus la dit faite : 2 h prévues, 1 h 30 faites. » */
+export const direCampus = (s: SeanceCampus): string =>
+  `Le campus la dit ${DIT_CAMPUS[s.campus_status]} : ${enHeures(s.planned_hours)} prévues${
+    s.campus_status === 'Realise' ? `, ${enHeures(s.delivered_hours)} faites` : ''
+  }`;
+/** D'où vient une ligne d'heures. `null` : la RH l'a tapée, et le campus n'envoie rien pour ce mois. */
+export const origine = (l: Seance): string | null =>
+  l.from_campus
+    ? `Envoyée par le campus : ${enHeures(l.campus?.planned_hours ?? 0)} prévues, ${duree(l.minutes)} faites`
+    : !l.campus
+      ? null
+      : ['Realisee', 'Prevue'].includes(l.campus.state)
+        ? `Tapée par la RH : ${duree(l.minutes)}. Campus : ${enHeures(l.campus.planned_hours)} prévues, ${enHeures(l.campus.delivered_hours)} faites`
+        : `Tapée par la RH : ${duree(l.minutes)}`;
 /** Une filière porte le sigle de l'établissement dans le nom de sa fiche : la personne lit son nom. */
 export const nomFiliere = (fiche: string | null): string => (fiche ?? '').replace(/ - [^-]{1,8}$/, '');
 export const jourFr = (jour: string | null): string => (jour ?? '').slice(0, 10).split('-').reverse().join('/');
@@ -113,7 +147,11 @@ export function direRetour(statut: string): { suite?: string; refus?: string } {
 
 const FAIT: Record<string, string> = {
   rouvrir: 'Heures rouvertes : corrigez-les, puis elles se certifient de nouveau',
-  annuler_heures: 'Heures annulées : ce mois est libre',
+  annuler_heures: 'Heures annulées. Ce que le campus dit fait, s’il y en a, revient à certifier',
+  relire_campus: 'Séances relues. Ce qui manque encore est resté dans « Ce qui attend »',
+  choisir_filiere: 'Filière choisie : elle vaut pour toutes les séances de ce code, et pour les suivantes',
+  garder_signe: 'Ce qui est signé reste. Votre motif est gardé avec la séance',
+  completer: 'État complémentaire ouvert : le responsable de la filière le certifie',
   emettre: 'Note émise. Transmettez-la à la comptabilité',
   transmettre: 'Note transmise à la comptabilité',
   deposer: 'Pièce déposée : la finance la contrôle',
@@ -143,6 +181,10 @@ const REVIENT: Record<string, string> = {
   reengager: 'à la RH',
   renvoyer_avis: 'à la RH',
   fiche: 'à la RH',
+  relire_campus: 'à la RH',
+  choisir_filiere: 'à la RH',
+  garder_signe: 'à la RH',
+  completer: 'à la RH',
   emettre: 'à la RH',
   transmettre: 'à la RH',
   deposer: 'à la RH, ou au vacataire dans son espace',

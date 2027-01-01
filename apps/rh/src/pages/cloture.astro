@@ -37,7 +37,9 @@ try {
   refus =
     e instanceof RefusServeur && e.status < 500 && e.raison
       ? e.raison
-      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+      : (e as { status?: number }).status === 403
+        ? 'Votre compte ne lit pas cette partie. Elle s’ouvre à la paie, à la finance, à la comptabilité et à la direction.'
+        : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
 }
 const [personnes, releves] = await Promise.all([
   exercice ? siPermis(getPersonnesExercice(exercice.fiscal_year)) : null,
@@ -125,6 +127,12 @@ const json = JSON.stringify;
               <div>
                 <dt>Charges reportées à l’exercice suivant</dt>
                 <dd class="num">{francs(exercice.prepaid)}</dd>
+              </div>
+            )}
+            {exercice.revenue !== 0 && (
+              <div data-produits>
+                <dt>{exercice.revenue > 0 ? 'Produits ajoutés' : 'Produits retirés'}</dt>
+                <dd class="num">{francs(Math.abs(exercice.revenue))}</dd>
               </div>
             )}
             <div>

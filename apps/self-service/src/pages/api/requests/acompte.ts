@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { createAcompte } from '@emela/shared/data';
+import { createAcompte, repondre, repondreRefus } from '@emela/shared/data';
 
 export const prerender = false;
 
@@ -11,10 +11,10 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     body = await request.json();
   } catch {
-    return json({ error: 'Corps de requête invalide.' }, 400);
+    return repondre({ error: 'Corps de requête invalide.' }, 400);
   }
   if (!body?.amount || !body?.request_date || !body?.repayment_month || !body?.repayment_year) {
-    return json({ error: 'Montant, date, mois et année de remboursement sont requis.' }, 400);
+    return repondre({ error: 'Montant, date, mois et année de remboursement sont requis.' }, 400);
   }
   try {
     const res = await createAcompte({
@@ -24,13 +24,8 @@ export const POST: APIRoute = async ({ request }) => {
       repayment_year: String(body.repayment_year),
       reason: body.reason ? String(body.reason) : undefined,
     });
-    return json(res, 200);
+    return repondre(res);
   } catch (e) {
-    console.error('[api/requests/acompte]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec du dépôt de la demande.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/requests/acompte', 'La demande d’acompte n’a pas été enregistrée.');
   }
 };
-
-const json = (data: unknown, status: number) =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });

@@ -2,7 +2,7 @@
    chaque pas. Contrat : corpus, gestion/G19/CONTRAT-API-RESTER.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
+import { aller, amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Compte, Periode } from './outils';
 
 const API = 'benin_hr.api.absences';
@@ -141,6 +141,7 @@ test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembo
   await tiroir.getByRole('button', { name: 'Saisir ce versement' }).dblclick();
   await expect.poll(async () => (await lu(nom)).receipts.length).toBe(1);
   expect((await lu(nom)).owed).toBe(owed);
+  await expect(tiroir).toBeHidden(); // la page se recharge seule d'abord
   await gestpaie.reload();
   await expect(gestpaie.getByRole('button', { name: 'Confirmer' })).toHaveCount(0);
 
@@ -185,6 +186,13 @@ test('un mois payé que le système ne chiffre plus se dit réglé, à deux, ava
 }) => {
   test.setTimeout(120_000);
   const admin = await Base.ouvrir('admin');
+  // Un essai arrêté avant son « finally » laisse sa prime : elle refuserait celle-ci.
+  for (const p of await admin.liste('Prime Assignment', {
+    target_employee: absent,
+    prime_type: 'LOGEMENT',
+    is_active: 1,
+  }))
+    await admin.modifier('Prime Assignment', p.name, { is_active: 0 });
   const prime = await admin.creer('Prime Assignment', {
     prime_type: 'LOGEMENT',
     calculation_mode: 'Montant fixe',
@@ -224,6 +232,7 @@ test('un mois payé que le système ne chiffre plus se dit réglé, à deux, ava
     await tiroir.getByRole('button', { name: 'Dire ce mois réglé' }).dblclick();
     await expect.poll(async () => (await lu(nom)).months[0].settled).toBe('Demande');
     expect((await lu(nom)).receipts).toHaveLength(1);
+    await expect(tiroir).toBeHidden();
     await gestpaie.reload();
     await expect(gestpaie.getByRole('button', { name: 'Confirmer' })).toHaveCount(0);
     const finance = await ouvrir(browser, RH, 'finance', page(nom));
@@ -269,7 +278,7 @@ test('une maladie se refuse avec un motif ; accordée, ses dates se corrigent, p
 
   const seconde = await demander();
   await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
-  await direction.goto(RH + page(seconde));
+  await aller(direction, RH + page(seconde));
   tiroir = await agir(direction, 'Accorder cette absence', 'Accorder cette absence');
   await tiroir.getByRole('button', { name: 'Accorder cette absence' }).click();
   await expect.poll(() => statut(seconde)).toBe('Accordee');

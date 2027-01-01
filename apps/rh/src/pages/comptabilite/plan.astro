@@ -1,0 +1,122 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Lectures from '../../components/comptabilite/Lectures.astro';
+import { direPanne } from '../../components/comptabilite/lire';
+import { pageDemandee } from '../../components/scolarite/lire';
+import { ligne, lirePlan } from '@emela/shared/comptabilite';
+import type { PlanComptable } from '@emela/shared/comptabilite';
+
+const CLASSES = [
+  ['1', 'Fonds et emprunts'],
+  ['2', 'Biens durables'],
+  ['3', 'Stocks'],
+  ['4', 'Ce que l’on doit, ce que l’on nous doit'],
+  ['5', 'Banque et caisse'],
+  ['6', 'Charges'],
+  ['7', 'Produits'],
+  ['8', 'Hors de l’activité courante'],
+];
+const cherche = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);
+const demandee = Astro.url.searchParams.get('classe') ?? '';
+const classe = CLASSES.some(([n]) => n === demandee) ? demandee : '';
+let plan: PlanComptable | null = null;
+let refus = '';
+try {
+  plan = await lirePlan(cherche, classe, pageDemandee(Astro.url));
+} catch (e) {
+  refus = direPanne(e, 'plan');
+}
+---
+
+<Layout title="Plan comptable" page="comptabilite-etats">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Plan comptable</h1>
+        <p class="sub">
+          Les comptes de l’université. Touchez un numéro pour voir ses écritures. Pour ouvrir un compte neuf, demandez
+          au chef comptable.
+        </p>
+      </div>
+    </div>
+    <Lectures ici="plan" />
+    <form class="rh-card bloc recherche" method="GET" role="search">
+      <div class="em-field">
+        <label class="em-field-label" for="q">Le début d’un numéro, ou un mot du nom</label>
+        <input class="em-input" id="q" name="q" type="search" value={cherche} autocomplete="off" />
+      </div>
+      <div class="em-field">
+        <label class="em-field-label" for="classe">Classe</label>
+        <select class="em-select" id="classe" name="classe">
+          <option value="">Toutes</option>
+          {
+            CLASSES.map(([n, nom]) => (
+              <option value={n} selected={n === classe}>
+                {n}. {nom}
+              </option>
+            ))
+          }
+        </select>
+      </div>
+      <button class="em-btn em-btn--secondary">Chercher</button>
+    </form>
+    {refus && <Panne refus={refus} />}
+    {
+      plan && (
+        <section class="rh-card bloc" aria-labelledby="plan-titre" data-plan>
+          <h2 id="plan-titre">{ligne(plan.count, 'compte')}</h2>
+          {plan.count === 0 ? (
+            <Vide title="Aucun compte ne correspond" icon="i-search">
+              Essayez un autre mot, ou le début du numéro.
+            </Vide>
+          ) : (
+            <ul class="lignes">
+              {plan.rows.map((c) => (
+                <li data-compte={c.number} class:list={[{ groupe: c.is_group }]}>
+                  <span class="qui">
+                    <b>
+                      {c.number && !c.is_group ? (
+                        <a href={`/comptabilite/compte?compte=${encodeURIComponent(c.number)}`}>
+                          {c.number} {c.name}
+                        </a>
+                      ) : (
+                        `${c.number} ${c.name}`.trim()
+                      )}
+                    </b>
+                    <small>
+                      {[c.nature, c.parent && `dans « ${c.parent} »`, c.is_group && 'regroupe d’autres comptes']
+                        .filter(Boolean)
+                        .join(', ')}
+                    </small>
+                  </span>
+                  {c.stopped ? (
+                    <span class="em-badge em-badge--neutral">Arrêté</span>
+                  ) : (
+                    c.used && <span class="em-badge em-badge--info">A des écritures</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Pages page={plan.page} pages={plan.pages} count={plan.count} de="comptes" />
+        </section>
+      )
+    }
+  </main>
+</Layout>
+
+<style>
+  h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .groupe .qui b {
+    color: var(--text-secondary);
+  }
+</style>

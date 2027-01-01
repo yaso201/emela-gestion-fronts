@@ -43,8 +43,12 @@ def effacer(doctype, nom):
 for doctype, champ in (("Purchase Invoice", "bill_no"), ("Journal Entry", "cheque_no")):
     for nom in frappe.get_all(doctype, {champ: ["like", f"{MARQUE}%"]}, pluck="name"):
         effacer(doctype, nom)
+DEBUT, FIN = "2025-09-01", "2026-08-31"
 if not frappe.db.exists("Fiscal Year", EXERCICE):
-    frappe.get_doc({"doctype": "Fiscal Year", "year": EXERCICE, "year_start_date": "2025-09-01", "year_end_date": "2026-08-31"}).insert(ignore_permissions=True)
+    # Un site né avant le 31/12 porte l'exercice civil « 2026 », posé par ERPNext : il chevauche. Il commence après le nôtre.
+    for nom in frappe.get_all("Fiscal Year", {"year_start_date": ["between", [DEBUT, FIN]], "year_end_date": [">", FIN]}, pluck="name"):
+        frappe.db.set_value("Fiscal Year", nom, {"year_start_date": add_days(FIN, 1), "is_short_year": 1})
+    frappe.get_doc({"doctype": "Fiscal Year", "year": EXERCICE, "year_start_date": DEBUT, "year_end_date": FIN}).insert(ignore_permissions=True)
 for fiche in frappe.get_all("Regularisation Exercice", {"fiscal_year": EXERCICE}, ["name", "closing_entry", "opening_entry"]):
     for ecriture in filter(None, (fiche.closing_entry, fiche.opening_entry)):
         effacer("Journal Entry", ecriture)

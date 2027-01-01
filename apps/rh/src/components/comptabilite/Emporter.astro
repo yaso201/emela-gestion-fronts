@@ -1,0 +1,21 @@
+---
+// Imprimer ce que l'on lit, ou l'ouvrir dans un tableur : les mêmes nombres.
+interface Props {
+  /** Ce que le serveur met dans le classeur : `{ etat, du, au, compte }`. */
+  document: Record<string, string>;
+}
+const { document } = Astro.props;
+---
+
+<div class="actions compta-emporter">
+  <button class="em-btn em-btn--secondary em-btn--sm" data-imprimer-page>Imprimer</button>
+  <button
+    class="em-btn em-btn--secondary em-btn--sm"
+    data-document={JSON.stringify(document)}
+    data-route="/api/comptabilite/classeur">Ouvrir dans un tableur</button
+  >
+</div>
+<script>
+  import '../paiement/navigateur';
+  document.querySelector('[data-imprimer-page]')?.addEventListener('click', () => window.print());
+</script>

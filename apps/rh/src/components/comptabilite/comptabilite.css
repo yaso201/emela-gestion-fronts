@@ -1,0 +1,281 @@
+/* Les pages de la comptabilité. Les blocs, les lignes et les tiroirs viennent de la paie, du paiement et de la scolarité. */
+.compta-vues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+}
+.compta-attentes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-5);
+  align-items: start;
+}
+.compta-attentes .bloc {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.compta-attentes h2 {
+  font-size: var(--text-md);
+  margin: 0;
+}
+.compta-attentes p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+.compta-attentes .grand {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.compta-attentes .em-btn {
+  margin-top: auto;
+}
+.compta-mois {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.compta-mois a {
+  display: block;
+  min-height: var(--touch-min);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: inherit;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.compta-mois a:hover {
+  background: var(--ink-50);
+}
+.compta-mois a[aria-current] {
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.compta-mois b,
+.compta-mois small {
+  display: block;
+}
+.compta-mois small {
+  color: var(--text-secondary);
+}
+.lignes .suivi {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lignes .suivi li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+  color: var(--text-secondary);
+}
+.lignes .gestes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.lignes .autre {
+  flex: 1 1 100%;
+}
+.point {
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--space-4) 0;
+}
+.point:last-child {
+  padding-bottom: 0;
+}
+.point-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) var(--space-4);
+}
+.point-tete b {
+  flex: 1 1 240px;
+}
+.point p {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+}
+@media (max-width: 760px) {
+  .compta-attentes {
+    grid-template-columns: 1fr;
+  }
+  .compta-mois {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+/* Un lien seul sur sa ligne se touche du doigt. */
+.point > p > a,
+[data-exercice] .qui a {
+  display: inline-block;
+  padding-block: var(--space-1);
+}
+/* Un compte que l'on refait sur un papier : ce que l'on ajoute, ce que l'on ôte, et la somme. */
+.compta-compte {
+  margin: 0;
+}
+.compta-compte > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-5);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.compta-compte dd {
+  margin: 0;
+}
+.compta-compte .total {
+  border-bottom: 0;
+  font-weight: 600;
+}
+.compta-proposition {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--sand-25);
+}
+.compta-proposition .qui {
+  flex: 1 1 220px;
+}
+.lignes .compta-choix {
+  flex: 1 1 100%;
+}
+.compta-ecritures {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.compta-ecritures .choix small,
+.compta-tableau small {
+  display: block;
+  color: var(--text-secondary);
+}
+.compta-apercu .lignes {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.compta-tableau {
+  overflow-x: auto;
+  margin-bottom: var(--space-5);
+}
+.compta-tableau th {
+  color: var(--text-secondary);
+}
+.compta-tableau .serre th,
+.compta-tableau .serre td {
+  padding: var(--space-3);
+}
+.compta-tableau .serre th {
+  white-space: normal;
+}
+.compta-tableau .serre td:nth-child(2) {
+  min-width: 170px;
+}
+.compta-tableau .total td,
+.compta-tableau .title td {
+  font-weight: 600;
+}
+.compta-tableau .total td {
+  background: var(--sand-50);
+}
+.compta-tableau .blanc td {
+  height: var(--space-4);
+  padding: 0;
+}
+.compta-tableau td a,
+[data-plan] .qui a {
+  display: inline-block;
+  min-height: 24px;
+  padding-block: var(--space-1);
+}
+.compta-notes {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+.compta-notes .faux {
+  color: var(--error-700);
+  font-weight: 600;
+}
+.compta-soldes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 760px) {
+  .compta-soldes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .compta-soldes {
+    grid-template-columns: 1fr;
+  }
+}
+/* La période : le numéro, l'exercice et deux dates tiennent sur une ligne. */
+.recherche .em-field:has(#exercice, #du, #au, #compte) {
+  flex-basis: 150px;
+}
+.compta-tableau tbody th {
+  font-weight: inherit;
+  text-align: left;
+}
+@media (max-width: 760px) {
+  .compta-proposition .em-btn,
+  .compta-choix .em-btn {
+    min-height: var(--touch-min);
+  }
+}
+/* Sur le papier : l'état seul. */
+@media print {
+  body {
+    padding-left: 0;
+  }
+  .nav-side,
+  .nav-mbar,
+  .compta-vues,
+  .recherche,
+  .compta-emporter,
+  .pages,
+  .sub {
+    display: none;
+  }
+  .compta-tableau {
+    overflow: visible;
+  }
+  .compta-tableau .em-table th,
+  .compta-tableau .em-table td {
+    padding: 2px 6px;
+    font-size: 9pt;
+    white-space: normal;
+  }
+  .compta-tableau thead {
+    display: table-header-group;
+  }
+  .compta-tableau tr {
+    break-inside: avoid;
+  }
+  .compta-tableau a {
+    color: inherit;
+    text-decoration: none;
+  }
+}

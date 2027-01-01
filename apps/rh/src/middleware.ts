@@ -1,4 +1,4 @@
-import { VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
+import { estRefus, VOIENT_LES_MONTANTS } from '@emela/shared/rh-data';
 import { defineMiddleware } from 'astro:middleware';
 import type { APIContext, MiddlewareNext } from 'astro';
 import { avecAdresse, avecSession, frappeProfile } from '@emela/shared/session';
@@ -22,6 +22,8 @@ const PUBLIC = [
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+// La comptabilité : la finance y travaille, la direction y lit tout (DEC-386). Ni la RH ni la paie n'y entrent.
+const COMPTABILITE = ['finance', 'dir'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -59,6 +61,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/paiement/vacataires': ['paie', 'finance', 'dir'],
   '/vacataires': ['gest_rh', 'dir', 'admin'],
   '/vacataires/heures': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
+  '/vacataires/campus': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/etat': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/vacataires/saisie': ['gest_rh', 'admin'],
   '/vacataires/notes': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
@@ -91,6 +94,15 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/relances': SCOLARITE,
   '/scolarite/grille-suivante': SCOLARITE,
   '/scolarite/en-ligne': SCOLARITE,
+  '/comptabilite': COMPTABILITE,
+  '/comptabilite/depenses': COMPTABILITE,
+  '/comptabilite/mois': COMPTABILITE,
+  '/comptabilite/banque': COMPTABILITE,
+  '/comptabilite/etats': COMPTABILITE,
+  '/comptabilite/compte': COMPTABILITE,
+  '/comptabilite/plan': COMPTABILITE,
+  '/comptabilite/echeances': COMPTABILITE,
+  '/scolarite/creances': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -175,12 +187,18 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': ['finance', 'dir'],
+  '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
+  '/api/comptabilite/piece': COMPTABILITE,
+  '/api/comptabilite/releve': ['finance'],
+  '/api/comptabilite/classeur': COMPTABILITE,
+  '/api/comptabilite/ecritures': COMPTABILITE,
   '/api/scolarite/tiroir': SCOLARITE,
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
   '/api/en-ligne/geste': SCOLARITE,
   '/api/en-ligne/copier': ['finance'],
+  '/api/scolarite/creances/geste': ['finance'],
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les états, et ce qui se paie aux organismes : le serveur tranche, geste par geste.
   '/api/declarations/generate': DECLARATIONS,
@@ -222,6 +240,7 @@ const API_FERMEES = [
   '/api/factures/',
   '/api/scolarite/',
   '/api/en-ligne/',
+  '/api/comptabilite/',
   '/api/declarations/',
   '/api/cloture/',
   '/api/beneficiaires/',
@@ -282,5 +301,13 @@ const garder = async (context: APIContext, next: MiddlewareNext): Promise<Respon
   }
 
   // Session + profils scopés à la requête (le layout filtre le nav avec).
-  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, () => next());
+  return avecSession({ sid, profiles: prof.profiles, fullName: prof.fullName }, async () => {
+    try {
+      return await next();
+    } catch (e) {
+      // Un profil de l'écran couvre plusieurs rôles : le menu montre une page que le serveur ferme. On le dit, une fois.
+      if (isApi || !estRefus(e)) throw e;
+      return context.redirect('/acces-refuse?page=1');
+    }
+  });
 };

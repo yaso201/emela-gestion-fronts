@@ -147,6 +147,8 @@ export type Compte = {
   /** Les caisses de ce compte closes aujourd'hui : plus rien n'y entre. */
   closed_modes: string[];
   identity: Identite;
+  /** Le solde que le campus a reçu en dernier. Rien n'est encore parti pour lui : rien. */
+  campus: { amount: number | null; on: string | null; is_current: boolean } | null;
   fees: Frais[];
 };
 export const lireCompte = (student_id: string): Promise<Compte> => method(`${LIRE}.read_account`, { student_id });

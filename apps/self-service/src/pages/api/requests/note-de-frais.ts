@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { createNoteDeFrais } from '@emela/shared/data';
+import { createNoteDeFrais, repondre, repondreRefus } from '@emela/shared/data';
 import { getSid } from '@emela/shared/session';
 
 export const prerender = false;
@@ -28,20 +28,24 @@ export const POST: APIRoute = async ({ request }) => {
       };
       const file = form.get('justificatif');
       if (file instanceof File && file.size > 0) {
-        if (file.size > MAX_BYTES) return json({ error: 'Justificatif trop lourd (5 Mo max).' }, 400);
-        if (!ALLOWED_TYPES.has(file.type)) return json({ error: 'Justificatif : PDF, JPG ou PNG attendu.' }, 400);
+        if (file.size > MAX_BYTES) return repondre({ error: 'Justificatif trop lourd (5 Mo max).' }, 400);
+        if (!ALLOWED_TYPES.has(file.type)) return repondre({ error: 'Justificatif : PDF, JPG ou PNG attendu.' }, 400);
         fileUrl = await uploadPrivate(file);
-        if (!fileUrl) return json({ error: "Échec de l'envoi du justificatif." }, 502);
+        if (!fileUrl)
+          return repondre(
+            { error: 'Le reçu n’est pas passé, et la note n’est pas enregistrée. Essayez une autre photo, ou un PDF.' },
+            502,
+          );
       }
     } else {
       body = await request.json();
     }
   } catch {
-    return json({ error: 'Corps de requête invalide.' }, 400);
+    return repondre({ error: 'Corps de requête invalide.' }, 400);
   }
 
   if (!body?.category || !body?.amount || !body?.expense_date) {
-    return json({ error: 'Catégorie, montant et date sont requis.' }, 400);
+    return repondre({ error: 'Catégorie, montant et date sont requis.' }, 400);
   }
   try {
     const res = await createNoteDeFrais({
@@ -51,11 +55,9 @@ export const POST: APIRoute = async ({ request }) => {
       description: body.description ? String(body.description) : undefined,
       justificatif: fileUrl,
     });
-    return json(res, 200);
+    return repondre(res);
   } catch (e) {
-    console.error('[api/requests/note-de-frais]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec du dépôt de la note de frais.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/requests/note-de-frais', 'La note de frais n’a pas été enregistrée.');
   }
 };
 
@@ -86,6 +88,3 @@ async function uploadPrivate(file: File): Promise<string | undefined> {
   }
   return (await up.json())?.message?.file_url ?? undefined;
 }
-
-const json = (data: unknown, status: number) =>
-  new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });

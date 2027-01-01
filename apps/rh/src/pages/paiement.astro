@@ -31,6 +31,7 @@ import {
   personnes,
   quand,
   VOIENT_LES_MONTANTS,
+  laisserLeRefus,
 } from '@emela/shared/rh-data';
 import type { GroupePaiement, LignePaiement, ModePaiement, Nets, Ordre, ResumePaiement } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -58,7 +59,8 @@ try {
     if (nominatif) [nets, ordres] = await Promise.all([getNets(campagne), getOrdres(campagne)]);
     else resume = await getResumePaiement(campagne);
   }
-} catch {
+} catch (e) {
+  laisserLeRefus(e);
   panne = true;
 }
 mois ??= moisCourant();

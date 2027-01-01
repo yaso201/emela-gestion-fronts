@@ -1,0 +1,589 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Pages from '../../components/scolarite/Pages.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/lire';
+import { pageDemandee } from '../../components/scolarite/lire';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import { ligne, lireBanque, POURQUOI, quiValide } from '@emela/shared/comptabilite';
+import type { Banque, EcritureBanque, EtatBanque, LigneBanque, Sens } from '@emela/shared/comptabilite';
+
+const VUES: Record<string, { etat: EtatBanque; titre: string; vide: string }> = {
+  'a-expliquer': { etat: 'open', titre: 'À expliquer', vide: 'Chaque ligne du relevé a son explication.' },
+  expliquees: { etat: 'done', titre: 'Expliquées', vide: 'Aucune ligne expliquée pour l’instant.' },
+  'pas-encore-vues': {
+    etat: 'unseen',
+    titre: 'Pas encore à la banque',
+    vide: 'La banque a montré toutes nos écritures.',
+  },
+};
+const demandee = Astro.url.searchParams.get('vue') ?? '';
+const cle = Object.hasOwn(VUES, demandee) ? demandee : 'a-expliquer';
+const vue = VUES[cle];
+// Un libellé de banque porte parfois un nom : il ne va pas dans l'adresse.
+const envoi = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+const cherche = String(envoi?.get('q') ?? '').trim();
+const compte = (Astro.url.searchParams.get('compte') ?? '').slice(0, 140);
+const lit = lectureSeule();
+const page = pageDemandee(Astro.url);
+
+let banque: Banque | null = null;
+let refus = '';
+try {
+  banque = await lireBanque(vue.etat, compte, page, cherche);
+} catch (e) {
+  refus = direPanne(e, 'banque');
+}
+const solde = banque?.balance;
+const lignes = (cle === 'pas-encore-vues' ? [] : (banque?.rows ?? [])) as LigneBanque[];
+const ecritures = (cle === 'pas-encore-vues' ? (banque?.rows ?? []) : []) as EcritureBanque[];
+const json = JSON.stringify;
+const vers = (nom: string) =>
+  `/comptabilite/banque?${new URLSearchParams({ vue: nom, ...(compte ? { compte } : {}) })}`;
+const nommee = (l: LigneBanque) => l.label || 'Ligne sans libellé';
+const explication = (l: LigneBanque) => l.pieces?.some((p) => p.is_explanation);
+const sens = (way: Sens) => (way === 'in' ? 'Reçu' : 'Sorti');
+const dite = (l: LigneBanque) =>
+  `${nommee(l)}, le ${dateFr(l.day)} : ${sens(l.way).toLowerCase()} ${francs(l.left || Math.abs(l.amount))}`;
+/** « Le 08/06/2026, référence VE-0801, 600 000 F ». */
+const du = (jour: string, reference: string, combien: string | false = false) =>
+  [`Le ${dateFr(jour)}`, reference && `référence ${reference}`, combien].filter(Boolean).join(', ');
+const ecriture = (e: EcritureBanque) =>
+  [e.text, e.reference, `le ${dateFr(e.day)}`, francs(Math.abs(e.amount))].filter(Boolean).join(', ');
+// Ce qui sépare nos comptes du relevé, dans l'ordre où l'on refait le compte sur un papier. Une part à zéro ne se dit pas.
+const parts = solde
+  ? [
+      { signe: '+', quoi: 'Reçu à la banque, pas encore expliqué', combien: solde.unexplained_in },
+      { signe: '−', quoi: 'Sorti de la banque, pas encore expliqué', combien: solde.unexplained_out },
+      { signe: '−', quoi: 'Écrit chez nous en entrée, pas encore vu à la banque', combien: solde.unseen_in },
+      { signe: '+', quoi: 'Écrit chez nous en sortie, pas encore vu à la banque', combien: solde.unseen_out },
+      {
+        signe: solde.written_later < 0 ? '−' : '+',
+        quoi: 'Déjà vu à la banque, écrit chez nous à une date d’après',
+        combien: Math.abs(solde.written_later),
+      },
+    ].filter((p) => p.combien !== 0)
+  : [];
+const objets = banque?.objects ?? {};
+---
+
+<Layout title="Relevé de banque" page="comptabilite-banque">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Relevé de banque</h1>
+        <p class="sub">
+          Chaque ligne du relevé trouve son explication. Celle que l’on ne connaît pas reste ici, jusqu’à ce qu’on la
+          connaisse.{lit && ' Vous lisez cette page ; la comptabilité y travaille.'}
+        </p>
+      </div>
+      {
+        banque?.can_write && banque.account && (
+          <button
+            class="em-btn em-btn--primary"
+            data-ouvre="ecrire_releve"
+            data-valeurs={json({ banque: banque.account })}
+            data-sujet={`Compte : ${banque.accounts.find((c) => c.name === banque!.account)?.label}`}
+          >
+            Lire un relevé
+          </button>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      banque && !banque.account && (
+        <section class="rh-card bloc">
+          <Vide title="Aucun compte de banque" icon="i-coins">
+            L’administrateur relie d’abord le compte de l’université à la comptabilité. Cette page l’attend.
+          </Vide>
+        </section>
+      )
+    }
+    {
+      banque && banque.accounts.length > 1 && (
+        <nav class="compta-vues" aria-label="Quel compte de banque">
+          {banque.accounts.map((c) => (
+            <a
+              class={`em-btn em-btn--sm em-btn--${c.name === banque!.account ? 'primary' : 'secondary'}`}
+              href={`/comptabilite/banque?${new URLSearchParams({ vue: cle, compte: c.name })}`}
+              aria-current={c.name === banque!.account ? 'page' : undefined}
+            >
+              {c.label}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+    {
+      solde && (
+        <section class="rh-card bloc" aria-labelledby="solde-titre" data-solde>
+          <div class="bloc-tete">
+            <div>
+              <h2 id="solde-titre">Le {dateFr(solde.day)}, la banque et nous</h2>
+              <p>
+                {solde.read
+                  ? 'C’est le jour de la dernière ligne lue. Comparez la dernière somme à celle écrite sur le relevé.'
+                  : 'Aucun relevé n’est encore lu sur ce compte : commencez par là.'}
+              </p>
+            </div>
+          </div>
+          <dl class="compta-compte">
+            <div>
+              <dt>Nos comptes disent</dt>
+              <dd class="num" data-nos-comptes>
+                {francs(solde.books)}
+              </dd>
+            </div>
+            {solde.read && (
+              <>
+                {parts.map((p) => (
+                  <div>
+                    <dt>{p.quoi}</dt>
+                    <dd class="num">
+                      {p.signe} {francs(p.combien)}
+                    </dd>
+                  </div>
+                ))}
+                <div class="total">
+                  <dt>Le relevé doit dire</dt>
+                  <dd class="num" data-releve>
+                    {francs(solde.statement)}
+                  </dd>
+                </div>
+              </>
+            )}
+          </dl>
+          {solde.read && (
+            <p class="bloc-note">
+              Le relevé dit une autre somme ? Il manque une ligne entre deux relevés, ou une ligne lue n’est pas à nous
+              : prévenez le chef comptable avant de fermer le mois.
+            </p>
+          )}
+        </section>
+      )
+    }
+    {
+      banque?.account && (
+        <nav class="compta-vues" aria-label="Quelles lignes">
+          {Object.entries(VUES).map(([nom, v]) => (
+            <a
+              class={`em-btn em-btn--sm em-btn--${nom === cle ? 'primary' : 'secondary'}`}
+              href={vers(nom)}
+              aria-current={nom === cle ? 'page' : undefined}
+            >
+              {v.titre}
+            </a>
+          ))}
+        </nav>
+      )
+    }
+    {
+      banque?.account && (banque.count > 0 || cherche) && (
+        <form
+          class="rh-card bloc recherche"
+          method="POST"
+          action={vers(cle)}
+          role="search"
+          data-cherche={cherche ? '' : undefined}
+        >
+          <div class="em-field">
+            <label class="em-field-label" for="q">
+              Un mot du libellé, ou une référence
+            </label>
+            <input class="em-input" id="q" name="q" type="search" value={cherche} autocomplete="off" />
+          </div>
+          <button class="em-btn em-btn--secondary">Chercher</button>
+        </form>
+      )
+    }
+    {
+      banque?.account && (
+        <section class="rh-card bloc" aria-label={`Banque : ${vue.titre.toLowerCase()}`} data-vue={cle}>
+          <div class="bloc-tete">
+            <div>
+              <h2>{vue.titre}</h2>
+              <p>
+                {cle === 'pas-encore-vues'
+                  ? ligne(banque.count, 'écriture de nos comptes', 'écritures de nos comptes')
+                  : ligne(banque.count, 'ligne du relevé', 'lignes du relevé')}
+                {cherche && ` pour « ${cherche} »`}
+                {cherche && banque.pages > 1 && '. Les premières sont ici : précisez la recherche.'}
+              </p>
+            </div>
+          </div>
+          {banque.count === 0 && (
+            <Vide title={cherche ? 'Rien ne correspond' : 'Rien ici'} icon={cherche ? 'i-search' : 'i-check'}>
+              {cherche ? 'Essayez un autre mot du libellé, ou la référence.' : vue.vide}
+            </Vide>
+          )}
+          {cle === 'pas-encore-vues' && banque.count > 0 && (
+            <p class="tiroir-texte">
+              Un chèque que personne n’a encore porté, un virement de la veille : attendez le prochain relevé. S’il ne
+              vient jamais, défaites le paiement sur la page « Dépenses ».
+            </p>
+          )}
+          <ul class="lignes">
+            {lignes.map((l) => (
+              <li data-ligne={l.reference || l.name}>
+                <span class="qui">
+                  <b>{nommee(l)}</b>
+                  <small>{du(l.day, l.reference)}</small>
+                </span>
+                <span class={`em-badge em-badge--${l.way === 'in' ? 'success' : 'neutral'}`}>{sens(l.way)}</span>
+                <span class="combien num">
+                  {francs(cle === 'a-expliquer' ? l.left : Math.abs(l.amount))}
+                  {cle === 'a-expliquer' && l.left < Math.abs(l.amount) && (
+                    <small>sur {francs(Math.abs(l.amount))}</small>
+                  )}
+                  {cle === 'expliquees' && l.left > 0 && <small>dont {francs(l.left)} encore à expliquer</small>}
+                </span>
+                {l.expenses?.map((d) => (
+                  <div class="compta-proposition" data-depense>
+                    <span class="em-badge em-badge--warning">Dépense à payer, même montant</span>
+                    <span class="qui">
+                      <b>{d.who}</b>
+                      <small>
+                        {[d.number && `facture ${d.number}`, `du ${dateFr(d.day)}`].filter(Boolean).join(', ')}. Si la
+                        banque a payé celle-ci, écrivez son paiement : la ligne le retrouvera.
+                      </small>
+                    </span>
+                    <a class="em-btn em-btn--secondary em-btn--sm" href="/comptabilite/depenses">
+                      Voir les dépenses
+                    </a>
+                  </div>
+                ))}
+                {l.pending && (
+                  <div class="compta-proposition" data-attente>
+                    <span class="em-badge em-badge--warning">
+                      {l.pending.undoes ? 'À défaire : attend une autre personne' : 'Attend une autre personne'}
+                    </span>
+                    <span class="qui">
+                      <b>{l.pending.text}</b>
+                      <small>En face : {l.pending.against}</small>
+                      <small>
+                        {`${l.pending.undoes ? 'Écriture inverse préparée' : 'Expliquée'} par ${l.pending.is_mine ? 'vous' : l.pending.by}, au ${dateFr(l.pending.day)}. ${quiValide(l.pending.who_can)}`}
+                      </small>
+                    </span>
+                    {banque!.can_write && (
+                      <span class="gestes">
+                        {l.pending.can_validate && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="valider_explication"
+                            data-valeurs={json({ ligne: l.name, reste: l.left, lu: l.pending.read })}
+                            data-sujet={`${dite(l)}. ${l.pending.text}. En face : ${l.pending.against}.`}
+                            aria-label={`Valider : ${nommee(l)}`}
+                          >
+                            Valider
+                          </button>
+                        )}
+                        <button
+                          class="em-btn em-btn--ghost em-btn--sm"
+                          data-ouvre="reprendre_explication"
+                          data-valeurs={json({ ligne: l.name })}
+                          data-sujet={`${dite(l)}. ${l.pending.text}.`}
+                          data-traits={l.pending.undoes ? 'inverse' : 'annule'}
+                          aria-label={`${l.pending.is_mine ? 'Reprendre' : 'Refuser'} : ${nommee(l)}`}
+                        >
+                          {l.pending.is_mine ? 'Reprendre' : 'Refuser'}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                )}
+                {!l.pending &&
+                  l.proposals?.map((p) => (
+                    <div class="compta-proposition" data-proposition={p.why}>
+                      <span class={`em-badge em-badge--${POURQUOI[p.why].variant}`}>{POURQUOI[p.why].label}</span>
+                      <span class="qui">
+                        <b>{p.text}</b>
+                        <small>{du(p.day, p.reference, p.why === 'amount' && francs(p.left))}</small>
+                      </span>
+                      {banque!.can_write && (
+                        <button
+                          class={`em-btn em-btn--${p.why === 'sure' ? 'primary' : 'secondary'} em-btn--sm`}
+                          data-ouvre="rapprocher_ligne"
+                          data-valeurs={json({
+                            ligne: l.name,
+                            reste: l.left,
+                            pieces: json([{ doctype: p.doctype, name: p.name }]),
+                          })}
+                          data-sujet={dite(l)}
+                          data-textes={json({ ecriture: ecriture(p) })}
+                          data-traits="une"
+                          aria-label={`C’est elle : ${p.text}, pour ${nommee(l)}`}
+                        >
+                          C’est elle
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                {!l.pending && cle === 'a-expliquer' && banque!.can_write && (
+                  <div class="gestes compta-choix">
+                    {!l.proposals?.length && <small class="autre">Aucune de nos écritures ne lui ressemble.</small>}
+                    {banque!.entries.some((e) => e.way === l.way) && (
+                      <button
+                        class="em-btn em-btn--secondary em-btn--sm"
+                        data-ouvre="rapprocher_ligne"
+                        data-valeurs={json({ ligne: l.name, reste: l.left })}
+                        data-sujet={dite(l)}
+                        data-traits={`plusieurs ${l.way}`}
+                        aria-label={`Choisir dans nos écritures : ${nommee(l)}`}
+                      >
+                        Choisir dans nos écritures
+                      </button>
+                    )}
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="expliquer_ligne"
+                      data-valeurs={json({ ligne: l.name, reste: l.left })}
+                      data-sujet={dite(l)}
+                      data-traits={l.way}
+                      aria-label={`Nous n’avions rien écrit : l’expliquer. ${nommee(l)}`}
+                    >
+                      Nous n’avions rien écrit : l’expliquer
+                    </button>
+                  </div>
+                )}
+                {l.pieces?.map((p) => (
+                  <div class="compta-proposition" data-piece={p.name}>
+                    <span class="em-badge em-badge--success">{p.is_explanation ? 'Expliquée' : 'Rapprochée'}</span>
+                    <span class="qui">
+                      <b>{p.text || p.kind}</b>
+                      <small>
+                        {[p.kind, p.reference && `référence ${p.reference}`, p.day && `le ${dateFr(p.day)}`]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </small>
+                    </span>
+                    <span class="combien num">{francs(p.amount)}</span>
+                  </div>
+                ))}
+                {l.can_undo && l.pieces?.some((p) => !p.is_explanation) && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="separer_ligne"
+                    data-valeurs={json({ ligne: l.name })}
+                    data-sujet={`${nommee(l)}, le ${dateFr(l.day)} : ${francs(Math.abs(l.amount))}`}
+                    aria-label={`${explication(l) ? 'Séparer de l’écriture rapprochée' : 'Ce n’était pas cela'} : ${nommee(l)}`}
+                  >
+                    {explication(l) ? 'Séparer de l’écriture rapprochée' : 'Ce n’était pas cela'}
+                  </button>
+                )}
+                {l.can_undo && !l.pending && explication(l) && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="reprendre_explication"
+                    data-valeurs={json({ ligne: l.name })}
+                    data-sujet={`${nommee(l)}, le ${dateFr(l.day)} : ${francs(Math.abs(l.amount))}`}
+                    data-traits={l.is_unknown ? 'annule sait' : 'annule'}
+                    aria-label={`${l.is_unknown ? 'On sait de qui' : 'Ce n’était pas cela'} : ${nommee(l)}`}
+                  >
+                    {l.is_unknown ? 'On sait de qui' : 'Ce n’était pas cela'}
+                  </button>
+                )}
+              </li>
+            ))}
+            {ecritures.map((e) => (
+              <li data-ecriture={e.reference || e.name}>
+                <span class="qui">
+                  <b>{e.text}</b>
+                  <small>{du(e.day, e.reference)}</small>
+                </span>
+                <span class={`em-badge em-badge--${e.way === 'in' ? 'success' : 'neutral'}`}>
+                  {e.way === 'in' ? 'Entrée' : 'Sortie'}
+                </span>
+                <span class="combien num">
+                  {francs(e.left)}
+                  {e.left < Math.abs(e.amount) && <small>sur {francs(Math.abs(e.amount))}</small>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {!cherche && <Pages page={banque.page} pages={banque.pages} count={banque.count} de="lignes" />}
+        </section>
+      )
+    }
+  </main>
+  {
+    banque?.can_write && banque.account && (
+      <>
+        <Tiroir geste="ecrire_releve" titre="Lire un relevé" bouton="Enregistrer ces lignes" route={ROUTE}>
+          <p class="tiroir-texte">
+            Le fichier que la banque vous donne : un classeur Excel ou un fichier CSV, avec les colonnes Date, Libellé,
+            Référence, Débit et Crédit. Rien ne s’écrit avant que vous ayez vu ce qu’il contient. Reçu deux fois, il ne
+            s’écrit qu’une.
+          </p>
+          <div class="em-field">
+            <label class="em-field-label" for="releve">
+              Le relevé
+            </label>
+            <input
+              class="em-input"
+              type="file"
+              id="releve"
+              accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              data-piece-jointe
+              data-libelle="Le relevé"
+              aria-describedby="releve-aide"
+            />
+            <span class="em-field-help" id="releve-aide">
+              2 Mo au plus. Un relevé sur papier ou en PDF : demandez à la banque le fichier Excel.
+            </span>
+          </div>
+          <input type="hidden" name="empreinte" />
+          <button type="button" class="em-btn em-btn--secondary" data-lire-releve>
+            Voir ce qu’il contient
+          </button>
+          <div class="compta-apercu" data-apercu role="status" />
+          <div class="compta-apercu" data-lues />
+          <label class="choix" data-a-confirmer hidden>
+            <input
+              type="checkbox"
+              name="confirme"
+              data-obligatoire
+              data-libelle="vous avez vérifié ces lignes"
+              disabled
+            />
+            <span data-confirmer-quoi />
+          </label>
+        </Tiroir>
+        <Tiroir geste="rapprocher_ligne" titre="Rapprocher cette ligne" bouton="C’est bien elle" route={ROUTE}>
+          <p class="tiroir-texte" data-si="une">
+            Notre écriture : <b data-dit="ecriture" />. L’argent ne bouge pas, et rien ne s’ajoute aux comptes.
+          </p>
+          <div data-si="plusieurs">
+            <div class="em-field">
+              <label class="em-field-label" for="trier">
+                Chercher dans nos écritures
+              </label>
+              <input class="em-input" id="trier" type="search" autocomplete="off" data-trier />
+              <span class="em-field-help">Cochez-en une, ou plusieurs si la banque les a réunies sur une ligne.</span>
+            </div>
+            <fieldset class="un-choix compta-ecritures">
+              <legend>Celles que la banque n’a pas encore montrées</legend>
+              <p class="em-field-help" role="status" data-aucune hidden>
+                Aucune écriture ne correspond. Essayez un autre mot, le montant, ou la référence.
+              </p>
+              {banque!.entries_left_out > 0 && (
+                <p class="em-field-help" data-pas-toutes>
+                  {ligne(banque!.entries_left_out, 'écriture plus éloignée n’est', 'écritures plus éloignées ne sont')}{' '}
+                  pas dans cette liste. La vôtre n’y est pas ? Expliquez d’abord les lignes les plus proches de sa date.
+                </p>
+              )}
+              {(['in', 'out'] as const).map((way) =>
+                banque!.entries
+                  .filter((e) => e.way === way)
+                  .map((e) => (
+                    <label class="choix" data-sens={way} data-texte={ecriture(e).toLowerCase()}>
+                      <input type="checkbox" data-choisie={json({ doctype: e.doctype, name: e.name })} />
+                      <span>
+                        <b>{e.text}</b>
+                        <small>{du(e.day, e.reference, francs(e.left))}</small>
+                      </span>
+                    </label>
+                  )),
+              )}
+            </fieldset>
+          </div>
+          <input type="hidden" name="pieces" data-obligatoire data-libelle="cochez au moins une écriture" />
+          <div data-si-refus="DifferentAmountError" hidden>
+            <label class="choix">
+              <input type="checkbox" name="confirme" data-obligatoire data-libelle="les montants diffèrent" disabled />
+              <span>J’ai vu que les montants diffèrent. S’il en manque, le reste demeure à expliquer.</span>
+            </label>
+          </div>
+        </Tiroir>
+        <Tiroir geste="expliquer_ligne" titre="Expliquer cette ligne" bouton="Écrire l’explication" route={ROUTE}>
+          <p class="tiroir-texte" data-si="out">
+            La banque a pris cet argent et nous ne l’avions pas écrit. Dites pourquoi : une autre personne valide. Une
+            facture que vous avez reçue se saisit sur la page « Dépenses », pas ici.
+          </p>
+          <p class="tiroir-texte" data-si="in">
+            La banque a reçu cet argent et nous ne l’avions pas écrit. Le versement d’un étudiant s’encaisse d’abord à
+            la caisse de la scolarité ; il se rapproche ensuite.
+          </p>
+          <fieldset
+            class="un-choix"
+            role="radiogroup"
+            data-obligatoire
+            data-libelle="ce que la banque a fait"
+            aria-label="Ce que la banque a fait"
+          >
+            <legend>Ce que la banque a fait</legend>
+            {(['in', 'out'] as const).map((way) =>
+              (objets[way] ?? []).map((o) => (
+                <label class="choix" data-si={way}>
+                  <input type="radio" name="objet" value={o.key} />
+                  <span>{o.label}</span>
+                </label>
+              )),
+            )}
+          </fieldset>
+          {(['in', 'out'] as const).map((way) => (
+            <div class="em-field" data-si={`autre-${way}`}>
+              <label class="em-field-label" for={`autre-${way}`}>
+                Sa nature
+              </label>
+              <select class="em-select" id={`autre-${way}`} name="autre" data-obligatoire data-libelle="Sa nature">
+                <option value="">Choisir</option>
+                {(way === 'in' ? objets.others_in : objets.others_out)?.map((c) => (
+                  <option value={c.name}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+          ))}
+          <Champ nom="precision" libelle="Précision" facultatif aide="« Tenue de compte de janvier »." />
+          <div data-si-refus="AlreadyOursError" hidden>
+            <label class="choix">
+              <input type="checkbox" name="confirme" data-obligatoire data-libelle="c’est un autre argent" disabled />
+              <span>J’ai vérifié : c’est un autre argent.</span>
+            </label>
+          </div>
+        </Tiroir>
+        <Tiroir geste="valider_explication" titre="Valider cette explication" bouton="Valider" route={ROUTE}>
+          <label class="choix">
+            <input type="checkbox" name="verifie" data-obligatoire data-libelle="vous avez vu la ligne du relevé" />
+            <span>J’ai vu cette ligne sur le relevé de la banque, et l’explication est juste.</span>
+          </label>
+        </Tiroir>
+        <Tiroir geste="reprendre_explication" titre="Défaire cette explication" bouton="Défaire" defait route={ROUTE}>
+          <p class="tiroir-texte" data-si="sait">
+            On sait de qui vient cet argent : il quitte l’attente. Encaissez ensuite le virement au guichet de la
+            scolarité, puis rapprochez-le de cette ligne.
+          </p>
+          <p class="tiroir-texte" data-si="annule">
+            Ce qui était écrit s’annule, et la ligne est de nouveau à expliquer. Si le mois est déjà fermé, il ne bouge
+            pas : une écriture inverse se prépare au jour d’aujourd’hui.
+          </p>
+          <p class="tiroir-texte" data-si="inverse">
+            L’écriture inverse s’efface. L’explication reste.
+          </p>
+          <Champ nom="motif" libelle="Pourquoi" sorte="long" />
+        </Tiroir>
+        <Tiroir
+          geste="separer_ligne"
+          titre="Séparer cette ligne de nos écritures"
+          bouton="Séparer"
+          defait
+          route={ROUTE}
+        >
+          <p class="tiroir-texte">Rien ne s’annule dans nos comptes. La ligne est de nouveau à expliquer.</p>
+          <Champ nom="motif" libelle="Pourquoi" sorte="long" />
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/comptabilite/banque';
+</script>
