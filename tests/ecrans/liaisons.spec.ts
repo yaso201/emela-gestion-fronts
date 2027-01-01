@@ -102,9 +102,9 @@ test('[T06] l’admission envoie un paiement : refusé, il se lit ici ; renvoyé
     session_id: 'RF-G26',
     fee_type: 'enrollment',
     session_type: 'Essai',
-    applicant_name: `Awa Rf-g Liaison ${n}`,
+    applicant_name: `Awa Essai Liaison ${n}`,
     applicant_first_name: 'Awa',
-    applicant_last_name: `Rf-g Liaison ${n}`,
+    applicant_last_name: `Essai Liaison ${n}`,
     applicant_email: 'rf-g26@exemple.test',
     payment_mode: 'Online',
     provider: 'essai',
@@ -173,13 +173,19 @@ test('[S12 sans année] le campus n’a pas envoyé l’année : « Liaisons » 
   const [matricule, programme, personne] = [`RF-G26-A${n}`, `RF-G26-A${n}`, `PERS-27${String(Date.now()).slice(-7)}`];
   await admin.creer('UF Program Ref', { program_code: programme, program_name: `Rf-g Année ${n}` });
   await admin.creer('UF Person', { person_id: personne, first_name: 'Awa', last_name: `Rf-g Année ${n}` });
-  await admin.creer('Fee Tariff', {
+  const tarif = await admin.creer('Fee Tariff', {
     program: programme,
     academic_level: 'L1',
     academic_year: annee,
     registration_fee: 50_000,
     tuition_fee: 600_000,
     effective_from: '2026-09-01',
+    is_active: 1,
+  });
+  await admin.creer('Finance Parameter', {
+    parameter_key: `FINANCE.FEE.SCHEDULE.${annee}`,
+    parameter_value: `50@${debut}-10-31; 50@${debut + 1}-02-28`,
+    effective_from: '2026-01-01',
     is_active: 1,
   });
   const rendu = await machine.appeler(`${UF}.student_fees.create_student_fee`, {
@@ -189,7 +195,9 @@ test('[S12 sans année] le campus n’a pas envoyé l’année : « Liaisons » 
     academic_year: annee,
     academic_level: 'L1',
   });
-  expect(rendu.status).toBe('created');
+  expect(rendu.status).toBe('success');
+  // La grille s'ouvre sur la dernière année en vigueur : un prix laissé ici la déplacerait pour les autres parcours.
+  await admin.modifier('Fee Tariff', tarif, { is_active: 0 });
   const scolarite = async () =>
     (await admin.liste('Student Fee', { student_id: matricule, fee_category: 'Scolarite' }, ['grand_total']))[0];
 

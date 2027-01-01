@@ -45,6 +45,9 @@ for champ, valeurs in (("source_name", ["in", frais + versements]), ("source_nam
     frappe.db.delete("Integration Log", {champ: valeurs})
 frappe.db.delete("Fee Tariff", {"program": SIEN})
 frappe.db.delete("UF Program Ref", {"program_code": SIEN})
+for rang in range(4, 10):  # [S12 sans année] prend une année de 2040 à 2097
+    for doctype, champ, debut in (("Finance Parameter", "parameter_key", "FINANCE.FEE.SCHEDULE."), ("UF Academic Term Ref", "academic_year", ""), ("UF Academic Year Ref", "name", "")):
+        frappe.db.delete(doctype, {champ: ["like", f"{debut}20{rang}_-20__"]})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Liaison%"]})
 
 # --- La machine ---
