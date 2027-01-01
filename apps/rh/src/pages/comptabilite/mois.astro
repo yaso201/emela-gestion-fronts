@@ -268,7 +268,7 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
                   <button
                     class="em-btn em-btn--primary em-btn--sm"
                     data-ouvre="fermer_exercice"
-                    data-valeurs={json({ exercice: e.name })}
+                    data-valeurs={json({ exercice: e.name, lu: String(e.closing.unwritten?.count ?? 0) })}
                     data-sujet={`Exercice ${e.name}`}
                     data-textes={json({ resultat: `${direResultat(e.closing.result)}.`, manque: manque(e) })}
                     data-traits={manque(e) ? 'incomplet' : ''}

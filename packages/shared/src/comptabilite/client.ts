@@ -325,8 +325,9 @@ const GESTES: Record<string, Geste> = {
     faire: (c) => writeMethod(`${PONT}.write_catch_up`, { from_date: c.du, to_date: c.au, seen: c.lu }),
   },
   fermer_exercice: {
-    exige: ['exercice'],
-    faire: (c) => writeMethod(`${MOIS}.close_year`, { fiscal_year: c.exercice, reason: c.motif || undefined }),
+    exige: ['exercice', 'lu'],
+    faire: (c) =>
+      writeMethod(`${MOIS}.close_year`, { fiscal_year: c.exercice, reason: c.motif || undefined, read: Number(c.lu) }),
   },
   rouvrir_exercice: {
     exige: ['exercice', 'motif'],
