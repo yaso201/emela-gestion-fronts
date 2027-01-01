@@ -17,9 +17,11 @@ import Tiroir from '../paiement/Tiroir.astro';
   import '../paiement/navigateur';
 
   let ligne: HTMLElement | null = null;
-  document.addEventListener('click', (e) => {
+  // Avant que le tiroir s'ouvre : il lit la ligne en s'ouvrant.
+  const retenir = (e: Event) => {
     ligne = (e.target as Element).closest<HTMLElement>('[data-act]') ?? ligne;
-  });
+  };
+  document.addEventListener('click', retenir, { capture: true });
   for (const tiroir of document.querySelectorAll<HTMLElement>('#t-accorder_demande, #t-refuser_demande'))
     tiroir.addEventListener('ouvert', () => {
       const envoi = tiroir.querySelector<HTMLElement>('[data-envoyer]')!;

@@ -16,19 +16,23 @@ const finance = getProfiles().includes('finance');
 
 {
   tiroirs.length > 0 && plein < somme && (
-    <p class="bloc-note" data-sans-especes>
-      {plein > 0
-        ? `La caisse la plus remplie a ${francs(plein)} : ce n’est pas assez.`
-        : 'Aucune caisse ouverte n’a d’argent.'}{' '}
-      Il faut d’abord en retirer à la banque
-      {finance ? (
-        <>
-          {' '}
-          : <a href="/scolarite/caisse#retirer">préparer un retrait</a>.
-        </>
-      ) : (
-        ' : demandez-le à la finance.'
-      )}
-    </p>
+    <div class="em-alert em-alert--warning" data-sans-especes>
+      <div class="em-alert-body">
+        <div class="em-alert-text">
+          {plein > 0
+            ? `La caisse la plus remplie a ${francs(plein)} : ce n’est pas assez.`
+            : 'Aucune caisse ouverte n’a d’argent.'}{' '}
+          Il faut d’abord en retirer à la banque
+          {finance ? (
+            <>
+              {' '}
+              : <a href="/scolarite/caisse#retirer">préparer un retrait</a>.
+            </>
+          ) : (
+            ' : demandez-le à la comptabilité.'
+          )}
+        </div>
+      </div>
+    </div>
   )
 }

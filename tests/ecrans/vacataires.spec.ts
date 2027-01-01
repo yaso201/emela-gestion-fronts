@@ -734,7 +734,7 @@ test('[V08] une pièce au mauvais montant, déjà servie, ou qui manque : le ref
   const n = unique();
   const facture = lui.getByRole('button', { name: /: Facture normalisée, juin 2026/ });
   await geste(lui, facture, async (t) => {
-    await expect(t.locator('.exact')).toContainText(/20\s000\sF/);
+    await expect(t.locator('.exact[data-si="facture"]')).toContainText(/20\s000\sF/);
     await deposer(n, '19 999', true)(t);
   });
   await attendreRefus(lui, /19\s999.*20\s000|20\s000/);
@@ -846,7 +846,7 @@ test('[V08 payée] sans facture normalisée ni reçu de l’AIB, rien ne se paie
   await refusee(RECU);
   // C6 de l'année jouée : le taux réglé, le montant attendu se dit avant de déposer, et un autre se signale à qui contrôle.
   const taux = (valeurs: Record<string, unknown>) =>
-    sous('admin', async (b) => {
+    sous('chefcompta', async (b) => {
       const [{ name }] = await b.liste('Finance Parameter', { parameter_key: 'FINANCE.VACATION.AIB_RECEIPT_RATE' });
       await b.modifier('Finance Parameter', name, valeurs);
     });
