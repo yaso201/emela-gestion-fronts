@@ -220,9 +220,10 @@ test('[P19] 44 000 F oubliés : proposés, demandés, approuvés par une autre p
   expect(trop).toEqual([]);
   expect(demande).toMatchObject({ amount: 44000, status: 'Demande', proposal_code: 'PROPOSED' });
   expect(demande.document).toMatch(/^\/private\/files\//);
-  // Jointe au rappel, et aucune copie orpheline : le même contenu garde la même adresse d'un passage à l'autre.
+  // Jointe au rappel, et aucune copie orpheline. Le même contenu garde la même adresse : un avenant peut porter le même PDF d'essai.
   const jointes = await pieces(/^piece-rappel-2027-09/, demande.document);
-  expect([jointes.length > 0, new Set(jointes)]).toEqual([true, new Set(['Rappel Paie'])]);
+  expect(jointes).toContain('Rappel Paie');
+  expect(jointes.every(Boolean)).toBe(true);
 
   // Qui demande n'approuve pas : aucun bouton, et l'appel forcé est refusé en clair.
   await expect(ligne(paie, demande.name)).toBeVisible();

@@ -1,0 +1,153 @@
+---
+import { direJoursChanges, jourFr } from '@emela/shared/rh-data';
+import type { Calendrier } from '@emela/shared/rh-data';
+
+// Les jours fériés d'une année : un jour de plus, déplacé ou retiré se demande ; qui accorde lit d'abord l'année entière.
+interface Props {
+  lu: Calendrier | 'panne';
+  annee: number;
+}
+const { lu, annee } = Astro.props;
+const json = JSON.stringify;
+const jour = (iso: string) =>
+  new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+const attend = lu === 'panne' ? null : lu.pending;
+const geste = attend && json({ demande: attend.name, lu: attend.seen });
+const sujet = `Les jours fériés de ${annee}`;
+const jours = lu === 'panne' ? [] : (attend?.days ?? lu.days.map((j) => ({ ...j, change: null })));
+---
+
+<section class="rh-card bloc" aria-labelledby={`feries-${annee}`} data-feries={annee}>
+  <h2 id={`feries-${annee}`}>{sujet}</h2>
+  {
+    lu === 'panne' ? (
+      <p class="bloc-note">Ce calendrier n’a pas pu être lu. Rechargez la page dans un instant.</p>
+    ) : (
+      <>
+        <p class="bloc-note seul">
+          Une heure faite un jour férié se paie plus cher. Un changement se fait à deux.
+          {lu.last?.asked_by &&
+            ` Dernier changement demandé par ${lu.last.asked_by}, accordé par ${lu.last.by}, le ${jourFr(lu.last.on)}.`}
+        </p>
+        {attend && (
+          <div class="em-alert em-alert--info avis" data-demande>
+            <div class="em-alert-body">
+              <div class="em-alert-title">Une demande attend : voici l’année telle qu’elle deviendrait</div>
+              <div class="em-alert-text">
+                {direJoursChanges(lu)}. Demandé par {attend.by}, le {jourFr(attend.on)}. D’après : {attend.source}
+              </div>
+              <div class="actions">
+                {attend.mine ? (
+                  <button
+                    class="em-btn em-btn--secondary em-btn--sm"
+                    data-ouvre="retirer_reglage"
+                    data-valeurs={geste}
+                    data-sujet={sujet}
+                    aria-label={`Retirer ma demande : ${sujet}`}
+                  >
+                    Retirer ma demande
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      class="em-btn em-btn--primary em-btn--sm"
+                      data-ouvre="accorder_reglage"
+                      data-valeurs={geste}
+                      data-textes={json({
+                        demande: `${direJoursChanges(lu)}.`,
+                        effet: 'Vaut dès l’accord. Les heures et les congés déjà validés ne changent pas.',
+                      })}
+                      data-sujet={sujet}
+                      aria-label={`Accorder : ${sujet}`}
+                    >
+                      Accorder
+                    </button>
+                    <button
+                      class="em-btn em-btn--ghost em-btn--sm"
+                      data-ouvre="refuser_reglage"
+                      data-valeurs={geste}
+                      data-sujet={sujet}
+                      aria-label={`Refuser : ${sujet}`}
+                    >
+                      Refuser
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        {jours.length === 0 && <p class="bloc-note">Aucun jour férié n’est encore donné pour {annee}.</p>}
+        <ul class="lignes">
+          {jours.map((j) => (
+            <li data-jour={j.date} data-change={j.change}>
+              <span class="qui">
+                <b class:list={[{ parti: j.change === 'removed' }]}>{j.name}</b>
+                <small>{jour(j.date)}</small>
+              </span>
+              {j.change && (
+                <span class={`em-badge em-badge--${j.change === 'added' ? 'success' : 'warning'}`}>
+                  {j.change === 'added' ? 'Ajouté' : 'Retiré'}
+                </span>
+              )}
+              {!attend && lu.can_ask && (
+                <span class="gestes">
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="deplacer_ferie"
+                    data-valeurs={json({ annee: String(annee), ancien: j.date })}
+                    data-remplis={json({ nom: j.name, jour: j.date })}
+                    data-sujet={`${j.name}, ${jour(j.date)}`}
+                    aria-label={`Déplacer : ${j.name}, ${jour(j.date)}`}
+                  >
+                    Déplacer
+                  </button>
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="retirer_ferie"
+                    data-valeurs={json({ annee: String(annee), ancien: j.date })}
+                    data-sujet={`${j.name}, ${jour(j.date)}`}
+                    aria-label={`Retirer : ${j.name}, ${jour(j.date)}`}
+                  >
+                    Retirer
+                  </button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {!attend && lu.can_ask && (
+          <button
+            class="em-btn em-btn--secondary em-btn--sm"
+            data-ouvre="ajouter_ferie"
+            data-valeurs={json({ annee: String(annee) })}
+            data-sujet={sujet}
+            aria-label={`Ajouter un jour férié en ${annee}`}
+          >
+            Ajouter un jour férié
+          </button>
+        )}
+      </>
+    )
+  }
+</section>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .parti {
+    text-decoration: line-through;
+  }
+  .gestes {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .lignes {
+    margin-bottom: var(--space-4);
+  }
+</style>

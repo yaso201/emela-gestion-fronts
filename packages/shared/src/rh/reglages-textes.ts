@@ -3,7 +3,7 @@
    ============================================================ */
 import type { RefusServeur } from '../erreurs';
 import { nomDuReglage } from './client/reglages';
-import type { CompteBanque, CompteManquant, Reglage, ValeurReglee } from './client/reglages';
+import type { Calendrier, CompteBanque, CompteManquant, Reglage, ValeurReglee } from './client/reglages';
 import { francs } from './paiement-textes';
 import type { RefusDit } from './paie-textes';
 
@@ -37,6 +37,10 @@ export const REGLAGES_DITS = {
     titre: 'Le compte de banque de l’université',
     aide: 'L’ordre de virement demande à la banque de prendre les salaires sur ce compte.',
   },
+  signataires: {
+    titre: 'Qui signe l’ordre de virement',
+    aide: 'Une fonction par signature, telle qu’elle s’imprime au bas de l’ordre.',
+  },
 } as const;
 
 export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: string | null): string {
@@ -48,6 +52,7 @@ export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: str
     const c: CompteBanque = JSON.parse(valeur);
     return `${c.bank}, ${c.branch}, ${c.address}. Compte ${c.number}, au nom de ${c.holder}`;
   }
+  if (nom === 'signataires') return (JSON.parse(valeur) as string[]).join(', puis ');
   return nomDuCompte ? `${valeur}, ${nomDuCompte}` : `Compte ${valeur}`;
 }
 
@@ -81,15 +86,24 @@ export const direDemande = (r: Reglage): string =>
     ? `${direValeurReglage(r.key, r.pending.value, r.pending.label)}${nomDuReglage(r.key) === 'boite' ? ', dès l’accord' : `, à partir du ${jour(r.pending.since)}`}. Demandé par ${r.pending.by}, le ${jour(r.pending.on)}. D’après : ${r.pending.source}`
     : '';
 
+/** Ce qu'une demande change au calendrier : « + 10/03/2027, Ramadan ». */
+export const direJoursChanges = (c: Calendrier): string =>
+  (c.pending?.days ?? [])
+    .filter((j) => j.change)
+    .map((j) => `${j.change === 'added' ? 'Ajouté' : 'Retiré'} : ${jour(j.date)}, ${j.name}`)
+    .join('. ');
+
+const DEMANDE = {
+  dit: 'Demande enregistrée',
+  suite: 'Demande enregistrée. Rien ne change encore : une autre personne l’accorde ou la refuse.',
+};
 const FAITS: Record<string, { dit: string; suite?: string }> = {
-  demander_reglage: {
-    dit: 'Demande enregistrée',
-    suite: 'Demande enregistrée. Rien ne change encore : une autre personne l’accorde ou la refuse.',
-  },
-  demander_banque: {
-    dit: 'Demande enregistrée',
-    suite: 'Demande enregistrée. Rien ne change encore : une autre personne l’accorde ou la refuse.',
-  },
+  demander_reglage: DEMANDE,
+  demander_banque: DEMANDE,
+  demander_signataires: DEMANDE,
+  ajouter_ferie: DEMANDE,
+  deplacer_ferie: DEMANDE,
+  retirer_ferie: DEMANDE,
   ecrire_employeur: { dit: 'Employeur enregistré' },
   accorder_reglage: { dit: 'Réglage accordé' },
   refuser_reglage: { dit: 'Demande refusée : rien n’a changé' },

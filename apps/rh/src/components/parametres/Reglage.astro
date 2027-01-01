@@ -28,6 +28,7 @@ const EFFETS: Record<NomReglage, string> = {
   celtiis: PAIE,
   frais: PAIE,
   banque: 'Les prochains ordres de virement partiront de ce compte. Un ordre déjà préparé garde le sien.',
+  signataires: 'Les prochains ordres de virement porteront ces signatures. Un ordre déjà préparé garde les siennes.',
   boite: 'La caisse pourra recharger la boîte jusqu’à ce montant.',
 };
 const nom = nomDuReglage(r.key);
@@ -35,13 +36,19 @@ const { titre, aide } = REGLAGES_DITS[nom];
 const geste = r.pending && json({ demande: r.pending.name, lu: r.pending.seen });
 // Une agence change sans que le reste change : le tiroir s'ouvre sur ce qui vaut aujourd'hui.
 const compte: CompteBanque | null = nom === 'banque' && r.current ? JSON.parse(r.current.value) : null;
-const banque = compte && {
+const DEMANDES: Partial<Record<NomReglage, string>> = {
+  banque: 'demander_banque',
+  signataires: 'demander_signataires',
+};
+const signent: string[] = nom === 'signataires' && r.current ? JSON.parse(r.current.value) : [];
+const remplis = compte && {
   banque: compte.bank,
   agence: compte.branch,
   adresse_banque: compte.address,
   titulaire: compte.holder,
   numero: compte.number,
 };
+const deja = remplis ?? (signent.length ? Object.fromEntries(signent.map((t, i) => [`signe_${i + 1}`, t])) : null);
 const venir = direAVenir(r, (v) => direValeurReglage(r.key, v, r.coming?.label));
 ---
 
@@ -101,9 +108,9 @@ const venir = direAVenir(r, (v) => direValeurReglage(r.key, v, r.coming?.label))
       demande && (
         <button
           class="em-btn em-btn--secondary em-btn--sm"
-          data-ouvre={nom === 'banque' ? 'demander_banque' : 'demander_reglage'}
-          data-valeurs={json(nom === 'banque' ? {} : { reglage: nom })}
-          data-remplis={banque && json(banque)}
+          data-ouvre={DEMANDES[nom] ?? 'demander_reglage'}
+          data-valeurs={json(DEMANDES[nom] ? {} : { reglage: nom })}
+          data-remplis={deja && json(deja)}
           data-traits={`${nom}${nom === 'boite' ? '' : ' date'}`}
           data-sujet={titre}
           aria-label={`Demander un changement : ${titre}`}

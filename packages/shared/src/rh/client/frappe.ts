@@ -661,11 +661,6 @@ export type HeadcountGroup = { key: string; count: number };
 export const getHeadcountBy = async (group_by: 'department' | 'category'): Promise<HeadcountGroup[]> =>
   (await method<{ groups: HeadcountGroup[] }>('benin_hr.api.analytics.headcount', { group_by }))?.groups ?? [];
 
-// ---- Jours fériés (référentiel Public Holiday) ----
-export type PublicHoliday = { holiday_name: string; holiday_date: string };
-export const getHolidays = (year: string): Promise<PublicHoliday[]> =>
-  method('benin_hr.api.cockpit.get_holidays', { year });
-
 // ---- Étape 3 : réquisitions d'embauche (demande → validation → création) ----
 const ONB = 'benin_hr.api.onboarding';
 

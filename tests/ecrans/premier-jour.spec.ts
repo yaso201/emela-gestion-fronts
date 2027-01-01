@@ -24,6 +24,13 @@ const reglages = async (): Promise<any> => {
   await base.fermer();
   return lu;
 };
+const ANNEE = new Date().getFullYear();
+const calendrier = async (annee: number): Promise<any> => {
+  const base = await Base.ouvrir('direction');
+  const lu = await base.lire('benin_hr.api.holidays.get_calendar', { year: String(annee) });
+  await base.fermer();
+  return lu;
+};
 const appeler = async (compte: Compte, geste: string, corps: Record<string, unknown>): Promise<any> => {
   const base = await Base.ouvrir(compte);
   const rendu = await base.appeler(`${CONFIG}.${geste}`, corps);
@@ -32,8 +39,9 @@ const appeler = async (compte: Compte, geste: string, corps: Record<string, unkn
 };
 /** Une demande laissée par un passage arrêté en route. */
 async function retirerLesDemandes(): Promise<void> {
-  const { accounts, petty, bank } = await reglages();
-  for (const { pending } of [...accounts, petty, bank])
+  const { accounts, petty, bank, signatories } = await reglages();
+  const feries = [await calendrier(ANNEE), await calendrier(ANNEE + 1)];
+  for (const { pending } of [...accounts, petty, bank, signatories, ...feries])
     if (pending)
       await appeler('direction', 'decide_setting', { name: pending.name, decision: 'reject', seen: pending.seen });
 }
@@ -265,4 +273,75 @@ test('l’employeur : l’administration l’écrit, la direction le lit, la pai
   } finally {
     await appeler('admin', 'save_employer', { fields: JSON.stringify(avant), seen: (await lire()).seen });
   }
+});
+
+test('qui signe l’ordre, et un jour férié : demandés, lus en entier, accordés par une autre personne', async ({
+  browser,
+}) => {
+  await retirerLesDemandes();
+  const signent = async () => JSON.parse((await reglages()).signatories.current.value);
+  const avant = await signent();
+  const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+  await ligne(admin, 'signataires')
+    .getByRole('button', { name: /^Demander un changement/ })
+    .click();
+  await expect(tiroir(admin).getByLabel('Première signature')).toHaveValue(avant[0]);
+  await tiroir(admin)
+    .getByLabel(/^Deuxième signature/)
+    .fill('Le Comptable');
+  await tiroir(admin).getByLabel('D’après quoi ?').fill('Convention fictive avec la banque');
+  await envoyer(admin, 'demander_signataires');
+  expect(await signent()).toEqual(avant);
+
+  // L'année prochaine : un jour de plus. Un jour déjà pris est refusé.
+  const an = ANNEE + 1;
+  const bloc = (page: Page) => page.locator(`[data-feries="${an}"]`);
+  const { days } = await calendrier(an);
+  const demander = async (jour: string) => {
+    await admin.getByRole('button', { name: `Ajouter un jour férié en ${an}` }).click();
+    await tiroir(admin).getByLabel('Quel jour ?').fill(jour);
+    await tiroir(admin).getByLabel('Son nom').fill('Fête fictive');
+    await tiroir(admin).getByLabel('D’après quoi ?').fill('Communiqué fictif');
+    await admin.locator('[data-envoyer="ajouter_ferie"]').click();
+  };
+  if (days.length) {
+    await demander(days[0].date);
+    await attendreRefus(admin, /est déjà au calendrier/);
+    await admin.reload();
+  }
+  await demander(`${an}-02-17`);
+  await expect(tiroir(admin)).toHaveCount(0);
+  await expect(bloc(admin).locator(`[data-jour="${an}-02-17"]`)).toContainText('Ajouté');
+  await expect(bloc(admin).getByRole('button', { name: /^Accorder/ })).toHaveCount(0);
+  expect((await calendrier(an)).days).toEqual(days);
+
+  const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+  await expect(bloc(direction).locator('[data-jour]')).toHaveCount(days.length + 1); // l'année entière, avant d'accorder
+  await bloc(direction)
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await expect(tiroir(direction)).toContainText(`Ajouté : 17/02/${an}, Fête fictive`);
+  await envoyer(direction, 'accorder_reglage');
+  await expect(bloc(direction)).toContainText(/demandé par Rf-g Admin, accordé par Rf-g Direction/);
+  await ligne(direction, 'signataires')
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await envoyer(direction, 'accorder_reglage');
+  expect(await signent()).toEqual([avant[0], 'Le Comptable']);
+  await expect(direction.getByRole('button', { name: /^Retirer : Fête fictive/ })).toHaveCount(0); // elle accorde, elle ne demande pas
+
+  // Rendus comme ils étaient.
+  await appeler('admin', 'request_setting', {
+    parameter_key: 'PAYROLL.BANK.SIGNATORIES',
+    parameter_value: JSON.stringify(avant),
+    effective_from: (await reglages()).signatories.current.since,
+    source: 'Fin du parcours',
+  });
+  await admin.reload();
+  await admin.getByRole('button', { name: /^Retirer : Fête fictive/ }).click();
+  await tiroir(admin).getByLabel('D’après quoi ?').fill('Fin du parcours');
+  await envoyer(admin, 'retirer_ferie');
+  for (const { name, seen } of [(await reglages()).signatories.pending, (await calendrier(an)).pending])
+    await appeler('direction', 'decide_setting', { name, decision: 'approve', seen });
+  expect([await signent(), (await calendrier(an)).days]).toEqual([avant, days]);
 });

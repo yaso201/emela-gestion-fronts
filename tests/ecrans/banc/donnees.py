@@ -714,7 +714,8 @@ frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.PETTY_CASH.AMOU
 frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.ACCOUNT.PAYMENT_%"], "is_active": 0})
 # La banque demandée à l'écran laisse une ligne par demande : une seule reste, sans fin.
 frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.BANK.ACCOUNT"})
-for cle in ("NAME", "BRANCH", "ADDRESS", "ACCOUNT_HOLDER", "DEBIT_ACCOUNT"):
+frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.HOLIDAYS.%"]})
+for cle in ("NAME", "BRANCH", "ADDRESS", "ACCOUNT_HOLDER", "DEBIT_ACCOUNT", "SIGNATORIES"):
     premiere, *suivantes = frappe.get_all("Payroll Parameter", {"parameter_key": f"PAYROLL.BANK.{cle}"}, pluck="name", order_by="effective_from asc")
     frappe.db.set_value("Payroll Parameter", premiere, {"effective_to": None, "is_active": 1}, update_modified=False)
     frappe.db.delete("Payroll Parameter", {"name": ["in", suivantes or ["—"]]})

@@ -24,6 +24,7 @@ const { lu } = Astro.props;
         <ComptesManquants manque={lu.missing} />
         <ul class="lignes">
           <Reglage r={lu.bank} demande={lu.can_ask} />
+          <Reglage r={lu.signatories} demande={lu.can_ask} />
           {lu.accounts.map((r) => (
             <Reglage r={r} demande={lu.can_ask} />
           ))}

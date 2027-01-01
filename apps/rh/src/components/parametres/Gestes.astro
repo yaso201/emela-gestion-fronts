@@ -92,6 +92,33 @@ const comptes =
   <Champ nom="depuis" libelle="À partir du" sorte="date" futur />
   <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : relevé d’identité bancaire du 4 janvier 2027." />
 </Tiroir>
+<Tiroir geste="demander_signataires" titre="Qui signe l’ordre de virement" bouton="Demander" route={route}>
+  <p class="tiroir-texte">
+    Une fonction par signature, jamais un nom. Rien ne change tant qu’une autre personne n’a pas accordé.
+  </p>
+  <Champ nom="signe_1" libelle="Première signature" aide="Par exemple : Le Directeur." />
+  <Champ nom="signe_2" libelle="Deuxième signature" facultatif />
+  <Champ nom="signe_3" libelle="Troisième signature" facultatif />
+  <Champ nom="signe_4" libelle="Quatrième signature" facultatif />
+  <Champ nom="depuis" libelle="À partir du" sorte="date" futur />
+  <Champ nom="source" libelle="D’après quoi ?" aide="La décision qui le dit, ou la convention avec la banque." />
+</Tiroir>
+<Tiroir geste="ajouter_ferie" titre="Ajouter un jour férié" bouton="Demander" route={route}>
+  <p class="tiroir-texte">Rien ne change tant qu’une autre personne n’a pas accordé.</p>
+  <Champ nom="jour" libelle="Quel jour ?" sorte="date" aEcrire futur />
+  <Champ nom="nom" libelle="Son nom" />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
+<Tiroir geste="deplacer_ferie" titre="Déplacer ce jour férié" bouton="Demander" route={route}>
+  <p class="tiroir-texte">L’ancien jour redevient un jour ordinaire, dès l’accord d’une autre personne.</p>
+  <Champ nom="jour" libelle="Nouveau jour" sorte="date" aEcrire futur />
+  <Champ nom="nom" libelle="Son nom" />
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
+<Tiroir geste="retirer_ferie" titre="Retirer ce jour férié" bouton="Demander le retrait" route={route} defait>
+  <p class="tiroir-texte">Il redevient un jour ordinaire, dès l’accord d’une autre personne.</p>
+  <Champ nom="source" libelle="D’après quoi ?" aide="Par exemple : communiqué du ministère du 8 mars 2027." />
+</Tiroir>
 {
   employeur?.can_write && (
     <Tiroir geste="ecrire_employeur" titre="L’employeur, sur nos papiers" bouton="Enregistrer" route={route}>

@@ -50,6 +50,7 @@ export type Reglages = {
   /** `choices` : vide pour qui ne demande pas. */
   accounts: (Reglage & { choices: CompteAuPlan[] })[];
   bank: Reglage;
+  signatories: Reglage;
   petty: Reglage;
   missing: CompteManquant[];
   can_ask: boolean;
@@ -57,6 +58,17 @@ export type Reglages = {
   can_decide_petty: boolean;
 };
 export const getReglages = (): Promise<Reglages> => method(`${API}.get_settings`);
+export type JourFerie = { date: string; name: string };
+/** Une année de jours fériés ; `pending.days` : l'année entière, telle que la demande la ferait. */
+export type Calendrier = {
+  year: number;
+  days: JourFerie[];
+  last: Pick<ValeurReglee, 'by' | 'asked_by' | 'on' | 'source'> | null;
+  pending: (Omit<DemandeReglage, 'value'> & { days: (JourFerie & { change: 'added' | 'removed' | null })[] }) | null;
+  can_ask: boolean;
+};
+export const getCalendrier = (annee: number): Promise<Calendrier> =>
+  method('benin_hr.api.holidays.get_calendar', { year: String(annee) });
 /** L'employeur, tel que nos papiers l'impriment. Une case vide reste vide au papier. */
 export type Employeur = {
   fields: Record<NomEmployeur, string>;
@@ -77,6 +89,7 @@ export const CLES_REGLAGE = {
   frais: 'PAYROLL.ACCOUNT.PAYMENT_FEES',
   boite: 'PAYROLL.PETTY_CASH.AMOUNT',
   banque: 'PAYROLL.BANK.ACCOUNT',
+  signataires: 'PAYROLL.BANK.SIGNATORIES',
 } as const;
 export type NomReglage = keyof typeof CLES_REGLAGE;
 export const nomDuReglage = (cle: string): NomReglage =>
@@ -102,6 +115,8 @@ export const EMPLOYEUR = {
   lieu_emission: 'Ville écrite après « Fait à »',
 } as const;
 export type NomEmployeur = keyof typeof EMPLOYEUR;
+const SIGNATURES = ['signe_1', 'signe_2', 'signe_3', 'signe_4'] as const;
+const FERIE = ['annee', 'jour', 'nom', 'ancien'] as const;
 const BANQUE = ['banque', 'agence', 'adresse_banque', 'titulaire', 'numero'] as const;
 
 export type CorpsReglage = {
@@ -111,7 +126,9 @@ export type CorpsReglage = {
   source?: string;
   demande?: string;
   lu?: string;
-} & Partial<Record<(typeof BANQUE)[number] | NomEmployeur, string>>;
+} & Partial<
+  Record<(typeof BANQUE)[number] | (typeof SIGNATURES)[number] | (typeof FERIE)[number] | NomEmployeur, string>
+>;
 export const CHAMPS_REGLAGE: (keyof CorpsReglage)[] = [
   'reglage',
   'valeur',
@@ -120,10 +137,20 @@ export const CHAMPS_REGLAGE: (keyof CorpsReglage)[] = [
   'demande',
   'lu',
   ...BANQUE,
+  ...SIGNATURES,
+  ...FERIE,
   ...(Object.keys(EMPLOYEUR) as NomEmployeur[]),
 ];
 const decider = (decision: string) => (c: CorpsReglage) =>
   writeMethod(`${API}.decide_setting`, { name: c.demande, decision, seen: c.lu });
+const demanderFerie = (c: CorpsReglage) =>
+  writeMethod('benin_hr.api.holidays.request_holiday', {
+    year: c.annee,
+    day: c.jour,
+    name: c.nom,
+    old_day: c.ancien,
+    source: c.source,
+  });
 const GESTES: Record<string, [(keyof CorpsReglage)[], (c: CorpsReglage) => Promise<unknown>]> = {
   demander_reglage: [
     ['reglage', 'valeur', 'source'],
@@ -152,6 +179,19 @@ const GESTES: Record<string, [(keyof CorpsReglage)[], (c: CorpsReglage) => Promi
         source: c.source,
       }),
   ],
+  demander_signataires: [
+    ['signe_1', 'depuis', 'source'],
+    (c) =>
+      writeMethod(`${API}.request_setting`, {
+        parameter_key: CLES_REGLAGE.signataires,
+        parameter_value: JSON.stringify(SIGNATURES.map((cle) => c[cle]).filter(Boolean)),
+        effective_from: c.depuis,
+        source: c.source,
+      }),
+  ],
+  ajouter_ferie: [['annee', 'jour', 'nom', 'source'], demanderFerie],
+  deplacer_ferie: [['annee', 'ancien', 'jour', 'nom', 'source'], demanderFerie],
+  retirer_ferie: [['annee', 'ancien', 'source'], demanderFerie],
   // Une case vidée part vide : elle le sera au papier. `lu` manque quand personne n'a encore rien écrit.
   ecrire_employeur: [
     ['raison_sociale'],
