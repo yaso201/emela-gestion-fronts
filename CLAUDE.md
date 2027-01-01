@@ -63,7 +63,7 @@
 - G27, A-355 · un parcours ne partage pas un **tiroir de caisse** : qui encaisse des espèces pour la caissière fausse `[S05 S06]` ; prendre un autre compte, ou un chèque
 - V-LEARN-G24-07 (rapport G24) · un parcours qui date son geste du jour ne prouve rien d'une règle qui dépend du jour du mois : il choisit sa date
 - G26, A-352 · `[P10]` (`gardes.spec.ts`) prend deux minutes seul, cinq au plus : sur une machine chargée, rejouer seul avant de dire rouge ; pas d'ouvrier ni de parcours pendant une suite du serveur
-- V-LEARN-G22-01 (verdict G22) · un effet se lit d'où la personne le voit, pas par la fonction qui l'a produit
+- V-LEARN-G22-01 (rapport G22) · un effet se lit d'où la personne le voit, pas par la fonction qui l'a produit
 
 ## 5. Le rapport
 

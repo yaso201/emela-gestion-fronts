@@ -12,10 +12,13 @@ const neuf = () => Date.now().toString(36).toUpperCase();
 
 let machine: Base;
 let admin: Base;
+let finance: Base;
 test.beforeAll(async () => {
-  [machine, admin] = await Promise.all([Base.ouvrir('machine'), Base.ouvrir('admin')]);
+  [machine, admin, finance] = await Promise.all(
+    (['machine', 'admin', 'chefcompta'] as const).map((compte) => Base.ouvrir(compte)),
+  );
 });
-test.afterAll(() => Promise.all([machine?.fermer(), admin?.fermer()]));
+test.afterAll(() => Promise.all([machine, admin, finance].map((base) => base?.fermer())));
 
 const tiroir = (page: Page, nom: string | RegExp) => page.getByRole('dialog', { name: nom });
 /** Un geste forcé, de la page même : le navigateur y joint la session, comme à qui contournerait le bouton. */
@@ -185,6 +188,88 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
     await admin.modifier('Fee Tariff', t.name, { is_active: 0 });
   await admin.modifier('UF Program Ref', leur, { is_disabled: 1 });
   await Promise.all([page.context().close(), autre.context().close()]);
+});
+
+test('[A4] les dates d’une filière attendent un accord : elle s’arrête seule, et rien ne se facture sur les dates communes', async ({
+  browser,
+}) => {
+  const n = neuf();
+  const [code, voisin] = [`RF-G27-D${n}`, `RF-G27-V${n}`];
+  const debut = 2200 + Math.floor(Math.random() * 90);
+  const annee = `${debut}-${debut + 1}`;
+  const activer = async (page: Page) => {
+    await page.goto(`${RH}/scolarite/grille-suivante?annee=${annee}`);
+    await page.getByRole('button', { name: 'Tout activer' }).click();
+    await tiroir(page, `Activer ${annee}`).getByRole('button', { name: 'Tout activer' }).click();
+    await fait(page, 'les échéances sont actives');
+  };
+
+  // Deux filières à 600 000 F, et des dates communes en trois fois : 180 000, 240 000 et 180 000.
+  const prix: string[] = [];
+  for (const programme of [code, voisin]) {
+    await finance.appeler(`${UF}.referential_sync.add_program`, {
+      program: programme,
+      program_name: `Filière ${programme}`,
+    });
+    prix.push(
+      await finance.creer('Fee Tariff', {
+        program: programme,
+        academic_year: annee,
+        registration_fee: 50_000,
+        tuition_fee: 600_000,
+        effective_from: '2026-09-01',
+        is_active: 1,
+      }),
+    );
+  }
+  await finance.appeler(`${UF}.fee_tariff.propose_schedule`, {
+    academic_year: annee,
+    value: `30@${debut}-10-31; 40@${debut + 1}-01-31; 30@${debut + 1}-03-31`,
+  });
+  const autre = await ouvrir(browser, RH, 'ajuste2', `/scolarite/grille?annee=${annee}`);
+  await activer(autre);
+
+  // L'une reçoit ses dates à elle, en deux fois : d'ici à l'accord, elle seule s'arrête.
+  await finance.creer('Finance Parameter', {
+    parameter_key: `FINANCE.FEE.${code}.SCHEDULE.${annee}`,
+    parameter_value: `50@${debut}-11-30; 50@${debut + 1}-02-28`,
+    effective_from: '2026-09-01',
+    is_active: 0,
+  });
+  await autre.goto(`${RH}/scolarite/grille?annee=${annee}`);
+  const alerte = autre.locator('[data-sans-dates]');
+  await expect(alerte).toContainText(`Les échéances de Filière ${code} attendent un accord`);
+  await expect(alerte).toContainText('aucune inscription n’y passe');
+  const ligne = (programme: string) => autre.locator('[data-tarif]').filter({ hasText: programme });
+  await expect(ligne(code)).toContainText('ce prix ne se facture pas encore');
+  await expect(ligne(code)).not.toContainText(F(180_000));
+  await expect(ligne(voisin)).toContainText(F(240_000)); // 40 % de 600 000
+
+  const [matricule, personne] = [`RF-G27-E${n}`, `PERS-27${String(Date.now()).slice(-7)}`];
+  await admin.creer('UF Person', { person_id: personne, first_name: 'Awa', last_name: `Essai Dates ${n}` });
+  const inscrire = () =>
+    machine.appeler(`${UF}.student_fees.create_student_fee`, {
+      student_id: matricule,
+      person_id: personne,
+      program: code,
+      academic_year: annee,
+    });
+  expect((await inscrire()).status).toBe('rejected');
+  expect(await admin.liste('Student Fee', { student_id: matricule })).toEqual([]);
+
+  // Accordées, elles servent : deux fois 300 000 F.
+  await activer(autre);
+  await autre.goto(`${RH}/scolarite/grille?annee=${annee}`);
+  await expect(alerte).toHaveCount(0);
+  await expect(ligne(code)).toContainText(F(300_000)); // 50 % de 600 000
+  expect((await inscrire()).status).toBe('success');
+  const [scolarite] = await admin.liste('Student Fee', { student_id: matricule, grand_total: 600_000 });
+  const parts = await admin.liste('Fee Schedule Item', { fee_reference: scolarite.name }, ['amount']);
+  expect(parts.map((p) => p.amount)).toEqual([300_000, 300_000]);
+
+  // La grille s'ouvre sur l'année en vigueur : ces prix la déplaceraient pour les autres parcours.
+  for (const t of prix) await admin.modifier('Fee Tariff', t, { is_active: 0 });
+  await autre.context().close();
 });
 
 test('[A4] qui n’écrit pas la grille n’y ajoute aucun programme', async ({ browser }) => {
