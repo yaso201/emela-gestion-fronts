@@ -4,7 +4,8 @@ import Sprite from '../components/Sprite.astro';
 import Icon from '../components/Icon.astro';
 
 export const prerender = false;
-// Affichée à un utilisateur authentifié SANS profil RH (gate du middleware).
+// Sans profil RH : tout l'espace est fermé. Avec `?page=1` : le serveur a refusé une page du menu, les autres s'ouvrent.
+const unePage = Astro.url.searchParams.has('page');
 ---
 
 <!doctype html>
@@ -41,12 +42,24 @@ export const prerender = false;
         ><Icon name="i-lock" cls="ico-lg" /></span
       >
       <h1 style="font-family:var(--font-display);font-size:var(--text-lg);margin:var(--space-5) 0 var(--space-3)">
-        Espace réservé aux RH
+        {unePage ? 'Votre compte n’ouvre pas cette page' : 'Espace réservé aux RH'}
       </h1>
       <p style="font-size:var(--text-sm);color:var(--text-secondary);line-height:1.6;margin:0 0 var(--space-7)">
-        Votre compte n'a pas les droits nécessaires pour accéder à l'espace RH &amp; Paie. Si vous pensez qu'il s'agit
-        d'une erreur, contactez votre administrateur.
+        {
+          unePage
+            ? 'Elle sert à un autre métier que le vôtre. S’il vous la faut pour travailler, demandez ce métier à la personne qui gère les comptes. Les autres pages de votre menu restent ouvertes.'
+            : "Votre compte n'a pas les droits nécessaires pour accéder à l'espace RH & Paie. Si vous pensez qu'il s'agit d'une erreur, contactez votre administrateur."
+        }
       </p>
+      {
+        unePage && (
+          <p style="margin:0 0 var(--space-5)">
+            <a href="/" class="em-btn em-btn--primary">
+              Revenir à mon accueil
+            </a>
+          </p>
+        )
+      }
       <form method="POST" action="/api/logout">
         <button type="submit" class="em-btn em-btn--secondary"><Icon name="i-x" cls="ico-sm" />Se déconnecter</button>
       </form>

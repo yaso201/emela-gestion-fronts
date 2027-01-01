@@ -28,6 +28,8 @@ import type {
 import * as mock from './mock';
 import { frappeSource } from '../client/frappe';
 
+export { estRefus, laisserLeRefus } from '../refus';
+
 // ---- Validation RH : liste des demandes en attente + actions (POST + CSRF) ----
 export {
   getPendingValidations,

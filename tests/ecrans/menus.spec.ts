@@ -29,9 +29,17 @@ for (const [lieu, application, accueil, comptes] of METIERS)
       for (const lien of liens) {
         const r = await page.goto(application + lien, { waitUntil: 'domcontentloaded' });
         const dit = (await page.locator('body').innerText()).match(PANNE)?.[0];
-        if (!r?.ok() || dit || /\/(connexion|acces-refuse)/.test(page.url()))
+        if (!r?.ok() || dit || /\/(connexion|acces-refuse$)/.test(page.url()))
           faux.push(`${lien} : ${r?.status()} ${dit ?? page.url()}`);
       }
       expect(faux).toEqual([]);
       await page.context().close();
     });
+
+test('une page du menu que le serveur ferme : elle le dit, et laisse revenir', async ({ browser }) => {
+  const page = await ouvrir(browser, RH, 'rolechef', '/paie');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Votre compte n’ouvre pas cette page');
+  await page.getByRole('link', { name: 'Revenir à mon accueil' }).click();
+  await expect(page).toHaveURL(/\/scolarite$/);
+  await page.context().close();
+});
