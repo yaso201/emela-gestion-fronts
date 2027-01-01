@@ -71,15 +71,6 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
     {
       vu && (
         <>
-          {sansAdresse && (
-            <div class="em-alert em-alert--warning" data-non-branche>
-              <div class="em-alert-body">
-                <span class="em-alert-text">
-                  L’adresse du campus n’est pas réglée ici : rien ne lui part. C’est à l’administrateur de la poser.
-                </span>
-              </div>
-            </div>
-          )}
           {vu.years?.missing.map((a) => (
             <div class="em-alert em-alert--warning" data-annee={a.year} data-manque={a.missing}>
               <div class="em-alert-body">
@@ -90,6 +81,15 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
               </div>
             </div>
           ))}
+          {sansAdresse && (
+            <div class="em-alert em-alert--warning" data-non-branche>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  L’adresse du campus n’est pas réglée ici : rien ne lui part. C’est à l’administrateur de la poser.
+                </span>
+              </div>
+            </div>
+          )}
           <section class="rh-card bloc" aria-label="Refusé" data-refuses={vu.refused_count}>
             <h2>Refusé, à régler{vu.refused_count > 0 && ` : ${vu.refused_count}`}</h2>
             {vu.refused_count === 0 && <p class="bloc-note">Rien n’est refusé, ni dans un sens, ni dans l’autre.</p>}
