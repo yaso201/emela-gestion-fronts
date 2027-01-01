@@ -182,6 +182,13 @@ test('[S04] l’acompte versé à l’admission est déduit : la caisse ne le re
     .getByRole('button', { name: /^Encaisser/ })
     .click();
   await expect(page.getByRole('dialog', { name: 'Encaisser' })).toContainText(F(480_000));
+  // Retrouvé au relevé : la comptable note la pièce, et il n'y a plus rien à traiter pour cette personne.
+  await page.goto(`${RH}/scolarite/a-traiter`);
+  const aProuver = page.locator('[data-tache="acompte"]').filter({ hasText: qui.nom });
+  await aProuver.getByRole('button').click();
+  await page.getByLabel('La pièce qui le prouve').fill(`RELEVE-${qui.matricule}`);
+  await page.getByRole('button', { name: 'Noter la pièce' }).click();
+  await expect(aProuver).toHaveCount(0);
   await page.context().close();
 });
 

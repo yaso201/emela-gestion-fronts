@@ -38,6 +38,7 @@ for ecriture in {e for f in frais for e in frappe.get_all("Journal Entry", {"che
     for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("Journal Entry", "name")):
         frappe.db.delete(doctype, {lien: ecriture})
 frappe.db.delete("Fee Schedule Item", {"fee_reference": ["in", frais]})
+frappe.db.delete("Student Fee Payment", {"student_id": SIEN})  # sinon la caisse du jour les attend encore
 frappe.db.delete("Student Fee", {"student_id": SIEN})
 frappe.db.delete("Applicant Fee Payment", {"name": ["in", versements]})
 frappe.db.delete("Applicant Fee", {"applicant_id": SIEN})
