@@ -1,12 +1,5 @@
 ---
-import {
-  direAVenir,
-  direDemande,
-  direQuiEtQuand,
-  direValeurReglage,
-  nomDuReglage,
-  REGLAGES_DITS,
-} from '@emela/shared/rh-data';
+import Reglage from './Reglage.astro';
 import type { Reglages } from '@emela/shared/rh-data';
 
 // Les deux réglages de la fin d'exercice. L'un demande, un autre accorde ; l'expert, lui, n'a encore rien confirmé.
@@ -14,7 +7,6 @@ interface Props {
   lu: Reglages | 'panne';
 }
 const { lu } = Astro.props;
-const json = JSON.stringify;
 ---
 
 <section class="rh-card bloc" aria-labelledby="fin-titre" data-fin-exercice>
@@ -28,80 +20,9 @@ const json = JSON.stringify;
       <p class="bloc-note">Ces réglages n’ont pas pu être lus. Rechargez la page dans un instant.</p>
     ) : (
       <ul class="lignes">
-        {lu.year_end.map((r) => {
-          const nom = nomDuReglage(r.key);
-          const { titre, aide } = REGLAGES_DITS[nom];
-          const geste = r.pending && json({ demande: r.pending.name, lu: r.pending.seen });
-          const venir = direAVenir(r, (v) => direValeurReglage(r.key, v));
-          return (
-            <li data-reglage={nom}>
-              <span class="qui">
-                <b>{titre}</b>
-                <small>{aide}</small>
-                {r.current && <small data-qui>{direQuiEtQuand(r.current)}</small>}
-                {r.current?.source && <small>D’après : {r.current.source}</small>}
-                {venir && <small>{venir}</small>}
-              </span>
-              <span class="combien">{r.current ? direValeurReglage(r.key, r.current.value) : 'Pas réglé'}</span>
-              {r.pending ? (
-                <div class="em-alert em-alert--info attente" data-demande>
-                  <div class="em-alert-body">
-                    <div class="em-alert-title">Une demande attend</div>
-                    <div class="em-alert-text">{direDemande(r)}</div>
-                    <div class="actions">
-                      {r.pending.mine ? (
-                        <button
-                          class="em-btn em-btn--secondary em-btn--sm"
-                          data-ouvre="retirer_reglage"
-                          data-valeurs={geste}
-                          data-sujet={titre}
-                          aria-label={`Retirer ma demande : ${titre}`}
-                        >
-                          Retirer ma demande
-                        </button>
-                      ) : (
-                        <>
-                          <button
-                            class="em-btn em-btn--primary em-btn--sm"
-                            data-ouvre="accorder_reglage"
-                            data-valeurs={geste}
-                            data-textes={json({ demande: direDemande(r) })}
-                            data-sujet={titre}
-                            aria-label={`Accorder : ${titre}`}
-                          >
-                            Accorder
-                          </button>
-                          <button
-                            class="em-btn em-btn--ghost em-btn--sm"
-                            data-ouvre="refuser_reglage"
-                            data-valeurs={geste}
-                            data-sujet={titre}
-                            aria-label={`Refuser : ${titre}`}
-                          >
-                            Refuser
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                lu.can_ask && (
-                  <button
-                    class="em-btn em-btn--secondary em-btn--sm"
-                    data-ouvre="demander_reglage"
-                    data-valeurs={json({ reglage: nom })}
-                    data-traits={nom}
-                    data-sujet={titre}
-                    aria-label={`Demander un changement : ${titre}`}
-                  >
-                    Demander un changement
-                  </button>
-                )
-              )}
-            </li>
-          );
-        })}
+        {lu.year_end.map((r) => (
+          <Reglage r={r} demande={lu.can_ask} />
+        ))}
       </ul>
     )
   }
@@ -114,11 +35,5 @@ const json = JSON.stringify;
   }
   .seul {
     margin: 0 0 var(--space-4);
-  }
-  .combien {
-    white-space: normal;
-  }
-  .attente {
-    flex: 1 1 100%;
   }
 </style>

@@ -1,7 +1,8 @@
 /* ============================================================
    @emela/shared — Les réglages de la paie : qui a changé quoi, quand, et depuis quand cela vaut (MANDAT-G26).
    ------------------------------------------------------------
-   Un taux se change seul, tracé. Les deux réglages de la fin d'exercice se demandent, et une autre personne les accorde.
+   Un taux se change seul, tracé. Ceux de la fin d'exercice, les comptes qui paient par téléphone et la boîte des menues
+   dépenses se demandent, et une autre personne les accorde.
    ============================================================ */
 import { method, writeMethod } from './frappe';
 
@@ -9,6 +10,8 @@ const API = 'benin_hr.api.config';
 
 export type ValeurReglee = {
   value: string;
+  /** Le nom du compte, quand la valeur est un numéro de compte. */
+  label?: string | null;
   /** Le premier jour où elle vaut. */
   since: string;
   /** Qui l'a enregistrée ou accordée ; `null` : livrée avec le logiciel, personne ne l'a confirmée. */
@@ -22,6 +25,7 @@ export type ValeurReglee = {
 export type DemandeReglage = {
   name: string;
   value: string;
+  label?: string | null;
   since: string;
   by: string;
   on: string;
@@ -35,16 +39,35 @@ export type Reglage = {
   coming: ValeurReglee | null;
   pending: DemandeReglage | null;
 };
-export type Reglages = { rates: Reglage[]; year_end: Reglage[]; can_ask: boolean };
+export type CompteAuPlan = { number: string; name: string };
+/** Un compte à donner avant la paie ; `operator: null` : celui des frais de l'opérateur. */
+export type CompteManquant = { operator: 'MTN' | 'Celtiis' | null; people: number };
+export type Reglages = {
+  rates: Reglage[];
+  year_end: Reglage[];
+  /** `choices` : vide pour qui ne demande pas. */
+  accounts: (Reglage & { choices: CompteAuPlan[] })[];
+  petty: Reglage;
+  missing: CompteManquant[];
+  can_ask: boolean;
+  can_ask_petty: boolean;
+  can_decide_petty: boolean;
+};
 export const getReglages = (): Promise<Reglages> => method(`${API}.get_settings`);
+export const getComptesManquants = (): Promise<CompteManquant[]> => method(`${API}.get_missing_accounts`);
 
-/** Le nom de chaque réglage de fin d'exercice à l'écran, et sa clé au serveur : la page ne montre jamais la clé. */
+/** Le nom de chaque réglage à l'écran, et sa clé au serveur : la page ne montre jamais la clé. */
 export const CLES_REGLAGE = {
   diviseur: 'PAYROLL.YEAR_END.LEAVE_DIVISOR',
   treizieme: 'PAYROLL.YEAR_END.THIRTEENTH_MONTH',
+  mtn: 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN',
+  celtiis: 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS',
+  frais: 'PAYROLL.ACCOUNT.PAYMENT_FEES',
+  boite: 'PAYROLL.PETTY_CASH.AMOUNT',
 } as const;
 export type NomReglage = keyof typeof CLES_REGLAGE;
-export const nomDuReglage = (cle: string): NomReglage => (cle === CLES_REGLAGE.treizieme ? 'treizieme' : 'diviseur');
+export const nomDuReglage = (cle: string): NomReglage =>
+  (Object.keys(CLES_REGLAGE) as NomReglage[]).find((nom) => CLES_REGLAGE[nom] === cle)!;
 
 export type CorpsReglage = {
   reglage?: string;
@@ -58,12 +81,13 @@ const decider = (decision: string) => (c: CorpsReglage) =>
   writeMethod(`${API}.decide_setting`, { name: c.demande, decision, seen: c.lu });
 const GESTES: Record<string, [(keyof CorpsReglage)[], (c: CorpsReglage) => Promise<unknown>]> = {
   demander_reglage: [
-    ['reglage', 'valeur', 'depuis', 'source'],
+    ['reglage', 'valeur', 'source'],
     (c) =>
       writeMethod(`${API}.request_setting`, {
         parameter_key: CLES_REGLAGE[c.reglage as NomReglage],
-        parameter_value: c.valeur,
-        effective_from: c.depuis,
+        // « 50 000 » se lit 50000 ; le serveur refuse tout autre signe.
+        parameter_value: c.reglage === 'boite' ? c.valeur?.replace(/\s/g, '') : c.valeur,
+        effective_from: c.depuis ?? '', // la boîte change le jour de l'accord : elle n'a pas de date
         source: c.source,
       }),
   ],

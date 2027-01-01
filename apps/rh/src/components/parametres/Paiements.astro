@@ -1,0 +1,44 @@
+---
+import Reglage from './Reglage.astro';
+import ComptesManquants from '../paiement/ComptesManquants.astro';
+import type { Reglages } from '@emela/shared/rh-data';
+
+// Les comptes qui paient par téléphone, et la boîte des menues dépenses. À donner avant la première paie.
+interface Props {
+  lu: Reglages | 'panne';
+}
+const { lu } = Astro.props;
+---
+
+<section class="rh-card bloc" aria-labelledby="payer-titre" data-paiements>
+  <h2 id="payer-titre">Payer par téléphone, et les menues dépenses</h2>
+  <p class="bloc-note seul">
+    Ces réglages se changent à deux : une personne demande, une autre accorde. Les numéros de comptes viennent de
+    l’expert-comptable.
+  </p>
+  {
+    lu === 'panne' ? (
+      <p class="bloc-note">Ces réglages n’ont pas pu être lus. Rechargez la page dans un instant.</p>
+    ) : (
+      <>
+        <ComptesManquants manque={lu.missing} />
+        <ul class="lignes">
+          {lu.accounts.map((r) => (
+            <Reglage r={r} demande={lu.can_ask} />
+          ))}
+          <Reglage r={lu.petty} demande={lu.can_ask_petty} accorde={lu.can_decide_petty} />
+        </ul>
+      </>
+    )
+  }
+</section>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+</style>

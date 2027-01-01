@@ -720,7 +720,9 @@ for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "par
     frappe.db.delete(doctype, {lien: ["in", mouvements or ["—"]]})
 montant = {"parameter_key": "FINANCE.PETTY_CASH.AMOUNT"}
 if not frappe.db.exists("Finance Parameter", montant):
-    creer("Finance Parameter", **montant, parameter_value="50000", effective_from="2026-01-01", is_active=1, description="Essai")
+    boite_fixee = frappe.get_doc({"doctype": "Finance Parameter", **montant, "parameter_value": "50000", "effective_from": "2026-01-01", "is_active": 1, "description": "Essai"})
+    boite_fixee.flags.two_people = True  # elle se fixe à deux : ici, l'accord est donné (MANDAT-G27)
+    boite_fixee.insert(ignore_permissions=True)
 compte("caissiere", "Caissière", "Accounts User")
 frappe.clear_cache(user=adresse("caissiere"))
 manque = 5_000_000 - cash_desk.day_total(adresse("caissiere"), frappe.utils.today(), "Especes")[1]

@@ -5,6 +5,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
+import Paiements from '../components/parametres/Paiements.astro';
 import Gestes from '../components/parametres/Gestes.astro';
 import {
   direAVenir,
@@ -16,7 +17,7 @@ import {
 } from '@emela/shared/rh-data';
 import type { PublicHoliday } from '@emela/shared/rh-data';
 
-// La direction n'y lit que la fin d'exercice : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
+// La direction n'y lit que ce qui se change à deux : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
 const [params, reglages] = await Promise.all([
   getPayrollParameters().catch((e) => {
     if ((e as { status?: number }).status === 403) return [];
@@ -123,6 +124,8 @@ const jour = (iso: string) =>
     }
     .fin-exercice {
       margin-top: var(--space-7);
+      display: grid;
+      gap: var(--space-6);
     }
   </style>
 
@@ -132,7 +135,7 @@ const jour = (iso: string) =>
         <h1>Paramètres</h1>
         <p class="sub" data-roles="admin">Taux, barèmes et référentiels en vigueur, lus sur le serveur.</p>
         <p class="sub" data-roles="gestion_sm dir">
-          Les réglages de la fin de l’exercice. Les taux de la paie restent à l’administration.
+          Les comptes qui paient, et la fin de l’exercice. Les taux de la paie restent à l’administration.
         </p>
       </div>
     </div>
@@ -327,12 +330,13 @@ const jour = (iso: string) =>
       </div>
     </div>
 
-    <!-- La fin d'exercice : l'administration demande, la direction accorde. -->
+    <!-- Ce qui se change à deux : l'administration demande, la direction accorde. -->
     <div data-roles="admin gestion_sm dir" class="fin-exercice">
+      <Paiements lu={reglages} />
       <FinExercice lu={reglages} />
     </div>
   </main>
-  <Gestes />
+  <Gestes lu={reglages} />
   <script>
     import '../components/paiement/navigateur';
   </script>

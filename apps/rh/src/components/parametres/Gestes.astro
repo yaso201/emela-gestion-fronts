@@ -2,8 +2,20 @@
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 
-// Demander, accorder, refuser ou retirer un réglage de fin d'exercice, à poser hors de <main>.
+import { REGLAGES_DITS, nomDuReglage } from '@emela/shared/rh-data';
+import type { Reglages } from '@emela/shared/rh-data';
+
+// Demander, accorder, refuser ou retirer un réglage qui se change à deux, à poser hors de <main>.
+interface Props {
+  lu: Reglages | 'panne';
+}
+const { lu } = Astro.props;
 const route = '/api/parametres';
+/** Un compte se choisit dans le plan comptable : il ne se tape pas. */
+const comptes =
+  lu === 'panne'
+    ? []
+    : lu.accounts.map((r) => ({ nom: nomDuReglage(r.key), choix: r.choices })).filter((c) => c.choix.length);
 ---
 
 <Tiroir geste="demander_reglage" titre="Demander un changement" bouton="Demander" route={route}>
@@ -24,14 +36,42 @@ const route = '/api/parametres';
       <option value="0">Ne se compte pas</option>
     </select>
   </div>
-  <Champ
-    nom="depuis"
-    libelle="À partir du"
-    sorte="date"
-    aide="Un exercice lit la valeur de son dernier jour."
-    aEcrire
-    futur
-  />
+  {
+    comptes.map(({ nom, choix }) => (
+      <div class="em-field" data-si={nom}>
+        <label class="em-field-label" for={`${nom}-valeur`}>
+          {REGLAGES_DITS[nom].titre}
+        </label>
+        <select
+          class="em-select"
+          id={`${nom}-valeur`}
+          name="valeur"
+          data-libelle={REGLAGES_DITS[nom].titre}
+          data-obligatoire
+        >
+          <option value="">Choisir</option>
+          {choix.map((c) => (
+            <option value={c.number}>
+              {c.number}, {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ))
+  }
+  <div data-si="boite">
+    <Champ nom="valeur" libelle="Son montant, en francs" aide="En francs entiers. Par exemple 50 000." chiffres />
+  </div>
+  <div data-si="date">
+    <Champ
+      nom="depuis"
+      libelle="À partir du"
+      sorte="date"
+      aide="Un exercice lit la valeur de son dernier jour ; un paiement, celle du jour où il s’écrit."
+      aEcrire
+      futur
+    />
+  </div>
   <Champ
     nom="source"
     libelle="D’après quoi ?"
@@ -41,7 +81,7 @@ const route = '/api/parametres';
 </Tiroir>
 <Tiroir geste="accorder_reglage" titre="Accorder ce réglage" bouton="Accorder" route={route}>
   <p class="tiroir-texte" data-dit="demande"></p>
-  <p class="tiroir-texte">Il changera ce que la page « Fin de l’exercice » propose. Aucun bulletin ne bouge.</p>
+  <p class="tiroir-texte" data-dit="effet"></p>
 </Tiroir>
 <Tiroir geste="refuser_reglage" titre="Refuser cette demande" bouton="Refuser" route={route} defait>
   <p class="tiroir-texte">La valeur en vigueur reste la même. Une autre demande pourra être faite.</p>
