@@ -48,6 +48,13 @@ const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une a
       padding: var(--space-5) var(--space-6);
       border-top: 1px solid var(--border-subtle);
     }
+    /* Le refus s'écrit sous la demande, sur toute la largeur. */
+    .ob-row:has([data-refus]) {
+      flex-wrap: wrap;
+    }
+    .ob-row > [data-refus] {
+      flex: 1 1 100%;
+    }
     .ob-row:first-child {
       border-top: 0;
     }
@@ -136,7 +143,7 @@ const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une a
         <div style="display:flex;flex-direction:column;gap:var(--space-6)">
           {ctx.can_request && (
             <Card title="Nouvelle demande d'embauche" icon="i-target">
-              <div class="ob-form">
+              <div class="ob-form" data-zone-refus>
                 <div class="em-field">
                   <label class="em-field-label" for="ob-cand">
                     Nom du candidat
@@ -207,7 +214,7 @@ const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une a
                 const isOwner = r.requested_by === me;
                 const validatedByMe = r.validated_by === me;
                 return (
-                  <div class="ob-row">
+                  <div class="ob-row" data-zone-refus>
                     <span class="ob-ic">
                       <Icon name="i-target" cls="ico-sm" />
                     </span>
@@ -285,35 +292,9 @@ const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une a
         var el = document.getElementById(id);
         return el ? el.value.trim() : '';
       };
-      var reload = function () {
-        setTimeout(function () {
-          location.reload();
-        }, 700);
-      };
-
       async function post(url, body, okMsg, btn) {
-        if (btn) btn.disabled = true;
-        try {
-          var res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          var data = await res.json().catch(function () {
-            return {};
-          });
-          if (res.ok) {
-            rhToast(okMsg, true);
-            reload();
-            return true;
-          }
-          rhToast(data.error || 'Échec de l’opération', false);
-        } catch (e) {
-          rhToast('Erreur réseau', false);
-        } finally {
-          if (btn) btn.disabled = false;
-        }
-        return false;
+        var rep = await EmelaEnvoi.envoyer(btn, url, body);
+        if (rep.ok) EmelaEnvoi.annoncerEtRecharger(okMsg);
       }
 
       // --- Nouvelle demande ---
@@ -322,7 +303,7 @@ const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une a
         sub.addEventListener('click', function () {
           var name = v('ob-cand');
           if (!name) {
-            rhToast('Le nom du candidat est requis.', false);
+            EmelaEnvoi.afficherRefus(sub, 'Le nom du candidat est requis.');
             return;
           }
           post(

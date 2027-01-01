@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { decideOnboardingRequest } from '@emela/shared/rh-data';
+import { decideOnboardingRequest, repondreRefus } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -23,12 +23,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       200,
     );
   } catch (e) {
-    console.error('[api/recrutement/validation]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json(
-      { error: denied ? 'Non autorisé (séparation des tâches).' : 'Échec de la validation.' },
-      denied ? 403 : 400,
-    );
+    return repondreRefus(e, 'api/recrutement/validation', 'La décision n’a pas été enregistrée.');
   }
 };
 const json = (d: unknown, s: number) =>

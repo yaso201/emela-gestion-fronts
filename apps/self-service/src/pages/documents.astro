@@ -205,7 +205,7 @@ const REQUESTABLE = [
         <div style="display:flex;gap:var(--space-3);flex-wrap:wrap">
           {
             REQUESTABLE.map((r) => (
-              <button class="em-btn em-btn--secondary" onclick={`requestAttestation(${JSON.stringify(r.type)})`}>
+              <button class="em-btn em-btn--secondary" onclick={`requestAttestation(this, ${JSON.stringify(r.type)})`}>
                 {r.label}
               </button>
             ))
@@ -259,29 +259,9 @@ const REQUESTABLE = [
         window._dlBusy[id] = false;
       }
     };
-    var _reqBusy = false;
-    window.requestAttestation = async function (type) {
-      if (_reqBusy) return;
-      _reqBusy = true;
-      try {
-        var res = await fetch('/api/requests/attestation', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ attestation_type: type }),
-        });
-        var d = await res.json().catch(function () {
-          return {};
-        });
-        if (res.ok) {
-          EmelaEnvoi.annoncerEtRecharger('Demande envoyée au service RH');
-        } else {
-          hrToast(d.error || 'Échec de la demande', false);
-        }
-      } catch (e) {
-        hrToast('Erreur réseau', false);
-      } finally {
-        _reqBusy = false;
-      }
+    window.requestAttestation = async function (bouton, type) {
+      var rep = await EmelaEnvoi.envoyer(bouton, '/api/requests/attestation', { attestation_type: type });
+      if (rep.ok) EmelaEnvoi.annoncerEtRecharger('Demande envoyée au service RH');
     };
   </script>
 </Layout>

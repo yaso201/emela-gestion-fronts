@@ -535,39 +535,14 @@ const dfr = (s?: string) => {
     // Courriers : décision d'attestation → POST /api/validations/attestation (proxy
     // existant → decide_attestation). Reload SSR au succès. La SoD est gardée au back.
     (function () {
-      async function post(url, payload) {
-        var res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        var d = {};
-        try {
-          d = await res.json();
-        } catch (_) {}
-        return { ok: res.ok, data: d };
-      }
       document.querySelectorAll('[data-decide]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
           var tr = btn.closest('[data-row]');
           if (!tr) return;
           var name = tr.getAttribute('data-name');
           var approve = btn.getAttribute('data-decide') === 'approve';
-          tr.querySelectorAll('[data-decide]').forEach(function (b) {
-            b.disabled = true;
-          });
-          var r = await post('/api/validations/attestation', { name: name, approve: approve });
-          if (!r.ok) {
-            tr.querySelectorAll('[data-decide]').forEach(function (b) {
-              b.disabled = false;
-            });
-            rhToast(r.data.error || 'Échec de la décision', false);
-            return;
-          }
-          rhToast(approve ? 'Attestation ' + name + ' délivrée' : 'Attestation ' + name + ' refusée', approve);
-          setTimeout(function () {
-            location.reload();
-          }, 600);
+          var r = await EmelaEnvoi.envoyer(btn, '/api/validations/attestation', { name: name, approve: approve });
+          if (r.ok) EmelaEnvoi.annoncerEtRecharger('Attestation ' + name + (approve ? ' délivrée' : ' refusée'));
         });
       });
       // M2b — courriers HR Letter : création depuis modèle + transitions DEC-30.
@@ -582,36 +557,24 @@ const dfr = (s?: string) => {
           var tpl = (document.getElementById('lt-template') || {}).value;
           var emp = (document.getElementById('lt-employee') || {}).value;
           if (!tpl || !emp) {
-            rhToast('Modèle et salarié requis.', false);
+            EmelaEnvoi.afficherRefus(ltCreate, 'Modèle et salarié requis.');
             return;
           }
-          ltCreate.disabled = true;
-          var r = await post('/api/courriers/lettres', { action: 'creer', template: tpl, employee: emp });
-          ltCreate.disabled = false;
-          if (!r.ok) {
-            rhToast(r.data.error || 'Échec de la création', false);
-            return;
-          }
-          window.RhDrawer.close();
-          rhToast('Courrier ' + r.data.name + ' créé (brouillon)', true);
-          setTimeout(function () {
-            location.reload();
-          }, 600);
+          var r = await EmelaEnvoi.envoyer(ltCreate, '/api/courriers/lettres', {
+            action: 'creer',
+            template: tpl,
+            employee: emp,
+          });
+          if (r.ok) EmelaEnvoi.annoncerEtRecharger('Courrier ' + r.data.name + ' créé (brouillon)');
         });
       document.querySelectorAll('[data-lettre-action]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
           var action = btn.getAttribute('data-lettre-action');
-          btn.disabled = true;
-          var r = await post('/api/courriers/lettres', { action: action, name: btn.getAttribute('data-name') });
-          btn.disabled = false;
-          if (!r.ok) {
-            rhToast(r.data.error || 'Échec de la transition', false);
-            return;
-          }
-          rhToast('Courrier ' + r.data.name + ' → ' + r.data.statut, true);
-          setTimeout(function () {
-            location.reload();
-          }, 600);
+          var r = await EmelaEnvoi.envoyer(btn, '/api/courriers/lettres', {
+            action: action,
+            name: btn.getAttribute('data-name'),
+          });
+          if (r.ok) EmelaEnvoi.annoncerEtRecharger('Courrier ' + r.data.name + ' → ' + r.data.statut);
         });
       });
 

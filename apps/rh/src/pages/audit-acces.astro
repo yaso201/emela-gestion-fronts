@@ -93,6 +93,9 @@ const ACTION_VARIANT: Record<string, string> = {
       min-width: 220px;
       margin: 0;
     }
+    .ag-review-form > [data-refus] {
+      flex: 1 1 100%;
+    }
   </style>
   <main class="rh-page">
     <PageHead
@@ -136,7 +139,7 @@ const ACTION_VARIANT: Record<string, string> = {
               )}
             </div>
 
-            <div class="ag-review-form">
+            <div class="ag-review-form" data-zone-refus>
               <div class="em-field">
                 <label class="em-field-label" for="ar-notes">
                   Observations <span style="font-weight:400;color:var(--text-tertiary)">(optionnel)</span>
@@ -299,29 +302,8 @@ const ACTION_VARIANT: Record<string, string> = {
       if (!btn) return;
       btn.addEventListener('click', async function () {
         var notes = (document.getElementById('ar-notes') || {}).value || '';
-        btn.disabled = true;
-        try {
-          var res = await fetch('/api/audit-acces/revue', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ notes: notes }),
-          });
-          var data = await res.json().catch(function () {
-            return {};
-          });
-          if (res.ok) {
-            rhToast('Revue des accès enregistrée', true);
-            setTimeout(function () {
-              location.reload();
-            }, 700);
-          } else {
-            rhToast(data.error || 'Échec de l’enregistrement', false);
-            btn.disabled = false;
-          }
-        } catch (e) {
-          rhToast('Erreur réseau', false);
-          btn.disabled = false;
-        }
+        var rep = await EmelaEnvoi.envoyer(btn, '/api/audit-acces/revue', { notes: notes });
+        if (rep.ok) EmelaEnvoi.annoncerEtRecharger('Revue des accès enregistrée');
       });
     })();
   </script>
