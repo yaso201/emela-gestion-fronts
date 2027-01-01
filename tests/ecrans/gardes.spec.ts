@@ -56,7 +56,7 @@ const sidDe = async (ecran: Page): Promise<string> =>
 const cookieDe = async (ecran: Page) => `sid=${await sidDe(ecran)}`;
 
 test('[P10] une adresse écrite autrement n’ouvre aucune route gardée', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000); // 1 min 42 seul : la moindre charge à côté le faisait tomber
   let fermees = 0;
   for (const compte of ['responsable', 'direction', 'paye'] as const) {
     const ecran = await ouvrir(browser, RH, compte);

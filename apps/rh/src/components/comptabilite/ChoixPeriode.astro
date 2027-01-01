@@ -1,0 +1,56 @@
+---
+// Un exercice, deux dates. Le bilan se lit à un jour : il n'a pas de début.
+import type { Exercice } from '@emela/shared/comptabilite';
+import { dateFr } from '@emela/shared/rh-data';
+import type { Periode } from './periode';
+interface Props {
+  exercices: Exercice[];
+  periode: Periode;
+  /** Ce que l'adresse garde : `{ etat: 'balance' }`. */
+  garde?: Record<string, string>;
+  aUnJour?: boolean;
+}
+const { exercices, periode, garde = {}, aUnJour = false } = Astro.props;
+const { exercice, du, au, hors } = periode;
+---
+
+<form class="rh-card bloc recherche" method="GET" role="search" aria-label="La période">
+  <slot />
+  {Object.entries(garde).map(([nom, valeur]) => <input type="hidden" name={nom} value={valeur} />)}
+  <input type="hidden" name="avant" value={exercice.name} />
+  <div class="em-field">
+    <label class="em-field-label" for="exercice">Exercice</label>
+    <select class="em-select" id="exercice" name="exercice">
+      {
+        exercices.map((e) => (
+          <option value={e.name} selected={e.name === exercice.name}>
+            {e.name}
+          </option>
+        ))
+      }
+    </select>
+  </div>
+  {
+    !aUnJour && (
+      <div class="em-field">
+        <label class="em-field-label" for="du">
+          Du
+        </label>
+        <input class="em-input" id="du" name="du" type="date" value={du} />
+      </div>
+    )
+  }
+  <div class="em-field">
+    <label class="em-field-label" for="au">{aUnJour ? 'Le' : 'Au'}</label>
+    <input class="em-input" id="au" name="au" type="date" value={au} />
+  </div>
+  <button class="em-btn em-btn--secondary">Lire</button>
+  {
+    hors && (
+      <p class="autre" role="status">
+        Une date n’est pas dans l’exercice {exercice.name}, qui va du {dateFr(exercice.start)} au {dateFr(exercice.end)}
+        : la page l’a remplacée.
+      </p>
+    )
+  }
+</form>

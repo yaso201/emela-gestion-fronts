@@ -1,0 +1,370 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Champ from '../../components/paiement/Champ.astro';
+import Tiroir from '../../components/paiement/Tiroir.astro';
+import ChoixMois from '../../components/paie/ChoixMois.astro';
+import {
+  deMois,
+  direCampus,
+  direRefusVacataire,
+  ETAT_CAMPUS,
+  francs,
+  getAttenteCampus,
+  getFilieres,
+  getMesRoles,
+  getSeancesCampus,
+  jourFr,
+  quand as leJour,
+  moisCourant,
+  moisDemande,
+  nomDuMois,
+  RefusServeur,
+  seances,
+} from '@emela/shared/rh-data';
+import type { RefuseeCampus, SeanceCampus } from '@emela/shared/rh-data';
+
+// Ce que le campus a envoyé : ce qui attend un geste, tous mois confondus, puis tout ce qui est arrivé pour un mois.
+const mois = moisDemande(Astro.url) ?? moisCourant();
+let recues: SeanceCampus[] = [];
+let attente: SeanceCampus[] = [];
+let refusees: RefuseeCampus[] = [];
+let muettes: SeanceCampus[] = [];
+let silence: string | null = null;
+let filieres: [string, string][] = [];
+let saisit = false;
+let refus = '';
+try {
+  const [lues, attend, roles] = await Promise.all([getSeancesCampus(mois), getAttenteCampus(), getMesRoles()]);
+  recues = lues;
+  ({ waiting: attente, refused: refusees, unanswered: muettes, silence } = attend);
+  saisit = roles.some((r) => ['HR User', 'System Manager'].includes(r));
+  if (saisit && attente.some((s) => s.waiting_code === 'DEPARTMENT'))
+    filieres = (await getFilieres()).map((f) => [f.name, f.department_name]);
+} catch (e) {
+  refus =
+    e instanceof RefusServeur && e.status < 500
+      ? direRefusVacataire(e, 'lire').error
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const nom = (s: SeanceCampus) => s.person_name ?? `Numéro ${s.person_id}`;
+const quand = (s: SeanceCampus) => `${jourFr(s.session_date)}, de ${s.start_time} à ${s.end_time}`;
+const sujet = (s: SeanceCampus) => `${nom(s)}, ${quand(s)}`;
+const moisDe = (s: SeanceCampus) => ({ annee: s.session_date.slice(0, 4), mois: s.session_date.slice(5, 7) });
+const etat = (s: SeanceCampus) => `/vacataires/etat?nom=${encodeURIComponent(s.service_state!)}`;
+const heures = (s: SeanceCampus) => `/vacataires/heures?mois=${s.session_date.slice(0, 7)}`;
+
+/** Un même manque se règle une fois : les séances qu'un seul geste débloque se lisent ensemble. */
+const groupes = new Map<string, SeanceCampus[]>();
+for (const s of attente) {
+  const cle =
+    s.waiting_code === 'DEPARTMENT'
+      ? `filiere ${s.department_code}`
+      : s.waiting_code === 'AFTER_NOTE'
+        ? `note ${s.beneficiary} ${s.session_date.slice(0, 7)}`
+        : s.reference;
+  groupes.set(cle, [...(groupes.get(cle) ?? []), s]);
+}
+---
+
+<Layout title="Heures reçues du campus — emela RH" page="vacataires-heures">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Heures reçues du campus</h1>
+        <p class="sub">
+          Le campus dit quels cours ont eu lieu. Rien ne se paie avant que le responsable de filière certifie.
+        </p>
+      </div>
+      {
+        saisit && attente.length > 0 && (
+          <div class="rh-pagehead-actions">
+            <button class="em-btn em-btn--secondary" data-ouvre="relire_campus" data-valeurs="{}">
+              Relire ce qui attend
+            </button>
+          </div>
+        )
+      }
+    </div>
+    <p class="mois-liens entete">
+      <a href={`/vacataires/heures?mois=${mois.annee}-${mois.mois}`}>Toutes les heures du mois</a>
+    </p>
+    {
+      silence && (
+        <div class="em-alert em-alert--warning entete" data-silence>
+          <div class="em-alert-body">
+            <div class="em-alert-title">Le campus ne parle plus</div>
+            <div class="em-alert-text">{silence}</div>
+          </div>
+        </div>
+      )
+    }
+    {
+      refus ? (
+        <div class="rh-card">
+          <Vide title="Heures du campus indisponibles" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      ) : (
+        <>
+          <section class="rh-card bloc" aria-labelledby="attente-titre" data-attente>
+            <div class="bloc-tete">
+              <h2 id="attente-titre">Ce qui attend</h2>
+              <p>Tous les mois. Une séance reste ici tant que personne n’a fait ce qu’elle demande.</p>
+            </div>
+            {attente.length === 0 ? (
+              <p class="bloc-note">Rien n’attend.</p>
+            ) : (
+              <ul class="lignes">
+                {[...groupes.values()].map((siennes) => {
+                  const s = siennes[0];
+                  return (
+                    <li data-seance={s.reference}>
+                      <span class="qui">
+                        <b>
+                          {s.waiting_code === 'DEPARTMENT'
+                            ? `Filière « ${s.department_code} », ${seances(siennes.length)}`
+                            : nom(s)}
+                        </b>
+                        {siennes.map((une) => (
+                          <small>
+                            {s.waiting_code === 'DEPARTMENT' && `${nom(une)}, `}
+                            {quand(une)} · {une.course_type}, {une.subject}
+                          </small>
+                        ))}
+                        {s.gap && <small class="ecart">{s.gap}</small>}
+                        {s.signed_for && (
+                          <small class="ecart">
+                            {nom(s)} a fait ce cours, mais il est certifié pour {s.signed_for.name}
+                            {s.signed_for.amount > 0 && `, ${francs(s.signed_for.amount)}`}
+                            {s.signed_for.noted && ', et la note est émise'}. Son paiement attend une décision.
+                          </small>
+                        )}
+                        {s.missing && <small>{s.missing}</small>}
+                        {s.advice && <small data-conseil>{s.advice}</small>}
+                      </span>
+                      <span class="etat">
+                        <span class={`em-badge em-badge--${ETAT_CAMPUS[s.status].variant} em-badge--sm`}>
+                          <span class="em-badge-dot" />
+                          {ETAT_CAMPUS[s.status].label}
+                        </span>
+                        {s.service_state && <a href={etat(s)}>Voir les heures certifiées</a>}
+                        {(s.waiting_code === 'STATE_CERTIFIED' || s.advice) && (
+                          <a href={heures(s)}>Voir les heures du mois</a>
+                        )}
+                        {saisit && s.status === 'Ecart' && (
+                          <button
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            data-ouvre="garder_signe"
+                            data-valeurs={JSON.stringify({ reference: s.reference, lu: s.version })}
+                            data-sujet={sujet(s)}
+                            aria-label={`Garder ce qui est signé : ${sujet(s)}`}
+                          >
+                            Garder ce qui est signé
+                          </button>
+                        )}
+                        {saisit && s.waiting_code === 'DEPARTMENT' && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="choisir_filiere"
+                            data-valeurs={JSON.stringify({ code: s.department_code })}
+                            data-sujet={`Filière du campus : « ${s.department_code} »`}
+                            aria-label={`Choisir la filière : ${s.department_code}`}
+                          >
+                            Choisir la filière
+                          </button>
+                        )}
+                        {saisit && s.waiting_code === 'AFTER_NOTE' && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="completer"
+                            data-valeurs={JSON.stringify({ personne: s.beneficiary, ...moisDe(s) })}
+                            data-sujet={`${nom(s)}, ${seances(siennes.length)} de plus ${deMois(moisDe(s))}`}
+                            aria-label={`Ouvrir l’état complémentaire : ${nom(s)}`}
+                          >
+                            Ouvrir l’état complémentaire
+                          </button>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {refusees.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="refus-titre" data-refusees>
+              <div class="bloc-tete">
+                <h2 id="refus-titre">Refusées à l’entrée</h2>
+                <p>Ces séances ne se paient pas. Demandez au campus de les corriger et de les renvoyer.</p>
+              </div>
+              <ul class="lignes">
+                {refusees.map((r) => (
+                  <li data-refusee={r.reference}>
+                    <span class="qui">
+                      <b>{r.person_name ?? (r.reference ? 'Personne non reconnue' : 'Sans référence lisible')}</b>
+                      <small>
+                        {r.reference && `Séance ${r.reference}`}
+                        {r.session_date && ` du ${jourFr(r.session_date)}`}
+                        {r.reference && ' · '}
+                        {r.times > 1
+                          ? `${r.times} essais depuis le ${leJour(r.since)}, le dernier le ${leJour(r.last_on)}`
+                          : `le ${leJour(r.since)}`}
+                      </small>
+                      <small class="ecart">{r.reason}</small>
+                    </span>
+                    <span class="etat">{!r.reference && <a href="/liaisons">La classer sur « Liaisons »</a>}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {muettes.length > 0 && (
+            <section class="rh-card bloc" aria-labelledby="muettes-titre" data-sans-nouvelle>
+              <div class="bloc-tete">
+                <h2 id="muettes-titre">Cours passés, sans nouvelle</h2>
+                <p>Le campus ne dit pas s’ils ont eu lieu. Rien ne se paie tant qu’il ne l’a pas dit : demandez-lui.</p>
+              </div>
+              <ul class="lignes">
+                {muettes.map((s) => (
+                  <li data-muette={s.reference}>
+                    <span class="qui">
+                      <b>{nom(s)}</b>
+                      <small>
+                        {quand(s)} · {s.course_type}, {s.subject}
+                      </small>
+                      <small>{direCampus(s)}.</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section class="rh-card bloc" aria-labelledby="recu-titre" data-recu>
+            <div class="bloc-tete">
+              <h2 id="recu-titre">Ce que le campus a envoyé pour {nomDuMois(mois)}</h2>
+              {recues.length > 0 && <p>{seances(recues.length)}.</p>}
+            </div>
+            <div class="entete">
+              <ChoixMois {...mois} action="/vacataires/campus" annees={[]} />
+            </div>
+            {recues.length === 0 ? (
+              <p class="bloc-note">Rien pour ce mois. Les heures peuvent toujours se taper à la main.</p>
+            ) : (
+              <ul class="lignes">
+                {recues.map((s) => (
+                  <li data-recue={s.reference}>
+                    <span class="qui">
+                      <b>{nom(s)}</b>
+                      <small>
+                        {quand(s)} · {s.course_type}, {s.subject}
+                        {s.shared && ', commune à plusieurs filières'}
+                      </small>
+                      <small>
+                        {direCampus(s)}.
+                        {s.replaced && ` À la place de ${s.planned_person_name ?? 'une autre personne'}.`}
+                      </small>
+                      {s.decision_reason && <small>Écart accepté : « {s.decision_reason} »</small>}
+                    </span>
+                    <span class="etat">
+                      <span class={`em-badge em-badge--${ETAT_CAMPUS[s.status].variant} em-badge--sm`}>
+                        <span class="em-badge-dot" />
+                        {ETAT_CAMPUS[s.status].label}
+                      </span>
+                      {s.service_state && (
+                        <a href={etat(s)} aria-label={`Voir les heures de ${nom(s)}`}>
+                          Voir les heures
+                        </a>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )
+    }
+  </main>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  {
+    saisit && (
+      <>
+        <Tiroir
+          geste="relire_campus"
+          titre="Relire ce qui attend"
+          bouton="Relire maintenant"
+          route="/api/vacataires/geste"
+        >
+          <p class="tiroir-texte">
+            Vous avez complété une fiche, un type de séance ou une filière : les séances qui n’attendaient que cela
+            rejoignent les heures du mois. Cela se fait aussi tout seul chaque nuit.
+          </p>
+        </Tiroir>
+        <Tiroir
+          geste="garder_signe"
+          titre="Garder ce qui est signé"
+          bouton="Garder ce qui est signé"
+          route="/api/vacataires/geste"
+        >
+          <p class="tiroir-texte">
+            Les heures certifiées se paient telles quelles, malgré ce que dit le campus. Si le campus a raison, revenez,
+            ouvrez les heures et rouvrez-les pour corriger.
+          </p>
+          <Champ nom="motif" libelle="Pourquoi les garder ?" sorte="long" />
+        </Tiroir>
+        <Tiroir
+          geste="choisir_filiere"
+          titre="Choisir la filière"
+          bouton="Choisir cette filière"
+          route="/api/vacataires/geste"
+        >
+          <div class="em-field">
+            <label class="em-field-label" for="filiere-campus">
+              Filière qui certifie
+            </label>
+            <select class="em-select" id="filiere-campus" name="filiere" data-libelle="Filière" data-obligatoire>
+              <option value="">Choisir…</option>
+              {filieres.map(([v, t]) => (
+                <option value={v}>{t}</option>
+              ))}
+            </select>
+            <span class="em-field-help">
+              Son responsable signera toutes les séances de ce code, celles-ci et les suivantes.
+            </span>
+          </div>
+        </Tiroir>
+        <Tiroir
+          geste="completer"
+          titre="Ouvrir l’état complémentaire"
+          bouton="Ouvrir l’état"
+          route="/api/vacataires/geste"
+        >
+          <p class="tiroir-texte">
+            La note de ce mois ne change pas. Ces séances vont dans un second état : le responsable de la filière le
+            certifie, puis il fait sa propre note.
+          </p>
+        </Tiroir>
+      </>
+    )
+  }
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>
+
+<style>
+  .entete {
+    margin: 0 0 var(--space-6);
+  }
+  .ecart {
+    color: var(--warning-700);
+  }
+</style>

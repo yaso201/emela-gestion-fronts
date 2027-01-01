@@ -121,7 +121,7 @@ test('[P13] dix chèques : un gâché en écrivant, la feuille de remise, puis u
   await tiroir(ecran).getByRole('button', { name: 'Confirmer' }).dblclick();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(9);
   expect((await carnet()).find((n) => n.number === perdu.cheque)).toMatchObject({ status: 'Annule' });
-  await ecran.goto(RH + CHEQUES);
+  await aller(ecran, RH + CHEQUES);
   await expect(ecran.locator('[data-piece]')).toHaveCount(1);
   await expect(ecran.locator('main')).toContainText(perdu.employee_name);
   await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
@@ -157,7 +157,7 @@ test('[P13] un carnet fini en route : les autres restent à payer, un trou deman
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(4);
 
   // Un autre carnet, plus loin : l'écran pose la question, et n'envoie rien sans réponse.
-  await ecran.goto(RH + CHEQUES);
+  await aller(ecran, RH + CHEQUES);
   const neuf = plus(proposes[0], 1000);
   await ecran.getByLabel(/Un autre numéro/).fill(neuf);
   await ecran.getByRole('button', { name: 'Numéroter à partir de là' }).click();
@@ -191,7 +191,7 @@ test('[P13] deux chèques intervertis : les numéros se rendent, puis se notent 
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
   const [a, b] = (await lignes(campagne)).filter((l) => l.cheque);
   for (const l of [a, b]) {
-    await ecran.goto(`${RH}/paiement/carnet#n-${l.cheque}`);
+    await aller(ecran, `${RH}/paiement/carnet#n-${l.cheque}`);
     await ecran.getByRole('button', { name: `Annuler le chèque ${l.cheque}` }).click();
     await tiroir(ecran)
       .getByLabel(/Numéro mal noté/)
@@ -767,7 +767,7 @@ test('[P13] deux onglets : une page périmée ne défait pas le bon paiement', a
   await ecran.getByRole('button', { name: 'Enregistrer ces chèques' }).click();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
   const [a, b] = (await lignes(campagne)).filter((l) => l.cheque);
-  await ecran.goto(`${RH}/paiement/carnet#n-${a.cheque}`);
+  await aller(ecran, `${RH}/paiement/carnet#n-${a.cheque}`);
   const nomDe = async (numero: string) => (await carnet()).find((n) => n.number === numero).cheque;
   for (const l of [a, b])
     await base.appeler(`${PIECES}.cancel_cheque`, {

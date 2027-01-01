@@ -10,6 +10,8 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import Cle from '../../components/ajustements/Cle.astro';
 import Encaisser from '../../components/scolarite/Encaisser.astro';
+import CopierLien from '../../components/en-ligne/CopierLien.astro';
+import { lireInterrupteur } from '@emela/shared/en-ligne';
 import Panne from '../../components/scolarite/Panne.astro';
 import { jourCourant } from '../../components/paiement/jour';
 import { direPanne, lectureSeule, ROUTE } from '../../components/scolarite/lire';
@@ -52,6 +54,7 @@ try {
   refus = direPanne(e, 'compte');
 }
 const lit = lectureSeule();
+const enLigne = !lit && (compte?.fees ?? []).some((f) => f.can_pay) && (await lireInterrupteur()).prend;
 const json = JSON.stringify;
 const qui = compte?.student_name ?? `l’étudiant ${matricule}`;
 const titre = compte?.student_name ?? (compte ? 'Nom inconnu' : 'Étudiant');
@@ -152,6 +155,7 @@ const papier = (quoi: string, de: string) => ({
             </button>
           )
         }
+        {enLigne && <CopierLien matricule={matricule} qui={qui} />}
         <a class="em-btn em-btn--secondary" href="/scolarite">Chercher un autre étudiant</a>
       </div>
     </div>
@@ -210,6 +214,27 @@ const papier = (quoi: string, de: string) => ({
       fiche?.gap && (
         <p class="bloc-note entete" data-ecart-nom>
           Le campus ne dit pas la même chose que nous. {fiche.gap}
+        </p>
+      )
+    }
+    {
+      compte?.campus && (
+        <p class="bloc-note entete" data-su-du-campus>
+          {compte.campus.amount === null ? (
+            'Le campus n’a pas encore reçu son solde.'
+          ) : (
+            <>
+              {compte.campus.is_current ? 'Le campus sait qu’il doit encore ' : 'Le campus croit encore qu’il doit '}
+              <b class="num">{francs(compte.campus.amount)}</b> : reçu le {quand(compte.campus.on ?? '')}.
+              {!compte.campus.is_current && ' Le dernier envoi n’est pas passé.'}
+            </>
+          )}
+          {!compte.campus.is_current && (
+            <>
+              {' '}
+              <a href="/liaisons">Voir les liaisons</a>
+            </>
+          )}
         </p>
       )
     }

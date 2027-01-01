@@ -1,0 +1,36 @@
+---
+// Les lectures de la comptabilité : l'une mène à l'autre, sur la même période.
+import type { Periode } from './periode';
+interface Props {
+  ici: string;
+  periode?: Periode | null;
+}
+const { ici, periode } = Astro.props;
+const suite = periode
+  ? `&${new URLSearchParams({ exercice: periode.exercice.name, du: periode.du, au: periode.au })}`
+  : '';
+const VERS = [
+  { cle: 'balance', titre: 'Balance', href: `/comptabilite/etats?etat=balance${suite}` },
+  { cle: 'compte', titre: 'Un compte', href: `/comptabilite/compte?${suite.slice(1)}` },
+  { cle: 'resultat', titre: 'Résultat et soldes', href: `/comptabilite/etats?etat=resultat${suite}` },
+  { cle: 'bilan', titre: 'Bilan', href: `/comptabilite/etats?etat=bilan${suite}` },
+  { cle: 'impot', titre: 'Impôt sur les sociétés', href: `/comptabilite/etats?etat=impot${suite}` },
+  { cle: 'echeances', titre: 'Échéances', href: '/comptabilite/echeances' },
+  { cle: 'ecritures', titre: 'Prendre les écritures', href: `/comptabilite/etats?etat=ecritures${suite}` },
+  { cle: 'plan', titre: 'Plan comptable', href: '/comptabilite/plan' },
+];
+---
+
+<nav class="compta-vues" aria-label="Que lire">
+  {
+    VERS.map((v) => (
+      <a
+        class={`em-btn em-btn--sm em-btn--${v.cle === ici ? 'primary' : 'secondary'}`}
+        href={v.href}
+        aria-current={v.cle === ici ? 'page' : undefined}
+      >
+        {v.titre}
+      </a>
+    ))
+  }
+</nav>

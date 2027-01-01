@@ -5,6 +5,7 @@ import Sprite from '../components/Sprite.astro';
 import Icon from '../components/Icon.astro';
 import { demandeDesRappels } from '@emela/shared/rh-data';
 import { getProfiles, getFullName } from '@emela/shared/session';
+import { lireInterrupteur } from '@emela/shared/en-ligne';
 
 interface Props {
   title: string;
@@ -20,6 +21,8 @@ const profiles = getProfiles();
 const canSee = (roles: string) => roles.split(/\s+/).some((r) => profiles.includes(r));
 // Le profil RH réunit le gestionnaire et le responsable. Seul le second saisit une retenue : au premier, le serveur ferme la page.
 const sansRetenues = !canSee('paie dir admin') && canSee('gest_rh') && !(await demandeDesRappels());
+// Éteint, le paiement en ligne n'est nommé nulle part.
+const sansEnLigne = !canSee('finance dir') || !(await lireInterrupteur()).montre;
 
 const PROFILE_LABELS: Record<string, string> = {
   manager: 'Manager',
@@ -94,6 +97,40 @@ const NAV = [
       { item: 'Retraite', icon: 'i-clock', page: 'retraite', href: '/retraite', roles: 'gest_rh paie dir admin' },
       // Évaluations (appréciation RH) descopé de la v1 — sera construit dans benin_hr (round ultérieur).
       { item: 'Départs', icon: 'i-door', page: 'separations', href: '/separations', roles: 'gest_rh paie dir admin' },
+    ],
+  },
+  {
+    group: 'Comptabilité',
+    children: [
+      { item: 'Aujourd’hui', icon: 'i-grid', page: 'comptabilite', href: '/comptabilite', roles: 'finance dir' },
+      {
+        item: 'Dépenses',
+        icon: 'i-coins',
+        page: 'comptabilite-depenses',
+        href: '/comptabilite/depenses',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Relevé de banque',
+        icon: 'i-building',
+        page: 'comptabilite-banque',
+        href: '/comptabilite/banque',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Fermer un mois',
+        icon: 'i-check',
+        page: 'comptabilite-mois',
+        href: '/comptabilite/mois',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Lire les comptes',
+        icon: 'i-doc',
+        page: 'comptabilite-etats',
+        href: '/comptabilite/etats',
+        roles: 'finance dir',
+      },
     ],
   },
   {
@@ -252,6 +289,20 @@ const NAV = [
         roles: 'finance dir',
       },
       {
+        item: 'Paiement en ligne',
+        icon: 'i-wallet',
+        page: 'scolarite-en-ligne',
+        href: '/scolarite/en-ligne',
+        roles: 'finance dir',
+      },
+      {
+        item: 'Créances',
+        icon: 'i-list',
+        page: 'scolarite-creances',
+        href: '/scolarite/creances',
+        roles: 'finance dir',
+      },
+      {
         item: 'Paiements des candidats',
         icon: 'i-doc',
         page: 'scolarite-candidats',
@@ -284,6 +335,8 @@ const NAV = [
         roles: 'gest_rh dir admin gestion_sm',
       },
       { item: 'Comptes', icon: 'i-users', page: 'comptes', href: '/comptes', roles: 'admin gestion_sm dir' },
+      { item: 'Liaisons', icon: 'i-refresh', page: 'liaisons', href: '/liaisons', roles: 'finance gest_rh dir admin' },
+      { item: 'Reprise', icon: 'i-download', page: 'reprise', href: '/reprise', roles: 'admin' },
       { item: 'Audit des accès', icon: 'i-eye', page: 'audit-acces', href: '/audit-acces', roles: 'admin dir' },
       { item: 'Paramètres', icon: 'i-sliders', page: 'parametres', href: '/parametres', roles: 'admin gestion_sm dir' },
     ],
@@ -295,7 +348,10 @@ type NavRow =
   | { type: 'item'; item: string; icon: string; page: string; href: string; roles: string };
 const navRows: NavRow[] = [];
 for (const node of NAV) {
-  const visible = node.children.filter((c) => canSee(c.roles) && !(sansRetenues && c.page === 'retenues'));
+  const visible = node.children.filter(
+    (c) =>
+      canSee(c.roles) && !(sansRetenues && c.page === 'retenues') && !(sansEnLigne && c.page === 'scolarite-en-ligne'),
+  );
   if (!visible.length) continue; // groupe masqué si aucun item autorisé
   navRows.push({ type: 'label', label: node.group });
   for (const c of visible) navRows.push({ type: 'item', ...c });

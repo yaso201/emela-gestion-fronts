@@ -32,6 +32,7 @@ const somme = (v: string): number => {
   return !chiffres ? 0 : /^\d{1,12}$/.test(chiffres) ? Number(chiffres) : NaN;
 };
 const manque = (error: string) => repondre({ error: `${error} Rien n’est parti.` }, 400);
+const OUI_NON = ['oui', 'non'];
 const DOCUMENTS: Record<string, [DocumentDepart, string]> = {
   certificat: ['certificate', 'Certificat fait : ouvrez-le pour l’imprimer'],
   recu: ['receipt', 'Reçu fait : ouvrez-le pour l’imprimer'],
@@ -103,13 +104,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         if (!montant) continue;
         const exonere = somme(t(`${sorte}_exonere`));
         if (Number.isNaN(exonere)) return manque(`${nom} : la part exonérée s’écrit en francs entiers.`);
+        // Un oubli n'est pas un « non » : la personne répond aux deux questions.
+        const [impose, cotise] = [t(`${sorte}_impose`), t(`${sorte}_cotise`)];
+        if (!OUI_NON.includes(impose)) return manque(`${nom} : dites si la somme est imposée.`);
+        if (!OUI_NON.includes(cotise)) return manque(`${nom} : dites si la somme est soumise à la CNSS.`);
         lignes.push({
           kind: sorte,
           label: sorte === 'Autre' ? t('Autre_libelle') : undefined,
           days: Number(t(`${sorte}_jours`).replace(',', '.')) || 0,
           amount: montant,
-          taxable: lu[`${sorte}_impose`] === true ? 1 : 0,
-          social: lu[`${sorte}_cotise`] === true ? 1 : 0,
+          taxable: impose === 'oui' ? 1 : 0,
+          social: cotise === 'oui' ? 1 : 0,
           exempt_amount: exonere,
           source: t('source'),
         });

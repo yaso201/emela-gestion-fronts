@@ -4,7 +4,19 @@
      Un mois compte trente jours. Pas de redevance de télévision en août ni en octobre. */
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { amenerMois, Base, ESS, libererMois, libererPaiements, mois, ouvrir, PDF, RH, tiroirPose } from './outils';
+import {
+  aller,
+  amenerMois,
+  Base,
+  ESS,
+  libererMois,
+  libererPaiements,
+  mois,
+  ouvrir,
+  PDF,
+  RH,
+  tiroirPose,
+} from './outils';
 import type { Compte, Periode } from './outils';
 
 test.describe.configure({ mode: 'serial' });
@@ -94,7 +106,7 @@ const statut = (p: Periode, attendu: string) =>
   expect.poll(async () => (await mois(p)).status, { timeout: 20_000 }).toBe(attendu);
 /** La paie ouvre le mois et le génère, à l'écran. */
 async function generer(ecran: Page, p: Periode): Promise<void> {
-  await ecran.goto(RH + paieDe(p));
+  await aller(ecran, RH + paieDe(p));
   await ecran.locator('[data-geste="open"]').click();
   await statut(p, 'Preparation');
   await ecran.locator('[data-geste="generate"]').click();
@@ -301,10 +313,8 @@ test('[P18] un départ le 20 août : congés, préavis, indemnité, trois montan
     const somme = tiroir.getByRole('group', { name: groupe });
     await somme.getByLabel('Montant brut, en francs').fill(montant);
     if (groupe.source === 'ongés') await somme.getByLabel('Nombre de jours payés').fill('9');
-    if (soumis) {
-      await somme.getByRole('checkbox', { name: /Imposé/ }).check();
-      await somme.getByRole('checkbox', { name: /Soumis à la CNSS/ }).check();
-    }
+    for (const question of ['Imposé ?', 'Soumis à la CNSS ?'])
+      await somme.getByLabel(question).selectOption(soumis ? 'oui' : 'non');
   }
   await tiroir.getByLabel(/D’après quoi/).fill(MOTIF);
   await tiroir.getByLabel('Votre calcul').setInputFiles(piece('calcul.pdf'));

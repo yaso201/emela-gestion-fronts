@@ -1,0 +1,55 @@
+---
+import Coquille from '../../components/en-ligne/Coquille.astro';
+import { pageOuverte } from '@emela/shared/en-ligne';
+
+export const prerender = false;
+// Éteint, cette page n'existe pas.
+if ((await pageOuverte('lien')) === false) return new Response('Introuvable.', { status: 404 });
+---
+
+<Coquille titre="Payer l’université">
+  <p id="pour" class="doux"></p>
+  <section data-partie id="attente" role="status"><p id="attente-dit">Un instant…</p></section>
+  <section data-partie id="sans-lien" hidden>
+    <p>Ouvrez le lien de paiement que l’université vous a envoyé. Vous n’en avez pas ? Demandez-le à la scolarité.</p>
+  </section>
+  <section data-partie id="ferme" hidden>
+    <p class="refus" id="ferme-dit" role="alert"></p>
+    <button class="bouton second" id="reessayer" type="button">Recommencer</button>
+  </section>
+  <section data-partie id="rien-du" hidden><p>Il n’y a rien à payer. Tout est à jour.</p></section>
+  <section data-partie id="payer" hidden>
+    <form id="formulaire" novalidate>
+      <fieldset>
+        <legend>Que payez-vous ?</legend>
+        <div id="frais"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Combien ?</legend>
+        <div id="montants"></div>
+        <div class="autre" id="autre" hidden>
+          <label for="somme">Montant en francs</label>
+          <input id="somme" inputmode="numeric" autocomplete="off" maxlength="12" aria-describedby="bornes" />
+          <p class="doux" id="bornes"></p>
+        </div>
+      </fieldset>
+      <p class="doux" id="commission" hidden>Des frais de paiement s’ajoutent. Vous verrez le total avant de payer.</p>
+      <p class="refus" id="refus" role="alert" hidden></p>
+      <button class="bouton" id="lancer">Payer</button>
+      <p class="doux">Vous payez ensuite chez notre prestataire de paiement, par Mobile Money ou par carte.</p>
+    </form>
+  </section>
+  <section data-partie id="accord" tabindex="-1" hidden>
+    <p class="avis" id="accord-dit" role="status"></p>
+    <button class="bouton" id="accord-oui" type="button"></button>
+    <button class="bouton second" id="accord-non" type="button">Revenir</button>
+  </section>
+  <section id="recents" hidden>
+    <h2>Vos derniers paiements</h2>
+    <ul></ul>
+  </section>
+</Coquille>
+
+<script>
+  import '../../components/en-ligne/payer';
+</script>

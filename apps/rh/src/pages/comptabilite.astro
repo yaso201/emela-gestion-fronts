@@ -1,0 +1,153 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
+import '../components/comptabilite/comptabilite.css';
+import Layout from '../layouts/RhLayout.astro';
+import Panne from '../components/scolarite/Panne.astro';
+import { direPanne, lectureSeule } from '../components/comptabilite/lire';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import { ligne, lireAccueil } from '@emela/shared/comptabilite';
+import type { Accueil } from '@emela/shared/comptabilite';
+
+// Ce qui attend quelqu'un ce matin. Chaque nombre est celui de la page où il mène.
+const lit = lectureSeule();
+let accueil: Accueil | null = null;
+let refus = '';
+try {
+  accueil = await lireAccueil();
+} catch (e) {
+  refus = direPanne(e, 'accueil');
+}
+const {
+  expenses: depenses,
+  claims: notes,
+  bank: banque,
+  month: mois,
+  deadlines: echeances,
+} = accueil ?? ({} as Accueil);
+const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? 'demain' : `dans ${jours} jours`);
+---
+
+<Layout title="Comptabilité" page="comptabilite">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Comptabilité</h1>
+        <p class="sub">
+          {
+            lit
+              ? 'Ce qui attend la comptabilité aujourd’hui. Vous lisez, elle agit.'
+              : 'Ce qui vous attend aujourd’hui.'
+          }
+        </p>
+      </div>
+      {
+        accueil && !lit && (
+          <a class="em-btn em-btn--primary" href="/comptabilite/depenses?saisir=1">
+            Saisir une dépense
+          </a>
+        )
+      }
+    </div>
+    {refus && <Panne refus={refus} />}
+    {
+      accueil && (
+        <>
+          <div class="compta-attentes">
+            <section class="rh-card bloc" aria-labelledby="a-depenses" data-attente="depenses">
+              <h2 id="a-depenses">Dépenses à payer</h2>
+              <span class:list={['grand', { num: depenses.count }]}>
+                {depenses.count ? francs(depenses.total) : 'Aucune'}
+              </span>
+              {depenses.count > 0 && (
+                <p>
+                  {ligne(depenses.count, 'facture')}, la plus ancienne du{' '}
+                  {`${dateFr(depenses.oldest)}${depenses.late > 0 ? `, ${depenses.late} en retard` : ''}.`}
+                  {!lit && depenses.mine > 0 && ` Vous en avez saisi ${depenses.mine} : une autre personne les paie.`}
+                </p>
+              )}
+              {notes.count > 0 && (
+                <p>
+                  Et {ligne(notes.count, 'note de frais', 'notes de frais')} : {francs(notes.total)}.
+                </p>
+              )}
+              <a class="em-btn em-btn--secondary em-btn--sm" href="/comptabilite/depenses">
+                {lit || !(depenses.count || notes.count) ? 'Voir les dépenses' : 'Vérifier et payer'}
+              </a>
+            </section>
+            <section class="rh-card bloc" aria-labelledby="a-banque" data-attente="banque">
+              <h2 id="a-banque">Lignes de banque sans explication</h2>
+              <span class:list={['grand', { num: banque.count }]}>{banque.count || 'Aucune'}</span>
+              <p>
+                {banque.received > 0 && `${francs(banque.received)} reçus. `}
+                {banque.spent > 0 && `${francs(banque.spent)} sortis. `}
+                {banque.waiting > 0 &&
+                  `${ligne(banque.waiting, 'est expliquée et attend', 'sont expliquées et attendent')} une autre personne. `}
+                {banque.last_day
+                  ? `Dernière ligne lue : le ${dateFr(banque.last_day)}.`
+                  : 'Aucun relevé n’a encore été lu.'}
+              </p>
+              {banque.undoing > 0 && (
+                <p>
+                  <a
+                    href={`/comptabilite/banque?${new URLSearchParams({ vue: 'expliquees', compte: banque.undoing_account ?? '' })}`}
+                  >
+                    {ligne(banque.undoing, 'explication à défaire', 'explications à défaire')}
+                  </a>{' '}
+                  : une autre personne valide.
+                </p>
+              )}
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={
+                  banque.account
+                    ? `/comptabilite/banque?${new URLSearchParams({ compte: banque.account })}`
+                    : '/comptabilite/banque'
+                }
+              >
+                {lit ? 'Voir la banque' : banque.count ? 'Leur donner une explication' : 'Lire un relevé'}
+              </a>
+            </section>
+            <section class="rh-card bloc" aria-labelledby="a-mois" data-attente="mois">
+              <h2 id="a-mois">Mois à fermer</h2>
+              <span class="grand">{mois ? mois.label : 'Aucun'}</span>
+              <p>
+                {mois
+                  ? mois.others
+                    ? `Et ${ligne(mois.others, 'autre après lui', 'autres après lui')}.`
+                    : 'C’est le seul.'
+                  : 'Tous les mois finis sont fermés.'}
+              </p>
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={mois ? `/comptabilite/mois?mois=${mois.month}` : '/comptabilite/mois'}
+              >
+                {mois ? 'Voir ce qui manque' : 'Voir les mois'}
+              </a>
+            </section>
+            <section class="rh-card bloc" aria-labelledby="a-echeances" data-attente="echeances">
+              <h2 id="a-echeances">Échéances du mois qui vient</h2>
+              {echeances.length === 0 && <p>Aucune dans les 31 jours.</p>}
+              <ul class="lignes" style="width: 100%">
+                {echeances.map((e) => (
+                  <li>
+                    <span class="qui">
+                      <b>{e.impot}</b>
+                      <small>
+                        Le {dateFr(e.date)}, {dans(e.dans_jours)}
+                      </small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <a class="em-btn em-btn--secondary em-btn--sm" href="/comptabilite/echeances">
+                Toutes les échéances
+              </a>
+            </section>
+          </div>
+        </>
+      )
+    }
+  </main>
+</Layout>

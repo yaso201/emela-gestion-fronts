@@ -1,0 +1,23 @@
+---
+// La facture à joindre. Le serveur lit son contenu : un fichier renommé ne passe pas.
+interface Props {
+  libelle: string;
+  aide?: string;
+}
+const { libelle, aide = 'Un PDF, ou une photo nette de la facture. 5 Mo au plus.' } = Astro.props;
+const id = `p-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field">
+  <label class="em-field-label" for={id}>{libelle}</label>
+  <input
+    class="em-input"
+    type="file"
+    id={id}
+    accept="application/pdf,image/png,image/jpeg"
+    data-piece-jointe
+    data-libelle={libelle}
+    aria-describedby={`${id}-aide`}
+  />
+  <span class="em-field-help" id={`${id}-aide`}>{aide}</span>
+</div>

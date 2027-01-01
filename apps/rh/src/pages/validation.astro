@@ -11,6 +11,8 @@ import {
   moisDemande,
   nomDuMois,
   PAYROLL_STATUS,
+  estRefus,
+  laisserLeRefus,
 } from '@emela/shared/rh-data';
 import type { Campagne, PayrollRun, PendingRow } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
@@ -34,7 +36,7 @@ if (a('manager')) {
 
 // La paie à valider : le même mois que sur « Paie du mois », sans la liste des bulletins.
 const VALIDER = ['validate_finance', 'validate_direction'];
-const voitLaPaie = a('paie', 'finance', 'dir', 'admin');
+let voitLaPaie = a('paie', 'finance', 'dir', 'admin');
 let attente: PayrollRun[] = [];
 let campagne: Campagne | null = null;
 let annule = false;
@@ -60,7 +62,9 @@ if (voitLaPaie) {
         }
       }
     }
-  } catch {
+  } catch (e) {
+    if (!a('manager')) laisserLeRefus(e);
+    voitLaPaie = !estRefus(e); // qui valide les congés garde sa page, sans la paie
     erreurPaie = true;
   }
 }

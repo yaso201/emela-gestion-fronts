@@ -42,14 +42,13 @@ const remplis = json({
     d.lines.flatMap((l) => [
       [`${l.kind}_montant`, l.amount ?? ''],
       [`${l.kind}_exonere`, l.exempt_amount || ''],
+      [`${l.kind}_impose`, l.taxable ? 'oui' : 'non'],
+      [`${l.kind}_cotise`, l.social ? 'oui' : 'non'],
       ...(l.kind === 'Autre' ? [['Autre_libelle', l.label]] : []),
       ...(l.kind === 'Conges' ? [['Conges_jours', l.days || '']] : []),
     ]),
   ),
 });
-const coches = d.lines
-  .flatMap((l) => [l.taxable && `${l.kind}_impose`, l.social && `${l.kind}_cotise`])
-  .filter(Boolean);
 const regime = (l: DepartLu['lines'][number]) =>
   [
     l.taxable ? (l.exempt_amount ? `imposé au-delà de ${francs(l.exempt_amount)}` : 'imposé') : 'non imposé',
@@ -292,9 +291,7 @@ const documents = DOCUMENTS.filter((x) => x.fait || (d.status === 'Approuve' && 
             data-valeurs={vu}
             data-sujet={nom}
             data-remplis={remplis}
-            data-coches={[...coches, d.settlement_status === 'Demande' && !d.lines.length && 'rien']
-              .filter(Boolean)
-              .join(' ')}
+            data-coches={d.settlement_status === 'Demande' && !d.lines.length ? 'rien' : undefined}
           >
             {d.settlement_status === 'A saisir' ? 'Saisir le solde' : 'Corriger ce solde'}
           </button>

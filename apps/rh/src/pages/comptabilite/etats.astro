@@ -1,0 +1,210 @@
+---
+import '../../components/paie/blocs.css';
+import '../../components/paiement/paiement.css';
+import '../../components/scolarite/scolarite.css';
+import '../../components/comptabilite/comptabilite.css';
+import Layout from '../../layouts/RhLayout.astro';
+import Vide from '../../components/Vide.astro';
+import Panne from '../../components/scolarite/Panne.astro';
+import ChoixPeriode from '../../components/comptabilite/ChoixPeriode.astro';
+import Emporter from '../../components/comptabilite/Emporter.astro';
+import Lectures from '../../components/comptabilite/Lectures.astro';
+import { direPanne } from '../../components/comptabilite/lire';
+import { lirePeriode } from '../../components/comptabilite/periode';
+import type { Periode } from '../../components/comptabilite/periode';
+import { dateFr, francs } from '@emela/shared/rh-data';
+import { ligne, lireEtat, lireExercices, lireExport } from '@emela/shared/comptabilite';
+import type { Etat, Exercice, Export, NomEtat } from '@emela/shared/comptabilite';
+
+const TITRES: Record<string, { titre: string; dit: string }> = {
+  balance: {
+    titre: 'Balance',
+    dit: 'Chaque compte : ce qu’il avait, ce qui a bougé, ce qu’il a. Touchez un compte pour voir ses écritures.',
+  },
+  resultat: {
+    titre: 'Résultat et soldes',
+    dit: 'Ce que l’université a gagné moins ce qu’elle a dépensé sur la période, étape par étape.',
+  },
+  bilan: { titre: 'Bilan', dit: 'Ce que l’université possède et ce qu’elle doit, à un jour donné.' },
+  impot: {
+    titre: 'Impôt sur les sociétés',
+    dit: 'Une estimation, avec ce qui reste à confirmer. L’expert-comptable arrête l’impôt dû.',
+  },
+  ecritures: {
+    titre: 'Prendre les écritures',
+    dit: 'Toutes les écritures validées de la période, en un fichier : pour l’expert-comptable, ou pour un contrôle.',
+  },
+};
+const demande = Astro.url.searchParams.get('etat') ?? '';
+const cle = Object.hasOwn(TITRES, demande) ? demande : 'balance';
+const { titre, dit } = TITRES[cle];
+
+let exercices: Exercice[] = [];
+let periode: Periode | null = null;
+let etat: Etat | null = null;
+let fichier: Export | null = null;
+let refus = '';
+try {
+  exercices = await lireExercices();
+  periode = lirePeriode(Astro.url, exercices);
+  if (periode && cle === 'ecritures') fichier = await lireExport(periode);
+  else if (periode) etat = await lireEtat(cle as NomEtat, periode);
+} catch (e) {
+  refus = direPanne(e, cle);
+}
+const quand =
+  periode && (cle === 'bilan' ? `Au ${dateFr(periode.au)}` : `Du ${dateFr(periode.du)} au ${dateFr(periode.au)}`);
+// Dans la balance, un zéro se laisse en blanc, comme sur le papier : ce qui a bougé se voit.
+const cellule = (valeur: string | number | null, argent: boolean) =>
+  valeur === null || valeur === '' || (cle === 'balance' && valeur === 0)
+    ? ''
+    : argent && typeof valeur === 'number'
+      ? francs(valeur)
+      : valeur;
+const versCompte = (numero: string) =>
+  `/comptabilite/compte?${new URLSearchParams({ compte: numero, exercice: periode!.exercice.name, du: periode!.du, au: periode!.au })}`;
+---
+
+<Layout title={titre} page="comptabilite-etats">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>{titre}</h1>
+        <p class="sub">{dit}</p>
+      </div>
+    </div>
+    <Lectures ici={cle} periode={periode} />
+    {
+      periode && (
+        <ChoixPeriode exercices={exercices} periode={periode} garde={{ etat: cle }} aUnJour={cle === 'bilan'} />
+      )
+    }
+    {refus && <Panne refus={refus} />}
+    {
+      !periode && !refus && (
+        <section class="rh-card bloc">
+          <Vide title="Aucun exercice" icon="i-clock">
+            L’administrateur ouvre d’abord l’exercice de l’université. Les comptes se lisent ensuite ici.
+          </Vide>
+        </section>
+      )
+    }
+    {
+      etat && (
+        <section class="rh-card bloc" aria-labelledby="etat-titre" data-etat-lu={etat.state}>
+          <div class="bloc-tete">
+            <div>
+              <h2 id="etat-titre">{etat.title}</h2>
+              <p>
+                {etat.company}. {quand}.
+              </p>
+            </div>
+            {etat.notes.some((n) => n.label === 'Contrôle') && (
+              <span class={`em-badge em-badge--${etat.right ? 'success' : 'error'}`} data-juste={etat.right}>
+                {etat.right ? 'Tombe juste' : 'Ne tombe pas juste'}
+              </span>
+            )}
+          </div>
+          <div class="compta-tableau" tabindex="0" role="region" aria-label={`Tableau : ${etat.title}`}>
+            <table class:list={['em-table em-table--dense', { serre: etat.columns.length > 4 }]}>
+              <thead>
+                <tr>
+                  {etat.columns.map((c) => (
+                    <th scope="col" class={c.money ? 'em-cell-num' : undefined}>
+                      {c.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {etat.rows.map((r) =>
+                  r.kind === 'gap' ? (
+                    <tr class="blanc" aria-hidden="true">
+                      <td colspan={etat!.columns.length} />
+                    </tr>
+                  ) : (
+                    <tr class={r.kind} data-compte={r.account ?? undefined}>
+                      {r.cells.map((valeur, i) => {
+                        const { money } = etat!.columns[i];
+                        const texte = cellule(valeur, money);
+                        if (i === 0 && r.account)
+                          return (
+                            <th scope="row">
+                              <a href={versCompte(r.account)}>{texte}</a>
+                            </th>
+                          );
+                        return <td class={money ? 'em-cell-num' : undefined}>{texte}</td>;
+                      })}
+                    </tr>
+                  ),
+                )}
+              </tbody>
+            </table>
+          </div>
+          {etat.notes.length > 0 && (
+            <ul class="compta-notes" aria-label="Ce qu’il faut savoir">
+              {etat.notes.map((n) => (
+                <li class:list={[{ faux: n.wrong }]}>
+                  <b>{n.label} :</b> {n.text}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Emporter document={{ etat: cle, du: periode!.du, au: periode!.au }} />
+        </section>
+      )
+    }
+    {
+      fichier && (
+        <section class="rh-card bloc" aria-labelledby="fichier-titre" data-etat-lu="ecritures">
+          <div class="bloc-tete">
+            <div>
+              <h2 id="fichier-titre">{ligne(fichier.count, 'ligne d’écriture', 'lignes d’écriture')}</h2>
+              <p>
+                {fichier.company}. {quand}.
+              </p>
+            </div>
+            <span class={`em-badge em-badge--${fichier.right ? 'success' : 'error'}`} data-juste={fichier.right}>
+              {fichier.right ? 'Tombe juste' : 'Ne tombe pas juste'}
+            </span>
+          </div>
+          <dl class="compta-compte">
+            <div>
+              <dt>Total au débit</dt>
+              <dd class="num">{francs(fichier.debit)}</dd>
+            </div>
+            <div>
+              <dt>Total au crédit</dt>
+              <dd class="num">{francs(fichier.credit)}</dd>
+            </div>
+          </dl>
+          <p class="tiroir-texte">
+            Ce fichier porte des noms et des montants : ne l’envoyez qu’à qui en a besoin. Le tableur se lit ; le
+            fichier texte, aux dix-huit colonnes attendues, se remet à un contrôle.
+          </p>
+          {fichier.count > 0 && (
+            <div class="actions">
+              <button
+                class="em-btn em-btn--primary"
+                data-document={JSON.stringify({ etat: 'ecritures', du: periode!.du, au: periode!.au })}
+                data-route="/api/comptabilite/classeur"
+              >
+                Ouvrir dans un tableur
+              </button>
+              <a
+                class="em-btn em-btn--secondary"
+                href={`/api/comptabilite/ecritures?${new URLSearchParams({ societe: fichier.company, du: periode!.du, au: periode!.au })}`}
+              >
+                Prendre le fichier texte
+              </a>
+            </div>
+          )}
+        </section>
+      )
+    }
+  </main>
+</Layout>
+
+<script>
+  import '../../components/paiement/navigateur';
+</script>

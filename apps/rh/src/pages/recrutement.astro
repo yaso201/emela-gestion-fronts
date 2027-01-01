@@ -5,7 +5,7 @@ import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import Drawer from '../components/Drawer.astro';
 import StatusBadge from '../components/StatusBadge.astro';
-import { getOnboardingRequests } from '@emela/shared/rh-data';
+import { getOnboardingRequests, laisserLeRefus } from '@emela/shared/rh-data';
 import type { OnboardingContext } from '@emela/shared/rh-data';
 
 let ctx: OnboardingContext = {
@@ -21,7 +21,8 @@ let ctx: OnboardingContext = {
 let fetchError = false;
 try {
   ctx = await getOnboardingRequests();
-} catch {
+} catch (e) {
+  laisserLeRefus(e);
   fetchError = true;
 }
 
