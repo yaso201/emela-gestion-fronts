@@ -218,6 +218,27 @@ const papier = (quoi: string, de: string) => ({
       )
     }
     {
+      compte?.campus && (
+        <p class="bloc-note entete" data-su-du-campus>
+          {compte.campus.amount === null ? (
+            'Le campus n’a pas encore reçu son solde.'
+          ) : (
+            <>
+              {compte.campus.is_current ? 'Le campus sait qu’il doit encore ' : 'Le campus croit encore qu’il doit '}
+              <b class="num">{francs(compte.campus.amount)}</b> : reçu le {quand(compte.campus.on)}.
+              {!compte.campus.is_current && ' Le dernier envoi n’est pas passé.'}
+            </>
+          )}
+          {!compte.campus.is_current && (
+            <>
+              {' '}
+              <a href="/liaisons">Voir les liaisons</a>
+            </>
+          )}
+        </p>
+      )
+    }
+    {
       closes.length > 0 && vivants.some((f) => f.can_pay) && (
         <div class="em-alert em-alert--warning entete" data-closes>
           <div class="em-alert-body">

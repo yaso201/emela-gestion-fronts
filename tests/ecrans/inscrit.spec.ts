@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import type { Server } from 'node:http';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -182,4 +183,112 @@ test('[S04] l’acompte versé à l’admission est déduit : la caisse ne le re
     .click();
   await expect(page.getByRole('dialog', { name: 'Encaisser' })).toContainText(F(480_000));
   await page.context().close();
+});
+
+// ------------------------------------------------------------------------------------------------ ce que le campus sait
+
+/** Un faux campus sur cette machine : il garde le dernier solde reçu de chacun, et peut tomber en panne. */
+const campus = { port: 8199, enPanne: false, soldes: new Map<string, any>(), serveur: undefined as Server | undefined };
+const CLES_CAMPUS = ['campus_base_url', 'campus_api_key', 'campus_api_secret'];
+const configuration = () => {
+  const sites = process.env.EMELA_SITES;
+  if (!sites) throw new Error('EMELA_SITES : le dossier « sites » du banc, pour nommer le faux campus');
+  const site = process.env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
+  if (!site.endsWith('-dev')) throw new Error('Un faux campus ne se nomme que sur un site « …-dev »');
+  return join(sites, site, 'site_config.json');
+};
+/** Ôte le faux campus de la configuration, et le nomme de nouveau si on le demande. Un vrai campus n'est jamais touché. */
+function nommer(oui: boolean): void {
+  const conf = JSON.parse(readFileSync(configuration(), 'utf8'));
+  const adresse = `http://127.0.0.1:${campus.port}`;
+  if (conf.campus_base_url && conf.campus_base_url !== adresse) throw new Error('Ce site nomme déjà un autre campus');
+  for (const cle of CLES_CAMPUS) delete conf[cle];
+  // L'adresse, puis deux clés tirées ici, qui n'ouvrent rien.
+  if (oui) for (const cle of CLES_CAMPUS) conf[cle] = cle === CLES_CAMPUS[0] ? adresse : randomUUID();
+  writeFileSync(configuration(), JSON.stringify(conf, null, 1));
+}
+
+test.describe('ce que le campus sait', () => {
+  test.beforeAll(async () => {
+    campus.serveur = createServer((demande, reponse) => {
+      let corps = '';
+      demande.on('data', (morceau) => (corps += morceau));
+      demande.on('end', () => {
+        if (campus.enPanne) return reponse.writeHead(503).end('{}');
+        const recu = JSON.parse(corps || '{}').fee_data;
+        if (recu) campus.soldes.set(recu.student_id, recu);
+        reponse.writeHead(200, { 'Content-Type': 'application/json' }).end('{"message":{"status":"ok"}}');
+      });
+    });
+    await new Promise<void>((pret, rate) =>
+      campus.serveur!.once('error', rate).listen(campus.port, '127.0.0.1', () => pret()),
+    );
+    nommer(true);
+  });
+  test.afterAll(async () => {
+    try {
+      nommer(false);
+    } finally {
+      await new Promise((fini) => campus.serveur?.close(fini) ?? fini(null));
+    }
+  });
+
+  test('[S09] il verse à la caisse : le campus reçoit son nouveau solde, et sa fiche dit ce que le campus sait', async ({
+    browser,
+  }) => {
+    const qui = await preparer(600_000);
+    expect((await inscrire(qui)).status).toBe('success');
+    const page = await ouvrir(browser, RH, 'compta', '/scolarite');
+    await auGuichet(page, qui);
+    const fiche = page.url();
+    const su = page.locator('[data-su-du-campus]');
+    /** L'envoi part derrière : on relit la fiche jusqu'à ce qu'elle le dise. */
+    const lire = (dit: RegExp) =>
+      expect(async () => {
+        await page.goto(fiche);
+        await expect(su).toHaveText(dit, { timeout: 1_000 });
+      }).toPass({ timeout: 40_000 });
+    const verser = async (montant: string, lu: string) => {
+      await page.goto(fiche);
+      await bloc(page, SCOLARITE)
+        .getByRole('button', { name: /^Encaisser/ })
+        .click();
+      const tiroir = page.getByRole('dialog', { name: 'Encaisser' });
+      await tiroir.getByLabel('Montant reçu, en francs').fill(montant);
+      await tiroir.getByLabel('Espèces', { exact: true }).check();
+      await tiroir.getByRole('button', { name: 'Relire avant d’encaisser' }).click();
+      await tiroir.getByRole('button', { name: new RegExp(`^Encaisser ${lu}`) }).click();
+      await expect(page.locator('[data-recu]')).toContainText(new RegExp(lu));
+    };
+
+    // Inscrit : 50 000 + 600 000 = 650 000 F. Un seul solde par étudiant, droits compris.
+    await lire(new RegExp(`Le campus sait qu’il doit encore ${F(650_000).source}`));
+    expect(campus.soldes.get(qui.matricule)).toMatchObject({ outstanding_amount: 650_000, financial_status: 'DU' });
+
+    // Il verse 200 000 F : 650 000 − 200 000 = 450 000 F, au campus comme à l'écran.
+    await verser('200 000', '200\\s000\\sF');
+    await lire(new RegExp(`Le campus sait qu’il doit encore ${F(450_000).source}.*reçu le`));
+    await expect(su.getByRole('link')).toHaveCount(0);
+    expect(campus.soldes.get(qui.matricule).outstanding_amount).toBe(450_000);
+
+    // Le campus tombe. Il verse 40 000 F : il doit 410 000 F ici, et le campus en croit toujours 450 000. La fiche dit l'écart.
+    campus.enPanne = true;
+    await verser('40 000', '40\\s000\\sF');
+    await lire(
+      new RegExp(`Le campus croit encore qu’il doit ${F(450_000).source}.*Le dernier envoi n’est pas passé`, 's'),
+    );
+    await sommes(page, SCOLARITE, [600_000, 240_000, 360_000]); // 360 000 + 50 000 de droits = 410 000
+    expect(campus.soldes.get(qui.matricule).outstanding_amount).toBe(450_000);
+
+    // Revenu, il reçoit ce que la caisse renvoie depuis « Liaisons » : l'état d'aujourd'hui.
+    campus.enPanne = false;
+    await su.getByRole('link', { name: 'Voir les liaisons' }).click();
+    const ligne = page.locator(`[data-sujet-ligne="${qui.matricule}"]`);
+    await ligne.getByRole('button', { name: /^Renvoyer au campus/ }).click();
+    await page.getByRole('dialog', { name: 'Rejouer' }).getByRole('button', { name: 'Rejouer', exact: true }).click();
+    await expect(page.locator('.rh-toast.ok')).toBeVisible();
+    await lire(new RegExp(`Le campus sait qu’il doit encore ${F(410_000).source}`));
+    expect(campus.soldes.get(qui.matricule).outstanding_amount).toBe(410_000);
+    await page.context().close();
+  });
 });
