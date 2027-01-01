@@ -238,7 +238,7 @@ const papier = (quoi: string, de: string) => ({
               {!compte.campus.is_current && ' Le dernier envoi n’est pas passé.'}
             </>
           )}
-          {!compte.campus.is_current && (
+          {!compte.campus.is_current && !seul && (
             <>
               {' '}
               <a href="/liaisons">Voir les liaisons</a>
