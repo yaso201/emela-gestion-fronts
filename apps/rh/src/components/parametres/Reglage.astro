@@ -1,0 +1,134 @@
+---
+import {
+  direAVenir,
+  direDemande,
+  direQuiEtQuand,
+  direValeurReglage,
+  nomDuReglage,
+  REGLAGES_DITS,
+} from '@emela/shared/rh-data';
+import type { CompteBanque, NomReglage, Reglage } from '@emela/shared/rh-data';
+
+// Un réglage qui se change à deux : sa valeur, qui l'a donnée, la demande qui attend, et le geste de qui lit la page.
+interface Props {
+  r: Reglage;
+  /** Cette personne peut demander. */
+  demande: boolean;
+  /** Elle peut accorder la demande d'une autre. */
+  accorde?: boolean;
+}
+const { r, demande, accorde = true } = Astro.props;
+const json = JSON.stringify;
+const PAIE = 'Il sert dès ce jour-là à payer les salaires. Aucun paiement déjà écrit ne bouge.';
+const EXERCICE = 'Il changera ce que la page « Fin de l’exercice » propose. Aucun bulletin ne bouge.';
+const EFFETS: Record<NomReglage, string> = {
+  diviseur: EXERCICE,
+  treizieme: EXERCICE,
+  dimanches: 'Les prochains congés se compteront ainsi. Un congé déjà accordé garde ses jours.',
+  compte_banque: 'Les prochains virements de salaires s’écriront à ce compte. Aucune écriture passée ne bouge.',
+  mtn: PAIE,
+  celtiis: PAIE,
+  frais: PAIE,
+  banque: 'Les prochains ordres de virement partiront de ce compte. Un ordre déjà préparé garde le sien.',
+  signataires: 'Les prochains ordres de virement porteront ces signatures. Un ordre déjà préparé garde les siennes.',
+  boite: 'La caisse pourra recharger la boîte jusqu’à ce montant.',
+};
+const nom = nomDuReglage(r.key);
+const { titre, aide } = REGLAGES_DITS[nom];
+const geste = r.pending && json({ demande: r.pending.name, lu: r.pending.seen });
+// Une agence change sans que le reste change : le tiroir s'ouvre sur ce qui vaut aujourd'hui.
+const compte: CompteBanque | null = nom === 'banque' && r.current ? JSON.parse(r.current.value) : null;
+const DEMANDES: Partial<Record<NomReglage, string>> = {
+  banque: 'demander_banque',
+  signataires: 'demander_signataires',
+};
+const signent: string[] = nom === 'signataires' && r.current ? JSON.parse(r.current.value) : [];
+const remplis = compte && {
+  banque: compte.bank,
+  agence: compte.branch,
+  adresse_banque: compte.address,
+  titulaire: compte.holder,
+  numero: compte.number,
+};
+const deja = remplis ?? (signent.length ? Object.fromEntries(signent.map((t, i) => [`signe_${i + 1}`, t])) : null);
+const venir = direAVenir(r, (v) => direValeurReglage(r.key, v, r.coming?.label));
+---
+
+<li data-reglage={nom}>
+  <span class="qui">
+    <b>{titre}</b>
+    <small>{aide}</small>
+    {r.current && <small data-qui>{direQuiEtQuand(r.current)}</small>}
+    {r.current?.source && <small>D’après : {r.current.source}</small>}
+    {venir && <small>{venir}</small>}
+  </span>
+  <span class="combien">{r.current ? direValeurReglage(r.key, r.current.value, r.current.label) : 'Pas réglé'}</span>
+  {
+    r.pending ? (
+      <div class="em-alert em-alert--info attente" data-demande>
+        <div class="em-alert-body">
+          <div class="em-alert-title">Une demande attend</div>
+          <div class="em-alert-text">{direDemande(r)}</div>
+          <div class="actions">
+            {!r.pending.mine && !accorde ? null : r.pending.mine ? (
+              <button
+                class="em-btn em-btn--secondary em-btn--sm"
+                data-ouvre="retirer_reglage"
+                data-valeurs={geste}
+                data-sujet={titre}
+                aria-label={`Retirer ma demande : ${titre}`}
+              >
+                Retirer ma demande
+              </button>
+            ) : (
+              <>
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="accorder_reglage"
+                  data-valeurs={geste}
+                  data-textes={json({ demande: direDemande(r), effet: EFFETS[nom] })}
+                  data-sujet={titre}
+                  aria-label={`Accorder : ${titre}`}
+                >
+                  Accorder
+                </button>
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="refuser_reglage"
+                  data-valeurs={geste}
+                  data-sujet={titre}
+                  aria-label={`Refuser : ${titre}`}
+                >
+                  Refuser
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    ) : (
+      demande && (
+        <button
+          class="em-btn em-btn--secondary em-btn--sm"
+          data-ouvre={DEMANDES[nom] ?? 'demander_reglage'}
+          data-valeurs={json(DEMANDES[nom] ? {} : { reglage: nom })}
+          data-remplis={deja && json(deja)}
+          data-traits={`${nom}${nom === 'boite' ? '' : ' date'}`}
+          data-sujet={titre}
+          aria-label={`Demander un changement : ${titre}`}
+        >
+          Demander un changement
+        </button>
+      )
+    )
+  }
+</li>
+
+<style>
+  .combien {
+    white-space: normal;
+  }
+  .attente {
+    flex: 1 1 100%;
+  }
+</style>

@@ -3,9 +3,11 @@ import '../components/paie/blocs.css';
 import Layout from '../layouts/RhLayout.astro';
 import Vide from '../components/Vide.astro';
 import ChoixMois from '../components/paie/ChoixMois.astro';
+import ComptesManquants from '../components/paiement/ComptesManquants.astro';
 import MoisPaie from '../components/paie/MoisPaie.astro';
 import {
   getCampagne,
+  getComptesManquants,
   getPayrollRuns,
   moisCourant,
   moisDemande,
@@ -35,6 +37,8 @@ try {
   laisserLeRefus(e);
   campagne = null;
 }
+// Ce qui arrêterait le paiement se dit dès la préparation. Sans réponse, la page s'ouvre quand même.
+const manque = await getComptesManquants().catch(() => []);
 const mois = campagne ? { annee: campagne.period_year, mois: campagne.period_month } : moisCourant();
 const cle = `${mois.annee}-${mois.mois}`;
 const autres = runs.filter((r) => r.id !== (campagne?.exists ? campagne.payroll_run : null));
@@ -55,6 +59,8 @@ const listes = [
         <ChoixMois action="/paie" {...mois} annees={runs.map((r) => r.periodYear)} />
       </div>
     </div>
+
+    <ComptesManquants manque={manque} vers />
 
     {
       campagne ? (

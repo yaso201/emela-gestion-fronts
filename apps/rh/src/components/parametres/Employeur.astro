@@ -1,0 +1,84 @@
+---
+import { EMPLOYEUR, jourFr } from '@emela/shared/rh-data';
+import type { Employeur, NomEmployeur } from '@emela/shared/rh-data';
+
+// L'employeur, tel que l'impriment bulletins, attestations, ordres et déclarations. Ce qui manque se voit ici, avant le papier.
+interface Props {
+  lu: Employeur | 'panne';
+}
+const { lu } = Astro.props;
+const ATTENDUS: NomEmployeur[] = ['ifu', 'cnss_employeur', 'rccm', 'adresse', 'telephone', 'signataire_nom'];
+const noms = Object.keys(EMPLOYEUR) as NomEmployeur[];
+const manque = lu === 'panne' ? [] : ATTENDUS.filter((nom) => !lu.fields[nom]);
+---
+
+<section class="rh-card bloc" aria-labelledby="employeur-titre" data-employeur>
+  <h2 id="employeur-titre">L’employeur, sur nos papiers</h2>
+  {
+    lu === 'panne' ? (
+      <p class="bloc-note">L’employeur n’a pas pu être lu. Rechargez la page dans un instant.</p>
+    ) : (
+      <>
+        <p class="bloc-note seul">
+          Bulletins, attestations, ordres de virement et déclarations l’impriment.
+          {lu.by && lu.on && ` Écrit par ${lu.by}, le ${jourFr(lu.on)}.`}
+        </p>
+        {manque.length > 0 && (
+          <div class="em-alert em-alert--warning avis" data-manque>
+            <div class="em-alert-body">
+              <div class="em-alert-title">Il manque</div>
+              <div class="em-alert-text">
+                {manque.map((nom) => EMPLOYEUR[nom]).join(', ')}. Ces lignes restent vides au papier.
+              </div>
+            </div>
+          </div>
+        )}
+        <dl>
+          {noms
+            .filter((nom) => lu.fields[nom])
+            .map((nom) => (
+              <div>
+                <dt>{EMPLOYEUR[nom]}</dt>
+                <dd>{lu.fields[nom]}</dd>
+              </div>
+            ))}
+        </dl>
+        {lu.can_write && (
+          <button
+            class="em-btn em-btn--secondary em-btn--sm"
+            data-ouvre="ecrire_employeur"
+            data-valeurs={JSON.stringify({ lu: lu.seen })}
+            data-remplis={JSON.stringify(lu.fields)}
+          >
+            Modifier l’employeur
+          </button>
+        )}
+      </>
+    )
+  }
+</section>
+
+<style>
+  .bloc > h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+    gap: var(--space-4) var(--space-6);
+    margin: var(--space-4) 0;
+  }
+  dt {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+  }
+  dd {
+    margin: 0;
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+  }
+</style>

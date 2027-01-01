@@ -11,6 +11,7 @@ const METIERS: Record<string, string> = {
   'Payroll User': 'Prépare la paie',
   'Payment User': 'Prépare et émet la paie',
   'Payment Manager': 'Valide et paie',
+  Caisse: 'Tient la caisse du guichet',
   'Accounts User': 'Comptable',
   'Accounts Manager': 'Responsable comptable',
   Director: 'Direction',

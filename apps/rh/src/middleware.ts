@@ -24,6 +24,8 @@ const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(
 const SCOLARITE = ['finance', 'dir'];
 // La comptabilité : la finance y travaille, la direction y lit tout (DEC-386). Ni la RH ni la paie n'y entrent.
 const COMPTABILITE = ['finance', 'dir'];
+// Le métier « Caisse » : trouver un étudiant, encaisser, donner le reçu, compter son tiroir. Rien d'autre.
+const GUICHET = [...SCOLARITE, 'caisse'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -69,9 +71,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/vacataires/reglages': ['gest_rh', 'dir', 'admin'],
   '/vacataires/registre': ['paie', 'finance', 'dir'],
   // La scolarité : la finance y tient la caisse, la direction y lit tout. L'administrateur technique n'y a rien à faire.
-  '/scolarite': SCOLARITE,
-  '/scolarite/etudiant': SCOLARITE,
-  '/scolarite/caisse': SCOLARITE,
+  '/scolarite': GUICHET,
+  '/scolarite/etudiant': GUICHET,
+  '/scolarite/caisse': GUICHET,
   '/scolarite/a-traiter': SCOLARITE,
   '/scolarite/retards': SCOLARITE,
   '/scolarite/grille': SCOLARITE,
@@ -187,7 +189,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
-  '/api/scolarite/geste': ['finance', 'dir'],
+  '/api/scolarite/geste': GUICHET,
   // La direction rouvre un mois et accorde l'allumage ; l'administration le demande. Le reste, le serveur le leur refuse.
   '/api/comptabilite/geste': [...COMPTABILITE, 'admin', 'gestion_sm'],
   '/api/comptabilite/piece': COMPTABILITE,
@@ -195,7 +197,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/comptabilite/classeur': COMPTABILITE,
   '/api/comptabilite/ecritures': COMPTABILITE,
   '/api/scolarite/tiroir': SCOLARITE,
-  '/api/scolarite/recu': SCOLARITE,
+  '/api/scolarite/recu': GUICHET,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
   '/api/en-ligne/geste': SCOLARITE,

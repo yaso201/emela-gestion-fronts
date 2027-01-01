@@ -1,7 +1,7 @@
 ---
 import Drawer from '../Drawer.astro';
 import { MODE, nomMode } from '@emela/shared/scolarite';
-import { ROUTE } from './lire';
+import { guichetSeul, ROUTE } from './lire';
 
 // Encaisser, en deux temps : saisir, puis relire « combien, comment, de qui » avant de valider.
 interface Props {
@@ -38,6 +38,13 @@ const enChiffres = Object.fromEntries(modes.map((m) => [m, MODE[m] ?? { nom: m, 
         ))
       }
     </fieldset>
+    {
+      guichetSeul() && (
+        <p class="tiroir-texte" data-ailleurs>
+          Un virement ou un paiement par téléphone ? À écrire à la comptabilité, avec la preuve.
+        </p>
+      )
+    }
     <div class="em-field" data-la-piece hidden>
       <label class="em-field-label" for="v-piece" data-piece-nom></label>
       <input class="em-input" id="v-piece" autocomplete="off" aria-describedby="v-piece-aide" />

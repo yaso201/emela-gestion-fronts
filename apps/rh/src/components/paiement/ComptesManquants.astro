@@ -1,0 +1,30 @@
+---
+import { direComptesManquants } from '@emela/shared/rh-data';
+import type { CompteManquant } from '@emela/shared/rh-data';
+
+// Dit avant le jour de la paie ce qui l'arrêterait ce jour-là. `vers` : où le régler, sur une autre page.
+interface Props {
+  manque: CompteManquant[];
+  vers?: boolean;
+}
+const { manque, vers = false } = Astro.props;
+---
+
+{
+  manque.length > 0 && (
+    <div class="em-alert em-alert--warning avis" data-comptes-manquants>
+      <div class="em-alert-body">
+        <div class="em-alert-title">À régler avant de payer</div>
+        {direComptesManquants(manque).map((phrase) => (
+          <div class="em-alert-text">{phrase}</div>
+        ))}
+        {vers && (
+          <div class="em-alert-text">
+            L’administration le demande dans « Paramètres », et la direction l’accorde. Le numéro vient de
+            l’expert-comptable.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

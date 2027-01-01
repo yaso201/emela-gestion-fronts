@@ -27,14 +27,17 @@ export const GET: APIRoute = async ({ url, cookies }) => {
         : refus('Le serveur n’a pas rendu ce relevé. Réessayez dans un instant.', 502);
     }
     const { content } = (await res.json()).message as { content: string };
-    return new Response(Uint8Array.from(atob(content), (c) => c.charCodeAt(0)), {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="releve-${year}.pdf"`,
-        'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'no-store',
+    return new Response(
+      Uint8Array.from(atob(content), (c) => c.charCodeAt(0)),
+      {
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename="releve-${year}.pdf"`,
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'no-store',
+        },
       },
-    });
+    );
   } catch {
     return refus('Le serveur ne répond pas. Réessayez dans un instant.', 502);
   }

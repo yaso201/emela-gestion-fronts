@@ -23,7 +23,8 @@ const ailleurs = (o: Obligation) =>
     ? lu.outside.filter((e) => e.obligation === o.obligation && e.amount * o.due > 0)
     : [];
 const paie = lu && lu !== 'panne' && lu.can_pay;
-const sujet = (o: Obligation) => `${o.label}, ${o.period_label}`;
+/** « Cotisations CNSS, février 2027 » : le serveur met une majuscule au mois. */
+const sujet = (o: Obligation) => `${o.label}, ${o.period_label.charAt(0).toLowerCase()}${o.period_label.slice(1)}`;
 const quittance = (nom: string) => `/api/declarations/fichier?quoi=quittance&nom=${encodeURIComponent(nom)}`;
 /** Le montant qui compte pour cette ligne : ce qui part, ce qui reste, sinon ce qui est payé. */
 const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.paid || o.declared);
@@ -47,9 +48,7 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
         {enCours.map((o) => (
           <li data-obligation={`${o.obligation}:${o.period}`} data-etat-obligation={o.state}>
             <span class="qui">
-              <b>
-                {o.label}, {o.period_label}
-              </b>
+              <b>{sujet(o)}</b>
               <small>{direObligation(o)}</small>
               {o.prepared && (
                 <small>
@@ -175,9 +174,7 @@ const somme = (o: Obligation) => (o.prepared ? o.prepared.amount : o.due || o.pa
             {finies.map((o) => (
               <li>
                 <span class="qui">
-                  <b>
-                    {o.label}, {o.period_label}
-                  </b>
+                  <b>{sujet(o)}</b>
                   {o.payments.map((p) => (
                     <small>
                       Le {quand(p.payment_date)}, quittance {p.receipt_number}{' '}
