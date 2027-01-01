@@ -185,7 +185,12 @@ export function recueillir(bouton: HTMLElement, zone: Element): Corps | null {
     const coche = c instanceof HTMLInputElement && c.type === 'checkbox';
     corps[c.name] = coche ? (c as HTMLInputElement).checked : c.value.trim();
     if ('obligatoire' in c.dataset && !corps[c.name]) {
-      window.EmelaEnvoi.afficherRefus(bouton, `${coche ? 'À cocher d’abord' : 'À remplir'} : ${c.dataset.libelle}.`);
+      // « Pourquoi ? » finit déjà sa phrase.
+      const fin = /[?.!]$/.test(c.dataset.libelle!) ? '' : '.';
+      window.EmelaEnvoi.afficherRefus(
+        bouton,
+        `${coche ? 'À cocher d’abord' : 'À remplir'} : ${c.dataset.libelle}${fin}`,
+      );
       c.focus();
       return null;
     }
