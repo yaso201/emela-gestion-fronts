@@ -156,6 +156,8 @@ export function direRefusPaiement(e: RefusServeur, geste = ''): RefusDit {
 }
 function refusPaiement(e: RefusServeur): RefusDit {
   const { type, raison } = e;
+  // Pas de tiroir, pas assez dedans, ou clos : le choix du tiroir paraît, ou reste.
+  if (/^Drawer(Missing|Short)Error$/.test(type)) return { type: 'DrawerMissingError', error: raison };
   if (type === 'PermissionError')
     return {
       type,

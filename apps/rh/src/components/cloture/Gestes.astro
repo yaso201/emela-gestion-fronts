@@ -1,0 +1,54 @@
+---
+import Champ from '../paiement/Champ.astro';
+import Tiroir from '../paiement/Tiroir.astro';
+
+// Les gestes sur une régularisation préparée ou validée, à poser hors de <main>.
+interface Props {
+  prepare: boolean;
+  valide: boolean;
+}
+const { prepare, valide } = Astro.props;
+const route = '/api/cloture/geste';
+---
+
+{
+  prepare && (
+    <Tiroir geste="retirer_exercice" titre="Retirer la régularisation" bouton="Retirer" route={route} defait>
+      <p class="tiroir-texte">Rien n’est écrit en comptabilité. Vous pourrez en préparer une autre.</p>
+      <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+    </Tiroir>
+  )
+}
+{
+  valide && (
+    <>
+      <Tiroir geste="valider_exercice" titre="Valider la régularisation" bouton="Valider" route={route}>
+        <dl class="chiffres">
+          <div>
+            <dt>Charges ajoutées</dt>
+            <dd class="num" data-dit="charges" />
+          </div>
+          <div>
+            <dt>Charges reportées à l’exercice suivant</dt>
+            <dd class="num" data-dit="avance" />
+          </div>
+        </dl>
+        <p class="tiroir-texte" data-dit="resultat" />
+        <p class="tiroir-texte" data-dit="dates" />
+      </Tiroir>
+      <Tiroir
+        geste="annuler_exercice"
+        titre="Annuler la régularisation"
+        bouton="Annuler les deux écritures"
+        route={route}
+        defait
+      >
+        <p class="tiroir-texte">
+          Les deux écritures s’annulent ensemble. Tant qu’une autre n’est pas validée, la clôture du dernier mois la
+          réclame.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi ?" sorte="long" />
+      </Tiroir>
+    </>
+  )
+}

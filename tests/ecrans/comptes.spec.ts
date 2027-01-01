@@ -134,7 +134,7 @@ async function fiche(page: Page, nom: string): Promise<void> {
   await page.getByRole('button', { name: 'Chercher' }).click();
   await page
     .locator('#trouves')
-    .getByRole('link', { name: new RegExp(nom) })
+    .getByRole('link', { name: new RegExp(`${nom}(?!\\p{L})`, 'u') })
     .click();
   await expect(page.locator('[data-compte] h2')).toContainText(nom);
 }

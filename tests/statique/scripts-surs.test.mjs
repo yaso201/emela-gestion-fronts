@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const RACINE = new URL('../../', import.meta.url).pathname;
-/** Relu : des noms de mois et de campagnes, écrits par le serveur. */
-const RELUS = ['apps/rh/src/pages/declarations.astro'];
+/** Les pages relues et admises. Aucune, depuis MANDAT-G20 : « Déclarations » passe aussi par des attributs. */
+const RELUS = [];
 
 const pages = ['apps/rh/src', 'apps/self-service/src'].flatMap((d) =>
   readdirSync(join(RACINE, d), { recursive: true })

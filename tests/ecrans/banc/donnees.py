@@ -305,6 +305,20 @@ for cle, base, fin in (("paye", 300000, None), ("collegue", 420000, None), ("fin
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# Payés en août 2027 seulement, calcul.spec.ts : arrivée le 12, partie le 20, trois jours sans solde,
+# et une personne dont le départ se demande à l'écran. Tous à 300 000 F.
+for cle, nom, rang, debut, fin in (("entree", "Entree", 70, "2027-08-12", "2027-08-31"), ("sortie", "Sortie", 71, "2027-08-01", "2027-08-20"),
+                                   ("absente", "Absente", 72, "2027-08-01", "2027-08-31"), ("partante", "Partante", 73, "2027-08-01", "2027-08-31")):
+    fiche = salarie(cle, nom, rang, responsable=direction)
+    frappe.db.set_value("Employee", fiche, "date_of_joining", debut)
+    if not frappe.db.exists("Localized Contract", {"employee": fiche}):
+        contrat = creer("Localized Contract", employee=fiche, contract_type="CDD", start_date=debut, end_date=fin, base_salary=300000,
+                        payroll_profile="Administratif", status="Brouillon")
+        contrat.status = "Actif"
+        contrat.save(ignore_permissions=True)
+    if cle == "absente" and not frappe.db.exists("Leave Application", {"employee": fiche, "docstatus": 1}):
+        creer("Leave Application", employee=fiche, leave_type="Leave Without Pay", from_date="2027-08-10", to_date="2027-08-12", status="Approved",
+              leave_approver=adresse("direction"), description="RF-G26").submit()
 # Payé à partir de décembre 2027 seulement : paie-retenues.spec.ts lui retient une pension et un prêt.
 retenu = salarie("retenu", "Retenu", 35, responsable=direction)
 frappe.db.set_value("Employee", retenu, "salary_mode", "Cash")
@@ -427,6 +441,20 @@ frappe.db.delete("Service Fait", {"name": ["in", etats]})
 frappe.db.delete("Beneficiaire Externe", {"name": ["in", personnes]})
 frappe.db.delete("Employee", {"first_name": ["like", "Rf-g Vac%"]})
 frappe.db.delete("Payroll Transfer Order")
+# Ce que les parcours ont payé à la CNSS et aux impôts : une quittance jointe ne se défait plus, et le mois resterait soldé.
+for paye in frappe.get_all("Paiement Organisme", ["name", "journal_entry", "reversal_entry"]):
+    for ecriture in filter(None, (paye.journal_entry, paye.reversal_entry)):
+        frappe.db.delete("GL Entry", {"voucher_no": ecriture})
+        frappe.db.delete("Journal Entry Account", {"parent": ecriture})
+        frappe.db.delete("Journal Entry", {"name": ecriture})
+    frappe.db.delete("File", {"attached_to_doctype": "Paiement Organisme", "attached_to_name": paye.name})
+    frappe.db.delete("Paiement Organisme", {"name": paye.name})
+# L'écriture faite au bureau par organismes.spec.ts : détachée, elle se proposerait encore au passage suivant.
+for ecriture in frappe.get_all("Journal Entry", {"cheque_no": "VIR-FICTIF-BUREAU"}, pluck="name"):
+    frappe.db.delete("GL Entry", {"voucher_no": ecriture})
+    frappe.db.delete("Payment Ledger Entry", {"voucher_no": ecriture})
+    frappe.db.delete("Journal Entry Account", {"parent": ecriture})
+    frappe.db.delete("Journal Entry", {"name": ecriture})
 
 # Un seul rôle chacun : un profil de l'écran en couvre plusieurs, et le serveur n'admet pas les mêmes partout.
 compte("rolepayment", "Payment User", "Payment User")
@@ -615,8 +643,8 @@ frappe.db.set_value("Student Fee Payment", hier, {
     "accounting_status": "En échec", "accounting_error": "Le compte de caisse était fermé."
 })  # fmt: skip
 
-# Closes, jamais portées à la banque : deux soirs d'espèces, et les chèques d'un soir.
-for jour_clos, moyen, somme in (("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
+# Closes, jamais portées à la banque : trois soirs d'espèces, et les chèques d'un soir. Le 24 revient en caisse (tresorerie.spec.ts).
+for jour_clos, moyen, somme in (("2026-12-24", "Especes", 30000), ("2026-12-25", "Especes", 150000), ("2026-12-26", "Especes", 90000), ("2026-12-26", "Cheque", 40000)):
     frappe.set_user(adresse("compta2"))
     clos = creer(
         "Cash Closing", cashier=adresse("compta2"), closing_date=jour_clos, payment_mode=moyen, is_counted=1, counted_amount=somme,
@@ -664,7 +692,7 @@ for cle, valeur in {
     "PAYROLL.BANK.ACCOUNT_HOLDER": "Titulaire d’essai",
     "PAYROLL.BANK.DEBIT_ACCOUNT": "ESSAI-COMPTE-0001",
     "PAYROLL.BANK.SIGNATORIES": '["Le Directeur"]',
-    "PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN": "5711",
+    "PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN": "5211",
     "PAYROLL.ACCOUNT.PAYMENT_FEES": "6611",
 }.items():
     frappe.db.set_value("Payroll Parameter", {"parameter_key": cle}, "parameter_value", valeur)
@@ -682,6 +710,26 @@ for doctype, noms in (("Payroll Slip", bulletins), ("Payroll Run", annulees)):
         for table in frappe.get_meta(doctype).get_table_fields():
             frappe.db.delete(table.options, {"parenttype": doctype, "parent": lot})
         frappe.db.delete(doctype, {"name": lot})
+# --- La caisse d'où sortent les espèces des parcours : garnie par un retrait de banque, préparé par l'un, validé par l'autre ---
+from university_finance.api import cash_desk, cash_moves  # noqa: E402
+
+# La boîte des menues dépenses repart vide, à un montant fictif : le vrai est à la direction.
+boite = cash_moves.petty_account()
+mouvements = frappe.get_all("Journal Entry Account", {"account": boite or "—"}, pluck="parent", distinct=True)
+for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("File", "attached_to_name"), ("Journal Entry", "name")):
+    frappe.db.delete(doctype, {lien: ["in", mouvements or ["—"]]})
+montant = {"parameter_key": "FINANCE.PETTY_CASH.AMOUNT"}
+if not frappe.db.exists("Finance Parameter", montant):
+    creer("Finance Parameter", **montant, parameter_value="50000", effective_from="2026-01-01", is_active=1, description="Essai")
+compte("caissiere", "Caissière", "Accounts User")
+frappe.clear_cache(user=adresse("caissiere"))
+manque = 5_000_000 - cash_desk.day_total(adresse("caissiere"), frappe.utils.today(), "Especes")[1]
+if manque > 0:
+    frappe.set_user(adresse("compta"))
+    retrait = cash_moves.prepare_withdrawal(cash_moves._banks()[0].name, manque, "CHQ-FICTIF-CAISSE", adresse("caissiere"))
+    frappe.set_user(adresse("compta2"))
+    cash_moves.confirm_cash_move(retrait["name"], manque)
+    frappe.set_user("Administrator")
 frappe.db.commit()
 descripteur = os.open(COMPTES, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(descripteur, "w") as fichier:

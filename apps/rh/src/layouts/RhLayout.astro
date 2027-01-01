@@ -116,7 +116,14 @@ const NAV = [
         icon: 'i-megaphone',
         page: 'declarations',
         href: '/declarations',
-        roles: 'paie gest_rh dir admin',
+        roles: 'paie gest_rh finance dir admin',
+      },
+      {
+        item: 'Fin de l’exercice',
+        icon: 'i-stamp',
+        page: 'cloture',
+        href: '/cloture',
+        roles: 'paie finance dir',
       },
       {
         item: 'Factures externes',
@@ -278,7 +285,7 @@ const NAV = [
       },
       { item: 'Comptes', icon: 'i-users', page: 'comptes', href: '/comptes', roles: 'admin gestion_sm dir' },
       { item: 'Audit des accès', icon: 'i-eye', page: 'audit-acces', href: '/audit-acces', roles: 'admin dir' },
-      { item: 'Paramètres', icon: 'i-sliders', page: 'parametres', href: '/parametres', roles: 'admin gestion_sm' },
+      { item: 'Paramètres', icon: 'i-sliders', page: 'parametres', href: '/parametres', roles: 'admin gestion_sm dir' },
     ],
   },
 ];

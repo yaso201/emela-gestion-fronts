@@ -1002,14 +1002,19 @@ export const frappeSource: RhDataSource = {
   // Les modèles vivent dans `HR Letter Template` : voir getHrLetterTemplates().
   getDocumentTemplates: async (): Promise<DocumentTemplate[]> => [],
 
+  // Une clé a une ligne par période : seule celle d'aujourd'hui est en vigueur.
   getPayrollParameters: async () => {
+    const aujourdhui = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Porto-Novo' });
     const rows = await resource<any[]>(
       'Payroll Parameter',
-      ['parameter_key', 'parameter_value'],
+      ['parameter_key', 'parameter_value', 'effective_from', 'effective_to'],
       { is_active: 1 },
-      'parameter_key asc',
+      'parameter_key asc, effective_from desc',
     );
-    return rows.map(
+    const valables = rows.filter(
+      (p) => p.effective_from <= aujourdhui && (!p.effective_to || p.effective_to >= aujourdhui),
+    );
+    return valables.map(
       (p): PayrollParameter => ({
         key: p.parameter_key,
         label: p.parameter_key,

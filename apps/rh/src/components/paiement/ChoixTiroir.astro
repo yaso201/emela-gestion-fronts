@@ -1,0 +1,49 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
+
+// De quelle caisse sort l'argent, et ce qu'elle contient. Une caisse close ne se choisit plus.
+interface Props {
+  tiroirs: TiroirCaisse[];
+  libelle?: string;
+  aide?: string;
+  /** Ne se montre que si le tiroir est ouvert avec ce trait. */
+  si?: string;
+  facultatif?: boolean;
+  /** Le choix « aucun », en mots. */
+  aucun?: string;
+}
+const {
+  tiroirs,
+  libelle = 'Sorti de quelle caisse ?',
+  aide = 'Elle comptera cette somme en moins ce soir.',
+  si,
+  facultatif = false,
+  aucun = 'Choisir une caisse',
+} = Astro.props;
+const id = `tiroir-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<div class="em-field" data-si={si}>
+  <label class="em-field-label" for={id}>{libelle}</label>
+  <select
+    class="em-select"
+    id={id}
+    name="tiroir"
+    data-libelle="la caisse"
+    data-obligatoire={facultatif ? undefined : ''}
+    aria-describedby={`${id}-aide`}
+  >
+    <option value="">{aucun}</option>
+    {
+      tiroirs.map((t) => (
+        <option value={t.cashier} disabled={t.closed}>
+          {t.is_mine ? 'La mienne' : t.name} : {t.closed ? 'close pour aujourd’hui' : francs(t.content)}
+        </option>
+      ))
+    }
+  </select>
+  <span class="em-field-help" id={`${id}-aide`}>
+    {tiroirs.length ? aide : 'Les caisses n’ont pas pu être lues. Rechargez la page.'}
+  </span>
+</div>

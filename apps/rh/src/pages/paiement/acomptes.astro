@@ -6,6 +6,7 @@ import Icon from '../../components/Icon.astro';
 import Vide from '../../components/Vide.astro';
 import AnnulerPaiement from '../../components/paiement/AnnulerPaiement.astro';
 import Champ from '../../components/paiement/Champ.astro';
+import ChoixTiroir from '../../components/paiement/ChoixTiroir.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import {
   deMois,
@@ -14,6 +15,7 @@ import {
   francs,
   getAcomptesAVerser,
   getSoldesAcomptes,
+  lireTiroirs,
   MODES,
   quand,
 } from '@emela/shared/rh-data';
@@ -27,6 +29,7 @@ try {
 } catch {
   lu = null;
 }
+const tiroirs = payeur ? await lireTiroirs() : [];
 // Déjà versés, pas encore soldés. Qui ne prépare pas la paie ne lit pas cette liste : la page s'en passe.
 let soldes: SoldeAcompte[] = [];
 let soldesIllisibles = false;
@@ -210,6 +213,7 @@ const json = JSON.stringify;
                 <option value="Cash">Espèces</option>
               </select>
             </div>
+            <ChoixTiroir tiroirs={tiroirs} si="especes" />
             <Champ nom="date" libelle="Versé le" sorte="date" />
             <Champ
               nom="reference"
@@ -228,7 +232,7 @@ const json = JSON.stringify;
           </Tiroir>
         </div>
         <div data-vers="/paiement/acomptes">
-          <AnnulerPaiement />
+          <AnnulerPaiement tiroirs={tiroirs} />
         </div>
       </>
     )
@@ -238,7 +242,7 @@ const json = JSON.stringify;
 <script>
   import { montrerTraits } from '../../components/paiement/navigateur';
 
-  const TRAITS: Record<string, string> = { Bank: 'reference', 'Mobile Money': 'reference operateur', Cash: '' };
+  const TRAITS: Record<string, string> = { Bank: 'reference', 'Mobile Money': 'reference operateur', Cash: 'especes' };
   const zone = document.querySelector<HTMLElement>('[data-choisir]');
   const choisis = (bouton: HTMLElement) => {
     const noms = [...zone!.querySelectorAll<HTMLInputElement>('[data-acompte]:checked')].map((c) => c.value);

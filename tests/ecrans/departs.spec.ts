@@ -2,7 +2,7 @@
    Contrat : corpus, gestion/G19/CONTRAT-API-DEPARTS.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
+import { amenerMois, attendreRefus, Base, CAISSE, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Periode } from './outils';
 
 const API = 'benin_hr.api.departs';
@@ -67,6 +67,7 @@ async function payer(payroll_run: string): Promise<void> {
     bank_name: g.bank_name,
     fingerprint: g.fingerprint,
     reference: `ESSAI-${payroll_run}`,
+    cash_drawer: CAISSE,
   });
   await finance.fermer();
 }

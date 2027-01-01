@@ -181,7 +181,7 @@ export type FaitVersement = {
   starts_on?: string | null;
 };
 export const verserRetenue = (
-  v: Versement & { reference?: string; frais?: string; memeVirement?: boolean },
+  v: Versement & { reference?: string; frais?: string; tiroir?: string; memeVirement?: boolean },
 ): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.record_withheld_payment`, {
     piece_type: v.type,
@@ -190,6 +190,7 @@ export const verserRetenue = (
     payment_date: v.date,
     reference: v.reference,
     fees: v.frais || 0,
+    cash_drawer: v.tiroir,
     same_transfer: v.memeVirement ? 1 : 0,
   });
 type Motive = { number: string; reason: string };
@@ -213,6 +214,8 @@ export const annulerVersement = (v: {
   date?: string;
   /** La personne sait que la banque l'a débité, et confirme. */
   releve?: boolean;
+  /** La caisse où des espèces reviennent. */
+  tiroir?: string;
 }): Promise<FaitVersement> =>
   writeMethod(`${RETENUES}.cancel_withheld_payment`, {
     piece_type: v.type,
@@ -221,6 +224,7 @@ export const annulerVersement = (v: {
     reason: v.motif,
     cancel_date: v.date,
     on_statement: v.releve ? 1 : 0,
+    cash_drawer: v.tiroir,
   });
 /** Le numéro que le carnet attend, ou `null`. Une aide : le serveur vérifie celui qu'on écrit. */
 export const prochainCheque = (type: TypeVersement): Promise<string | null> =>

@@ -1,0 +1,98 @@
+---
+import { direEcartImpot, direReleve, francs } from '@emela/shared/rh-data';
+import type { Releves } from '@emela/shared/rh-data';
+
+// Le relevé de l'année de chacun : douze mois, bulletins et mois payés avant le système. Des salaires : seul qui lit les bulletins.
+interface Props {
+  lu: Releves | 'panne' | null;
+  annee: string;
+  annees: string[];
+  /** L'exercice affiché au-dessus : changer d'année ne le change pas. */
+  exercice: string;
+}
+const { lu, annee, annees, exercice } = Astro.props;
+---
+
+{
+  lu !== null && (
+    <section class="rh-card bloc" aria-labelledby="releves-titre" data-releves>
+      <div class="bloc-tete">
+        <div>
+          <h2 id="releves-titre">Relevés de l’année {annee}</h2>
+          <p>Ce que chacun a gagné, cotisé et payé en impôt, de janvier à décembre.</p>
+        </div>
+        <form method="get" class="choisir">
+          <input type="hidden" name="exercice" value={exercice} />
+          <select class="em-select" name="annee" aria-label="Année des relevés">
+            {annees.map((a) => (
+              <option value={a} selected={a === annee}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <button class="em-btn em-btn--secondary">Voir</button>
+        </form>
+      </div>
+      {lu === 'panne' ? (
+        <p class="bloc-note">Cette liste n’a pas pu être lue. Rechargez la page dans un instant.</p>
+      ) : (
+        <>
+          {lu.twice.length > 0 && (
+            <div class="em-alert em-alert--error" role="alert">
+              <div class="em-alert-body">
+                <div class="em-alert-text">
+                  Un même mois est compté deux fois, repris et payé ici, pour :{' '}
+                  {lu.twice.map((t) => t.employee_name).join(', ')}. Leur relevé ne se fait pas tant que
+                  l’administrateur n’a pas effacé le mois repris.
+                </div>
+              </div>
+            </div>
+          )}
+          {lu.lines.length === 0 && lu.twice.length === 0 && <p class="bloc-note">Personne n’a été payé en {annee}.</p>}
+          {lu.lines.length > 0 && (
+            <details class="groupe" open={lu.lines.length <= 12}>
+              <summary>
+                {lu.lines.length} personne{lu.lines.length > 1 && 's'}
+              </summary>
+              <ul class="lignes">
+                {lu.lines.map((l) => (
+                  <li data-releve={l.employee}>
+                    <span class="qui">
+                      <b>{l.employee_name}</b>
+                      <small>{direReleve(l)}</small>
+                      <small>
+                        Brut {francs(l.totals.gross)}
+                        {l.totals.advance > 0 && `, avancé pour la CNSS ${francs(l.totals.advance)}`}, CNSS{' '}
+                        {francs(l.totals.cnss)}, impôt {francs(l.totals.its)}
+                      </small>
+                      {l.gap !== null && l.gap !== 0 && <small>{direEcartImpot(l.gap)}</small>}
+                    </span>
+                    <span class="combien num">{francs(l.totals.net)}</span>
+                    <button
+                      class="em-btn em-btn--secondary em-btn--sm"
+                      data-route="/api/cloture/releve"
+                      data-document={JSON.stringify({ personne: l.employee, annee })}
+                      aria-label={`Télécharger le relevé ${annee} : ${l.employee_name}`}
+                    >
+                      Télécharger
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+<style>
+  .choisir {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .choisir .em-select {
+    width: auto;
+  }
+</style>

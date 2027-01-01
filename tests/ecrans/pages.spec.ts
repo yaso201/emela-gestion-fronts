@@ -51,6 +51,8 @@ async function controler(page: Page, adresse: string): Promise<void> {
         .filter((e) => getComputedStyle(e.nextElementSibling!).display !== 'inline')
         .filter((e) => Math.abs(milieu(e) - milieu(e.parentElement!)) > 1)
         .map((e) => e.parentElement!.textContent!.trim()),
+      // Ouvert, un tiroir rend `main` inerte : posé dedans, ses propres boutons ne répondent plus.
+      tiroirs: main.querySelectorAll('.rh-drawer').length,
       points: [...main.querySelectorAll('*')].filter((e) => !e.children.length && e.textContent!.trim() === '·').length,
     };
   });
@@ -58,6 +60,7 @@ async function controler(page: Page, adresse: string): Promise<void> {
   if (vu.marge !== null) expect.soft(vu.marge, `${adresse} : marge du titre`).toBeGreaterThanOrEqual(16);
   expect.soft(vu.icones, `${adresse} : icônes qui n'ont pas la couleur de leur texte`).toEqual([]);
   expect.soft(vu.decentrees, `${adresse} : icônes d'état vide décentrées`).toEqual([]);
+  expect.soft(vu.tiroirs, `${adresse} : tiroirs posés dans la page`).toBe(0);
   expect.soft(vu.points, `${adresse} : lignes réduites à un point`).toBe(0);
   expect.soft(vu.texte, `${adresse} : date à l'anglaise`).not.toMatch(/\b\d{4}-\d{2}-\d{2}\b/);
   for (const mot of JARGON) expect.soft(vu.texte, `${adresse} : mot d'atelier`).not.toMatch(mot);

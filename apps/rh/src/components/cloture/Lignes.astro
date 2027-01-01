@@ -1,0 +1,246 @@
+---
+import Icon from '../Icon.astro';
+import { francs } from '@emela/shared/rh-data';
+import type { Exercice } from '@emela/shared/rh-data';
+
+// Les lignes de l'exercice. Préparables, elles se corrigent, chacune avec sa raison ; sinon elles se lisent.
+interface Props {
+  exercice: Exercice;
+  /** L'exercice est fini, rien n'est préparé, et ce compte peut préparer. */
+  ouvert: boolean;
+}
+const { exercice: e, ouvert } = Astro.props;
+const comptes = (l: { debit: string; credit: string }) => `Débit ${l.debit}, crédit ${l.credit}`;
+---
+
+{
+  !ouvert ? (
+    <ul class="lignes">
+      {e.lines.map((l) => (
+        <li data-ligne={l.key}>
+          <span class="qui">
+            <b>{l.label}</b>
+            {l.detail && <small>{l.detail}</small>}
+            <small>{comptes(l)}</small>
+            {l.reason && l.amount !== l.proposed && (
+              <small>
+                Proposé : {francs(l.proposed)}. {l.reason}
+              </small>
+            )}
+            {l.reason && l.amount === l.proposed && <small>{l.reason}</small>}
+          </span>
+          <span class="combien num">{francs(l.amount)}</span>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <form data-exercice={JSON.stringify({ exercice: e.fiscal_year, lu: e.seen })} novalidate>
+      <ul class="lignes">
+        {e.lines.map((l) => (
+          <li data-ligne={l.key} data-cle={l.key} data-propose={l.proposed}>
+            <span class="qui">
+              <b>{l.label}</b>
+              {l.detail && <small>{l.detail}</small>}
+              <small>{comptes(l)}</small>
+            </span>
+            <label class="em-field montant">
+              <span class="em-field-label">Montant, en francs</span>
+              <input
+                class="em-input num"
+                name="montant"
+                inputmode="numeric"
+                autocomplete="off"
+                value={l.proposed}
+                aria-label={`Montant, en francs : ${l.label}`}
+              />
+            </label>
+            <label class="em-field raison" data-raison hidden>
+              <span class="em-field-label">Pourquoi pas {francs(l.proposed)} ?</span>
+              <input
+                class="em-input"
+                name="motif"
+                maxlength="500"
+                autocomplete="off"
+                aria-label={`Pourquoi pas ${francs(l.proposed)} ? ${l.label}`}
+              />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <h3 class="ajouts-titre">Ce que le logiciel ne peut pas savoir</h3>
+      <p class="bloc-note seul">
+        Une facture qui n’est pas encore venue, l’eau et l’électricité d’août, ou une assurance payée jusqu’en décembre.
+      </p>
+      <ol class="ajouts" data-ajouts />
+      <template data-modele>
+        <li class="ajout" data-ajoutee>
+          <div class="tete">
+            <b data-rang>Ligne 1</b>
+            <button type="button" class="em-btn em-btn--ghost em-btn--sm" data-oter>
+              Ôter
+            </button>
+          </div>
+          <label class="em-field large">
+            <span class="em-field-label">Quoi ?</span>
+            <input class="em-input" name="nature" maxlength="140" autocomplete="off" />
+          </label>
+          <label class="em-field">
+            <span class="em-field-label">Où en est-on ?</span>
+            <select class="em-select" name="sens">
+              <option value="">Choisir</option>
+              <option value="due">Dû, facture à venir</option>
+              <option value="prepaid">Payé pour l’exercice suivant</option>
+            </select>
+          </label>
+          <label class="em-field">
+            <span class="em-field-label">Montant, en francs</span>
+            <input class="em-input num" name="montant" inputmode="numeric" autocomplete="off" />
+          </label>
+          <label class="em-field large">
+            <span class="em-field-label">Compte de charge</span>
+            <select class="em-select" name="compte">
+              <option value="">Choisir un compte</option>
+              {e.accounts.map((c) => (
+                <option value={c.number}>
+                  {c.number} · {c.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="em-field large">
+            <span class="em-field-label">D’où vient ce montant ?</span>
+            <input class="em-input" name="motif" maxlength="500" autocomplete="off" />
+          </label>
+        </li>
+      </template>
+      <button type="button" class="em-btn em-btn--secondary" data-ajouter>
+        <Icon name="i-plus" cls="ico-sm" />
+        Ajouter une ligne
+      </button>
+      <div class="actions" data-zone-refus>
+        <button class="em-btn em-btn--primary" data-preparer disabled={e.notices.some((n) => n.blocking)}>
+          Préparer la régularisation
+        </button>
+      </div>
+    </form>
+  )
+}
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-exercice]');
+  if (form) {
+    const bouton = form.querySelector<HTMLButtonElement>('[data-preparer]')!;
+    const ajouts = form.querySelector('[data-ajouts]')!;
+    const modele = form.querySelector<HTMLTemplateElement>('[data-modele]')!;
+    const champ = (r: Element, nom: string) =>
+      r.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${nom}"]`)!;
+    const lire = (r: Element, noms: string[]) =>
+      Object.fromEntries(noms.map((nom) => [nom, champ(r, nom).value.trim()]));
+    const chiffres = (texte: string) => texte.replace(/\s/g, '');
+    const proposees = [...form.querySelectorAll<HTMLElement>('[data-cle]')];
+    const ajoutees = () => [...ajouts.querySelectorAll<HTMLElement>('[data-ajoutee]')];
+    let touche = false;
+
+    // La raison ne se demande que pour un montant changé ; le navigateur, lui, garde une saisie d'avant le rechargement.
+    const montrerRaison = (r: HTMLElement) => {
+      r.querySelector<HTMLElement>('[data-raison]')!.hidden = chiffres(champ(r, 'montant').value) === r.dataset.propose;
+    };
+    const numeroter = () =>
+      ajoutees().forEach((r, i) => {
+        r.querySelector('[data-rang]')!.textContent = `Ligne ${i + 1}`;
+        r.querySelector('[data-oter]')!.setAttribute('aria-label', `Ôter la ligne ${i + 1}`);
+      });
+
+    proposees.forEach(montrerRaison);
+    form.addEventListener('input', (e) => {
+      touche = true;
+      const r = (e.target as Element).closest<HTMLElement>('[data-cle]');
+      if (r) montrerRaison(r);
+    });
+    form.querySelector('[data-ajouter]')!.addEventListener('click', () => {
+      ajouts.append(modele.content.cloneNode(true));
+      numeroter();
+      touche = true;
+      champ(ajoutees().at(-1)!, 'nature').focus();
+    });
+    ajouts.addEventListener('click', (e) => {
+      const oter = (e.target as Element).closest('[data-oter]');
+      if (!oter) return;
+      oter.closest('[data-ajoutee]')!.remove();
+      numeroter();
+      form.querySelector<HTMLElement>('[data-ajouter]')!.focus();
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (touche) e.preventDefault();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const rep = await window.EmelaEnvoi.envoyer(bouton, '/api/cloture/geste', {
+        geste: 'preparer_exercice',
+        ...JSON.parse(form.dataset.exercice!),
+        lignes: [
+          ...proposees.map((r) => ({ cle: r.dataset.cle, ...lire(r, ['montant', 'motif']) })),
+          ...ajoutees().map((r) => lire(r, ['nature', 'sens', 'montant', 'compte', 'motif'])),
+        ],
+      });
+      if (!rep.ok) return;
+      touche = false;
+      window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit);
+    });
+  }
+</script>
+
+<style>
+  .montant {
+    flex: 0 1 180px;
+  }
+  .montant input {
+    text-align: right;
+  }
+  .raison {
+    flex: 1 1 100%;
+  }
+  .raison[hidden] {
+    display: none;
+  }
+  .ajouts-titre {
+    font-size: var(--text-base);
+    margin: var(--space-6) 0 var(--space-2);
+  }
+  .seul {
+    margin: 0 0 var(--space-4);
+  }
+  .ajouts {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .ajout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-4) 0;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .tete,
+  .large {
+    grid-column: 1 / -1;
+  }
+  .tete {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: var(--text-sm);
+  }
+  .em-field {
+    min-width: 0;
+  }
+  @media (max-width: 760px) {
+    .montant {
+      flex: 1 1 100%;
+    }
+    .ajout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

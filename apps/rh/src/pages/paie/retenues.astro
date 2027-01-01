@@ -16,6 +16,7 @@ import {
   etatDit,
   getRetenues,
   jourFr,
+  lireTiroirs,
   MODES,
   prochainCheque,
 } from '@emela/shared/rh-data';
@@ -61,6 +62,7 @@ const finies = retenues.filter((r) => ['Arretee', 'Soldee', 'Rejete', 'Rendue'].
 const pretsVerses = retenues.filter((r) => r.kind === 'Pret' && r.payment_journal_entry);
 
 const payeur = Boolean(aVerser?.can_pay);
+const tiroirs = payeur ? await lireTiroirs() : [];
 const parCheque = [
   ...new Set((aVerser?.to_pay ?? []).filter((l) => l.payment_mode === 'Cheque').map((l) => l.piece_type)),
 ];
@@ -284,7 +286,7 @@ const ou = (l: LigneAVerser) =>
     }
   </main>
   <div class="rh-scrim" id="rh-scrim"></div>
-  {lu && <Tiroirs saisie={lu.can_request} payeur={payeur} operateurs={lu.operators} />}
+  {lu && <Tiroirs saisie={lu.can_request} payeur={payeur} operateurs={lu.operators} tiroirs={tiroirs} />}
 </Layout>
 
 <style>

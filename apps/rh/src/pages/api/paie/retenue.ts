@@ -227,6 +227,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           ...v,
           reference: t('reference') || undefined,
           frais,
+          tiroir: t('tiroir') || undefined,
           memeVirement: lu.meme === true,
         });
       }
@@ -249,6 +250,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         motif,
         date: t('date') || undefined,
         releve: lu.releve === true,
+        tiroir: t('tiroir') || undefined,
       });
       return repondre({
         dit: 'Versement annulé',

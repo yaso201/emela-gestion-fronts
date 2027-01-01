@@ -604,8 +604,9 @@ test('[P20] une suspension qui touche un mois déjà validé : l’écran nomme 
   await gestion.getByRole('button', { name: `Voir le contrat ${contrat}` }).click();
   await gestion.getByRole('button', { name: 'Suspendre ce contrat' }).click();
   const g = gestion.getByRole('dialog', { name: 'Suspendre un contrat' });
-  await g.getByLabel('Premier jour suspendu').fill('2026-10-05');
-  await g.getByLabel(/Dernier jour suspendu/).fill('2026-10-09');
+  // Septembre : `organismes.spec.ts` valide octobre, et ce compte le voit dès cinq bulletins.
+  await g.getByLabel('Premier jour suspendu').fill('2026-09-07');
+  await g.getByLabel(/Dernier jour suspendu/).fill('2026-09-11');
   await g.getByLabel('Motif').fill('Saisie en retard');
   await g.getByRole('button', { name: 'Enregistrer la suspension' }).click();
   await expect(gestion.locator('[data-suite]')).toContainText('Votre compte ne voit pas tous les mois');

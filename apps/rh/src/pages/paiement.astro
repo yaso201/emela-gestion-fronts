@@ -8,7 +8,9 @@ import ChoixMois from '../components/paie/ChoixMois.astro';
 import Personnes from '../components/paie/Personnes.astro';
 import AnnulerPaiement from '../components/paiement/AnnulerPaiement.astro';
 import Champ from '../components/paiement/Champ.astro';
+import ChoixTiroir from '../components/paiement/ChoixTiroir.astro';
 import MotifPaiement from '../components/paiement/MotifPaiement.astro';
+import RetourCaisse from '../components/paiement/RetourCaisse.astro';
 import Tiroir from '../components/paiement/Tiroir.astro';
 import TiroirsOrdre from '../components/paiement/TiroirsOrdre.astro';
 import {
@@ -22,6 +24,7 @@ import {
   getOrdres,
   getPayrollRuns,
   getResumePaiement,
+  lireTiroirs,
   MODES,
   moisCourant,
   moisDemande,
@@ -65,6 +68,7 @@ const totaux = nets ?? resume;
 const pret = statut === 'Transmise ERPNext';
 /** Les gestes n'existent que pour la personne qui paie, sur un mois en comptabilité. */
 const peutPayer = payeur && pret;
+const tiroirs = payeur ? await lireTiroirs() : [];
 
 const toutes: LignePaiement[] = nets ? [...nets.groups.flatMap((g) => g.lines), ...nets.incomplete] : [];
 const personne = (bulletin: string) => {
@@ -468,7 +472,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
                       data-ouvre="payer"
                       data-valeurs={json({ campagne, mode, banque: g.bank_name ?? '', empreinte: g.fingerprint })}
                       data-sujet={`${nomGroupe(g)} : ${personnes(g.due_count)}, ${francs(g.due_total)}`}
-                      data-traits={mode === 'Cash' ? '' : mode === 'Bank' ? 'reference' : 'reference operateur'}
+                      data-traits={mode === 'Cash' ? 'tiroir' : mode === 'Bank' ? 'reference' : 'reference operateur'}
                     >
                       {mode === 'Cash'
                         ? 'Noter les espèces remises'
@@ -551,6 +555,7 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           <p class="tiroir-texte" data-si="reference">
             Le contrôle du mois demandera de vérifier sa référence : la voie sûre est l’ordre préparé ici.
           </p>
+          <ChoixTiroir tiroirs={tiroirs} si="tiroir" />
           <Champ nom="date" libelle="Payé le" sorte="date" />
           <Champ
             nom="reference"
@@ -593,11 +598,12 @@ const nomGroupe = (g: GroupePaiement) => g.bank_name ?? g.payment_mode_label ?? 
           </p>
           <Champ nom="date" libelle="Constaté le" sorte="date" />
           <MotifPaiement />
+          <RetourCaisse tiroirs={tiroirs} />
         </Tiroir>
       </>
     )
   }
-  {payeur && <AnnulerPaiement />}
+  {payeur && <AnnulerPaiement tiroirs={tiroirs} />}
 </Layout>
 
 <script>

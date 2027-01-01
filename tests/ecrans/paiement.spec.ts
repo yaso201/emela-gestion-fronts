@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Download, Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, RH } from './outils';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, RH, CAISSE, choisirCaisse, aller } from './outils';
 import type { Periode } from './outils';
 
 const MARS: Periode = { period_year: '2027', period_month: '03' };
@@ -177,7 +177,7 @@ test('[P13] un carnet fini en route : les autres restent à payer, un trou deman
   await bloc.locator('[data-motif]').fill('Ancien carnet rendu à la banque');
   await enregistrer.click();
   await expect.poll(() => payees(campagne, 'Cheque')).toBe(10);
-  await ecran.goto(`${RH}/paiement/carnet`);
+  await aller(ecran, `${RH}/paiement/carnet`);
   await expect(ecran.locator('main')).toContainText('Carnet ouvert : « Ancien carnet rendu à la banque »');
   await expect(ecran.locator('main')).not.toContainText('Rf-g Cheque');
 });
@@ -342,6 +342,10 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   await ecran.getByRole('button', { name: 'Noter les espèces remises' }).click();
   await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
   await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
+  await attendreRefus(ecran, /À remplir : la caisse/);
+  expect(await payees(campagne, 'Especes')).toBe(0);
+  await choisirCaisse(tiroir(ecran));
+  await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
   await expect.poll(() => payees(campagne, 'Especes')).toBe(1);
   await ecran.getByRole('button', { name: 'Pas remis : Rf-g Especes' }).click();
   await expect(tiroir(ecran)).toContainText('Seulement si l’argent n’a pas été remis');
@@ -354,7 +358,11 @@ async function rendreAcomptes(rh: Base, employee: string): Promise<void> {
   for (const { name } of await rh.liste('Acompte', { employee, status: ['in', ['Demande', 'Approuve']] })) {
     const { payment_journal_entry: journal_entry } = await rh.document('Acompte', name);
     if (journal_entry)
-      await finance.appeler(`${PAIEMENT}.cancel_payment`, { journal_entry, reason: 'Fin du parcours' });
+      await finance.appeler(`${PAIEMENT}.cancel_payment`, {
+        journal_entry,
+        reason: 'Fin du parcours',
+        cash_drawer: CAISSE,
+      });
     await rh.modifier('Acompte', name, { status: 'Rejete' });
   }
   await finance.fermer();
@@ -385,6 +393,7 @@ test('[P05 P13] un acompte versé en espèces, annulé par son écriture, puis v
     await ecran.locator(`[data-acompte][value="${acompte}"]`).check();
     await ecran.getByRole('button', { name: 'Verser autrement' }).click();
     await tiroir(ecran).getByLabel('Versé par').selectOption('Cash');
+    await choisirCaisse(tiroir(ecran));
     await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
     // La réponse se perd ; la même demande, refaite, ne verse pas deux fois et rend quand même le numéro.
     await ecran.route('**/api/paiement/geste', async (route) => {
@@ -655,7 +664,7 @@ test('[P13] un compte partagé s’annonce avant de payer, et plus après', asyn
     await tiroir(ecran).getByLabel('Référence de l’opération').fill('VIR-ESSAI-2');
     await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();
     await expect.poll(() => payees(campagne, 'Virement')).toBe(2);
-    await ecran.reload();
+    await aller(ecran);
     await expect(ecran.locator('main')).not.toContainText('Une autre personne donne le même compte');
   } finally {
     await rh.modifier('Employee', vise.employee, { bank_ac_no: 'ESSAI-0002' });
@@ -730,7 +739,11 @@ test('[P13] deux onglets : une page périmée ne défait pas le bon paiement', a
   const vise = await de('Rf-g Virement 2');
 
   // Ailleurs, le virement est rejeté, puis refait. La page ouverte ne le sait pas.
-  await base.appeler(`${PAIEMENT}.release_slip_payment`, { payroll_slip: vise.payroll_slip, reason: 'Rejeté' });
+  await base.appeler(`${PAIEMENT}.release_slip_payment`, {
+    payroll_slip: vise.payroll_slip,
+    reason: 'Rejeté',
+    cash_drawer: CAISSE,
+  });
   const { groups } = await base.appeler(`${PAIEMENT}.get_net_payment_list`, { payroll_run: campagne });
   const groupe = groups.find((g: any) => g.bank_name === vise.bank_name);
   await base.appeler(`${PAIEMENT}.record_payroll_payment`, {

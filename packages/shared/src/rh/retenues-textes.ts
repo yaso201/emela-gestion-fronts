@@ -195,6 +195,8 @@ export function direRefusRetenue(e: RefusServeur, geste: string): RefusDit {
         geste === 'verser' ? ' Déjà envoyé à l’ancien compte ? Notez-le, ne renvoyez rien.' : ''
       }`,
     };
+  // Pas de caisse, pas assez dedans, ou close : le choix de la caisse paraît, ou reste.
+  if (/^Drawer(Missing|Short)Error$/.test(type)) return { type: 'DrawerMissingError', error: raison };
   if (type === 'WithholdingChangedError')
     return { type, recharger: true, error: 'Cette fiche a changé depuis que vous l’avez lue. Rien n’est décidé.' };
   return { type, error: raison || `Le serveur a refusé, sans dire pourquoi${type ? ` (${type})` : ''}.` };
