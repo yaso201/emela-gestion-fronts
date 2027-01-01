@@ -38,16 +38,24 @@ const nbAutres = attente
 
 const auj = new Date().toISOString().slice(0, 10);
 const dans90 = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
-const nbEcheances = contrats
-  ? contrats.filter((c) => c.status === 'Actif' && c.endDate && c.endDate >= auj && c.endDate <= dans90).length
-  : null;
+const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+const termes = contrats?.filter((c) => c.status === 'Actif' && c.endDate && c.endDate <= dans90);
+const nbEcheances = termes?.length ?? null;
+/** Un contrat déjà fini passe avant ceux qui vont finir. */
+const nbDepasses = termes?.filter((c) => c.endDate! < auj).length ?? 0;
+const direTermes = [
+  nbDepasses &&
+    `${pluriel(nbDepasses, 'contrat')} ${nbDepasses > 1 ? 'ont' : 'a'} dépassé ${nbDepasses > 1 ? 'leur' : 'son'} terme`,
+  nbEcheances! > nbDepasses && `${pluriel(nbEcheances! - nbDepasses, 'contrat')} à renouveler ou clôturer`,
+]
+  .filter(Boolean)
+  .join(' · ');
 
 const groupes = [...(categories ?? [])].sort((x, y) => y.count - x.count);
 const totalGroupes = groupes.reduce((n, g) => n + g.count, 0);
 const jour = (iso?: string) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : '';
 const aujourdhui = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
-const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 ---
 
 <Layout title="Tableau de bord RH — emela" page="cockpit">
@@ -278,11 +286,7 @@ const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`;
                   </span>
                   <div class="rh-row-main">
                     <div class="rh-row-tt">Contrats à échéance (90 j)</div>
-                    <div class="rh-row-meta">
-                      {nbEcheances === 0
-                        ? 'aucun terme proche'
-                        : `${pluriel(nbEcheances, 'contrat')} à renouveler ou clôturer`}
-                    </div>
+                    <div class="rh-row-meta">{direTermes || 'aucun terme proche'}</div>
                   </div>
                   {nbEcheances > 0 && <span class="em-counter em-counter--alert">{nbEcheances}</span>}
                 </a>

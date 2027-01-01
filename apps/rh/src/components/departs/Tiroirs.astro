@@ -133,12 +133,19 @@ const trop = d ? direTropVerse(d) : '';
                   aide="Le compteur les retire : sans eux, les mêmes jours se reprendraient."
                 />
               )}
-              <label class="choix">
-                <input type="checkbox" name={`${sorte}_impose`} data-impose />
-                <span>
-                  <b>Imposé</b>
-                  L’impôt sur les salaires se calcule dessus.
-                </span>
+              <label class="em-field">
+                <span class="em-field-label">Imposé ?</span>
+                <select
+                  class="em-select"
+                  name={`${sorte}_impose`}
+                  data-impose
+                  data-obligatoire
+                  data-libelle={`${nom}, imposé ou non`}
+                >
+                  <option value="">Choisir…</option>
+                  <option value="oui">Oui : l’impôt sur les salaires se calcule dessus</option>
+                  <option value="non">Non</option>
+                </select>
               </label>
               <div data-exonere hidden>
                 <Champ
@@ -149,12 +156,18 @@ const trop = d ? direTropVerse(d) : '';
                   aide="Vide : la somme entière est imposée."
                 />
               </div>
-              <label class="choix">
-                <input type="checkbox" name={`${sorte}_cotise`} />
-                <span>
-                  <b>Soumis à la CNSS</b>
-                  La cotisation se retient dessus.
-                </span>
+              <label class="em-field">
+                <span class="em-field-label">Soumis à la CNSS ?</span>
+                <select
+                  class="em-select"
+                  name={`${sorte}_cotise`}
+                  data-obligatoire
+                  data-libelle={`${nom}, soumis à la CNSS ou non`}
+                >
+                  <option value="">Choisir…</option>
+                  <option value="oui">Oui : la cotisation se retient dessus</option>
+                  <option value="non">Non</option>
+                </select>
               </label>
             </div>
           </fieldset>
@@ -358,8 +371,10 @@ const trop = d ? direTropVerse(d) : '';
         const suite = bloc.querySelector<HTMLElement>('[data-somme-suite]')!;
         const exonere = bloc.querySelector<HTMLElement>('[data-exonere]')!;
         suite.hidden = !montant.value.trim();
-        suite.querySelectorAll<HTMLInputElement>('input').forEach((c) => (c.disabled = suite.hidden));
-        exonere.hidden = suite.hidden || !bloc.querySelector<HTMLInputElement>('[data-impose]')!.checked;
+        suite
+          .querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')
+          .forEach((c) => (c.disabled = suite.hidden));
+        exonere.hidden = suite.hidden || bloc.querySelector<HTMLSelectElement>('[data-impose]')!.value !== 'oui';
         exonere.querySelector('input')!.disabled = exonere.hidden;
       });
     solde.addEventListener('input', regler);
