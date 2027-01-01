@@ -361,13 +361,11 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
           Il passe au bilan de l’exercice suivant. Aucun chiffre de celui-ci ne change. Fermez-le quand
           l’expert-comptable a relu ses comptes.
         </p>
-        <div data-si="incomplet">
-          <p class="tiroir-texte">
-            <b data-dit="manque" /> Rattrapées ensuite, ces pièces iraient à l’exercice suivant. Pour les compter ici,
-            rouvrez leurs mois, puis <a href="/parametres#versements">rattrapez-les</a>.
-          </p>
-          <Champ nom="motif" libelle="Pourquoi fermer sans elles" sorte="long" />
-        </div>
+        <p class="tiroir-texte" data-si="incomplet">
+          <b data-dit="manque" /> Ce qui s’écrit plus tard va à l’exercice suivant. Pour le compter ici, rouvrez le
+          mois, puis <a href="/parametres#versements">rattrapez</a>.
+        </p>
+        <Champ nom="motif" libelle="Pourquoi fermer quand même" sorte="long" si="incomplet" />
       </Tiroir>
     )
   }
@@ -401,6 +399,9 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
   }
   .reprise {
     margin-bottom: var(--space-5);
+  }
+  .reprise .lignes {
+    margin-block: var(--space-2) var(--space-3);
   }
   .lignes small + small {
     display: block;

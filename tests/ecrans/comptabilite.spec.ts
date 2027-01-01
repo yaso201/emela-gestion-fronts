@@ -1133,7 +1133,7 @@ test('[C13] l’exercice dit son résultat avant d’être fermé, et après ; [
     await chefAuServeur.essayer(`${API}.period_closing.close_year`, { fiscal_year: '2025-2026' }),
   ).toBeGreaterThanOrEqual(400);
   await chefAuServeur.fermer();
-  await fermerExercice.getByLabel('Pourquoi fermer sans elles').fill('RF-G24 reçu dans l’ancienne comptabilité');
+  await fermerExercice.getByLabel('Pourquoi fermer quand même').fill('RF-G24 reçu dans l’ancienne comptabilité');
   await fermerExercice.getByRole('button', { name: 'Fermer l’exercice' }).click();
   await attendreFait(chef, /L’exercice 2025-2026 est fermé/);
   await expect(exercice(chef)).toContainText('Clos');
