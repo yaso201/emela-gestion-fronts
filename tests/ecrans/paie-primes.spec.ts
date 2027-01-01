@@ -284,6 +284,11 @@ async function demanderPuisDecider(
   const [piece] = await base.liste(sorte.doctype, { employee: paye, status: ['in', ['Demande', 'Saisie']] });
   const rh = await ouvrir(browser, RH, 'rh', '/demandes');
   await rh.locator(`[data-act="${sorte.geste}"][data-name="${piece.name}"][data-approve="true"]`).click();
+  // Le premier clic relit la demande, et n'écrit rien (C3 de l'année jouée).
+  const relire = rh.getByRole('dialog', { name: 'Accorder cette demande' });
+  await expect(relire).toContainText('ne se reprend pas');
+  expect((await base.document(sorte.doctype, piece.name)).status).toMatch(/Demande|Saisie/);
+  await relire.locator('[data-envoyer]').click();
   await expect(rh.locator('.rh-toast.ok')).toContainText('Demande validée');
   return { salarie, piece: piece.name as string };
 }

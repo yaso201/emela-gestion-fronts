@@ -818,7 +818,7 @@ test('[V08 payée] sans facture normalisée ni reçu de l’AIB, rien ne se paie
     expect(await caisse()).toBe(avant);
   };
   /** La RH dépose la pièce, la comptabilité l'accepte. */
-  const fournir = async (sorte: string, montant: string) => {
+  const fournir = async (sorte: string, montant: string, avis = '') => {
     await rh.goto(`${RH}/vacataires/notes`);
     await geste(
       rh,
@@ -830,6 +830,7 @@ test('[V08 payée] sans facture normalisée ni reçu de l’AIB, rien ne se paie
     await geste(
       compta,
       compta.getByRole('button', { name: new RegExp(`^Accepter : .*, ${NOMS.vacespeces}$`) }).first(),
+      async (t) => expect(t).toContainText(avis),
     );
     await reussi(compta, /Pièce acceptée/);
   };
@@ -843,7 +844,37 @@ test('[V08 payée] sans facture normalisée ni reçu de l’AIB, rien ne se paie
   await refusee(FACTURE, RECU);
   await fournir('Facture normalisee', '10 000');
   await refusee(RECU);
-  await fournir('Recu AIB', '1000');
+  // C6 de l'année jouée : le taux réglé, le montant attendu se dit avant de déposer, et un autre se signale à qui contrôle.
+  const taux = (valeurs: Record<string, unknown>) =>
+    sous('admin', async (b) => {
+      const [{ name }] = await b.liste('Finance Parameter', { parameter_key: 'FINANCE.VACATION.AIB_RECEIPT_RATE' });
+      await b.modifier('Finance Parameter', name, valeurs);
+    });
+  await taux({ is_active: 1, parameter_value: '5' });
+  try {
+    await rh.goto(`${RH}/vacataires/notes`);
+    await rh.locator(`[data-note="${note}"] [data-piece="Recu AIB"]`).getByRole('button').click();
+    await expect(tiroir(rh)).toContainText(/Montant attendu sur le reçu de l’AIB\s*500\sF/);
+    await rh.keyboard.press('Escape');
+    await rh.goto(`${RH}/vacataires/notes`);
+    await geste(
+      rh,
+      rh.locator(`[data-note="${note}"] [data-piece="Recu AIB"]`).getByRole('button'),
+      deposer(unique(), '1000', false),
+    );
+    await reussi(rh, /Pièce déposée/);
+    await compta.goto(`${RH}/vacataires/notes`);
+    const recu = compta.locator(`[data-note="${note}"] [data-piece="Recu AIB"]`);
+    await expect(recu).toContainText('À 5.0 %, on attendait 500 F');
+    await geste(compta, recu.getByRole('button', { name: /^Refuser/ }), (t) =>
+      t.getByLabel('Ce qui ne va pas').fill('RF-G28 montant à revoir'),
+    );
+    await reussi(compta, /./);
+  } finally {
+    await taux({ is_active: 0, parameter_value: '0' });
+  }
+  // Sans taux, la page ne compare pas : elle le dit, et donne la part.
+  await fournir('Recu AIB', '1000', 'soit 10 % de la note. Aucun taux attendu n’est réglé : comparez vous-même.');
 
   // Rien ne manque plus : elle est à payer, à 10 000 F, et la caisse en sort autant.
   await payeur.reload();

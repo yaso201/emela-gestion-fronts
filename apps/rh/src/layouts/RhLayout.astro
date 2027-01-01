@@ -4,7 +4,7 @@ import '../styles/shell.css';
 import Sprite from '../components/Sprite.astro';
 import Icon from '../components/Icon.astro';
 import { demandeDesRappels } from '@emela/shared/rh-data';
-import { getProfiles, getFullName } from '@emela/shared/session';
+import { getProfiles, getRoles, getFullName } from '@emela/shared/session';
 import { lireInterrupteur } from '@emela/shared/en-ligne';
 
 interface Props {
@@ -19,6 +19,23 @@ const nom = title.replace(/\s+—\s+(emela RH|emela|Back-office.*)$/, '');
 // Profils RÉELS de l'utilisateur (dérivés des rôles back, posés par le middleware).
 const profiles = getProfiles();
 const canSee = (roles: string) => roles.split(/\s+/).some((r) => profiles.includes(r));
+// Un profil couvre plusieurs rôles, et le serveur n'admet pas les mêmes partout : ici, les rôles à qui il ferme la page.
+// `menus.spec.ts` ouvre chaque entrée sous chaque rôle, et rougit si l'une mène à une page fermée.
+const FERMEE_A: Record<string, string[]> = {
+  '/paie': ['Accounts Manager'],
+  '/validation': ['Accounts Manager'],
+  '/paiement': ['Accounts Manager'],
+  '/contrats': ['Payment User'],
+  '/courriers': ['Payment User', 'HR Manager'],
+  '/recrutement': ['HR Manager'],
+  '/vacataires/heures': ['Payroll User', 'Payment User'],
+  '/vacataires/notes': ['Payroll User', 'Payment User'],
+  '/vacataires/comptes': ['Payroll User', 'Payment User'],
+  '/vacataires/registre': ['Payroll User'],
+  '/paiement/vacataires': ['Payroll User'],
+};
+const miens = [...getRoles(), ...(profiles.includes('manager') ? ['manager'] : [])];
+const fermee = (href: string) => miens.length > 0 && miens.every((r) => FERMEE_A[href]?.includes(r));
 // Le profil RH réunit le gestionnaire et le responsable. Seul le second saisit une retenue : au premier, le serveur ferme la page.
 const sansRetenues = !canSee('paie dir admin') && canSee('gest_rh') && !(await demandeDesRappels());
 // Éteint, le paiement en ligne n'est nommé nulle part.
@@ -370,7 +387,10 @@ const navRows: NavRow[] = [];
 for (const node of NAV) {
   const visible = node.children.filter(
     (c) =>
-      canSee(c.roles) && !(sansRetenues && c.page === 'retenues') && !(sansEnLigne && c.page === 'scolarite-en-ligne'),
+      canSee(c.roles) &&
+      !fermee(c.href) &&
+      !(sansRetenues && c.page === 'retenues') &&
+      !(sansEnLigne && c.page === 'scolarite-en-ligne'),
   );
   if (!visible.length) continue; // groupe masqué si aucun item autorisé
   navRows.push({ type: 'label', label: node.group });

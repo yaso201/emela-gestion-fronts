@@ -4,7 +4,8 @@ import { expect, test } from '@playwright/test';
 import type { Compte } from './outils';
 import { ESS, RH, ouvrir } from './outils';
 
-const PANNE = /n['’]a pas répondu|Rechargez la page|Réessayez|Internal Server Error/;
+const PANNE =
+  /n['’]a pas répondu|Rechargez la page|Réessayez|Internal Server Error|Votre compte n’ouvre pas cette page/;
 const METIERS: [string, string, string, Compte[]][] = [
   [
     'RH et paie',

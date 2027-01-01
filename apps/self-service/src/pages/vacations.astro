@@ -232,11 +232,12 @@ const ROUTE = '/api/vacations/geste';
                             class={`em-btn em-btn--${p?.status === 'Deposee' ? 'secondary' : 'primary'} em-btn--sm`}
                             data-ouvre="deposer"
                             data-valeurs={json({ note: n.name, sorte })}
-                            data-traits={sorte === 'Facture normalisee' ? 'facture' : ''}
+                            data-traits={sorte === 'Facture normalisee' ? 'facture' : n.receipt_expected ? 'recu' : ''}
                             data-textes={json({
                               montant: francs(n.montant),
                               exact: n.explains[0],
                               retenue: n.explains[1],
+                              attendu: francs(n.receipt_expected ?? 0),
                             })}
                             data-sujet={`${PIECES[sorte]}, ${moisNote(n)}`}
                             aria-label={`${p ? (p.status === 'Refusee' ? 'Déposer de nouveau' : 'Remplacer') : 'Déposer'} : ${PIECES[sorte]}, ${moisNote(n)}`}
@@ -352,6 +353,11 @@ const ROUTE = '/api/vacations/geste';
           <b class="num" data-dit="montant" />
           <p data-dit="exact" />
           <p data-dit="retenue" />
+        </div>
+        <div class="exact" data-si="recu">
+          <span>Montant attendu sur votre reçu de l’AIB</span>
+          <b class="num" data-dit="attendu" />
+          <p>Votre reçu porte un autre montant ? Écrivez-le tel qu’il est : la finance le verra.</p>
         </div>
         <div class="em-field">
           <label class="em-field-label" for="dep-numero">

@@ -1,6 +1,7 @@
 ---
 import { francs } from '@emela/shared/rh-data';
 import type { TiroirCaisse } from '@emela/shared/rh-data';
+import SansEspeces from './SansEspeces.astro';
 
 // De quelle caisse sort l'argent, et ce qu'elle contient. Une caisse close ne se choisit plus.
 interface Props {
@@ -21,6 +22,8 @@ const {
   facultatif = false,
   aucun = 'Choisir une caisse',
 } = Astro.props;
+// Sans libellé à soi, ce choix dit d'où l'argent sort : s'il n'y en a nulle part, il faut d'abord en retirer (C4 de l'année jouée).
+const sort = Astro.props.libelle === undefined;
 const id = `tiroir-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
@@ -46,4 +49,5 @@ const id = `tiroir-${Math.random().toString(36).slice(2, 8)}`;
   <span class="em-field-help" id={`${id}-aide`}>
     {tiroirs.length ? aide : 'Les caisses n’ont pas pu être lues. Rechargez la page.'}
   </span>
+  {sort && <SansEspeces tiroirs={tiroirs} />}
 </div>

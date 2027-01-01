@@ -1,0 +1,34 @@
+---
+import { francs } from '@emela/shared/rh-data';
+import { getProfiles } from '@emela/shared/session';
+import type { TiroirCaisse } from '@emela/shared/rh-data';
+
+// Aucune caisse n'a de quoi payer : il faut d'abord retirer à la banque. La page le dit, et y mène qui peut le préparer.
+interface Props {
+  tiroirs: TiroirCaisse[];
+  /** La somme à sortir. Sans elle, on dit seulement que toutes sont vides. */
+  somme?: number;
+}
+const { tiroirs, somme = 1 } = Astro.props;
+const plein = Math.max(0, ...tiroirs.filter((t) => !t.closed).map((t) => t.content));
+const finance = getProfiles().includes('finance');
+---
+
+{
+  tiroirs.length > 0 && plein < somme && (
+    <p class="bloc-note" data-sans-especes>
+      {plein > 0
+        ? `La caisse la plus remplie a ${francs(plein)} : ce n’est pas assez.`
+        : 'Aucune caisse ouverte n’a d’argent.'}{' '}
+      Il faut d’abord en retirer à la banque
+      {finance ? (
+        <>
+          {' '}
+          : <a href="/scolarite/caisse#retirer">préparer un retrait</a>.
+        </>
+      ) : (
+        ' : demandez-le à la finance.'
+      )}
+    </p>
+  )
+}

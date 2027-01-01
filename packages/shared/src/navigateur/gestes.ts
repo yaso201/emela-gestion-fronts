@@ -89,7 +89,7 @@ export async function faire(bouton: HTMLButtonElement, corps: Corps, vers?: stri
   if (rep.ok) {
     if (vers) history.replaceState(null, '', vers.replace('{ecriture}', encodeURIComponent(rep.data.ecriture ?? '')));
     if (rep.data.suite) laisserSuite(rep.data.suite);
-    window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit ?? '');
+    window.EmelaEnvoi.annoncerEtRecharger(rep.data.dit ?? bouton.dataset.fait ?? '');
     return;
   }
   // Le serveur demande de confirmer autre chose : la case paraît, et le prochain envoi la porte.

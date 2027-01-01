@@ -3,6 +3,8 @@ import Layout from '../layouts/RhLayout.astro';
 import Icon from '../components/Icon.astro';
 import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
+import Decider from '../components/demandes/Decider.astro';
+import TiroirsDemande from '../components/demandes/TiroirsDemande.astro';
 import { getPendingValidations, fcfa, dateFr } from '@emela/shared/rh-data';
 import type { PendingValidations } from '@emela/shared/rh-data';
 
@@ -137,24 +139,14 @@ const total =
                       {fcfa(a.amount ?? 0)} · demandé le {dateFr(a.request_date)}
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--secondary em-btn--sm"
-                      data-act="acompte"
-                      data-name={a.name}
-                      data-approve="false"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="acompte"
-                      data-name={a.name}
-                      data-approve="true"
-                    >
-                      Approuver
-                    </button>
-                  </div>
+                  <Decider
+                    type="acompte"
+                    nom={a.name}
+                    qui={a.employee_name}
+                    quoi={`Un acompte de ${fcfa(a.amount ?? 0)}, demandé le ${dateFr(a.request_date)}.`}
+                    oui="Approuver"
+                    suite="La personne qui paie le verse ensuite. Il se retient sur la paie."
+                  />
                 </div>
               ))}
             </Card>
@@ -185,24 +177,14 @@ const total =
                       )}
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--secondary em-btn--sm"
-                      data-act="note-de-frais"
-                      data-name={f.name}
-                      data-approve="false"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="note-de-frais"
-                      data-name={f.name}
-                      data-approve="true"
-                    >
-                      Valider
-                    </button>
-                  </div>
+                  <Decider
+                    type="note-de-frais"
+                    nom={f.name}
+                    qui={f.employee_name}
+                    quoi={`Une note de frais de ${fcfa(f.amount ?? 0)}, du ${dateFr(f.expense_date)} : ${f.category}.${f.justificatif ? '' : ' Aucun justificatif n’y est joint.'}`}
+                    oui="Valider"
+                    suite="La comptabilité la rembourse ensuite."
+                  />
                 </div>
               ))}
             </Card>
@@ -221,24 +203,14 @@ const total =
                       {h.amount ? ` · ${fcfa(h.amount)}` : ''}
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--secondary em-btn--sm"
-                      data-act="heures-sup"
-                      data-name={h.name}
-                      data-approve="false"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="heures-sup"
-                      data-name={h.name}
-                      data-approve="true"
-                    >
-                      Valider
-                    </button>
-                  </div>
+                  <Decider
+                    type="heures-sup"
+                    nom={h.name}
+                    qui={h.employee_name}
+                    quoi={`Les heures supplémentaires de ${MONTHS[parseInt(h.period_month ?? '0', 10)]} ${h.period_year}${h.amount ? `, ${fcfa(h.amount)}` : ''}.`}
+                    oui="Valider"
+                    suite="Elles entrent ensuite dans la paie."
+                  />
                 </div>
               ))}
             </Card>
@@ -257,24 +229,13 @@ const total =
                       {c.total_leave_days ? ` · ${c.total_leave_days} j` : ''}
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--secondary em-btn--sm"
-                      data-act="conge"
-                      data-name={c.name}
-                      data-approve="false"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="conge"
-                      data-name={c.name}
-                      data-approve="true"
-                    >
-                      Approuver
-                    </button>
-                  </div>
+                  <Decider
+                    type="conge"
+                    nom={c.name}
+                    qui={c.employee_name}
+                    quoi={`${c.leave_type}, du ${dateFr(c.from_date)} au ${dateFr(c.to_date)}${c.total_leave_days ? `, ${c.total_leave_days} j` : ''}.`}
+                    oui="Approuver"
+                  />
                 </div>
               ))}
             </Card>
@@ -293,18 +254,16 @@ const total =
                       {c.days.map((j) => `le ${dateFr(j.date)}, ${j.name}`).join(' ; ')}.
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="ferie"
-                      data-name={c.name}
-                      data-approve="true"
-                      data-fait="Rendu : ce jour ne se compte plus dans son congé"
-                      aria-label={`${c.days.length > 1 ? 'Rendre ces jours' : 'Rendre ce jour'} : ${c.employee_name}`}
-                    >
-                      {c.days.length > 1 ? 'Rendre ces jours' : 'Rendre ce jour'}
-                    </button>
-                  </div>
+                  <Decider
+                    type="ferie"
+                    nom={c.name}
+                    qui={c.employee_name}
+                    quoi={`${c.days.map((j) => `Le ${dateFr(j.date)}, ${j.name}`).join(' ; ')} : dans son congé du ${dateFr(c.from_date)} au ${dateFr(c.to_date)}.`}
+                    oui={c.days.length > 1 ? 'Rendre ces jours' : 'Rendre ce jour'}
+                    fait="Rendu : ce jour ne se compte plus dans son congé"
+                    suite="Il revient à son solde."
+                    sansRefus
+                  />
                 </div>
               ))}
             </Card>
@@ -322,24 +281,13 @@ const total =
                       Attestation {a.attestation_type} · demandée le {dateFr(a.request_date)}
                     </div>
                   </div>
-                  <div class="pv-act">
-                    <button
-                      class="em-btn em-btn--secondary em-btn--sm"
-                      data-act="attestation"
-                      data-name={a.name}
-                      data-approve="false"
-                    >
-                      Refuser
-                    </button>
-                    <button
-                      class="em-btn em-btn--primary em-btn--sm"
-                      data-act="attestation"
-                      data-name={a.name}
-                      data-approve="true"
-                    >
-                      Délivrer
-                    </button>
-                  </div>
+                  <Decider
+                    type="attestation"
+                    nom={a.name}
+                    qui={a.employee_name}
+                    quoi={`Attestation ${a.attestation_type}, demandée le ${dateFr(a.request_date)}.`}
+                    oui="Délivrer"
+                  />
                 </div>
               ))}
             </Card>
@@ -349,45 +297,6 @@ const total =
     }
   </main>
 
-  <script is:inline>
-    // Validation/refus → POST /api/validations/<type>. Le back vérifie l'autorisation
-    // (is_authorized_approver) et la séparation des tâches.
-    (function () {
-      function setDisabled(name, state) {
-        document.querySelectorAll('[data-name="' + name + '"]').forEach(function (b) {
-          b.disabled = state;
-        });
-      }
-      document.querySelectorAll('[data-act]').forEach(function (btn) {
-        btn.addEventListener('click', async function () {
-          var type = btn.getAttribute('data-act');
-          var name = btn.getAttribute('data-name');
-          var approve = btn.getAttribute('data-approve') === 'true';
-          setDisabled(name, true);
-          try {
-            var res = await fetch('/api/validations/' + type, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: name, approve: approve }),
-            });
-            var data = await res.json().catch(function () {
-              return {};
-            });
-            if (res.ok) {
-              rhToast(btn.getAttribute('data-fait') || (approve ? 'Demande validée' : 'Demande refusée'), true);
-              setTimeout(function () {
-                location.reload();
-              }, 700);
-            } else {
-              rhToast(data.error || 'Échec de la validation', false);
-              setDisabled(name, false);
-            }
-          } catch (e) {
-            rhToast('Erreur réseau', false);
-            setDisabled(name, false);
-          }
-        });
-      });
-    })();
-  </script>
+  <div class="rh-scrim" id="rh-scrim"></div>
+  <TiroirsDemande />
 </Layout>
