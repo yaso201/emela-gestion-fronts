@@ -6,6 +6,7 @@ import Aib from '../components/declarations/Aib.astro';
 import Archives from '../components/declarations/Archives.astro';
 import Gestes from '../components/declarations/Gestes.astro';
 import Organismes from '../components/declarations/Organismes.astro';
+import { getProfiles } from '@emela/shared/session';
 import { getArchives, getMoisAib, getObligations, moisDemande } from '@emela/shared/rh-data';
 
 // Les états se calculent à la demande, sur la période choisie. Ce qui est à payer, et ce qui l'est, se lit au-dessus.
@@ -23,6 +24,14 @@ const [obligations, archives, aib] = await Promise.all([
   siPermis(getArchives()),
   siPermis(getMoisAib(`${moisAib.annee}-${moisAib.mois}`)),
 ]);
+// Le titre n'annonce que les parties que ce compte voit.
+const ETATS = ['paie', 'gest_rh', 'dir', 'admin'];
+const parties = [
+  obligations !== null && 'ce qui est à payer à la CNSS et aux impôts',
+  getProfiles().some((p) => ETATS.includes(p)) && 'les états à déposer',
+  archives !== null && 'le mois à garder',
+].filter(Boolean);
+const annonce = parties.join(', puis ').replace(/^./, (l) => l.toUpperCase());
 const triPasse = new Date(now.getFullYear(), now.getMonth() - 3, 1);
 const MOIS = [
   'Janvier',
@@ -57,7 +66,7 @@ const CARTES = [
     methode: 'generate_cnss_declaration',
     icone: 'i-shieldcheck',
     titre: 'Déclaration CNSS',
-    sous: 'Cotisations sociales · par trimestre',
+    sous: 'Cotisations sociales, pour le trimestre choisi. Elles se paient chaque mois',
     trimestriel: true,
     lignes: [
       { l: 'Salariés concernés', champ: 'nb', brut: true },
@@ -250,7 +259,7 @@ const REGISTRES = [
     <div class="rh-pagehead">
       <div>
         <h1>Déclarations &amp; états sociaux</h1><p class="sub">
-          Ce qui est à payer à la CNSS et aux impôts, puis les états à déposer, puis le mois à garder.
+          {annonce}.
         </p>
       </div>
     </div>
@@ -263,7 +272,7 @@ const REGISTRES = [
       explique={Boolean(obligations && obligations !== 'panne' && obligations.can_pay)}
     />
 
-    <div data-roles="paie gest_rh dir admin">
+    <div data-roles={ETATS.join(' ')}>
       <h2 class="etats">Les états à déposer</h2>
       <p class="bloc-note sous-etats">
         Calculés sur les paies générées, transmises à la comptabilité ou non. Un état produit ne se dépose pas tout

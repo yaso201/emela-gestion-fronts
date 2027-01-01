@@ -1,6 +1,5 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import StatusBadge from '../components/StatusBadge.astro';
 import Vide from '../components/Vide.astro';
 import { getDirectory, EMPLOYEE_STATUS, CONTRACT_TYPE } from '@emela/shared/rh-data';
@@ -88,7 +87,6 @@ const cle = (s: string) =>
         </p>
       </div>
       <div class="rh-pagehead-actions">
-        <Bientot icon="i-download">Exporter</Bientot>
         <a class="em-btn em-btn--primary" data-roles="gest_rh admin" href="/recrutement"
           ><svg class="ico-sm"><use href="#i-plus"></use></svg>Créer un salarié</a
         >

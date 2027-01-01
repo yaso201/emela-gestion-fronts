@@ -1,6 +1,5 @@
 ---
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
 import { getHrLetterTemplates } from '@emela/shared/rh-data';
 import type { HrLetterTemplate } from '@emela/shared/rh-data';
@@ -22,9 +21,6 @@ try {
         <h1>Modèles de documents</h1><p class="sub">
           Les modèles actifs, remplis depuis le dossier du salarié à la création d'un courrier.
         </p>
-      </div>
-      <div class="rh-pagehead-actions">
-        <Bientot icon="i-pencil">Créer ou modifier un modèle</Bientot>
       </div>
     </div>
 

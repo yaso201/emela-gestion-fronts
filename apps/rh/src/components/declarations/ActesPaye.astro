@@ -4,7 +4,7 @@ import type { PaiementOrganisme } from '@emela/shared/rh-data';
 // Ce qui se corrige après coup sur un paiement validé. Aucun de ces gestes n'efface : la première quittance reste gardée.
 interface Props {
   p: PaiementOrganisme;
-  /** « Cotisations CNSS, Février 2027 » */
+  /** « Cotisations CNSS, février 2027 » */
   sujet: string;
 }
 const { p, sujet } = Astro.props;

@@ -2,7 +2,6 @@
 import '../components/paie/blocs.css';
 import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
-import Bientot from '../components/Bientot.astro';
 import Vide from '../components/Vide.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
 import Paiements from '../components/parametres/Paiements.astro';
@@ -320,10 +319,6 @@ const jour = (iso: string) =>
                   blanc.</span
                 >
               </div>
-            </div>
-            <div style="display:flex;gap:var(--space-5);flex-wrap:wrap">
-              <Bientot icon="i-play">Lancer un essai à blanc</Bientot>
-              <Bientot icon="i-refresh">Lancer la migration</Bientot>
             </div>
           </div>
         </div>
