@@ -102,6 +102,7 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/comptabilite/compte': COMPTABILITE,
   '/comptabilite/plan': COMPTABILITE,
   '/comptabilite/echeances': COMPTABILITE,
+  '/scolarite/creances': SCOLARITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -193,6 +194,7 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/scolarite/repartition': SCOLARITE,
   '/api/en-ligne/geste': SCOLARITE,
   '/api/en-ligne/copier': ['finance'],
+  '/api/scolarite/creances/geste': ['finance'],
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
   // Les états, et ce qui se paie aux organismes : le serveur tranche, geste par geste.
   '/api/declarations/generate': DECLARATIONS,

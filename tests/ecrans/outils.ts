@@ -9,7 +9,9 @@ const env = process.env;
 export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
 export const RH = env.EMELA_RH_URL ?? 'http://127.0.0.1:4322';
 const FRAPPE = env.EMELA_FRAPPE_URL ?? 'http://127.0.0.1:8001';
-const SITE = env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
+/** Le bureau de Frappe, dans le navigateur : il lit le site dans un en-tête (gardees.spec.ts). */
+export const BUREAU = FRAPPE;
+export const SITE = env.EMELA_FRAPPE_SITE ?? 'gestion-dev';
 // Les parcours comptent leurs jours et leurs mois à l'heure du serveur, jamais à celle de la machine qui les lance.
 env.TZ = 'Africa/Porto-Novo';
 
@@ -161,9 +163,13 @@ export class Base {
   }
 
   /** Dépose un fichier privé, et rend son adresse : le serveur refuse une pièce qu'aucun fichier ne porte. */
-  async deposer(nom: string): Promise<string> {
+  async deposer(nom: string, doctype?: string, docname?: string): Promise<string> {
     const r = await this.api.post('/api/method/upload_file', {
-      multipart: { is_private: '1', file: { name: nom, mimeType: 'application/pdf', buffer: PDF } },
+      multipart: {
+        is_private: '1',
+        ...(doctype && docname ? { doctype, docname } : {}),
+        file: { name: nom, mimeType: 'application/pdf', buffer: PDF },
+      },
     });
     expect(r.ok(), `dépôt de ${nom} : ${r.status()}`).toBeTruthy();
     return (await r.json()).message.file_url;
