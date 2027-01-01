@@ -68,14 +68,15 @@ const REFUS = {
       'Salaire déjà traité pour la période entre {0} et {1}, La période de demande de congé ne peut pas être entre cette plage de dates.',
     ],
   ],
-  'Le calendrier des jours fériés n’est pas réglé pour votre dossier : adressez-vous aux RH.': [
+  'Le calendrier des congés n’est pas encore relié à l’université : le logiciel le relie cette nuit. Demain, si rien n’a changé, prévenez l’administrateur.':
     [
-      'Optional Holiday List not set for leave period {0}',
-      "Une liste de vacances facultative n'est pas définie pour la période de congé {0}",
+      [
+        'Optional Holiday List not set for leave period {0}',
+        "Une liste de vacances facultative n'est pas définie pour la période de congé {0}",
+      ],
+      ['{0} is not in Optional Holiday List', "{0} n'est pas dans la liste des jours fériés facultatifs"],
+      ['Please set the Holiday List.', 'Veuillez définir la liste des Fêtes.'],
     ],
-    ['{0} is not in Optional Holiday List', "{0} n'est pas dans la liste des jours fériés facultatifs"],
-    ['Please set the Holiday List.', 'Veuillez définir la liste des Fêtes.'],
-  ],
   'Le nouveau mot de passe est trop facile à deviner : allongez-le, évitez les mots courants, les suites et les dates.':
     [
       ['A word by itself is easy to guess.', 'Un mot unique est facile à deviner.'],
