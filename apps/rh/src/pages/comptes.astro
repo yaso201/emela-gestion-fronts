@@ -68,9 +68,9 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
 
     {
       premiere?.is_open && (
-        <section class="rh-card bloc" aria-labelledby="t-direction" data-premiere-direction>
+        <section class="rh-card bloc" aria-labelledby="premiere-direction-titre" data-premiere-direction>
           <div class="bloc-tete">
-            <h2 id="t-direction">Personne ne tient encore la direction</h2>
+            <h2 id="premiere-direction-titre">Personne ne tient encore la direction</h2>
           </div>
           <p class="bloc-note">
             Sans elle, aucune embauche ne se valide. Ouvrez son compte une fois, ici ; les suivants passent par «
@@ -90,9 +90,11 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
     }
     {
       premiere?.waiting && (
-        <section class="rh-card bloc" aria-labelledby="t-attendue" data-direction-attendue>
+        <section class="rh-card bloc" aria-labelledby="direction-attendue-titre" data-direction-attendue>
           <div class="bloc-tete">
-            <h2 id="t-attendue">Le compte de la direction, {premiere.waiting.full_name}, n’a pas encore servi</h2>
+            <h2 id="direction-attendue-titre">
+              Le compte de la direction, {premiere.waiting.full_name}, n’a pas encore servi
+            </h2>
           </div>
           <p class="bloc-note">
             Son lien est parti à {premiere.waiting.user}. Passé trois jours, la personne clique « Mot de passe oublié ?
