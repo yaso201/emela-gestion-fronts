@@ -972,13 +972,15 @@ test('[S10] un versement du guichet se retrouve au grand livre : les droits et l
   await encaisser(/^\s*Scolarité 2026-2027/, '200000');
   await encaisser(/^\s*Droits d’inscription 2026-2027/, '50000');
   await expect(page.locator('[data-recu]')).toContainText('Ce compte est entièrement payé.');
+  const versement = (await page.locator('[data-recu]').getAttribute('data-recu'))!;
 
   // La caisse a reçu 200 000 + 50 000 ; la scolarité va au 7066, les droits d'inscription au 7068, au crédit.
   const apres: number[] = [];
   for (const numero of comptes) apres.push(await lire(numero));
   expect(apres.map((n, i) => n - avant[i])).toEqual([250_000, -200_000, -50_000]);
-  const recues = page.locator('[data-livre="7068"] [data-ecriture]').last();
-  expect((await cases(recues, 3)).slice(0, 2)).toEqual([0, 50_000]);
+  // La ligne de ce versement-là : un banc déjà joué en porte d'autres, du même jour.
+  const recue = page.locator('[data-livre="7068"] [data-ecriture]').filter({ hasText: versement });
+  expect((await cases(recue, 3)).slice(0, 2)).toEqual([0, 50_000]);
 });
 
 // ------------------------------------------------------------------ qui peut quoi
