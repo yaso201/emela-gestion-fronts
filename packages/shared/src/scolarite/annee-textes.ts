@@ -110,7 +110,12 @@ export const FAIT_ANNEE: Record<string, (r: Record<string, any>, c: CorpsScolari
     dit: 'Échéances proposées',
     suite: 'Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.',
   }),
-  corriger_dates: () => ({ dit: 'Échéances corrigées' }),
+  corriger_dates: (r) => ({
+    dit: 'Échéances corrigées',
+    suite: r.withdrawn
+      ? 'Elles ne servent plus. Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.'
+      : undefined,
+  }),
   activer_annee: (r) => ({
     dit: r.activated
       ? `${r.academic_year} : ${r.activated} prix actif${s(r.activated)}`

@@ -187,6 +187,11 @@ const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ??
           <a class="em-btn em-btn--ghost" href={`/scolarite/mauvais-prix?annee=${encodeURIComponent(annee)}`}>
             Frais à un autre prix
           </a>
+          {grille.count > 0 && !sansDates && (
+            <a class="em-btn em-btn--ghost" href={`/scolarite/grille-suivante?annee=${encodeURIComponent(annee)}`}>
+              Échéances
+            </a>
+          )}
           <a
             class="em-btn em-btn--ghost"
             href={`/scolarite/grille-suivante?annee=${encodeURIComponent(anneeApres(annee))}`}

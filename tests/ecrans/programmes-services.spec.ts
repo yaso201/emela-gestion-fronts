@@ -87,6 +87,27 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   await fait(autre, 'les échéances sont actives');
   await page.goto(`${RH}/scolarite/grille?annee=${annee}`);
   await expect(page.locator('[data-sans-dates]')).toHaveCount(0);
+
+  // En service, elles se corrigent encore à deux : d'ici là, elles s'arrêtent (A-357).
+  await page.getByRole('link', { name: 'Échéances', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: `Échéances ${annee}` })).toBeVisible();
+  await page.getByRole('button', { name: /^Corriger les échéances/ }).click();
+  const correction = tiroir(page, 'Corriger les échéances');
+  await correction
+    .getByRole('group', { name: 'Échéance 2' })
+    .getByLabel('Au plus tard le')
+    .fill(`${debut + 1}-03-31`);
+  await correction.getByRole('button', { name: 'Corriger les échéances' }).click();
+  await fait(page, 'Échéances corrigées');
+  await expect(page.locator('[data-dates]')).toContainText('À activer');
+  await page.goto(`${RH}/scolarite/grille?annee=${annee}`);
+  await expect(page.locator('[data-sans-dates]')).toContainText('aucune inscription ne passe');
+  await autre.goto(`${RH}/scolarite/grille-suivante?annee=${annee}`);
+  await expect(autre.locator('[data-dates]')).toContainText(`60 % au plus tard le 31/03/${debut + 1}`);
+  await autre.getByRole('button', { name: 'Tout activer' }).click();
+  await tiroir(autre, `Activer ${annee}`).getByRole('button', { name: 'Tout activer' }).click();
+  await fait(autre, 'les échéances sont actives');
+  await page.goto(`${RH}/scolarite/grille?annee=${annee}`);
   const tarif = page.locator('[data-tarif]').filter({ hasText: nom });
   await expect(tarif).toContainText('Programme posé ici');
   await expect(tarif).toContainText(F(240_000)); // 40 % de 600 000

@@ -76,13 +76,15 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
             Sans elle, aucune embauche ne se valide. Ouvrez son compte une fois, ici ; les suivants passent par «
             Embauches et accès ».
             {!premiere.mail_ready &&
-              ' Réglez d’abord le courriel de ce serveur : elle reçoit un lien pour choisir son mot de passe.'}
+              ' Aucun courriel ne part encore de ce serveur : réglez-le d’abord. Le lien pour choisir son mot de passe arrive à la direction, et à elle seule.'}
           </p>
-          <div class="actions">
-            <button class="em-btn em-btn--primary" data-ouvre="direction">
-              Ouvrir le compte de la direction
-            </button>
-          </div>
+          {premiere.mail_ready && (
+            <div class="actions">
+              <button class="em-btn em-btn--primary" data-ouvre="direction">
+                Ouvrir le compte de la direction
+              </button>
+            </div>
+          )}
         </section>
       )
     }

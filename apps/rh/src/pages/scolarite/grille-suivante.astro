@@ -26,6 +26,8 @@ try {
 }
 const json = JSON.stringify;
 const avant = annee.replace(/\d{4}/g, (a) => String(Number(a) - 1));
+/** L'année n'a pas de prix à préparer ici : on vient pour ses échéances seules. */
+const seulesDates = Boolean(g && g.lines.length === 0 && g.schedules.length > 0);
 const vide = g && g.lines.length === 0 && g.schedules.length === 0;
 const etat = (actif: 0 | 1) =>
   actif ? { variant: 'success', label: 'Actif' } : { variant: 'warning', label: 'À activer' };
@@ -35,15 +37,15 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
   l.before[cle] != null && l.before[cle] !== l[cle] ? `${francs(l.before[cle]!)} en ${avant}` : `comme en ${avant}`;
 ---
 
-<Layout title={`Préparer ${annee}`} page="scolarite-grille">
+<Layout title={seulesDates ? `Échéances ${annee}` : `Préparer ${annee}`} page="scolarite-grille">
   <main class="rh-page">
     <div class="rh-pagehead">
       <div>
-        <h1>Préparer {annee || 'une année'}</h1>
+        <h1>{seulesDates ? `Échéances ${annee}` : `Préparer ${annee || 'une année'}`}</h1>
         <p class="sub">
           {
-            g && g.lines.length === 0 && g.schedules.length > 0
-              ? 'Les échéances de l’année. Rien ne sert avant qu’une autre personne n’active.'
+            seulesDates
+              ? 'Quelle part se paie, et quand. Rien ne sert avant qu’une autre personne n’active.'
               : `Les prix et les échéances de ${avant || 'l’année d’avant'}, repris et corrigés. Rien ne sert avant qu’une autre personne n’active.`
           }
         </p>
@@ -129,7 +131,7 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
                   <StatusBadge {...etat(c.is_active)} sm>
                     {etat(c.is_active).label}
                   </StatusBadge>
-                  {g!.can_edit && !c.is_active && (
+                  {g!.can_edit && (
                     <button
                       class="em-btn em-btn--ghost em-btn--sm"
                       data-ouvre="corriger_dates"
@@ -235,7 +237,12 @@ const bouge = (l: LigneSuivante, cle: 'registration_fee' | 'tuition_fee') =>
             <span>C’est bien le nouveau prix.</span>
           </label>
         </Tiroir>
-        <TiroirDates geste="corriger_dates" titre="Corriger les échéances" bouton="Corriger les échéances" />
+        <TiroirDates geste="corriger_dates" titre="Corriger les échéances" bouton="Corriger les échéances">
+          <p class="tiroir-texte">
+            Une autre personne les active. Si elles servent déjà, elles s’arrêtent d’ici là : aucune inscription ne
+            passe. Un étudiant déjà inscrit garde ses dates.
+          </p>
+        </TiroirDates>
       </>
     )
   }

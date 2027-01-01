@@ -45,13 +45,18 @@ async function preparer(scolarite: number, echeances?: string): Promise<Inscrit>
     tuition_fee: scolarite,
     is_active: 1,
   });
-  if (echeances)
-    await admin.creer('Finance Parameter', {
+  // Des échéances se proposent, puis une autre personne les active : aucune porte n'en fait naître qui servent déjà (A-357).
+  if (echeances) {
+    const cle = await admin.creer('Finance Parameter', {
       parameter_key: `FINANCE.FEE.${qui.programme}.SCHEDULE.${ANNEE}`,
       parameter_value: echeances,
       effective_from: '2026-01-01',
-      is_active: 1,
+      is_active: 0,
     });
+    const autre = await Base.ouvrir('ajuste2');
+    await autre.modifier('Finance Parameter', cle, { is_active: 1 });
+    await autre.fermer();
+  }
   return qui;
 }
 /** Le campus inscrit : ses frais naissent. */
