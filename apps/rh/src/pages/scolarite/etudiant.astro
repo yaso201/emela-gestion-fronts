@@ -225,7 +225,7 @@ const papier = (quoi: string, de: string) => ({
           ) : (
             <>
               {compte.campus.is_current ? 'Le campus sait qu’il doit encore ' : 'Le campus croit encore qu’il doit '}
-              <b class="num">{francs(compte.campus.amount)}</b> : reçu le {quand(compte.campus.on)}.
+              <b class="num">{francs(compte.campus.amount)}</b> : reçu le {quand(compte.campus.on ?? '')}.
               {!compte.campus.is_current && ' Le dernier envoi n’est pas passé.'}
             </>
           )}
