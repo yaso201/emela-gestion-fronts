@@ -238,7 +238,8 @@ test.describe('ce que le campus sait', () => {
   }) => {
     const qui = await preparer(600_000);
     expect((await inscrire(qui)).status).toBe('success');
-    const page = await ouvrir(browser, RH, 'compta', '/scolarite');
+    // Une autre caisse que celle de [S05 S06], qui compte la sienne au franc (A-355).
+    const page = await ouvrir(browser, RH, 'finance', '/scolarite');
     await auGuichet(page, qui);
     const fiche = page.url();
     const su = page.locator('[data-su-du-campus]');
