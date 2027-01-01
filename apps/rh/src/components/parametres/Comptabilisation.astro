@@ -2,27 +2,24 @@
 import { direPanne, lectureSeule } from '../comptabilite/lire';
 import { dateFr, francs, RefusServeur } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
-import { direArgent, direAttente, ligne, lireEcritures, lireRattrapage } from '@emela/shared/comptabilite';
-import type { Ecritures, Rattrapage } from '@emela/shared/comptabilite';
+import { direArgent, direAttente, direEnLigne, ligne, lireRattrapage } from '@emela/shared/comptabilite';
+import type { CompteDit, Ecritures, Rattrapage } from '@emela/shared/comptabilite';
 
 // La comptabilité des versements : éteinte à la livraison, allumée par deux personnes, puis ce qui attendait se rattrape, lot par lot.
 interface Props {
+  /** Lu par la page, qui en donne les comptes aux tiroirs ; ou ce que le serveur a répondu. */
+  lu: Ecritures | { refus: unknown };
   /** Les deux dates du rattrapage, demandées par la personne. */
   du?: string;
   au?: string;
 }
-const { du, au } = Astro.props;
-let e: Ecritures | null = null;
+const { lu, du, au } = Astro.props;
+const e = 'refus' in lu ? null : lu;
 let r: Rattrapage | null = null;
-let refus = '';
-let ferme = false; // ce compte règle la fin d'exercice, pas les versements : il n'en lit rien
+// Ce compte règle la fin d'exercice, pas les versements : il n'en lit rien.
+const ferme = 'refus' in lu && lu.refus instanceof RefusServeur && lu.refus.status === 403;
+const refus = 'refus' in lu && !ferme ? direPanne(lu.refus, 'ecritures') : '';
 let refusDates = '';
-try {
-  e = await lireEcritures();
-} catch (err) {
-  ferme = err instanceof RefusServeur && err.status === 403;
-  if (!ferme) refus = direPanne(err, 'ecritures');
-}
 if (e?.enabled && (e.waiting.count > 0 || du || au))
   try {
     r = await lireRattrapage(du, au);
@@ -32,10 +29,22 @@ if (e?.enabled && (e.waiting.count > 0 || du || au))
 const json = JSON.stringify;
 const attend = e?.pending;
 const geste = attend && json({ demande: attend.name, lu: attend.seen });
-const voulu = attend?.enable ? 'Allumer la comptabilité des versements' : 'Éteindre la comptabilité des versements';
+const voulu = attend?.account
+  ? `Le compte pour ${attend.account.for}`
+  : attend?.enable
+    ? 'Allumer la comptabilité des versements'
+    : 'Éteindre la comptabilité des versements';
+const compte = (c: CompteDit) => (c.number ? `${c.number}, ${c.name ?? 'fermé'}` : 'aucun');
 const quoi =
   attend &&
-  `${attend.by} demande ${attend.enable ? 'de l’allumer' : 'de l’éteindre'}, le ${dateFr(attend.on)}. D’après : ${attend.source}.`;
+  `${attend.by} demande ${
+    attend.account
+      ? `un autre compte pour ${attend.account.for} : ${compte(attend.account.after)}, au lieu de ${compte(attend.account.before)}`
+      : attend.enable
+        ? 'de l’allumer'
+        : 'de l’éteindre'
+  }, le ${dateFr(attend.on)}. D’après : ${attend.source}.`;
+const FAMILLES: Record<string, string> = { account_bank: 'banque', account_cash: 'caisse' };
 const lot = r?.lot;
 // L'administrateur technique n'entre pas à la scolarité : la page lui est nommée, sans lien.
 const suit = !lectureSeule() || getProfiles().includes('dir');
@@ -70,6 +79,11 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
               : 'Rien n’attend pour l’instant.'}
           </p>
         )}
+        {e.waiting.online > 0 && (
+          <p class="bloc-note" data-en-ligne>
+            {`${direEnLigne(e.waiting.online)} ${e.waiting.online > 1 ? 'Ils se comptent seuls' : 'Il se compte seul'}, la nuit qui suit l’allumage.`}
+          </p>
+        )}
         {e.current && (
           <p class="bloc-note" data-qui>
             {`${e.current.enable ? 'Allumée' : 'Éteinte'} à la demande de ${e.current.by}, avec l’accord de ${e.current.approved_by}, le ${dateFr(e.current.approved_on)}. D’après : ${e.current.source}.`}
@@ -80,8 +94,8 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
             <div class="em-alert-body">
               <div class="em-alert-title">Il manque {ligne(e.missing.length, 'compte')}</div>
               <div class="em-alert-text">
-                Aucun compte n’est choisi pour {e.missing.join(', ')}. L’administrateur le choisit au bureau, aux
-                réglages fiscaux. On allume ensuite.
+                Aucun compte n’est choisi pour {e.missing.join(', ')}. Il se choisit plus bas, à deux. On allume
+                ensuite.
               </div>
             </div>
           </div>
@@ -107,7 +121,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
                       {(!attend.enable || e.missing.length === 0) && (
                         <button
                           class="em-btn em-btn--primary em-btn--sm"
-                          data-ouvre="accorder_ecritures"
+                          data-ouvre={attend.account ? 'accorder_compte' : 'accorder_ecritures'}
                           data-valeurs={geste}
                           data-traits={attend.enable ? 'allumer' : 'eteindre'}
                           data-textes={json({ demande: quoi })}
@@ -145,6 +159,29 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
             </div>
           )
         )}
+        <h3>Où elle écrit</h3>
+        <ul class="lignes" data-comptes>
+          {e.accounts.map((c) => (
+            <li>
+              <span class="qui">
+                <b>Pour {c.for}</b>
+                <small>{compte(c)}</small>
+              </span>
+              {e.can_ask && !attend && (
+                <button
+                  class="em-btn em-btn--ghost em-btn--sm"
+                  data-ouvre="demander_compte"
+                  data-valeurs={json({ champ: c.field })}
+                  data-traits={FAMILLES[c.field] ?? 'produit'}
+                  data-sujet={`Pour ${c.for} : ${compte(c)}`}
+                  aria-label={`Choisir un autre compte pour ${c.for}`}
+                >
+                  {c.number ? 'Changer' : 'Choisir'}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
         {e.enabled && (r || refusDates) && (
           <div data-rattrapage>
             <h3>Ce qui attend encore son écriture</h3>

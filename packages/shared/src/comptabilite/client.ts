@@ -25,7 +25,9 @@ export type Echeance = {
 };
 /** Des pièces sans écriture. `received`, `returned` : l'argent reçu des personnes, et celui qu'on leur a rendu ; la caisse n'en lit rien. */
 export type SansEcriture = { count: number; since: string | null; received: number; returned: number };
-export type Attente = { enabled: boolean } & Pick<SansEcriture, 'count' | 'since'> & Partial<SansEcriture>;
+export type Attente = { enabled: boolean } & Pick<SansEcriture, 'count' | 'since'> & Partial<SansEcriture & EnLigne>;
+/** Les paiements en ligne que le prestataire dit payés, et que nous n'avons pas encore comptés : dans aucune liste, et dans aucun résultat. */
+export type EnLigne = { online: number };
 export type Accueil = {
   today: string;
   posting: Attente;
@@ -206,7 +208,7 @@ export type Exercice = {
    *  résultat ne compte pas. */
   closing: {
     result: number;
-    unwritten: SansEcriture | null;
+    unwritten: (SansEcriture & EnLigne) | null;
     last: DernierGeste | null;
     can_close: boolean;
     can_reopen: boolean;
@@ -220,8 +222,11 @@ export const lireExercices = (): Promise<Exercice[]> => method(`${LIRE}.read_yea
 // ------------------------------------------------------------------ la comptabilité des versements (MANDAT-G27)
 
 export const lireAttente = (): Promise<Attente> => method(`${PONT}.read_posting_notice`);
+export type CompteDit = { number: string | null; name: string | null };
 export type DemandeEcritures = {
-  enable: boolean;
+  /** Allumer, éteindre ; ou `null` : changer un compte, dit par `account`. */
+  enable: boolean | null;
+  account: { for: string; before: CompteDit; after: CompteDit } | null;
   source: string;
   by: string;
   on: string;
@@ -234,6 +239,8 @@ export type Ecritures = {
   pending: (DemandeEcritures & { name: string; mine: boolean; seen: string }) | null;
   /** Ce qui n'a pas de compte : « la caisse ». Rien ne s'allume tant qu'il en manque un. */
   missing: string[];
+  /** Les comptes où elle écrit : « la banque », son numéro, et où il se choisirait. */
+  accounts: (CompteDit & { field: string; for: string; choices: CompteDit[] })[];
   can_ask: boolean;
   can_decide: boolean;
   waiting: Required<Attente>;
@@ -295,6 +302,8 @@ export type CorpsCompta = {
   /** L'empreinte du relevé que la personne a vu. */
   empreinte?: string;
   exercice?: string;
+  /** Le compte que l'on demande de changer : `account_bank`. */
+  champ?: string;
   /** La demande d'allumer, ou d'éteindre, la comptabilité des versements ; et les deux dates d'un rattrapage. */
   demande?: string;
   du?: string;
@@ -317,7 +326,12 @@ const GESTES: Record<string, Geste> = {
     exige: ['devenu', 'motif'],
     faire: (c) => writeMethod(`${PONT}.request_posting`, { enable: c.devenu === 'allumer' ? 1 : 0, source: c.motif }),
   },
+  demander_compte: {
+    exige: ['champ', 'numero', 'motif'],
+    faire: (c) => writeMethod(`${PONT}.request_account`, { field: c.champ, number: c.numero, source: c.motif }),
+  },
   accorder_ecritures: trancher('approve'),
+  accorder_compte: trancher('approve'),
   refuser_ecritures: trancher('reject'),
   retirer_ecritures: trancher('withdraw'),
   rattraper: {

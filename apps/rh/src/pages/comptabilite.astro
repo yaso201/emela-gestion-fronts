@@ -7,7 +7,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Panne from '../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule } from '../components/comptabilite/lire';
 import { dateFr, francs } from '@emela/shared/rh-data';
-import { direArgent, direAttente, jourEtDate, ligne, lireAccueil } from '@emela/shared/comptabilite';
+import { direArgent, direAttente, direEnLigne, jourEtDate, ligne, lireAccueil } from '@emela/shared/comptabilite';
 import type { Accueil } from '@emela/shared/comptabilite';
 
 // Ce qui attend quelqu'un ce matin. Chaque nombre est celui de la page où il mène.
@@ -55,7 +55,7 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
     {
       accueil && (
         <>
-          {(!ecritures.enabled || ecritures.count > 0) && (
+          {(!ecritures.enabled || ecritures.count > 0 || ecritures.online > 0) && (
             <div class="em-alert em-alert--warning compta-avis" data-eteinte>
               <div class="em-alert-body">
                 <div class="em-alert-title">
@@ -66,7 +66,10 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
                 <div class="em-alert-text">
                   {ecritures.count > 0
                     ? `${direAttente(ecritures)}${direArgent(ecritures)}. `
-                    : 'Rien n’attend pour l’instant. '}
+                    : ecritures.online
+                      ? ''
+                      : 'Rien n’attend pour l’instant. '}
+                  {ecritures.online > 0 && `${direEnLigne(ecritures.online)} `}
                   <a href="/parametres#versements">{ecritures.enabled ? 'Les rattraper' : 'Voir ce réglage'}</a>
                 </div>
               </div>

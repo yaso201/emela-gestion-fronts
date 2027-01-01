@@ -2,8 +2,19 @@
 import Champ from '../paiement/Champ.astro';
 import Tiroir from '../paiement/Tiroir.astro';
 import { ROUTE } from '../comptabilite/lire';
+import type { Ecritures } from '@emela/shared/comptabilite';
 
 // Les gestes de la comptabilité des versements, à poser hors de <main>.
+interface Props {
+  comptes: Ecritures['accounts'];
+}
+const { comptes } = Astro.props;
+// Une liste par famille : la banque, la caisse, et les produits, qui partagent la leur.
+const familles = [
+  { si: 'banque', champ: 'account_bank', libelle: 'Le nouveau compte de banque' },
+  { si: 'caisse', champ: 'account_cash', libelle: 'Le nouveau compte de caisse' },
+  { si: 'produit', champ: 'account_revenue_scolarite', libelle: 'Le nouveau compte' },
+].map((f) => ({ ...f, choix: comptes.find((c) => c.field === f.champ)?.choices ?? [] }));
 ---
 
 <Tiroir geste="demander_ecritures" titre="Demander le changement" bouton="Demander" route={ROUTE}>
@@ -28,6 +39,41 @@ import { ROUTE } from '../comptabilite/lire';
     Dès maintenant, chaque versement entre en comptabilité. Ceux d’avant attendent qu’on les rattrape.
   </p>
   <p class="tiroir-texte" data-si="eteindre">Dès maintenant, plus aucun versement n’entre en comptabilité.</p>
+</Tiroir>
+<Tiroir geste="demander_compte" titre="Demander un autre compte" bouton="Demander" route={ROUTE}>
+  <p class="tiroir-texte">
+    Rien ne change tant qu’une autre personne n’a pas accordé. Ensuite, les prochains versements s’écrivent au nouveau
+    compte ; ce qui est déjà écrit ne bouge pas.
+  </p>
+  {
+    familles.map(({ si, libelle, choix }) => (
+      <div class="em-field" data-si={si}>
+        <label class="em-field-label" for={`compte-${si}`}>
+          {libelle}
+        </label>
+        <select class="em-select" id={`compte-${si}`} name="numero" data-libelle={libelle} data-obligatoire>
+          <option value="">Choisir</option>
+          {choix.map((c) => (
+            <option value={c.number}>
+              {c.number}, {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
+    ))
+  }
+  <Champ
+    nom="motif"
+    libelle="D’après quoi ?"
+    sorte="long"
+    aide="L’avis de l’expert-comptable, une décision : nommez la pièce, en 140 lettres au plus."
+  />
+</Tiroir>
+<Tiroir geste="accorder_compte" titre="Accorder ce compte" bouton="Accorder" route={ROUTE}>
+  <p class="tiroir-texte" data-dit="demande"></p>
+  <p class="tiroir-texte">
+    Dès maintenant, les versements s’écrivent au nouveau compte. Ce qui est déjà écrit ne bouge pas.
+  </p>
 </Tiroir>
 <Tiroir geste="refuser_ecritures" titre="Refuser cette demande" bouton="Refuser" route={ROUTE} defait>
   <p class="tiroir-texte">Rien ne change. Une autre demande pourra être faite.</p>
