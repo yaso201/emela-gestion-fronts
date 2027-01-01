@@ -22,6 +22,8 @@ const PUBLIC = [
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+// La comptabilité : la finance y travaille, la direction y lit tout (DEC-386). Ni la RH ni la paie n'y entrent.
+const COMPTABILITE = ['finance', 'dir'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -92,6 +94,14 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/scolarite/relances': SCOLARITE,
   '/scolarite/grille-suivante': SCOLARITE,
   '/scolarite/en-ligne': SCOLARITE,
+  '/comptabilite': COMPTABILITE,
+  '/comptabilite/depenses': COMPTABILITE,
+  '/comptabilite/mois': COMPTABILITE,
+  '/comptabilite/banque': COMPTABILITE,
+  '/comptabilite/etats': COMPTABILITE,
+  '/comptabilite/compte': COMPTABILITE,
+  '/comptabilite/plan': COMPTABILITE,
+  '/comptabilite/echeances': COMPTABILITE,
   // Primes : miroir des DocPerm de `Prime Assignment` ; le serveur tranche.
   '/primes': ['paie', 'gest_rh', 'dir', 'admin'],
   // `paie` : `Payment Manager` valide pour la finance, et porte ce profil (DEC-381).
@@ -172,6 +182,11 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
   '/api/scolarite/geste': ['finance', 'dir'],
+  '/api/comptabilite/geste': COMPTABILITE, // la direction rouvre un mois ; le reste, le serveur le lui refuse
+  '/api/comptabilite/piece': COMPTABILITE,
+  '/api/comptabilite/releve': ['finance'],
+  '/api/comptabilite/classeur': COMPTABILITE,
+  '/api/comptabilite/ecritures': COMPTABILITE,
   '/api/scolarite/tiroir': SCOLARITE,
   '/api/scolarite/recu': SCOLARITE,
   '/api/scolarite/document': SCOLARITE,
@@ -219,6 +234,7 @@ const API_FERMEES = [
   '/api/factures/',
   '/api/scolarite/',
   '/api/en-ligne/',
+  '/api/comptabilite/',
   '/api/declarations/',
   '/api/cloture/',
   '/api/beneficiaires/',
