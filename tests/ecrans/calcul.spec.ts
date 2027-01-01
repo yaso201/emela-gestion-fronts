@@ -313,10 +313,8 @@ test('[P18] un départ le 20 août : congés, préavis, indemnité, trois montan
     const somme = tiroir.getByRole('group', { name: groupe });
     await somme.getByLabel('Montant brut, en francs').fill(montant);
     if (groupe.source === 'ongés') await somme.getByLabel('Nombre de jours payés').fill('9');
-    if (soumis) {
-      await somme.getByRole('checkbox', { name: /Imposé/ }).check();
-      await somme.getByRole('checkbox', { name: /Soumis à la CNSS/ }).check();
-    }
+    for (const question of ['Imposé ?', 'Soumis à la CNSS ?'])
+      await somme.getByLabel(question).selectOption(soumis ? 'oui' : 'non');
   }
   await tiroir.getByLabel(/D’après quoi/).fill(MOTIF);
   await tiroir.getByLabel('Votre calcul').setInputFiles(piece('calcul.pdf'));

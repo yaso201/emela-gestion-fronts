@@ -9,6 +9,8 @@ import Champ from '../../components/paiement/Champ.astro';
 import Tiroir from '../../components/paiement/Tiroir.astro';
 import ChampsPayeur from '../../components/scolarite/ChampsPayeur.astro';
 import Panne from '../../components/scolarite/Panne.astro';
+import CopierLien from '../../components/en-ligne/CopierLien.astro';
+import { lireInterrupteur } from '@emela/shared/en-ligne';
 import { direPanne, ROUTE } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
 import { cursus, jour, lirePayeur, MODE, nommer, nomMode } from '@emela/shared/scolarite';
@@ -26,6 +28,7 @@ const json = JSON.stringify;
 const ici = `payeur=${encodeURIComponent(payeur)}`;
 const annees = [...new Set((p?.shares ?? []).map((s) => s.academic_year))];
 const ecrit = Boolean(p?.can_write);
+const enLigne = ecrit && p!.shares.some((s) => s.outstanding_amount > 0) && (await lireInterrupteur()).prend;
 const annule = (v: Virement) => v.payment_status === 'Cancelled';
 const etat = (v: Virement) =>
   annule(v)
@@ -69,6 +72,7 @@ const coordonnees = [p?.contact_name, p?.phone, p?.email, p?.tax_id && `IFU ${p.
             </button>
           )
         }
+        {enLigne && <CopierLien payeur={payeur} qui={p!.payer_name} />}
         <a class="em-btn em-btn--secondary" href="/scolarite/payeurs">Tous les payeurs</a>
       </div>
     </div>

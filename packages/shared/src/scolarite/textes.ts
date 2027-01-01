@@ -253,7 +253,7 @@ const FAIT: Record<string, (r: Record<string, any>, c: CorpsScolarite) => Fait> 
     dit: `${francs(r.credited_amount)} vus à la banque`,
     suite: r.gap
       ? `L’écart de ${francs(Math.abs(r.gap))} reste à expliquer, plus bas.`
-      : (r.first_reading ?? r.credited_amount) !== r.credited_amount
+      : r.first_read_by && r.first_reading !== r.credited_amount
         ? `Vous aviez d’abord lu ${francs(r.first_reading)} : un responsable le lira, plus bas.`
         : undefined,
   }),

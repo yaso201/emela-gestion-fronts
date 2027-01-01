@@ -1,0 +1,51 @@
+---
+import Coquille from '../../components/en-ligne/Coquille.astro';
+import { pageOuverte } from '@emela/shared/en-ligne';
+
+export const prerender = false;
+if ((await pageOuverte('suivi')) === false) return new Response('Introuvable.', { status: 404 });
+---
+
+<Coquille titre="Votre paiement">
+  <section data-partie id="verifie" role="status">
+    <p id="tourne"><b>Nous vérifions auprès du prestataire.</b> Ne payez pas une seconde fois.</p>
+    <p id="long" class="avis" hidden>
+      C’est plus long que d’habitude. Vous pouvez fermer cette page : si l’argent est parti, il sera compté, même
+      demain. Gardez cette référence : <b data-reference></b>.
+    </p>
+    <p id="coupe" class="refus" hidden>Pas de réponse pour l’instant. Nous recommençons.</p>
+  </section>
+  <section data-partie id="paye" tabindex="-1" hidden>
+    <p>Votre paiement est reçu.</p>
+    <p class="somme" id="paye-somme"></p>
+    <p id="paye-recu"></p>
+    <p id="paye-reste"></p>
+    <a class="bouton" id="voir-recu" target="_blank" hidden>Voir le reçu</a>
+    <p id="recu-refus" class="avis" hidden>Le reçu ne s’ouvre pas maintenant. La scolarité peut vous l’imprimer.</p>
+  </section>
+  <section data-partie id="a-part" hidden>
+    <p class="avis">
+      <b>Votre argent est arrivé, mais il demande une vérification.</b> L’université s’en occupe. Ne payez pas une seconde
+      fois, et gardez cette référence : <b data-reference></b>.
+    </p>
+  </section>
+  <section data-partie id="rate" hidden>
+    <p class="refus">Le paiement n’a pas abouti. Rien n’a été compté.</p>
+    <p class="doux">
+      De l’argent est quand même parti ? Il sera retrouvé : gardez la référence <b data-reference></b>.
+    </p>
+    <a class="bouton" href="/payer" data-recommencer hidden>Recommencer</a>
+  </section>
+  <section data-partie id="perdu" hidden>
+    <p class="refus" id="perdu-dit" role="alert"></p>
+    <a class="bouton second" href="/payer" data-recommencer hidden>Revenir à mon lien</a>
+  </section>
+  <section data-partie id="sans-suivi" hidden>
+    <p>Rouvrez votre lien de paiement : il dit où en sont vos derniers paiements.</p>
+    <a class="bouton second" href="/payer" data-recommencer hidden>Revenir à mon lien</a>
+  </section>
+</Coquille>
+
+<script>
+  import '../../components/en-ligne/retour';
+</script>

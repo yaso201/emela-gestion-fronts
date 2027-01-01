@@ -1,0 +1,66 @@
+---
+/* D'où vient un écart : frais par frais, puis les écritures passées sans la scolarité. */
+import { francs } from '@emela/shared/rh-data';
+import { jour } from '@emela/shared/scolarite';
+import type { PreuveCreances } from '@emela/shared/scolarite';
+import { signe } from './dire';
+
+interface Props {
+  preuve: PreuveCreances;
+}
+const { preuve } = Astro.props;
+---
+
+<section class="rh-card bloc" aria-label="Les écarts">
+  <h2>D’où vient l’écart</h2>
+  <ul class="lignes">
+    {
+      preuve.gaps.map((g) => (
+        <li data-ecart={g.student_fee}>
+          <span class="qui">
+            <b>Étudiant {g.student_id}</b>
+            <small>
+              {g.student_fee} · {g.cause}
+            </small>
+          </span>
+          <span class="combien num">
+            {signe(g.gap)}
+            <small>
+              doit {francs(g.owed)}, compte {francs(g.ledger)}
+            </small>
+          </span>
+          <a
+            class="em-btn em-btn--secondary em-btn--sm"
+            href={`/scolarite/etudiant?matricule=${encodeURIComponent(g.student_id)}`}
+            aria-label={`Ouvrir le compte : ${g.student_id}`}
+          >
+            Ouvrir le compte
+          </a>
+        </li>
+      ))
+    }
+    {
+      preuve.foreign.map((f) => (
+        <li data-etrangere={f.voucher}>
+          <span class="qui">
+            <b>Écriture {f.voucher}</b>
+            <small>Passée au compte 4111 le {jour(f.date)}, sans la scolarité</small>
+          </span>
+          <span class="combien num">{signe(f.amount)}</span>
+        </li>
+      ))
+    }
+  </ul>
+  {
+    preuve.gaps_count > preuve.gaps.length && (
+      <p class="bloc-note">Et {preuve.gaps_count - preuve.gaps.length} autres.</p>
+    )
+  }
+</section>
+
+<style>
+  h2 {
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+</style>

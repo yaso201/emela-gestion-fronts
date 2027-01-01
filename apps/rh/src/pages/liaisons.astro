@@ -1,0 +1,298 @@
+---
+import '../components/paie/blocs.css';
+import '../components/paiement/paiement.css';
+import '../components/scolarite/scolarite.css';
+import Layout from '../layouts/RhLayout.astro';
+import StatusBadge from '../components/StatusBadge.astro';
+import Vide from '../components/Vide.astro';
+import Champ from '../components/paiement/Champ.astro';
+import Tiroir from '../components/paiement/Tiroir.astro';
+import { francs, RefusServeur } from '@emela/shared/rh-data';
+import { heure, jour } from '@emela/shared/scolarite';
+import {
+  APPORT,
+  COTE,
+  direAnnee,
+  direQuiEnvoieLAnnee,
+  direQueFaire,
+  direRaison,
+  direRefusLiaison,
+  direSilence,
+  estMuet,
+  etatArrive,
+  lireLiaisons,
+} from '@emela/shared/liaisons';
+import type { Arrive, Liaisons, Refuse } from '@emela/shared/liaisons';
+
+const ROUTE = '/api/liaisons/geste';
+let vu: Liaisons | null = null;
+let refus = '';
+try {
+  vu = await lireLiaisons();
+} catch (e) {
+  const code = e instanceof RefusServeur ? e.status : 0;
+  console.error('[liaisons]', code || 'sans réponse');
+  refus =
+    code === 403
+      ? 'Votre compte ne lit pas cette page.'
+      : 'Le serveur n’a pas répondu. Rechargez la page dans un instant.';
+}
+const json = JSON.stringify;
+const quand = (at: string | null) => (at ? `${jour(at)} à ${heure(at)}` : '');
+const qui = (x: Refuse | Arrive) => {
+  if (x.what === 'heures') return x.subject ? `Séance ${x.subject}` : 'Sans référence lisible';
+  const nom = x.who ?? (x.subject ? 'Nom inconnu' : 'Sans numéro de dossier');
+  return x.subject ? `${nom}, ${x.subject}` : nom;
+};
+const compte = (a: Arrive) => {
+  const matricule = a.what === 'inscriptions' ? a.subject : a.student_id;
+  return a.amount !== null && matricule ? `/scolarite/etudiant?matricule=${encodeURIComponent(matricule)}` : null;
+};
+const s = (n: number) => (n > 1 ? 's' : '');
+const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
+---
+
+<Layout title="Liaisons" page="liaisons">
+  <main class="rh-page">
+    <div class="rh-pagehead">
+      <div>
+        <h1>Liaisons</h1>
+        <p class="sub">Ce qui arrive du campus et de l’admission, ce qui leur part, et ce qui a été refusé.</p>
+      </div>
+    </div>
+    {
+      refus && (
+        <div class="rh-card">
+          <Vide title="Rien à lire pour l’instant" icon="i-warning">
+            {refus}
+          </Vide>
+        </div>
+      )
+    }
+    {
+      vu && (
+        <>
+          {vu.years?.missing.map((a) => (
+            <div class="em-alert em-alert--warning" data-annee={a.year} data-manque={a.missing}>
+              <div class="em-alert-body">
+                <div class="em-alert-title">{direAnnee(a).titre}</div>
+                <span class="em-alert-text">
+                  {direAnnee(a).suite} {direQuiEnvoieLAnnee(vu!.years!)}
+                </span>
+              </div>
+            </div>
+          ))}
+          {sansAdresse && (
+            <div class="em-alert em-alert--warning" data-non-branche>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  L’adresse du campus n’est pas réglée ici : rien ne lui part. C’est à l’administrateur de la poser.
+                </span>
+              </div>
+            </div>
+          )}
+          {vu.has_campus_account === false && (
+            <div class="em-alert em-alert--warning" data-compte-non-nomme>
+              <div class="em-alert-body">
+                <span class="em-alert-text">
+                  Le compte du campus n’est pas nommé : les heures des vacataires qu’il envoie n’entrent pas. C’est à
+                  l’administrateur de le nommer. En attendant, elles se tapent à la main.
+                </span>
+              </div>
+            </div>
+          )}
+          <section class="rh-card bloc" aria-label="Refusé" data-refuses={vu.refused_count}>
+            <h2>Refusé, à régler{vu.refused_count > 0 && ` : ${vu.refused_count}`}</h2>
+            {vu.refused_count === 0 && <p class="bloc-note">Rien n’est refusé, ni dans un sens, ni dans l’autre.</p>}
+            {vu.refused_count > vu.refused.length && (
+              <p class="bloc-note">Les {vu.refused.length} plus anciens sont ici ; les autres suivront.</p>
+            )}
+            {vu.refused.length > 0 && (
+              <ul class="lignes">
+                {vu.refused.map((r) => (
+                  <li data-refus={r.name} data-sujet-ligne={r.subject}>
+                    <span class="qui">
+                      <b>{direRefusLiaison(r)}</b>
+                      <small>
+                        {qui(r)}
+                        {r.about && ` · ${r.about}`} · depuis le {quand(r.since)}
+                        {r.times > 1 && ` · ${r.times} essais, le dernier le ${quand(r.last_on ?? r.since)}`}
+                      </small>
+                    </span>
+                    <div class="recit">
+                      <p>
+                        <b>Pourquoi.</b> {direRaison(r)}
+                      </p>
+                      <p>
+                        <b>Que faire.</b> {direQueFaire(r)}
+                      </p>
+                      <div class="actions">
+                        {r.can_replay && (
+                          <button
+                            class="em-btn em-btn--primary em-btn--sm"
+                            data-ouvre="rejouer"
+                            data-valeurs={json({ ligne: r.name })}
+                            data-sujet={`${direRefusLiaison(r)} : ${qui(r)}`}
+                            data-traits={r.what === 'inscriptions' ? 'inscription' : 'envoi'}
+                            aria-label={`${r.way === 'recu' ? 'Rejouer la demande' : 'Renvoyer au campus'} : ${qui(r)}`}
+                          >
+                            {r.way === 'recu' ? 'Rejouer la demande' : 'Renvoyer au campus'}
+                          </button>
+                        )}
+                        {r.can_close && (
+                          <button
+                            class="em-btn em-btn--secondary em-btn--sm"
+                            data-ouvre="classer"
+                            data-valeurs={json({ ligne: r.name })}
+                            data-sujet={`${direRefusLiaison(r)} : ${qui(r)}`}
+                            aria-label={`Réglé autrement : ${qui(r)}`}
+                          >
+                            Réglé autrement
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {vu.sides.map((c) => (
+            <section class="rh-card bloc" aria-label={COTE[c.side]} data-cote={c.side}>
+              <h2>
+                {COTE[c.side]} nous envoie{' '}
+                <StatusBadge variant={estMuet(c, vu!.silent_after) ? 'warning' : 'success'} sm>
+                  {direSilence(c)}
+                </StatusBadge>
+              </h2>
+              {c.silent_days === null ? (
+                <p class="bloc-note">Rien n’est encore arrivé de ce côté. Avant l’ouverture, c’est normal.</p>
+              ) : (
+                estMuet(c, vu!.silent_after) && (
+                  <p class="bloc-note">
+                    Dernière venue le {quand(c.last_on)}. Hors des vacances, demandez à l’administrateur si la liaison
+                    tient.
+                  </p>
+                )
+              )}
+              {vu!.received.some((a) => a.side === c.side) && (
+                <>
+                  <h3>Les derniers arrivés</h3>
+                  <ul class="lignes">
+                    {vu!.received
+                      .filter((a) => a.side === c.side)
+                      .map((a) => (
+                        <li data-arrive={a.subject}>
+                          <span class="qui">
+                            <b>{compte(a) ? <a href={compte(a)}>{qui(a)}</a> : qui(a)}</b>
+                            <small>
+                              {a.about && `${a.about} · `}
+                              {quand(a.on)}
+                            </small>
+                          </span>
+                          {a.amount !== null && <span class="combien num">{francs(a.amount)}</span>}
+                          <span class="etat">
+                            <StatusBadge variant={etatArrive(a).ton} sm>
+                              {etatArrive(a).texte}
+                            </StatusBadge>
+                          </span>
+                        </li>
+                      ))}
+                  </ul>
+                </>
+              )}
+              <h3>Chaque sorte d’envoi, la dernière fois</h3>
+              <dl class="venues">
+                {c.doors.map((d) => (
+                  <div data-porte={d.key}>
+                    <dt>{APPORT[d.key] ?? d.key}</dt>
+                    <dd>{d.last_on ? quand(d.last_on) : 'jamais'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+
+          {vu.sends.length > 0 && (
+            <section class="rh-card bloc" aria-label="Nous envoyons au campus" data-cote="envois">
+              <h2>Nous envoyons au campus</h2>
+              <dl class="venues">
+                {vu.sends.map((e) => (
+                  <div data-envoi={e.key}>
+                    <dt>{APPORT[e.key] ?? e.key}</dt>
+                    <dd>
+                      {e.last_on ? `le dernier reçu le ${quand(e.last_on)}` : 'aucun reçu à ce jour'}
+                      {e.refused > 0 && ` · ${e.refused} refusé${s(e.refused)}`}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+        </>
+      )
+    }
+  </main>
+
+  {
+    vu?.refused.some((r) => r.can_replay) && (
+      <Tiroir geste="rejouer" titre="Rejouer" bouton="Rejouer" route={ROUTE}>
+        <div data-si="inscription">
+          <Champ
+            nom="niveau"
+            libelle="Le niveau, s’il manquait"
+            facultatif
+            aide="Comme dans la grille : L1, L2, M1. Vide : celui que le campus a envoyé."
+          />
+          <p class="tiroir-texte">Ses droits d’inscription et sa scolarité naissent ensemble, au prix d’aujourd’hui.</p>
+        </div>
+        <p class="tiroir-texte" data-si="envoi">
+          Ce qui part est l’état d’aujourd’hui, pas celui du jour du refus.
+        </p>
+      </Tiroir>
+    )
+  }
+  {
+    vu?.refused.some((r) => r.can_close) && (
+      <Tiroir geste="classer" titre="Réglé autrement" bouton="Classer cette ligne" route={ROUTE}>
+        <Champ nom="motif" sorte="long" libelle="Comment c’est réglé" />
+        <p class="tiroir-texte">
+          La ligne quitte cette page. L’envoi, lui, reste refusé : si le même revient, il paraîtra de nouveau.
+        </p>
+      </Tiroir>
+    )
+  }
+</Layout>
+
+<script>
+  import '../components/paiement/navigateur';
+</script>
+
+<style>
+  [data-non-branche],
+  [data-annee] {
+    margin-bottom: var(--space-4);
+  }
+  .bloc > h2 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-md);
+    margin: 0 0 var(--space-3);
+  }
+  .venues {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+  }
+  .venues dt {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+  }
+  .venues dd {
+    margin: 0;
+  }
+</style>

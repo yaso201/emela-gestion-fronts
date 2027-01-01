@@ -33,6 +33,8 @@ export type Exercice = {
   seen: string;
   charges: number;
   prepaid: number;
+  /** Ce que les étudiants ont fait gagner, ou payé d'avance : 0 tant que la méthode des créances est éteinte. */
+  revenue: number;
   result: number;
   piece: {
     name: string;

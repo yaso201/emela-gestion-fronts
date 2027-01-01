@@ -6,7 +6,9 @@ import Layout from '../../layouts/RhLayout.astro';
 import Vide from '../../components/Vide.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
-import { direPanne, pageDemandee } from '../../components/scolarite/lire';
+import CopierLien from '../../components/en-ligne/CopierLien.astro';
+import { direPanne, lectureSeule, pageDemandee } from '../../components/scolarite/lire';
+import { lireInterrupteur } from '@emela/shared/en-ligne';
 import { francs } from '@emela/shared/rh-data';
 import { jour, lireRetards, nomFrais } from '@emela/shared/scolarite';
 import type { Retards } from '@emela/shared/scolarite';
@@ -20,6 +22,7 @@ try {
 } catch (e) {
   refus = direPanne(e, 'retards');
 }
+const enLigne = !lectureSeule() && Boolean(retards?.count) && (await lireInterrupteur()).prend;
 ---
 
 <Layout title="Retards" page="scolarite-retards">
@@ -107,6 +110,7 @@ try {
                       >
                         Ouvrir le compte
                       </a>
+                      {enLigne && <CopierLien matricule={r.student_id} qui={r.student_name ?? r.student_id} petit />}
                     </li>
                   ))}
                 </ul>
