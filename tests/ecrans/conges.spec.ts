@@ -151,6 +151,10 @@ test('[P25] un congé à cheval sur deux années : une demande, une décision, u
   await salarie.goto(`${ESS}/conges`);
   await expect(salarie.locator(`[data-conge="${demande}"]`)).toContainText('5');
   await expect(salarie.locator(`[data-conge="${suite}"]`)).toHaveCount(0);
+  // G28 : une ligne aussi dans « Mes demandes », que l'accueil lit.
+  const entiere = 'Du 31/12/2026 au 04/01/2027 — 5 j';
+  await salarie.goto(`${ESS}/demandes`);
+  await expect(salarie.locator('tr[data-categorie="leave"]').filter({ hasText: entiere })).toHaveCount(1);
 
   const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
   const ligne = responsable.locator(`[data-demande="${demande}"]`);

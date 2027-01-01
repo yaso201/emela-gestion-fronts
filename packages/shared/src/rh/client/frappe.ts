@@ -162,8 +162,8 @@ export const decideNoteDeFrais = (name: string, approve: boolean): Promise<Decis
 export const decideHeuresSup = (name: string, approve: boolean): Promise<DecisionResult> =>
   writeMethod(`${SELF}.decide_heures_sup`, { name, approve });
 
-/** Validation/refus d'une demande de congé (Leave Application HRMS). */
-export const decideConge = (name: string, approve: boolean): Promise<DecisionResult> =>
+/** Validation/refus d'une demande de congé. `recounted` : le calendrier a changé depuis la demande, et le serveur dit les jours recomptés. */
+export const decideConge = (name: string, approve: boolean): Promise<DecisionResult & { recounted?: string }> =>
   writeMethod(`${SELF}.decide_conge`, { name, approve });
 
 /** Rend au solde les jours devenus fériés après l'accord d'un congé. */

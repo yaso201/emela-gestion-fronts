@@ -262,6 +262,13 @@ const sousTitre = [a('manager') && 'les congés de votre équipe', voitLaPaie &&
         badge.className = 'em-badge em-badge--sm em-badge--' + (approuver ? 'success' : 'neutral');
         badge.textContent = approuver ? 'Congé approuvé' : 'Congé refusé';
         ligne.querySelector('.rh-row-side').replaceChildren(badge);
+        if (rep.data.recounted) {
+          var compte = document.createElement('div');
+          compte.className = 'rh-row-meta';
+          compte.setAttribute('data-recompte', '');
+          compte.textContent = rep.data.recounted;
+          ligne.querySelector('.rh-row-main').append(compte);
+        }
         var nb = document.getElementById('v-nb');
         nb.textContent = String(Math.max(0, Number(nb.textContent) - 1));
         rhToast(approuver ? 'Congé approuvé' : 'Congé refusé', true);

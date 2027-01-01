@@ -374,10 +374,14 @@ const total =
               return {};
             });
             if (res.ok) {
-              rhToast(btn.getAttribute('data-fait') || (approve ? 'Demande validée' : 'Demande refusée'), true);
-              setTimeout(function () {
-                location.reload();
-              }, 700);
+              var fait = btn.getAttribute('data-fait') || (approve ? 'Demande validée' : 'Demande refusée');
+              rhToast(data.recounted ? fait + '. ' + data.recounted : fait, true);
+              setTimeout(
+                function () {
+                  location.reload();
+                },
+                data.recounted ? 6000 : 700,
+              );
             } else {
               rhToast(data.error || 'Échec de la validation', false);
               setDisabled(name, false);

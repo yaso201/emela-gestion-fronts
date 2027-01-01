@@ -135,6 +135,7 @@ test('[P23] une maternité : demandée, accordée, au bulletin, et la CNSS rembo
   tiroir = await agir(gestpaie, 'Saisir un versement', 'Saisir un versement de la CNSS');
   await tiroir.getByLabel('Montant reçu, en francs').fill(String(owed - 1000));
   await tiroir.getByLabel('Reçu le').fill(JOUR);
+  await tiroir.getByLabel('Référence').fill(`CNSS ${Date.now()}`);
   await tiroir.getByRole('button', { name: 'Saisir ce versement' }).click();
   await attendreRefus(gestpaie, /avis de la banque/);
   await tiroir.getByLabel('Pièce').setInputFiles(piece('avis.pdf'));

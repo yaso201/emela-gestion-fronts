@@ -282,12 +282,7 @@ export const frappeSource: DataSource = {
   getRequests: async () => {
     const moi = await aMoi();
     const [conges, attestations, acomptes, frais, hsup] = await Promise.all([
-      resource<any[]>(
-        'Leave Application',
-        ['name', 'leave_type', 'from_date', 'to_date', 'total_leave_days', 'posting_date', 'status'],
-        moi,
-        'posting_date desc',
-      ),
+      method<any[]>('benin_hr.api.self_requests.get_my_leaves'), // une ligne par demande, même à cheval sur deux années
       getMyAttestations(),
       resource<any[]>('Acompte', ['name', 'amount', 'request_date', 'status'], moi, 'request_date desc'),
       resource<any[]>(

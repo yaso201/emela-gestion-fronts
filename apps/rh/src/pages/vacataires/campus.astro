@@ -271,6 +271,12 @@ for (const s of attente) {
                         {s.replaced && ` À la place de ${s.planned_person_name ?? 'une autre personne'}.`}
                       </small>
                       {s.decision_reason && <small>Écart accepté : « {s.decision_reason} »</small>}
+                      {s.status === 'Ecart clos' && s.signed_for && (
+                        <small class="ecart" data-pas-paye>
+                          {nom(s)} a fait ce cours et n’est pas payé : les heures sont certifiées pour{' '}
+                          {s.signed_for.name}.
+                        </small>
+                      )}
                     </span>
                     <span class="etat">
                       <span class={`em-badge em-badge--${ETAT_CAMPUS[s.status].variant} em-badge--sm`}>
@@ -314,8 +320,8 @@ for (const s of attente) {
           route="/api/vacataires/geste"
         >
           <p class="tiroir-texte">
-            Les heures certifiées se paient telles quelles, malgré ce que dit le campus. Si le campus a raison, revenez,
-            ouvrez les heures et rouvrez-les pour corriger.
+            Les heures certifiées se paient telles quelles, malgré ce que dit le campus. Si une autre personne a fait le
+            cours, elle n’est pas payée. Si le campus a raison, revenez, ouvrez les heures et rouvrez-les pour corriger.
           </p>
           <Champ nom="motif" libelle="Pourquoi les garder ?" sorte="long" />
         </Tiroir>
