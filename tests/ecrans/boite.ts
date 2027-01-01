@@ -50,5 +50,7 @@ export const ouvrirBoite = (): Promise<Boite> =>
       prise.on('error', () => undefined);
     });
     const fermer = () => new Promise<void>((clos) => boite.close(() => clos()));
-    boite.on('error', rate).listen(8025, '127.0.0.1', () => pret({ courriels, fermer }));
+    boite
+      .on('error', rate)
+      .listen(Number(process.env.EMELA_BOITE ?? 8025), '127.0.0.1', () => pret({ courriels, fermer }));
   });

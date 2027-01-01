@@ -20,6 +20,14 @@ export const REGLAGES_DITS = {
     titre: 'Le treizième mois',
     aide: 'Compté, il ajoute à la fin de l’exercice ce qui en est couru depuis janvier.',
   },
+  dimanches: {
+    titre: 'Les dimanches dans un congé',
+    aide: 'Comptés, une semaine de congé prend sept jours. Pas comptés, elle en prend six.',
+  },
+  compte_banque: {
+    titre: 'La banque au plan comptable',
+    aide: 'Les virements de salaires s’écrivent à ce compte, dans les écritures.',
+  },
   mtn: { titre: 'Le compte qui paie par MTN', aide: 'L’argent des salaires versés par MTN sort de ce compte.' },
   celtiis: {
     titre: 'Le compte qui paie par Celtiis',
@@ -46,6 +54,8 @@ export const REGLAGES_DITS = {
 export function direValeurReglage(cle: string, valeur: string, nomDuCompte?: string | null): string {
   const nom = nomDuReglage(cle);
   if (nom === 'treizieme') return valeur === '1' ? 'Compté' : 'Pas compté';
+  // Le serveur garde « les dimanches ne se comptent pas » : oui ou non.
+  if (nom === 'dimanches') return valeur === '1' ? 'Pas comptés' : 'Comptés';
   if (nom === 'diviseur') return `Le mois divisé par ${valeur.replace('.', ',')}`;
   if (nom === 'boite') return francs(Number(valeur));
   if (nom === 'banque') {

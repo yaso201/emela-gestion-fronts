@@ -13,8 +13,8 @@ const { lu } = Astro.props;
 <section class="rh-card bloc" aria-labelledby="payer-titre" data-paiements>
   <h2 id="payer-titre">Les comptes qui paient, et les menues dépenses</h2>
   <p class="bloc-note seul">
-    Ces réglages se changent à deux : une personne demande, une autre accorde. Le compte de banque se recopie du relevé
-    d’identité bancaire ; les autres numéros viennent de l’expert-comptable.
+    Ces réglages se changent à deux : une personne demande, la direction accorde. Le compte de banque se recopie du
+    relevé d’identité bancaire ; les autres numéros viennent de l’expert-comptable.
   </p>
   {
     lu === 'panne' ? (
@@ -23,12 +23,12 @@ const { lu } = Astro.props;
       <>
         <ComptesManquants manque={lu.missing} />
         <ul class="lignes">
-          <Reglage r={lu.bank} demande={lu.can_ask} />
-          <Reglage r={lu.signatories} demande={lu.can_ask} />
+          <Reglage r={lu.bank} demande={lu.can_ask} accorde={lu.can_decide_money} />
+          <Reglage r={lu.signatories} demande={lu.can_ask} accorde={lu.can_decide_money} />
           {lu.accounts.map((r) => (
-            <Reglage r={r} demande={lu.can_ask} />
+            <Reglage r={r} demande={lu.can_ask} accorde={lu.can_decide_money} />
           ))}
-          <Reglage r={lu.petty} demande={lu.can_ask_petty} accorde={lu.can_decide_petty} />
+          <Reglage r={lu.petty} demande={lu.can_ask_petty} accorde={lu.can_decide_money} />
         </ul>
       </>
     )

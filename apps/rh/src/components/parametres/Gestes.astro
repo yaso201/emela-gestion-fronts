@@ -37,6 +37,14 @@ const comptes =
       <option value="0">Ne se compte pas</option>
     </select>
   </div>
+  <div class="em-field" data-si="dimanches">
+    <label class="em-field-label" for="dimanches-valeur">Les dimanches</label>
+    <select class="em-select" id="dimanches-valeur" name="valeur" data-libelle="Les dimanches" data-obligatoire>
+      <option value="">Choisir</option>
+      <option value="1">Ne se comptent pas</option>
+      <option value="0">Se comptent</option>
+    </select>
+  </div>
   {
     comptes.map(({ nom, choix }) => (
       <div class="em-field" data-si={nom}>
@@ -68,7 +76,7 @@ const comptes =
       nom="depuis"
       libelle="À partir du"
       sorte="date"
-      aide="Un exercice lit la valeur de son dernier jour ; un paiement, celle du jour où il s’écrit."
+      aide="Un exercice lit la valeur de son dernier jour ; un paiement, celle du jour où il s’écrit ; un congé, celle de ses jours."
       aEcrire
       futur
     />

@@ -4,6 +4,7 @@ import '../components/paiement/paiement.css';
 import Layout from '../layouts/RhLayout.astro';
 import Vide from '../components/Vide.astro';
 import Calendrier from '../components/parametres/Calendrier.astro';
+import Conges from '../components/parametres/Conges.astro';
 import Employeur from '../components/parametres/Employeur.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
 import Paiements from '../components/parametres/Paiements.astro';
@@ -130,8 +131,8 @@ const calendriers = await Promise.all([annee, annee + 1].map((an) => getCalendri
         <h1>Paramètres</h1>
         <p class="sub" data-roles="admin">Taux, barèmes, comptes et jours fériés en vigueur, lus sur le serveur.</p>
         <p class="sub" data-roles="gestion_sm dir">
-          L’employeur, les comptes qui paient, les jours fériés, et la fin de l’exercice. Les taux de la paie restent à
-          l’administration.
+          L’employeur, les comptes qui paient, les jours fériés, les congés, et la fin de l’exercice. Les taux de la
+          paie restent à l’administration.
         </p>
       </div>
     </div>
@@ -290,6 +291,7 @@ const calendriers = await Promise.all([annee, annee + 1].map((an) => getCalendri
       {employeur && <Employeur lu={employeur} />}
       <Paiements lu={reglages} />
       {calendriers.map((lu, rang) => <Calendrier lu={lu} annee={annee + rang} />)}
+      <Conges lu={reglages} />
       <FinExercice lu={reglages} />
     </div>
   </main>

@@ -47,6 +47,9 @@ export type CompteBanque = { bank: string; branch: string; address: string; hold
 export type Reglages = {
   rates: Reglage[];
   year_end: Reglage[];
+  leave: Reglage;
+  /** Le calendrier des congés est relié à l’université : sans lui, aucun congé ne se demande. */
+  leave_ready: boolean;
   /** `choices` : vide pour qui ne demande pas. */
   accounts: (Reglage & { choices: CompteAuPlan[] })[];
   bank: Reglage;
@@ -55,7 +58,8 @@ export type Reglages = {
   missing: CompteManquant[];
   can_ask: boolean;
   can_ask_petty: boolean;
-  can_decide_petty: boolean;
+  /** La direction seule accorde ce qui dit d’où l’argent sort. */
+  can_decide_money: boolean;
 };
 export const getReglages = (): Promise<Reglages> => method(`${API}.get_settings`);
 export type JourFerie = { date: string; name: string };
@@ -84,6 +88,8 @@ export const getComptesManquants = (): Promise<CompteManquant[]> => method(`${AP
 export const CLES_REGLAGE = {
   diviseur: 'PAYROLL.YEAR_END.LEAVE_DIVISOR',
   treizieme: 'PAYROLL.YEAR_END.THIRTEENTH_MONTH',
+  dimanches: 'PAYROLL.LEAVE.SUNDAYS_OFF',
+  compte_banque: 'PAYROLL.ACCOUNT.PAYMENT_BANK',
   mtn: 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_MTN',
   celtiis: 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS',
   frais: 'PAYROLL.ACCOUNT.PAYMENT_FEES',
