@@ -5,7 +5,7 @@ import '../components/scolarite/scolarite.css';
 import Layout from '../layouts/RhLayout.astro';
 import Vide from '../components/Vide.astro';
 import Panne from '../components/scolarite/Panne.astro';
-import { direPanne } from '../components/scolarite/lire';
+import { direPanne, guichetSeul } from '../components/scolarite/lire';
 import { chercherEtudiants, cursus, jour } from '@emela/shared/scolarite';
 import type { Etudiant, Page } from '@emela/shared/scolarite';
 
@@ -21,6 +21,7 @@ if (cherche) {
     refus = direPanne(e, 'recherche');
   }
 }
+const seul = guichetSeul();
 const sansNom = trouves?.rows.some((e) => !e.student_name);
 const memeNom = trouves?.rows.some((e) => e.date_of_birth);
 ---
@@ -58,8 +59,14 @@ const memeNom = trouves?.rows.some((e) => e.date_of_birth);
             {trouves.count === 0 ? (
               <Vide title="Aucun étudiant trouvé" icon="i-search">
                 Beaucoup d’étudiants n’ont pas encore de nom dans la gestion : cherchez par matricule. S’il ne se trouve
-                pas non plus, son inscription n’est pas arrivée : voyez « <a href="/scolarite/a-traiter">À traiter</a>{' '}
-                ».
+                pas non plus, son inscription n’est pas arrivée :{' '}
+                {seul ? (
+                  'dites-le à la comptabilité, et ne prenez pas d’argent.'
+                ) : (
+                  <>
+                    voyez « <a href="/scolarite/a-traiter">À traiter</a> ».
+                  </>
+                )}
               </Vide>
             ) : (
               <>
@@ -86,8 +93,8 @@ const memeNom = trouves?.rows.some((e) => e.date_of_birth);
                 </ul>
                 {sansNom && (
                   <p class="bloc-note">
-                    « Nom inconnu » : la gestion n’a pas encore reçu le nom. Cherchez par matricule, ouvrez son compte,
-                    puis écrivez son nom d’après sa carte.
+                    « Nom inconnu » : la gestion n’a pas encore reçu le nom. Cherchez par matricule, ouvrez son compte
+                    {seul ? ', et vérifiez le matricule sur sa carte.' : ', puis écrivez son nom d’après sa carte.'}
                   </p>
                 )}
                 {memeNom && (

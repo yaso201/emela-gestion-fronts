@@ -14,4 +14,6 @@ export const pageDemandee = (url: URL): number =>
   Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
 /** La direction lit ; seule la finance agit. Chaque bouton dépend aussi de ce que le serveur permet. */
 export const lectureSeule = (): boolean => !getProfiles().includes('finance');
+/** Qui ne tient que le guichet : le serveur lui ferme tout le reste, la page ne le demande donc pas. */
+export const guichetSeul = (): boolean => !getProfiles().some((p) => p === 'finance' || p === 'dir');
 export const ROUTE = '/api/scolarite/geste';

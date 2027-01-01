@@ -8,6 +8,8 @@ const PUBLIC = ['/connexion', '/mot-de-passe', '/api/login', '/api/logout', '/ap
 const isAsset = (p: string) => p.startsWith('/_astro/') || /\.[a-z0-9]+$/i.test(p);
 
 const SCOLARITE = ['finance', 'dir'];
+// Le métier « Caisse » : trouver un étudiant, encaisser, donner le reçu, compter son tiroir. Rien d'autre.
+const GUICHET = [...SCOLARITE, 'caisse'];
 const CLOTURE = ['paie', 'finance', 'dir'];
 const DECLARATIONS = ['paie', 'gest_rh', 'finance', 'dir', 'admin'];
 
@@ -52,9 +54,9 @@ const ROUTE_PROFILES: Record<string, string[]> = {
   '/vacataires/reglages': ['gest_rh', 'dir', 'admin'],
   '/vacataires/registre': ['paie', 'finance', 'dir'],
   // La scolarité : la finance y tient la caisse, la direction y lit tout. L'administrateur technique n'y a rien à faire.
-  '/scolarite': SCOLARITE,
-  '/scolarite/etudiant': SCOLARITE,
-  '/scolarite/caisse': SCOLARITE,
+  '/scolarite': GUICHET,
+  '/scolarite/etudiant': GUICHET,
+  '/scolarite/caisse': GUICHET,
   '/scolarite/a-traiter': SCOLARITE,
   '/scolarite/retards': SCOLARITE,
   '/scolarite/grille': SCOLARITE,
@@ -146,9 +148,9 @@ const API_PROFILES: Record<string, string[]> = {
   '/api/vacataires/piece': ['gest_rh', 'paie', 'finance', 'dir', 'admin'],
   '/api/vacataires/document': ['paie', 'finance', 'dir'],
   // La direction dit perdu l'argent qui manque à la banque, au-dessus du seuil : le serveur tranche geste par geste.
-  '/api/scolarite/geste': ['finance', 'dir'],
+  '/api/scolarite/geste': GUICHET,
   '/api/scolarite/tiroir': SCOLARITE,
-  '/api/scolarite/recu': SCOLARITE,
+  '/api/scolarite/recu': GUICHET,
   '/api/scolarite/document': SCOLARITE,
   '/api/scolarite/repartition': SCOLARITE,
   '/api/scolarite/ajustements/geste': SCOLARITE, // le serveur tranche, geste par geste, sur qui a déjà signé
