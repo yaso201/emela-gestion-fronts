@@ -2,7 +2,7 @@
    chaque pas. Contrat : corpus, gestion/G19/CONTRAT-API-RESTER.md. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
+import { aller, amenerMois, attendreRefus, Base, ESS, libererPaiements, ouvrir, PDF, RH, tiroirPose } from './outils';
 import type { Compte, Periode } from './outils';
 
 const API = 'benin_hr.api.absences';
@@ -278,7 +278,7 @@ test('une maladie se refuse avec un motif ; accordée, ses dates se corrigent, p
 
   const seconde = await demander();
   await expect(tiroir).toBeHidden(); // l'écran se recharge de lui-même : partir avant lui couperait son chargement
-  await direction.goto(RH + page(seconde));
+  await aller(direction, RH + page(seconde));
   tiroir = await agir(direction, 'Accorder cette absence', 'Accorder cette absence');
   await tiroir.getByRole('button', { name: 'Accorder cette absence' }).click();
   await expect.poll(() => statut(seconde)).toBe('Accordee');
