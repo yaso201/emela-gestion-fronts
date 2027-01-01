@@ -34,7 +34,7 @@ try {
     lireProgrammesIci(),
   ]);
   if (grille.academic_year && grille.rows.some((t) => t.schedule_error))
-    attendent = (await lireGrilleSuivante(grille.academic_year)).schedules.length > 0;
+    attendent = (await lireGrilleSuivante(grille.academic_year)).schedules.some((e) => !e.is_active && !e.program);
 } catch (e) {
   refus = direPanne(e, 'grille');
 }

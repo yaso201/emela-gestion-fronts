@@ -223,6 +223,7 @@ test('[A1] une direction existe : la porte du premier compte est fermée, à l�
   const essai = await page.request.post(`${RH}/api/comptes/direction`, {
     data: {
       adresse: 'rf-g27-intrus@exemple.test',
+      adresse2: 'rf-g27-intrus@exemple.test',
       prenom: 'Awa',
       nom: 'Essai Intrus',
       genre: 'Female',

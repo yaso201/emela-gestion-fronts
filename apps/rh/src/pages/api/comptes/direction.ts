@@ -16,12 +16,15 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   >;
   if (CHAMPS.some((cle) => !corps[cle]))
     return repondre({ error: 'Il manque une information. Rien n’est parti.' }, 400);
+  // Une faute ici ouvrirait le compte de personne, et la porte ne sert qu'une fois.
+  if (texte(lu?.adresse2).toLowerCase() !== corps.adresse.toLowerCase())
+    return repondre({ error: 'Les deux adresses ne sont pas les mêmes. Relisez-les : rien n’est parti.' }, 400);
   try {
     const fait = await ouvrirPremiereDirection(corps);
     return repondre({
       suite: fait.invitation_sent
         ? `Le compte de ${corps.prenom} ${corps.nom} est ouvert, et son lien est parti à ${fait.user}. Il sert une fois, pendant trois jours.`
-        : `Le compte de ${corps.prenom} ${corps.nom} est ouvert, mais aucun lien n’est parti : ce serveur n’envoie pas encore de courriel. Réglez-le ; la personne clique ensuite « Mot de passe oublié ? », à la page de connexion.`,
+        : `Le compte de ${corps.prenom} ${corps.nom} est ouvert, mais le lien n’est pas parti. Vérifiez le courriel de ce serveur ; la personne clique ensuite « Mot de passe oublié ? », à la page de connexion.`,
     });
   } catch (e) {
     return repondreRefus(e, 'api/comptes/direction', 'Le serveur a refusé. Rien n’est enregistré.');

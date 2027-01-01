@@ -289,14 +289,19 @@ const base = compte && { compte: compte.user, ferme: !compte.enabled };
       >
         <Champ nom="prenom" libelle="Son prénom" />
         <Champ nom="nom" libelle="Son nom" />
-        <Champ nom="adresse" libelle="Son adresse professionnelle" aide="Son lien y arrive. Ce n’est pas la vôtre." />
+        <Champ
+          nom="adresse"
+          libelle="Son adresse professionnelle"
+          aide="Son lien y arrive. Ni la vôtre, ni celle d’un compte déjà ouvert."
+        />
+        <Champ nom="adresse2" libelle="La même adresse, encore une fois" />
         <Liste
           nom="genre"
           libelle="Genre"
           choix={(connus.length ? connus : premiere.genders).map((g) => [g, GENRES[g] ?? g])}
         />
         <Champ nom="naissance" libelle="Date de naissance" sorte="date" aEcrire />
-        <Champ nom="entree" libelle="Date d’entrée à l’université" sorte="date" aEcrire />
+        <Champ nom="entree" libelle="Date d’entrée à l’université" sorte="date" aEcrire futur />
         <p class="tiroir-texte">
           Son dossier de salarié naît avec le compte. Aucun mot de passe ne s’écrit nulle part : elle choisit le sien.
         </p>
