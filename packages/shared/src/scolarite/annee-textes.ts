@@ -90,6 +90,23 @@ export const FAIT_ANNEE: Record<string, (r: Record<string, any>, c: CorpsScolari
       ? `${r.kept} prix existai${r.kept > 1 ? 'en' : ''}t déjà : ils n’ont pas bougé.`
       : 'Rien ne sert encore. Corrigez ligne à ligne ; une autre personne active.',
   }),
+  ajouter_programme: (r) => ({
+    dit: `${r.program_name} : programme ajouté`,
+    suite: 'Donnez-lui son prix : sans prix, aucun étudiant ne s’y facture.',
+  }),
+  retirer_programme: () => ({ dit: 'Programme retiré' }),
+  rapprocher_programme: (r) => ({
+    dit: `C’est noté : un seul programme, sous le code ${r.program}`,
+    suite: 'Ses prix et ses étudiants ont suivi. Aucun montant n’a changé.',
+  }),
+  poser_dates: () => ({
+    dit: 'Échéances proposées',
+    suite: 'Un autre responsable de la finance les relit, puis les active. D’ici là, aucune inscription ne passe.',
+  }),
   corriger_dates: () => ({ dit: 'Échéances corrigées' }),
-  activer_annee: (r) => ({ dit: `${r.academic_year} : ${r.activated} prix actif${s(r.activated)}` }),
+  activer_annee: (r) => ({
+    dit: r.activated
+      ? `${r.academic_year} : ${r.activated} prix actif${s(r.activated)}`
+      : `${r.academic_year} : les échéances sont actives`,
+  }),
 };

@@ -518,6 +518,8 @@ export type CorpsScolarite = {
   tarif?: string;
   lu?: string;
   programme?: string;
+  /** Le programme du campus qu'on dit être le même que celui posé ici. */
+  campus?: string;
   droits?: string;
   sans_droits?: boolean;
   scolarite?: string;

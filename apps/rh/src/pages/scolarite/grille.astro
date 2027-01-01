@@ -10,15 +10,31 @@ import Tiroir from '../../components/paiement/Tiroir.astro';
 import ChampsTarif from '../../components/scolarite/ChampsTarif.astro';
 import Pages from '../../components/scolarite/Pages.astro';
 import Panne from '../../components/scolarite/Panne.astro';
+import TiroirDates from '../../components/scolarite/TiroirDates.astro';
+import Liste from '../../components/vacataires/Liste.astro';
 import { direPanne, pageDemandee, ROUTE } from '../../components/scolarite/lire';
 import { francs } from '@emela/shared/rh-data';
-import { anneeApres, ETAT_TARIF, jour, lireGrille } from '@emela/shared/scolarite';
-import type { Grille, Tarif } from '@emela/shared/scolarite';
+import {
+  anneeApres,
+  ETAT_TARIF,
+  jour,
+  lireGrille,
+  lireGrilleSuivante,
+  lireProgrammesIci,
+} from '@emela/shared/scolarite';
+import type { Grille, ProgrammesIci, Tarif } from '@emela/shared/scolarite';
 
 let grille: Grille | null = null;
+let poses: ProgrammesIci | null = null;
+let attendent = false; // des échéances sont proposées, et personne ne les a encore activées
 let refus = '';
 try {
-  grille = await lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url));
+  [grille, poses] = await Promise.all([
+    lireGrille(Astro.url.searchParams.get('annee') ?? undefined, pageDemandee(Astro.url)),
+    lireProgrammesIci(),
+  ]);
+  if (grille.academic_year && grille.rows.some((t) => t.schedule_error))
+    attendent = (await lireGrilleSuivante(grille.academic_year)).schedules.length > 0;
 } catch (e) {
   refus = direPanne(e, 'grille');
 }
@@ -26,6 +42,11 @@ const json = JSON.stringify;
 const annee = grille?.academic_year ?? '';
 const nom = (t: Tarif) => `${t.program_name ?? t.program}, ${t.academic_level || 'tous niveaux'}`;
 const corrige = Boolean(grille?.can_edit);
+const pose = (code: string) => poses?.here.find((p) => p.program === code);
+const etrangers = poses?.here.filter((p) => poses!.strangers.includes(p.program)) ?? [];
+const sansDates = Boolean(grille?.rows.some((t) => t.schedule_error));
+/** Une note écrite par la machine dit « à vérifier avant d'activer » : une fois le prix actif, elle ment. */
+const note = (t: Tarif) => (t.is_active && /^(Repris|Proposé) /.test(t.notes ?? '') ? '' : t.notes);
 ---
 
 <Layout title="Grille des prix" page="scolarite-grille">
@@ -43,13 +64,83 @@ const corrige = Boolean(grille?.can_edit);
       </div>
       {
         corrige && (
-          <button class="em-btn em-btn--secondary" data-ouvre="preremplir" data-remplis={json({ annee })}>
-            Préremplir une année
-          </button>
+          <div class="actions">
+            {poses?.can_add && (
+              <button
+                class="em-btn em-btn--primary"
+                data-ouvre="ajouter_programme"
+                data-sujet="Tant que le campus n’est pas branché"
+              >
+                Ajouter un programme
+              </button>
+            )}
+            <button class="em-btn em-btn--secondary" data-ouvre="preremplir" data-remplis={json({ annee })}>
+              Préremplir une année
+            </button>
+          </div>
         )
       }
     </div>
     {refus && <Panne refus={refus} />}
+    {
+      etrangers.map((p) => (
+        <div class="em-alert em-alert--warning" data-etranger={p.program}>
+          <div>
+            <b>
+              Le campus ne connaît pas {p.program_name} ({p.program}).
+            </b>
+            <p>
+              Ce programme est posé ici. S’il porte un autre code ou un autre nom au campus, dites-le : ses prix et ses
+              étudiants suivent, et aucun montant ne change. Sinon, la scolarité le crée au campus.
+            </p>
+            {poses!.can_match && (
+              <button
+                class="em-btn em-btn--secondary em-btn--sm"
+                data-ouvre="rapprocher_programme"
+                data-valeurs={json({ programme: p.program })}
+                data-sujet={`${p.program_name} (${p.program})`}
+                aria-label={`C’est le même que… : ${p.program_name}`}
+              >
+                C’est le même que…
+              </button>
+            )}
+          </div>
+        </div>
+      ))
+    }
+    {
+      sansDates && (
+        <div class="em-alert em-alert--warning" data-sans-dates>
+          <div>
+            <b>Les échéances de {annee} ne sont pas en vigueur : aucune inscription ne passe.</b>
+            <p>
+              {attendent
+                ? 'Elles sont proposées. Un autre responsable de la finance les relit, puis les active.'
+                : 'Dites quelle part se paie avant quelle date. Un autre responsable de la finance les active ensuite.'}
+            </p>
+            {attendent ? (
+              <a
+                class="em-btn em-btn--secondary em-btn--sm"
+                href={`/scolarite/grille-suivante?annee=${encodeURIComponent(annee)}`}
+              >
+                Relire les échéances
+              </a>
+            ) : (
+              corrige && (
+                <button
+                  class="em-btn em-btn--primary em-btn--sm"
+                  data-ouvre="poser_dates"
+                  data-valeurs={json({ annee })}
+                  data-sujet={`Toutes les filières, ${annee}`}
+                >
+                  Poser les échéances
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )
+    }
     {
       grille && grille.years.length > 0 && (
         <form class="rh-card bloc recherche" method="GET">
@@ -97,8 +188,22 @@ const corrige = Boolean(grille?.can_edit);
               <li>
                 <span class="qui">
                   <b>{p.program_name}</b>
-                  <small>{p.program}</small>
+                  <small>
+                    {p.program}
+                    {pose(p.program) && ', posé ici'}
+                  </small>
                 </span>
+                {corrige && pose(p.program)?.can_remove && (
+                  <button
+                    class="em-btn em-btn--ghost em-btn--sm"
+                    data-ouvre="retirer_programme"
+                    data-valeurs={json({ programme: p.program })}
+                    data-sujet={`${p.program_name} (${p.program})`}
+                    aria-label={`Retirer le programme : ${p.program_name}`}
+                  >
+                    Retirer
+                  </button>
+                )}
                 {corrige && (
                   <button
                     class="em-btn em-btn--secondary em-btn--sm"
@@ -126,6 +231,7 @@ const corrige = Boolean(grille?.can_edit);
               <p>
                 {annee}, depuis le {jour(t.effective_from)}
                 {t.effective_to && `, jusqu’au ${jour(t.effective_to)}`}
+                {pose(t.program) && '. Programme posé ici'}
               </p>
             </div>
             <StatusBadge variant={ETAT_TARIF[t.state].variant} sm>
@@ -148,8 +254,8 @@ const corrige = Boolean(grille?.can_edit);
               </div>
             ))}
           </dl>
-          {t.schedule_error && <p class="bloc-note">Échéances impossibles : {t.schedule_error}</p>}
-          {t.notes && <p class="bloc-note">{t.notes}</p>}
+          {t.schedule_error && <p class="bloc-note">Sans échéances en vigueur, ce prix ne se facture pas encore.</p>}
+          {note(t) && <p class="bloc-note">{note(t)}</p>}
           {corrige && (
             <div class="actions">
               {!t.is_active && (
@@ -235,6 +341,43 @@ const corrige = Boolean(grille?.can_edit);
             Les montants viennent des paramètres. Chaque ligne naît à activer : rien ne change avant votre relecture.
           </p>
         </Tiroir>
+        <TiroirDates geste="poser_dates" titre={`Les échéances de ${annee}`} bouton="Proposer ces échéances">
+          <p class="tiroir-texte">
+            Elles valent pour toutes les filières. Rien ne sert avant qu’une autre personne les active.
+          </p>
+        </TiroirDates>
+        <Tiroir geste="ajouter_programme" titre="Ajouter un programme" bouton="Ajouter le programme" route={ROUTE}>
+          <Champ nom="nom" libelle="Son nom" aide="En entier, comme sur l’attestation : Licence d’informatique." />
+          <Champ
+            nom="programme"
+            libelle="Son code"
+            aide="Celui du campus, si vous le connaissez. Lettres, chiffres, tirets : LIS."
+          />
+          <p class="tiroir-texte">
+            Il est marqué « posé ici ». Le jour où le campus envoie sa liste, sa fiche prend la place de celle-ci : même
+            code ou même nom, rien ne se double.
+          </p>
+        </Tiroir>
+        <Tiroir
+          geste="retirer_programme"
+          titre="Retirer un programme"
+          bouton="Retirer ce programme"
+          route={ROUTE}
+          defait
+        >
+          <p class="tiroir-texte">Aucun prix, aucun étudiant ne le porte : il disparaît de la liste.</p>
+        </Tiroir>
+        <Tiroir geste="rapprocher_programme" titre="C’est le même que…" bouton="C’est le même" route={ROUTE}>
+          <Liste
+            nom="campus"
+            libelle="Le programme du campus"
+            choix={(poses?.known ?? []).map((p) => [p.program, `${p.program_name} (${p.program})`])}
+          />
+          <p class="tiroir-texte">
+            Ses prix, ses étudiants et ses échéances passent sous le code du campus. Aucun montant ne change. Cela ne se
+            défait pas.
+          </p>
+        </Tiroir>
         <Tiroir geste="ajouter_tarif" titre="Ajouter un prix" bouton="Ajouter la ligne" route={ROUTE}>
           <Champ nom="annee" libelle="Année" aide="Comme 2026-2027." />
           <Champ nom="niveau" libelle="Niveau" facultatif aide="L1, L2, M1. Vide : tous les niveaux." />
@@ -285,7 +428,7 @@ const corrige = Boolean(grille?.can_edit);
 </Layout>
 
 <script>
-  import '../../components/paiement/navigateur';
+  import '../../components/scolarite/echeances';
 </script>
 
 <style>
