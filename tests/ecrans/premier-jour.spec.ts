@@ -131,6 +131,8 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   await expect(etranger).toContainText('Un autre responsable de la finance le confirme');
   await expect(etranger.getByRole('button', { name: /^Confirmer/ })).toHaveCount(0);
   expect(await frais()).toEqual(facture(code));
+  await autre.goto(`${RH}/liaisons`);
+  await expect(autre.locator('[data-etrangers]')).toContainText(code);
   await autre.goto(`${RH}/scolarite/grille?annee=${annee}`);
   await autre
     .locator(`[data-etranger="${code}"]`)
@@ -141,6 +143,8 @@ test('[A4] un programme posé ici se facture au franc, puis prend le code du cam
   await expect(autre.locator('[data-tarif]').filter({ hasText: `Licence du campus ${n}` })).toContainText(F(600_000));
   expect(await frais()).toEqual(facture(leur));
   expect(await admin.liste('UF Program Ref', { name: code })).toEqual([]);
+  await autre.goto(`${RH}/liaisons`);
+  await expect(autre.locator('[data-etrangers]').filter({ hasText: code })).toHaveCount(0);
 
   // La grille s'ouvre sur l'année en vigueur : ce prix la déplacerait pour les autres parcours. Et le campus redevient muet.
   for (const t of await admin.liste('Fee Tariff', { program: leur }))

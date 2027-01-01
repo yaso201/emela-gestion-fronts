@@ -50,6 +50,8 @@ export type Liaisons = {
   silent_after: number;
   /** Les années du campus. Vide pour qui n'y peut rien. */
   years: ({ missing: AnneeManquante[]; is_set: boolean } & Venue) | null;
+  /** Posés ici, et que le campus, qui parle maintenant, n'a pas envoyés. */
+  strangers: { program: string; program_name: string }[];
 };
 /** Une année dont on se sert ici, et que le campus n'a pas envoyée en entier. */
 export type AnneeManquante = { year: string; students: number; missing: 'dates' | 'semestres' };

@@ -81,6 +81,19 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
               </div>
             </div>
           ))}
+          {vu.strangers.length > 0 && (
+            <div class="em-alert em-alert--warning" data-etrangers>
+              <div class="em-alert-body">
+                <div class="em-alert-title">
+                  Le campus ne connaît pas {vu.strangers.map((p) => `${p.program_name} (${p.program})`).join(', ')}.
+                </div>
+                <span class="em-alert-text">
+                  Posé ici avant qu’il parle. La scolarité le crée au campus ; ou la finance dit, à la page « Grille des
+                  prix », lequel des siens c’est.
+                </span>
+              </div>
+            </div>
+          )}
           {sansAdresse && (
             <div class="em-alert em-alert--warning" data-non-branche>
               <div class="em-alert-body">
