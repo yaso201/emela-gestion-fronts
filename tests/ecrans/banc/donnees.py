@@ -418,6 +418,18 @@ for rang, (nom, coordonnees) in enumerate(A_PAYER):
         )
         contrat.status = "Actif"
         contrat.save(ignore_permissions=True)
+# --- Le premier jour (premier-jour.spec.ts) : une personne payée par Celtiis, en novembre 2026 seulement ---
+NOVEMBRE = ("2026-11-01", "2026-11-30")
+celtiis = frappe.db.get_value("Employee", {"first_name": "Rf-g", "last_name": "Celtiis"}) or creer(
+    "Employee", custom_person_id="PERS-90095", first_name="Rf-g", last_name="Celtiis", gender="Female", date_of_birth="1990-01-01",
+    date_of_joining=NOVEMBRE[0], relieving_date=NOVEMBRE[1], company=SOCIETE, status="Active", holiday_list=FERIES, create_user_permission=0,
+).name
+frappe.db.set_value("Employee", celtiis, {"salary_mode": "Mobile Money", "custom_mobile_money_operator": "Celtiis", "custom_mobile_money_number": "0140000095"})
+if not frappe.db.exists("Localized Contract", {"employee": celtiis}):
+    contrat = creer("Localized Contract", employee=celtiis, contract_type="CDI", start_date=NOVEMBRE[0], base_salary=100000,
+                    payroll_profile="Administratif", status="Brouillon")
+    contrat.status = "Actif"
+    contrat.save(ignore_permissions=True)
 # --- Les vacataires (vacataires.spec.ts). Leurs dossiers, heures, notes et paiements d'avant s'en vont : un parcours
 #     engage de vraies personnes, et une heure payée ne se saisit pas deux fois. ---
 from benin_hr.hr_localization.doctype.vacation_course_type.vacation_course_type import deliver_course_types  # noqa: E402
@@ -696,6 +708,12 @@ for cle, valeur in {
     "PAYROLL.ACCOUNT.PAYMENT_FEES": "6611",
 }.items():
     frappe.db.set_value("Payroll Parameter", {"parameter_key": cle}, "parameter_value", valeur)
+# Le premier jour : personne n'a encore choisi le compte de Celtiis, et aucune demande n'attend. Les parcours refont le reste.
+frappe.db.delete("Payroll Parameter", {"parameter_key": "PAYROLL.PETTY_CASH.AMOUNT"})
+frappe.db.delete("Payroll Parameter", {"parameter_key": ["like", "PAYROLL.ACCOUNT.PAYMENT_%"], "is_active": 0})
+celtiis = frappe.get_all("Payroll Parameter", {"parameter_key": "PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS"}, pluck="name", order_by="effective_from asc")
+frappe.db.set_value("Payroll Parameter", celtiis[0], {"parameter_value": "à renseigner", "effective_to": None, "approved_by": None}, update_modified=False)
+frappe.db.delete("Payroll Parameter", {"name": ["in", celtiis[1:] or ["—"]]})
 # Un carnet neuf : les chèques des passages précédents, et leurs numéros dans les écritures, ne comptent plus.
 frappe.db.delete("Payroll Cheque")
 frappe.db.sql("update `tabJournal Entry` set cheque_no = null where user_remark like '%. Chèque %'")

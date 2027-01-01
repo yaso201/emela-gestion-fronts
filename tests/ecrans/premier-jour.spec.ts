@@ -1,0 +1,169 @@
+/* Le premier jour : ce qui manque pour payer par téléphone se dit avant la paie, se choisit à deux dans « Paramètres »,
+   et la première paie part. Sans ouvrir le bureau. Données : banc/donnees.py, « Rf-g Celtiis », novembre 2026. */
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { amenerMois, attendreRefus, Base, libererPaiements, ouvrir, RH } from './outils';
+import type { Compte, Periode } from './outils';
+
+test.describe.configure({ mode: 'serial' });
+test.use({ actionTimeout: 10_000 });
+const NOVEMBRE: Periode = { period_year: '2026', period_month: '11' };
+const CONFIG = 'benin_hr.api.config';
+const SOURCE = 'Lettre fictive de l’expert-comptable';
+
+const tiroir = (page: Page) => page.locator('.rh-drawer.is-open');
+const ligne = (page: Page, nom: string) => page.locator(`[data-reglage="${nom}"]`);
+const alerte = (page: Page) => page.locator('[data-comptes-manquants]');
+const envoyer = async (page: Page, geste: string): Promise<void> => {
+  await page.locator(`[data-envoyer="${geste}"]`).click();
+  await expect(tiroir(page)).toHaveCount(0);
+};
+const reglages = async (): Promise<any> => {
+  const base = await Base.ouvrir('direction');
+  const lu = await base.lire(`${CONFIG}.get_settings`);
+  await base.fermer();
+  return lu;
+};
+const appeler = async (compte: Compte, geste: string, corps: Record<string, unknown>): Promise<any> => {
+  const base = await Base.ouvrir(compte);
+  const rendu = await base.appeler(`${CONFIG}.${geste}`, corps);
+  await base.fermer();
+  return rendu;
+};
+/** Une demande laissée par un passage arrêté en route. */
+async function retirerLesDemandes(): Promise<void> {
+  const { accounts, petty } = await reglages();
+  for (const { pending } of [...accounts, petty])
+    if (pending)
+      await appeler('direction', 'decide_setting', { name: pending.name, decision: 'reject', seen: pending.seen });
+}
+
+test('le compte de Celtiis manque : « Paie » et « Paiement » le disent, il se choisit à deux, et la première paie part', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  await retirerLesDemandes();
+  const celtiis = async () =>
+    (await reglages()).accounts.find((r: any) => r.key === 'PAYROLL.ACCOUNT.PAYMENT_MOBILE_CELTIIS');
+  const avant = (await celtiis()).current?.value ?? null;
+
+  const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+  // Rejoué sans données neuves, le compte est déjà choisi : il se change pour un autre, et rien ne manque plus.
+  if (!avant) {
+    await expect(ligne(admin, 'celtiis')).toContainText('Pas réglé');
+    for (const [compte, chemin] of [
+      ['paie', '/paie?mois=2026-11'],
+      ['finance', '/paiement?mois=2026-11'],
+    ] as [Compte, string][]) {
+      const page = await ouvrir(browser, RH, compte, chemin);
+      await expect(alerte(page)).toContainText(
+        'Le compte qui paie par Celtiis n’est pas choisi : 1 personne ne pourra pas',
+      );
+      await expect(alerte(page)).not.toContainText('Rf-g'); // combien, jamais qui
+      await page.context().close();
+    }
+  }
+
+  await ligne(admin, 'celtiis')
+    .getByRole('button', { name: /^Demander un changement/ })
+    .click();
+  const choix = tiroir(admin).getByLabel('Le compte qui paie par Celtiis');
+  const numeros = await choix
+    .locator('option')
+    .evaluateAll((o) => o.map((e) => (e as HTMLOptionElement).value).filter(Boolean));
+  expect(numeros.every((n) => /^5[25]/.test(n))).toBe(true); // la banque et la monnaie électronique, rien d'autre
+  const choisi = numeros.find((n) => n !== avant)!;
+  await tiroir(admin).getByLabel('À partir du').fill('2027-01-01');
+  await tiroir(admin).getByLabel('D’après quoi ?').fill(SOURCE);
+  await admin.locator('[data-envoyer="demander_reglage"]').click();
+  await attendreRefus(admin, /À remplir/);
+  await choix.selectOption(choisi);
+  await envoyer(admin, 'demander_reglage');
+  await expect(ligne(admin, 'celtiis').locator('[data-demande]')).toContainText(choisi);
+  await expect(ligne(admin, 'celtiis').getByRole('button', { name: /^Accorder/ })).toHaveCount(0);
+  expect((await celtiis()).current?.value ?? null).toBe(avant); // demandé n'est pas accordé
+
+  const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+  await ligne(direction, 'celtiis')
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await expect(tiroir(direction)).toContainText('payer les salaires');
+  await envoyer(direction, 'accorder_reglage');
+  await expect(ligne(direction, 'celtiis').locator('[data-qui]')).toContainText(
+    /Demandé par Rf-g Admin le .*, accordé par Rf-g Direction/,
+  );
+  expect((await celtiis()).current.value).toBe(choisi);
+
+  // Novembre se paie : l'argent sort du compte choisi.
+  await libererPaiements(NOVEMBRE);
+  const campagne = await amenerMois(NOVEMBRE, 'Transmise ERPNext');
+  try {
+    const page = await ouvrir(browser, RH, 'finance', '/paiement?mois=2026-11');
+    await expect(alerte(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Préparer la liste Celtiis' }).click();
+    await tiroir(page).getByRole('button', { name: 'Préparer' }).click();
+    await page.getByRole('button', { name: 'Noter qu’il est payé' }).click();
+    await tiroir(page).getByLabel('Référence donnée par l’opérateur').fill('CELTIIS-ESSAI-1');
+    await tiroir(page).getByRole('button', { name: 'Noter qu’il est payé' }).click();
+    const sienne = async (): Promise<any> => {
+      const base = await Base.ouvrir('finance');
+      const { groups } = await base.appeler('benin_hr.api.payroll_payment.get_net_payment_list', {
+        payroll_run: campagne,
+      });
+      await base.fermer();
+      return groups.flatMap((g: any) => g.lines).find((l: any) => l.employee_name === 'Rf-g Celtiis');
+    };
+    await expect.poll(async () => Boolean((await sienne()).payment_journal_entry)).toBe(true);
+    const { payment_journal_entry, amount } = await sienne();
+    const compta = await Base.ouvrir('compta');
+    const piece = await compta.document('Journal Entry', payment_journal_entry);
+    await compta.fermer();
+    const sorties = piece.accounts.filter((a: any) => a.credit);
+    expect(sorties.map((a: any) => [a.account.split(' ')[0], a.credit])).toEqual([[choisi, amount]]);
+  } finally {
+    await libererPaiements(NOVEMBRE);
+  }
+});
+
+test('la boîte des menues dépenses : l’administration demande, la direction seule accorde, une demande se refuse', async ({
+  browser,
+}) => {
+  await retirerLesDemandes();
+  const lue = async () => (await reglages()).petty;
+  const avant = (await lue()).current.value;
+  const voulu = avant === '60000' ? '50000' : '60000';
+  const admin = await ouvrir(browser, RH, 'admin', '/parametres');
+  const demander = async (montant: string) => {
+    await ligne(admin, 'boite')
+      .getByRole('button', { name: /^Demander un changement/ })
+      .click();
+    await expect(tiroir(admin).getByLabel('À partir du')).toBeHidden(); // elle change le jour de l'accord
+    await tiroir(admin).getByLabel('Son montant, en francs').fill(montant);
+    await tiroir(admin).getByLabel('D’après quoi ?').fill('Note fictive de la direction');
+    await admin.locator('[data-envoyer="demander_reglage"]').click();
+  };
+  await demander('50 000,5');
+  await attendreRefus(admin, /francs entiers/);
+  await admin.reload();
+  await demander(Number(voulu).toLocaleString('fr-FR'));
+  await expect(ligne(admin, 'boite').locator('[data-demande]')).toContainText('dès l’accord');
+  expect((await lue()).current.value).toBe(avant);
+
+  const direction = await ouvrir(browser, RH, 'direction', '/parametres');
+  await expect(ligne(direction, 'boite').getByRole('button', { name: /^Demander/ })).toHaveCount(0);
+  await ligne(direction, 'boite')
+    .getByRole('button', { name: /^Refuser/ })
+    .click();
+  await envoyer(direction, 'refuser_reglage');
+  expect(await lue()).toMatchObject({ pending: null, current: { value: avant } });
+
+  await admin.reload();
+  await demander(voulu);
+  await expect(ligne(admin, 'boite').locator('[data-demande]')).toBeVisible();
+  await direction.reload();
+  await ligne(direction, 'boite')
+    .getByRole('button', { name: /^Accorder/ })
+    .click();
+  await envoyer(direction, 'accorder_reglage');
+  expect((await lue()).current).toMatchObject({ value: voulu, by: 'Rf-g Direction' });
+});
