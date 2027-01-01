@@ -1076,6 +1076,7 @@ test('la direction ouvre chaque page de la comptabilité et n’écrit rien ; la
 test('[C13] l’exercice dit son résultat avant d’être fermé, et après ; [C14] juillet reprend les mots écrits pour juin', async ({
   browser,
 }) => {
+  test.setTimeout(90_000); // trois mois et un exercice : 25 s sur une machine occupée
   // Le virement 4471 attend de nouveau son nom. Juin se rouvre, et se ferme avec cette raison ; juillet la redit.
   const session = await Base.ouvrir('direction');
   const rouvrirMois = (mois: string) =>
