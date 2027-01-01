@@ -78,15 +78,16 @@ export const motDePasse = (compte: Compte): string => {
   return secrets[compte];
 };
 
-/** Les sessions ouvertes, et leur parcours. Le suivant referme celles d'avant : trois cents onglets prenaient 12 Go, et la machine en tuait un. */
-const ouvertes: { contexte: BrowserContext; parcours: string }[] = [];
+/** Les sessions ouvertes, et leur fichier. Le fichier suivant referme celles d'avant : trois cents onglets prenaient 12 Go, et la machine en
+    tuait un. Pas à chaque parcours : un fichier peut garder ses pages de l'un à l'autre. */
+const ouvertes: { contexte: BrowserContext; fichier: string }[] = [];
 
 /** Ouvre une application avec un compte, dans un contexte neuf. */
 export async function ouvrir(browser: Browser, application: string, compte: Compte, chemin = '/'): Promise<Page> {
-  const parcours = test.info().testId;
-  while (ouvertes.length && ouvertes[0].parcours !== parcours) await ouvertes.shift()!.contexte.close();
+  const fichier = test.info().file;
+  while (ouvertes.length && ouvertes[0].fichier !== fichier) await ouvertes.shift()!.contexte.close();
   const contexte = await browser.newContext();
-  ouvertes.push({ contexte, parcours });
+  ouvertes.push({ contexte, fichier });
   const page = await contexte.newPage();
   await page.goto(`${application}/connexion`);
   await page.locator('#usr').fill(adresse(compte));
