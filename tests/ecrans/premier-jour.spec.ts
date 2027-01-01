@@ -204,6 +204,10 @@ test('[A5] une filière s’ajoute, se choisit, se ferme et se rouvre ; celles d
   expect(essai.status()).toBe(403);
   expect(await admin.liste('Department', { department_name: 'Rf-g Refusé' })).toEqual([]);
   await direction.context().close();
+
+  // Refermée : les listes des autres parcours ne s'allongent pas à chaque passage.
+  const [{ name: fiche }] = await admin.liste('Department', { department_name: nom });
+  await admin.modifier('Department', fiche, { disabled: 1 });
 });
 
 test('[A1] une direction existe : la porte du premier compte est fermée, à l’écran comme au serveur', async ({

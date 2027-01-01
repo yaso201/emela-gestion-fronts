@@ -5,7 +5,7 @@ import PageHead from '../components/PageHead.astro';
 import Card from '../components/Card.astro';
 import Drawer from '../components/Drawer.astro';
 import StatusBadge from '../components/StatusBadge.astro';
-import { getOnboardingRequests } from '@emela/shared/rh-data';
+import { getNomsComptes, getOnboardingRequests } from '@emela/shared/rh-data';
 import type { OnboardingContext } from '@emela/shared/rh-data';
 
 let ctx: OnboardingContext = {
@@ -33,6 +33,9 @@ const STATUS: Record<string, { variant: string; label: string }> = {
   Rejetee: { variant: 'error', label: 'Refusée' },
 };
 const me = ctx.current_user;
+// Une personne se dit par son nom, jamais par son adresse.
+const noms = await getNomsComptes(ctx.requests.map((r) => r.requested_by));
+const qui = (compte: string) => noms[compte] || (compte === me ? 'vous' : 'une autre personne');
 ---
 
 <Layout title="Recrutement — emela RH" page="recrutement">
@@ -213,7 +216,7 @@ const me = ctx.current_user;
                         {r.designation ? ` — ${r.designation}` : ''}
                       </div>
                       <div class="m">
-                        {r.department ? `${r.department} · ` : ''}demandé par {r.requested_by}
+                        {r.department ? `${r.department} · ` : ''}demandé par {qui(r.requested_by)}
                         {r.status === 'Rejetee' && r.rejection_reason ? ` · motif : ${r.rejection_reason}` : ''}
                         {r.status === 'Creee' && r.created_employee ? ` · dossier ${r.created_employee}` : ''}
                       </div>
