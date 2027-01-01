@@ -90,7 +90,7 @@ export function direAnnee(a: AnneeManquante): { titre: string; suite: string } {
       }
     : {
         titre: `Le campus n’a pas envoyé les deux semestres de l’année ${a.year}.`,
-        suite: `Un départ au second semestre se compterait comme au premier.${combien}`,
+        suite: `Après la rentrée, aucun départ d’étudiant ne peut s’y noter.${combien}`,
       };
 }
 /** Qui agit, et où. Ici, personne n'invente une date. */
