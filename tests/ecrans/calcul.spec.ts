@@ -4,7 +4,19 @@
      Un mois compte trente jours. Pas de redevance de télévision en août ni en octobre. */
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
-import { amenerMois, Base, ESS, libererMois, libererPaiements, mois, ouvrir, PDF, RH, tiroirPose } from './outils';
+import {
+  aller,
+  amenerMois,
+  Base,
+  ESS,
+  libererMois,
+  libererPaiements,
+  mois,
+  ouvrir,
+  PDF,
+  RH,
+  tiroirPose,
+} from './outils';
 import type { Compte, Periode } from './outils';
 
 test.describe.configure({ mode: 'serial' });
@@ -94,7 +106,7 @@ const statut = (p: Periode, attendu: string) =>
   expect.poll(async () => (await mois(p)).status, { timeout: 20_000 }).toBe(attendu);
 /** La paie ouvre le mois et le génère, à l'écran. */
 async function generer(ecran: Page, p: Periode): Promise<void> {
-  await ecran.goto(RH + paieDe(p));
+  await aller(ecran, RH + paieDe(p));
   await ecran.locator('[data-geste="open"]').click();
   await statut(p, 'Preparation');
   await ecran.locator('[data-geste="generate"]').click();
