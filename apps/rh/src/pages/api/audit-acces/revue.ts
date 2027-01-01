@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { recordAccessReview } from '@emela/shared/rh-data';
+import { recordAccessReview, repondreRefus } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -15,9 +15,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   try {
     return json(await recordAccessReview(body?.notes ? String(body.notes).trim() : undefined), 200);
   } catch (e) {
-    console.error('[api/audit-acces/revue]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de l’enregistrement.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/audit-acces/revue', 'La revue n’a pas été enregistrée.');
   }
 };
 const json = (d: unknown, s: number) =>

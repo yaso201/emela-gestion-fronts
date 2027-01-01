@@ -54,7 +54,7 @@ export function afficherRefus(bouton: HTMLElement, texte: string): void {
   alerte.scrollIntoView({ block: 'nearest' });
 }
 
-/** POST JSON. Rend `{ ok, data }` ; en cas de refus, il est déjà affiché. */
+/** POST, en JSON ou en formulaire avec fichier. Rend `{ ok, data }` ; en cas de refus, il est déjà affiché. */
 export async function envoyer(bouton: HTMLButtonElement, url: string, corps: unknown): Promise<Reponse> {
   if (bouton.dataset.envoi === 'en-cours') return { ok: false, data: {} };
   bouton.dataset.envoi = 'en-cours';
@@ -64,8 +64,10 @@ export async function envoyer(bouton: HTMLButtonElement, url: string, corps: unk
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corps),
+      // Avec un fichier joint, le navigateur pose lui-même le type et ses séparateurs.
+      ...(corps instanceof FormData
+        ? { body: corps }
+        : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) }),
     });
     const estJson = (res.headers.get('Content-Type') ?? '').includes('application/json');
     if (res.status === 401 || res.redirected) {

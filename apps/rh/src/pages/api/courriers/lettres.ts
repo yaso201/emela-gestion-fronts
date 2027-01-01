@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { createHrLetter, transitionHrLetter } from '@emela/shared/rh-data';
+import { createHrLetter, repondreRefus, transitionHrLetter } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -24,12 +24,7 @@ export const POST: APIRoute = async ({ request }) => {
     if (!body?.name) return json({ error: 'name requis.' }, 400);
     return json(await transitionHrLetter(String(body.name), action as any), 200);
   } catch (e) {
-    console.error('[api/courriers/lettres]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json(
-      { error: denied ? 'Non autorisé pour cette transition.' : "Échec de l'opération." },
-      denied ? 403 : 400,
-    );
+    return repondreRefus(e, 'api/courriers/lettres', 'Le courrier n’a pas changé.');
   }
 };
 

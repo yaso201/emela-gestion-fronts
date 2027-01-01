@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { createOnboardingRequest } from '@emela/shared/rh-data';
+import { createOnboardingRequest, repondreRefus } from '@emela/shared/rh-data';
 
 export const prerender = false;
 
@@ -25,9 +25,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       200,
     );
   } catch (e) {
-    console.error('[api/recrutement/demande]', e);
-    const denied = e instanceof Error && e.message.includes('403');
-    return json({ error: denied ? 'Non autorisé.' : 'Échec de la demande.' }, denied ? 403 : 400);
+    return repondreRefus(e, 'api/recrutement/demande', 'La demande n’a pas été enregistrée.');
   }
 };
 const json = (d: unknown, s: number) =>

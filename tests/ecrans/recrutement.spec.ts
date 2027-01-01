@@ -39,7 +39,7 @@ test('[P02 salarié] demandé, accepté, embauché, son contrat approuvé par un
   await ressources.getByLabel('Nom du candidat').fill(NOM);
   await ressources.getByRole('button', { name: 'Soumettre la demande' }).click();
   await expect.poll(async () => (await demandes()).map((d) => d.status)).toEqual(['Demande']);
-  await ressources.reload();
+  await expect(ressources.locator('.rh-toast.ok')).toContainText('Demande soumise'); // la page s’est rechargée seule
   const mienne = ressources.locator('.ob-row', { hasText: NOM });
   await expect(mienne).toContainText('Vous avez initié cette demande');
   await expect(mienne.getByRole('button')).toHaveCount(0);
@@ -47,6 +47,7 @@ test('[P02 salarié] demandé, accepté, embauché, son contrat approuvé par un
   const direction = await ouvrir(browser, RH, 'direction', '/recrutement');
   await direction.locator('.ob-row', { hasText: NOM }).getByRole('button', { name: 'Valider' }).click();
   await expect.poll(async () => (await demandes())[0].status).toBe('Validee');
+  await expect(direction.locator('.rh-toast.ok')).toContainText('Demande validée');
 
   // Une seule porte pour créer le dossier : la page Recrutement y mène.
   await ressources.reload();
