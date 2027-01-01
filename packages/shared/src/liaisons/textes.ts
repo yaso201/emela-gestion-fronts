@@ -1,5 +1,5 @@
 import { direCause } from '../scolarite/textes';
-import type { Arrive, Cote, Refuse, Venue } from './client';
+import type { AnneeManquante, Arrive, Cote, Liaisons, Refuse, Venue } from './client';
 
 export const COTE: Record<Cote, string> = { campus: 'Le campus', admission: 'L’admission' };
 
@@ -78,3 +78,23 @@ export const direSilence = (v: Venue): string =>
         ? 'Hier'
         : `Rien depuis ${v.silent_days} jours`;
 export const estMuet = (v: Venue, apres: number): boolean => v.silent_days === null || v.silent_days > apres;
+
+/** Ce qu'une année incomplète empêche, avant qu'on bute dessus. */
+export function direAnnee(a: AnneeManquante): { titre: string; suite: string } {
+  const combien =
+    a.students > 0 ? ` ${a.students} étudiant${a.students > 1 ? 's y sont facturés' : ' y est facturé'}.` : '';
+  return a.missing === 'dates'
+    ? {
+        titre: `Le campus n’a pas envoyé les dates de l’année ${a.year}.`,
+        suite: `Aucun départ d’étudiant ne peut s’y noter.${combien}`,
+      }
+    : {
+        titre: `Le campus n’a pas envoyé les deux semestres de l’année ${a.year}.`,
+        suite: `Un départ au second semestre se compterait comme au premier.${combien}`,
+      };
+}
+/** Qui agit, et où. Ici, personne n'invente une date. */
+export const direQuiEnvoieLAnnee = (annees: NonNullable<Liaisons['years']>): string =>
+  annees.is_set
+    ? 'La scolarité crée l’année et ses deux semestres au campus, avec leurs dates. Ils arrivent ici dans la nuit.'
+    : 'Les années du campus n’arrivent pas encore ici : c’est à l’administrateur de poser l’adresse du campus et sa clé.';

@@ -12,6 +12,8 @@ import { heure, jour } from '@emela/shared/scolarite';
 import {
   APPORT,
   COTE,
+  direAnnee,
+  direQuiEnvoieLAnnee,
   direQueFaire,
   direRaison,
   direRefusLiaison,
@@ -78,6 +80,16 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
               </div>
             </div>
           )}
+          {vu.years?.missing.map((a) => (
+            <div class="em-alert em-alert--warning" data-annee={a.year} data-manque={a.missing}>
+              <div class="em-alert-body">
+                <div class="em-alert-title">{direAnnee(a).titre}</div>
+                <span class="em-alert-text">
+                  {direAnnee(a).suite} {direQuiEnvoieLAnnee(vu!.years!)}
+                </span>
+              </div>
+            </div>
+          ))}
           <section class="rh-card bloc" aria-label="Refusé" data-refuses={vu.refused_count}>
             <h2>Refusé, à régler{vu.refused_count > 0 && ` : ${vu.refused_count}`}</h2>
             {vu.refused_count === 0 && <p class="bloc-note">Rien n’est refusé, ni dans un sens, ni dans l’autre.</p>}
@@ -247,7 +259,8 @@ const sansAdresse = Boolean(vu?.sends.length && !vu.is_connected);
 </script>
 
 <style>
-  [data-non-branche] {
+  [data-non-branche],
+  [data-annee] {
     margin-bottom: var(--space-4);
   }
   .bloc > h2 {

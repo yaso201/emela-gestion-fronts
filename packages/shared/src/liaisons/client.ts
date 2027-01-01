@@ -48,7 +48,11 @@ export type Liaisons = {
   is_connected: boolean;
   /** Au-delà de ce nombre de jours sans rien, on le signale. */
   silent_after: number;
+  /** Les années du campus. Vide pour qui n'y peut rien. */
+  years: ({ missing: AnneeManquante[]; is_set: boolean } & Venue) | null;
 };
+/** Une année dont on se sert ici, et que le campus n'a pas envoyée en entier. */
+export type AnneeManquante = { year: string; students: number; missing: 'dates' | 'semestres' };
 
 export const lireLiaisons = (): Promise<Liaisons> => method<Liaisons>(`${API}.read_liaisons`);
 
@@ -65,7 +69,7 @@ const GESTES: Record<string, { exige: (keyof CorpsLiaison)[]; faire: (c: CorpsLi
   },
 };
 export const gesteLiaisonComplet = (geste: string, corps: CorpsLiaison): boolean =>
-  Boolean(GESTES[geste]?.exige.every((cle) => corps[cle]));
+  Object.hasOwn(GESTES, geste) && GESTES[geste].exige.every((cle) => Boolean(corps[cle]));
 export const faireGesteLiaison = (geste: string, corps: CorpsLiaison): Promise<Rendu> => GESTES[geste].faire(corps);
 
 /** Ce qu'on dit après : un rejeu refusé de nouveau n'est pas une réussite. */

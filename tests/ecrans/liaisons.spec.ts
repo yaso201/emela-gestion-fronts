@@ -3,13 +3,15 @@
    programme : le parcours se rejoue sans relancer les données. */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { attendreRefus, Base, ouvrir, RH } from './outils';
+import { attendreRefus, Base, ouvrir, RH, tiroirPose } from './outils';
 
 test.describe.configure({ timeout: 90_000 });
 const F = (n: number) => new RegExp(new Intl.NumberFormat('fr-FR').format(n).replace(/\s/g, '\\s') + '\\sF');
 const UF = 'university_finance.api';
 const ANNEE = '2026-2027';
 const neuf = () => Date.now().toString(36).toUpperCase();
+/** Dans tant de jours, à l'heure de Porto-Novo. */
+const jourDans = (n: number) => new Date(Date.now() + 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
 
 let machine: Base;
 let admin: Base;
@@ -154,6 +156,95 @@ test('[T06] l’admission envoie un paiement : refusé, il se lit ici ; renvoyé
   await tiroir.getByRole('button', { name: 'Classer cette ligne' }).click();
   await expect(page.locator('.rh-toast.ok')).toContainText('Classé');
   await expect(autre).toHaveCount(0);
+  await page.context().close();
+});
+
+test('[S12 sans année] le campus n’a pas envoyé l’année : « Liaisons » le dit avant, le départ le dit aussi, puis tout se fait au franc', async ({
+  browser,
+}) => {
+  const n = neuf();
+  // Une année que le campus n'a jamais envoyée. D'un passage d'avant, elle s'efface d'abord.
+  const debut = 2040 + Math.floor(Math.random() * 58);
+  const annee = `${debut}-${debut + 1}`;
+  for (const t of await admin.liste('UF Academic Term Ref', { academic_year: annee }))
+    await admin.supprimer('UF Academic Term Ref', t.name);
+  for (const a of await admin.liste('UF Academic Year Ref', { name: annee }))
+    await admin.supprimer('UF Academic Year Ref', a.name);
+  const [matricule, programme, personne] = [`RF-G26-A${n}`, `RF-G26-A${n}`, `PERS-27${String(Date.now()).slice(-7)}`];
+  await admin.creer('UF Program Ref', { program_code: programme, program_name: `Rf-g Année ${n}` });
+  await admin.creer('UF Person', { person_id: personne, first_name: 'Awa', last_name: `Rf-g Année ${n}` });
+  await admin.creer('Fee Tariff', {
+    program: programme,
+    academic_level: 'L1',
+    academic_year: annee,
+    registration_fee: 50_000,
+    tuition_fee: 600_000,
+    effective_from: '2026-09-01',
+    is_active: 1,
+  });
+  const rendu = await machine.appeler(`${UF}.student_fees.create_student_fee`, {
+    student_id: matricule,
+    person_id: personne,
+    program: programme,
+    academic_year: annee,
+    academic_level: 'L1',
+  });
+  expect(rendu.status).toBe('created');
+  const scolarite = async () =>
+    (await admin.liste('Student Fee', { student_id: matricule, fee_category: 'Scolarite' }, ['grand_total']))[0];
+
+  // Avant le premier départ, la page prévient, et dit qui agit.
+  const page = await ouvrir(browser, RH, 'chefcompta', '/liaisons');
+  const manque = page.locator(`[data-annee="${annee}"]`);
+  await expect(manque).toContainText(`Le campus n’a pas envoyé les dates de l’année ${annee}.`);
+  await expect(manque).toContainText('Aucun départ d’étudiant ne peut s’y noter.');
+  await expect(manque).toContainText(/étudiants? y (est|sont) facturé/);
+  await expect(manque).toContainText(/c’est à l’administrateur|La scolarité crée l’année/);
+
+  // Il s'en va quand même : refusé, en français, et rien ne s'écrit.
+  const partir = async () => {
+    await page.goto(`${RH}/scolarite/arrets?matricule=${matricule}`);
+    await page.getByRole('button', { name: /^Il s’en va/ }).click();
+    const tiroir = await tiroirPose(page.getByRole('dialog'));
+    await tiroir.getByLabel('Son dernier jour').fill(jourDans(0));
+    await tiroir.getByLabel('Pourquoi ?').fill('Il part');
+    await tiroir.getByLabel('Pièce').fill('LETTRE-1');
+    await tiroir.getByRole('button', { name: 'Proposer l’arrêt' }).click();
+  };
+  await partir();
+  await attendreRefus(page, new RegExp(`Le campus n'a pas encore envoyé ici les dates de l'année ${annee}`));
+  expect(await admin.liste('Fee Adjustment', { student_id: matricule })).toEqual([]);
+
+  // L'année arrive du campus, d'abord sans ses semestres : la page le dit encore. Puis entière : elle se tait.
+  await admin.creer('UF Academic Year Ref', {
+    year_code: annee,
+    year_name: annee,
+    year_start_date: jourDans(-30),
+    year_end_date: jourDans(270),
+  });
+  await page.goto(`${RH}/liaisons`);
+  await expect(manque).toContainText('les deux semestres');
+  for (const [code, du, au] of [
+    ['S1', -30, 90],
+    ['S2', 91, 270],
+  ] as const)
+    await admin.creer('UF Academic Term Ref', {
+      term_code: `${annee}-${code}`,
+      term_name: code,
+      academic_year: annee,
+      term_start_date: jourDans(du),
+      term_end_date: jourDans(au),
+    });
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'Liaisons' })).toBeVisible();
+  await expect(manque).toHaveCount(0);
+
+  // Le même geste passe. Parti au premier semestre, la moitié de 600 000 F reste due : 300 000 F de moins, à confirmer par une autre.
+  await partir();
+  await expect(page.locator('[data-suite]')).toContainText('Rien n’a changé : une autre personne confirme');
+  const [depart] = await admin.liste('Fee Adjustment', { student_id: matricule }, ['amount', 'status']);
+  expect(depart.amount).toBe(300_000);
+  expect((await scolarite()).grand_total).toBe(600_000);
   await page.context().close();
 });
 
