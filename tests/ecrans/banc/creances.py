@@ -28,6 +28,12 @@ METHODE, FICHE = "FINANCE.RECEIVABLE.METHOD", "Creance Jour"
 for ecriture in frappe.get_all("Journal Entry", {"cheque_no": ["like", "UF-CREA-%"]}, pluck="name"):
     for doctype, lien in (("GL Entry", "voucher_no"), ("Payment Ledger Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("Journal Entry", "name")):
         frappe.db.delete(doctype, {lien: ecriture})
+# L'argent reçu pendant qu'elle était allumée revient au produit, comme s'il était entré sans elle : un autre jour, elle se rallume juste.
+produit = frappe.db.get_value("Account", {"account_number": "7066", "is_group": 0}, "name")
+for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent")):
+    frappe.db.sql(
+        f"""update `tab{doctype}` l join `tabJournal Entry` e on e.name = l.{lien} join `tabAccount` c on c.name = l.account
+        set l.account = %s, l.party_type = null, l.party = null where e.cheque_no like 'UF-%%' and c.account_number = '4111'""", produit)
 frappe.db.delete("Creance Jour Ligne")
 frappe.db.delete(FICHE)
 frappe.db.delete("Finance Parameter", {"parameter_key": METHODE})
@@ -38,6 +44,6 @@ if sys.argv[2] == "allumer":
     frappe.get_doc({
         "doctype": "Finance Parameter", "name": "RF-G25-METHODE", "parameter_key": METHODE, "parameter_value": "FACTURATION", "effective_from": today(),
         "is_active": 1}).db_insert()  # fmt: skip
-    fee_receivable.open_books()
+    fee_receivable.nightly()
 frappe.db.commit()
 print(f"Créances : {'allumées' if fee_receivable.is_on(today()) else 'éteintes'}, {frappe.db.count(FICHE)} fiche(s)")
