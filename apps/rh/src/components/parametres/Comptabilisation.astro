@@ -62,7 +62,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
           <p class="bloc-note" data-attente>
             {e.waiting.count > 0
               ? `${direAttente(e.waiting)}, pour ${francs(e.waiting.amount)}. L’allumer ne les écrit pas : un bouton les rattrape ensuite, ici.`
-              : 'Aucun versement n’attend pour l’instant.'}
+              : 'Rien n’attend pour l’instant.'}
           </p>
         )}
         {e.current && (

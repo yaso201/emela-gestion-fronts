@@ -96,8 +96,8 @@ const etat = (m: ModeCaisse) =>
       attente && !attente.enabled && (
         <p class="bloc-note entete" data-eteinte>
           Les versements n’entrent pas encore en comptabilité
-          {attente.count > 0 && ` : ${direAttente(attente)}`}. Encaissez et donnez vos reçus comme d’habitude : rien ne
-          se perd.
+          {attente.count > 0 && ` : ${direAttente(attente, 'versement')}`}. Encaissez et donnez vos reçus comme
+          d’habitude : rien ne se perd.
         </p>
       )
     }

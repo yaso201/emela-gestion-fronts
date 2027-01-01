@@ -83,9 +83,7 @@ async function attente(page: Page): Promise<[number, number]> {
   await page.goto(`${RH}/comptabilite`);
   const bandeau = page.locator('[data-eteinte]');
   if (!(await bandeau.count())) return [0, 0];
-  const dit = (await bandeau.textContent())!.match(
-    /(\d+) versements? attend(?:ent)? depuis le [\d/]+, pour ([\d\s]+)\sF/,
-  );
+  const dit = (await bandeau.textContent())!.match(/(\d+) pièces? attend(?:ent)? depuis le [\d/]+, pour ([\d\s]+)\sF/);
   return dit ? [Number(dit[1]), nombre(dit[2])] : [0, 0];
 }
 
@@ -154,7 +152,7 @@ test('[A0] chacun son droit : la comptable lit et ne demande pas, la RH et la pa
 }) => {
   const comptable = await chez(browser, 'compta', REGLAGE);
   await expect(bloc(comptable).locator('[data-etat]')).toHaveText('Allumée');
-  await expect(bloc(comptable).getByRole('button')).toHaveCount(0);
+  await expect(bloc(comptable).locator('[data-ouvre]')).toHaveCount(0); // « Voir ces dates » reste : c'est une lecture
   await expect(comptable.locator('main [data-roles]:not([data-roles~="finance"])').first()).toBeHidden();
   const gestes: Record<string, Record<string, unknown>> = {
     request_posting: { enable: 0, source: 'x' },

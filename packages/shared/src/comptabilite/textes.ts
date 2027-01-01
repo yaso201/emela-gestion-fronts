@@ -27,9 +27,9 @@ export const nommerPersonnes = (noms: string[]): string =>
 /** « Bénéfice de 10 F », « Perte de 10 F » : un nombre négatif ne se lit pas seul. */
 export const direResultat = (montant: number): string =>
   montant === 0 ? 'Ni bénéfice, ni perte' : `${montant > 0 ? 'Bénéfice' : 'Perte'} de ${francs(Math.abs(montant))}`;
-/** « 12 versements attendent depuis le 3 janvier 2027 » */
-export const direAttente = (a: { count: number; since: string | null }): string =>
-  `${ligne(a.count, 'versement attend', 'versements attendent')} depuis le ${dateFr(a.since)}`;
+/** « 12 versements attendent depuis le 03/01/2027 » ; la comptabilité compte aussi les remboursements et les écarts : des pièces. */
+export const direAttente = (a: { count: number; since: string | null }, nom = 'pièce'): string =>
+  `${ligne(a.count, `${nom} attend`, `${nom}s attendent`)} depuis le ${dateFr(a.since)}`;
 
 export const ETATS_EXERCICE: Record<Exercice['state'], { label: string; variant: string }> = {
   closed: { label: 'Clos', variant: 'neutral' },

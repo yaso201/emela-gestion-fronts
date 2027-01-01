@@ -56,17 +56,17 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
       accueil && (
         <>
           {(!ecritures.enabled || ecritures.count > 0) && (
-            <div class="em-alert em-alert--warning entete" data-eteinte>
+            <div class="em-alert em-alert--warning compta-avis" data-eteinte>
               <div class="em-alert-body">
                 <div class="em-alert-title">
                   {ecritures.enabled
-                    ? 'Des versements d’avant attendent leur écriture'
+                    ? 'Des pièces d’avant attendent leur écriture'
                     : 'Les versements des étudiants n’entrent pas encore en comptabilité'}
                 </div>
                 <div class="em-alert-text">
                   {ecritures.count > 0
                     ? `${direAttente(ecritures)}, pour ${francs(ecritures.amount ?? 0)}. `
-                    : 'Aucun n’attend pour l’instant. '}
+                    : 'Rien n’attend pour l’instant. '}
                   <a href="/parametres#versements">{ecritures.enabled ? 'Les rattraper' : 'Voir ce réglage'}</a>
                 </div>
               </div>
