@@ -776,6 +776,96 @@ test('[V08] une pièce au mauvais montant, déjà servie, ou qui manque : le ref
   await liberer(m);
 });
 
+test('[V08 payée] sans facture normalisée ni reçu de l’AIB, rien ne se paie ; les deux acceptés, la caisse paie au franc', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  // Deux heures de travaux pratiques d'un docteur, à 5 000 F l'heure : 10 000 F. Le reçu de l'AIB ne change pas le net.
+  const DU = 10_000;
+  const m = mois('2026', '03');
+  await liberer(m);
+  const { note } = await amener(m, 'vacespeces', 'transmise', [{ jour: 10, type: 'TP' }]);
+  const rh = await ouvrir(browser, RH, 'rh', '/vacataires/notes');
+  const compta = await ouvrir(browser, RH, 'compta', '/vacataires/notes');
+  const payeur = await ouvrir(browser, RH, 'finance', '/paiement/vacataires');
+  const caisse = () =>
+    sous('finance', async (b) => {
+      const tiroirs = await b.lire('university_finance.api.cash_moves.list_drawers');
+      return tiroirs.find((d: any) => d.cashier === CAISSE).content as number;
+    });
+  const avant = await caisse();
+
+  const bloquee = payeur.locator(`[data-bloques] [data-note="${note}"]`);
+  const aPayer = payeur.locator(`[data-mode="Cash"] [data-note="${note}"]`);
+  const bouton = payeur.getByRole('button', { name: `Noter les espèces remises : ${NOMS.vacespeces}` });
+  /** La page du paiement dit ce qui manque, n'offre aucun bouton ; et l'ordre envoyé quand même est refusé, rien n'est écrit. */
+  const refusee = async (...manque: string[]) => {
+    await payeur.reload();
+    await expect(bloquee.locator('.manque')).toHaveText(manque);
+    await expect(bloquee).toContainText(/10\s000\sF/);
+    await expect(aPayer).toHaveCount(0);
+    await expect(bouton).toHaveCount(0);
+    const force = await appeler(payeur, '/api/paiement/geste', {
+      geste: 'remettre_note',
+      note,
+      empreinte: '{}',
+      tiroir: CAISSE,
+      date: '2026-12-30',
+    });
+    expect(force.status).toBeGreaterThanOrEqual(400);
+    expect(force.corps).toContain('ne se paie pas');
+    expect(await noteDe(m, 'vacespeces')).toMatchObject({ statut: 'Transmise', payment_journal_entry: null });
+    expect(await caisse()).toBe(avant);
+  };
+  /** La RH dépose la pièce, la comptabilité l'accepte. */
+  const fournir = async (sorte: string, montant: string) => {
+    await rh.goto(`${RH}/vacataires/notes`);
+    await geste(
+      rh,
+      rh.locator(`[data-note="${note}"] [data-piece="${sorte}"]`).getByRole('button'),
+      deposer(unique(), montant, sorte.startsWith('Facture')),
+    );
+    await reussi(rh, /Pièce déposée/);
+    await compta.goto(`${RH}/vacataires/notes`);
+    await geste(
+      compta,
+      compta.getByRole('button', { name: new RegExp(`^Accepter : .*, ${NOMS.vacespeces}$`) }).first(),
+    );
+    await reussi(compta, /Pièce acceptée/);
+  };
+  const FACTURE = "La facture normalisée manque, ou n'est pas acceptée.";
+  const RECU = "Le reçu de paiement de l'AIB manque, ou n'est pas accepté.";
+
+  // La comptabilité valide la facture de l'université ; ce n'est pas assez.
+  await refusee("La facture n'est pas validée par la finance.", FACTURE, RECU);
+  await geste(compta, compta.getByRole('button', { name: `Valider la facture : ${NOMS.vacespeces}` }));
+  await reussi(compta, /Facture validée/);
+  await refusee(FACTURE, RECU);
+  await fournir('Facture normalisee', '10 000');
+  await refusee(RECU);
+  await fournir('Recu AIB', '1000');
+
+  // Rien ne manque plus : elle est à payer, à 10 000 F, et la caisse en sort autant.
+  await payeur.reload();
+  await expect(bloquee).toHaveCount(0);
+  await expect(aPayer).toContainText(/10\s000\sF/);
+  await geste(payeur, bouton, choisirCaisse);
+  await reussi(payeur, /./);
+  const payee = await noteDe(m, 'vacespeces');
+  expect(payee).toMatchObject({ name: note, statut: 'Payee', net_amount: DU });
+  const facture = await sous('compta', (b) => b.document('Purchase Invoice', payee.purchase_invoice));
+  expect(facture).toMatchObject({ grand_total: DU, outstanding_amount: 0 });
+  expect(await caisse()).toBe(avant - DU);
+  await payeur.reload();
+  await expect(payeur.locator('[data-payees]')).toContainText(note);
+  const elle = await ouvrir(browser, ESS, 'vacespeces', '/vacations');
+  await expect(elle.locator('[data-etat]').filter({ hasText: 'Mars 2026', hasNotText: 'Annulé' })).toContainText(
+    /Payée/,
+  );
+  await liberer(m);
+  expect(await caisse()).toBe(avant); // annulé, l'argent revient au tiroir
+});
+
 test('[V09] un compte changé après un paiement attend une autre personne', async ({ browser }) => {
   test.setTimeout(120_000);
   const m = mois('2026', '05');
