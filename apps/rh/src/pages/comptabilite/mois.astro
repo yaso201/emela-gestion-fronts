@@ -11,6 +11,7 @@ import { jourCourant } from '../../components/paiement/jour';
 import { direPanne, lectureSeule, ROUTE } from '../../components/comptabilite/lire';
 import { dateFr, francs } from '@emela/shared/rh-data';
 import {
+  direArgent,
   direResultat,
   ETATS_EXERCICE,
   ligne,
@@ -62,6 +63,11 @@ const avant = mois?.lines.filter((l) => l.level === 'bloquant') ?? [];
 const aExpliquer = mois?.lines.filter((l) => l.level !== 'bloquant') ?? [];
 const court = (label: string) => label.replace(/ \d{4}$/, '');
 const total = avant.length + aExpliquer.length;
+// Ce que le résultat d'un exercice ne compte pas, avant de le fermer.
+const manque = (e: Exercice) =>
+  e.closing?.unwritten?.count
+    ? `Ce résultat ne compte pas ${ligne(e.closing.unwritten.count, 'pièce')} sans écriture${direArgent(e.closing.unwritten)}.`
+    : '';
 const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year);
 ---
 
@@ -250,6 +256,10 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
                       }`}
                     </small>
                   )}
+                  {manque(e) && <small data-manque>{manque(e)}</small>}
+                  {e.state === 'closed' && e.closing?.last?.reason && (
+                    <small>Écrit en fermant : {e.closing.last.reason}</small>
+                  )}
                 </span>
                 <span class={`em-badge em-badge--${ETATS_EXERCICE[e.state].variant}`}>
                   {ETATS_EXERCICE[e.state].label}
@@ -260,7 +270,8 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
                     data-ouvre="fermer_exercice"
                     data-valeurs={json({ exercice: e.name })}
                     data-sujet={`Exercice ${e.name}`}
-                    data-textes={json({ resultat: `${direResultat(e.closing.result)}.` })}
+                    data-textes={json({ resultat: `${direResultat(e.closing.result)}.`, manque: manque(e) })}
+                    data-traits={manque(e) ? 'incomplet' : ''}
                   >
                     Fermer l’exercice
                   </button>
@@ -295,6 +306,28 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
               <p class="tiroir-texte">
                 Pour {mois.before.label.toLowerCase()}, {mois.before.by} a écrit : « {mois.before.reason} »
               </p>
+              {mois.before.more.length > 0 && (
+                <>
+                  <p class="tiroir-texte">Depuis, il y en a plus. Relisez la phrase avant de la reprendre :</p>
+                  <ul class="lignes" data-grossi>
+                    {mois.before.more.map((m) => (
+                      <li>
+                        <span class="qui">
+                          <b>{m.message}</b>
+                          <small>
+                            {[0, 1]
+                              .map(
+                                (i) =>
+                                  `${i ? mois!.label : mois!.before!.label} : ${ligne(m.count[i], 'pièce')}${m.amount[i] ? `, ${francs(m.amount[i])}` : ''}`,
+                              )
+                              .join(' ; ')}
+                          </small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
               <button type="button" class="em-btn em-btn--secondary em-btn--sm" data-reprendre={mois.before.reason}>
                 Reprendre cette phrase
               </button>
@@ -328,6 +361,13 @@ const actuel = tableau && exercices.find((e) => e.name === tableau!.fiscal_year)
           Il passe au bilan de l’exercice suivant. Aucun chiffre de celui-ci ne change. Fermez-le quand
           l’expert-comptable a relu ses comptes.
         </p>
+        <div data-si="incomplet">
+          <p class="tiroir-texte">
+            <b data-dit="manque" /> Rattrapées ensuite, ces pièces iraient à l’exercice suivant. Pour les compter ici,
+            rouvrez leurs mois, puis <a href="/parametres#versements">rattrapez-les</a>.
+          </p>
+          <Champ nom="motif" libelle="Pourquoi fermer sans elles" sorte="long" />
+        </div>
       </Tiroir>
     )
   }

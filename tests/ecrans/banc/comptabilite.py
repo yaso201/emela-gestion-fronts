@@ -127,6 +127,12 @@ for doctype, cle, champs in (
         ("UF Person", {"person_id": "PERS-98001"}, {"first_name": "Essai", "last_name": "Rf-g Comptabilité", "financial_person_status": "student"})):
     if not frappe.db.exists(doctype, cle):
         frappe.get_doc({"doctype": doctype, **cle, **champs}).insert(ignore_permissions=True)
+# 2 bis. En août, 45 000 F d'un candidat sont entrés sans écriture, comme quand la comptabilisation est éteinte : l'exercice le dit avant de se fermer.
+frappe.db.delete("Applicant Fee Payment", {"name": "RF-G24-AOUT"})
+frappe.get_doc({
+    "doctype": "Applicant Fee Payment", "name": "RF-G24-AOUT", "payment_status": "Confirmé", "amount_paid": 45000, "payment_mode": "Especes",
+    "provider_reference": "RF-G24-AOUT", "idempotency_key": "RF-G24-AOUT", "receipt_number": "RF-G24-AOUT", "paid_at": "2026-08-20 10:00:00"}).db_insert()
+
 rendu = create_student_fee(student_id="RF-G24-ETU", person_id="PERS-98001", program=FILIERE, academic_year=ANNEE)
 if rendu.get("status") != "success":
     sys.exit(f"L'étudiant : {rendu}")

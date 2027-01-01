@@ -7,7 +7,7 @@ import Layout from '../layouts/RhLayout.astro';
 import Panne from '../components/scolarite/Panne.astro';
 import { direPanne, lectureSeule } from '../components/comptabilite/lire';
 import { dateFr, francs } from '@emela/shared/rh-data';
-import { direAttente, jourEtDate, ligne, lireAccueil } from '@emela/shared/comptabilite';
+import { direArgent, direAttente, jourEtDate, ligne, lireAccueil } from '@emela/shared/comptabilite';
 import type { Accueil } from '@emela/shared/comptabilite';
 
 // Ce qui attend quelqu'un ce matin. Chaque nombre est celui de la page où il mène.
@@ -65,7 +65,7 @@ const dans = (jours: number) => (jours === 0 ? 'aujourd’hui' : jours === 1 ? '
                 </div>
                 <div class="em-alert-text">
                   {ecritures.count > 0
-                    ? `${direAttente(ecritures)}, pour ${francs(ecritures.amount ?? 0)}. `
+                    ? `${direAttente(ecritures)}${direArgent(ecritures)}. `
                     : 'Rien n’attend pour l’instant. '}
                   <a href="/parametres#versements">{ecritures.enabled ? 'Les rattraper' : 'Voir ce réglage'}</a>
                 </div>

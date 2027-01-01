@@ -78,12 +78,14 @@ async function changer(browser: Browser, allumer: boolean, source: string): Prom
   );
 }
 
-/** Ce que l'accueil de la comptabilité dit attendre : combien, et pour quelle somme. */
+/** Ce que l'accueil de la comptabilité dit attendre : combien de pièces, et l'argent reçu. */
 async function attente(page: Page): Promise<[number, number]> {
   await page.goto(`${RH}/comptabilite`);
   const bandeau = page.locator('[data-eteinte]');
   if (!(await bandeau.count())) return [0, 0];
-  const dit = (await bandeau.textContent())!.match(/(\d+) pièces? attend(?:ent)? depuis le [\d/]+, pour ([\d\s]+)\sF/);
+  const dit = (await bandeau.textContent())!.match(
+    /(\d+) pièces? attend(?:ent)? depuis le [\d/]+ : ([\d\s]+)\sF reçus/,
+  );
   return dit ? [Number(dit[1]), nombre(dit[2])] : [0, 0];
 }
 

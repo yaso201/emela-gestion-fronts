@@ -1095,6 +1095,8 @@ test('[C13] l’exercice dit son résultat avant d’être fermé, et après ; [
   await expect(juillet.locator('[data-avant]')).toContainText(
     `Pour juin 2026, Rf-g Chef comptable a écrit : « ${raison} »`,
   );
+  // Deux paiements de plus attendent leur relevé : la page le dit, avec les deux nombres, avant que l'on reprenne la phrase.
+  await expect(juillet.locator('[data-grossi]')).toContainText(/Juin 2026 : \d+ pièces? ; Juillet 2026 : \d+ pièces/);
   await juillet.getByRole('button', { name: 'Reprendre cette phrase' }).click();
   await expect(juillet.getByLabel('Expliquez les points qui restent')).toHaveValue(raison);
   await juillet.getByRole('button', { name: 'Fermer le mois' }).click();
@@ -1122,12 +1124,23 @@ test('[C13] l’exercice dit son résultat avant d’être fermé, et après ; [
   await exercice(chef).getByRole('button', { name: 'Fermer l’exercice' }).click();
   const fermerExercice = chef.getByRole('dialog', { name: 'Fermer cet exercice' });
   await expect(fermerExercice).toContainText(/Bénéfice de 753.560.F\./);
+  // Un paiement d'août n'a pas d'écriture : ce résultat ne le compte pas. Le serveur refuse sans un motif, et le garde.
+  const manque = /Ce résultat ne compte pas 1 pièce sans écriture : 45.000.F reçus\./;
+  await expect(exercice(chef).locator('[data-manque]')).toHaveText(manque);
+  await expect(fermerExercice).toContainText(manque);
+  const chefAuServeur = await Base.ouvrir('chefcompta');
+  expect(
+    await chefAuServeur.essayer(`${API}.period_closing.close_year`, { fiscal_year: '2025-2026' }),
+  ).toBeGreaterThanOrEqual(400);
+  await chefAuServeur.fermer();
+  await fermerExercice.getByLabel('Pourquoi fermer sans elles').fill('RF-G24 reçu dans l’ancienne comptabilité');
   await fermerExercice.getByRole('button', { name: 'Fermer l’exercice' }).click();
   await attendreFait(chef, /L’exercice 2025-2026 est fermé/);
   await expect(exercice(chef)).toContainText('Clos');
   await expect(exercice(chef).locator('[data-resultat]')).toHaveText(
     /Bénéfice de 753.560.F\. Fermé par Rf-g Chef comptable, le /,
   );
+  await expect(exercice(chef)).toContainText('Écrit en fermant : RF-G24 reçu dans l’ancienne comptabilité');
   await expect(exercice(chef).getByRole('button')).toHaveCount(0); // qui l'a fermé ne le rouvre pas
   expect(await resultat()).toBe(753_560); // fermer n'a changé aucun chiffre
 

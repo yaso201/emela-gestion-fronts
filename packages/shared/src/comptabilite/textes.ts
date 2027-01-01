@@ -30,6 +30,12 @@ export const direResultat = (montant: number): string =>
 /** « 12 versements attendent depuis le 03/01/2027 » ; la comptabilité compte aussi les remboursements et les écarts : des pièces. */
 export const direAttente = (a: { count: number; since: string | null }, nom = 'pièce'): string =>
   `${ligne(a.count, `${nom} attend`, `${nom}s attendent`)} depuis le ${dateFr(a.since)}`;
+/** « : 50 000 F reçus, 5 000 F rendus ». Les deux ne s'additionnent pas ; un écart de caisse n'est ni l'un ni l'autre. */
+export const direArgent = (a: { received?: number; returned?: number }): string => {
+  const dits = [a.received ? `${francs(a.received)} reçus` : '', a.returned ? `${francs(a.returned)} rendus` : ''];
+  const dit = dits.filter(Boolean).join(', ');
+  return dit && ` : ${dit}`;
+};
 
 export const ETATS_EXERCICE: Record<Exercice['state'], { label: string; variant: string }> = {
   closed: { label: 'Clos', variant: 'neutral' },

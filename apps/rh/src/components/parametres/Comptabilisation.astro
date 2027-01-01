@@ -2,7 +2,7 @@
 import { direPanne, lectureSeule } from '../comptabilite/lire';
 import { dateFr, francs, RefusServeur } from '@emela/shared/rh-data';
 import { getProfiles } from '@emela/shared/session';
-import { direAttente, ligne, lireEcritures, lireRattrapage } from '@emela/shared/comptabilite';
+import { direArgent, direAttente, ligne, lireEcritures, lireRattrapage } from '@emela/shared/comptabilite';
 import type { Ecritures, Rattrapage } from '@emela/shared/comptabilite';
 
 // La comptabilité des versements : éteinte à la livraison, allumée par deux personnes, puis ce qui attendait se rattrape, lot par lot.
@@ -66,7 +66,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
         {!e.enabled && (
           <p class="bloc-note" data-attente>
             {e.waiting.count > 0
-              ? `${direAttente(e.waiting)}, pour ${francs(e.waiting.amount)}. L’allumer ne les écrit pas : un bouton les rattrape ensuite, ici.`
+              ? `${direAttente(e.waiting)}${direArgent(e.waiting)}. L’allumer ne les écrit pas : un bouton les rattrape ensuite, ici.`
               : 'Rien n’attend pour l’instant.'}
           </p>
         )}
@@ -168,8 +168,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
             {r && lot && (
               <>
                 <p class="bloc-note" data-reste>
-                  {ligne(r.waiting.count, 'pièce attend', 'pièces attendent')} entre ces deux dates, pour{' '}
-                  {francs(r.waiting.amount)}.
+                  {`${ligne(r.waiting.count, 'pièce attend', 'pièces attendent')} entre ces deux dates${direArgent(r.waiting)}.`}
                   {lot.count < r.waiting.count &&
                     ` Elles s’écrivent par lots : voici les ${lot.count} premières, ${jours(lot.from_date, lot.to_date)}.`}
                 </p>
@@ -185,7 +184,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
                   ))}
                   <li>
                     <span class="qui">
-                      <b>En tout</b>
+                      <b>Total à écrire</b>
                       <small>{ligne(lot.count, 'pièce')}</small>
                     </span>
                     <span class="combien num" data-total>
@@ -223,7 +222,7 @@ const jours = (a: string, b: string) => (a === b ? `du ${dateFr(a)}` : `du ${dat
                       data-ouvre="rattraper"
                       data-valeurs={json({ du: r.from_date, au: r.to_date, lu: lot.seen })}
                       data-textes={json({
-                        lot: `${ligne(lot.count, 'pièce')}, ${jours(lot.from_date, lot.to_date)}, pour ${francs(lot.amount)}.`,
+                        lot: `${ligne(lot.count, 'pièce')}, ${jours(lot.from_date, lot.to_date)}. Total à écrire : ${francs(lot.amount)}.`,
                       })}
                     >
                       Écrire {lot.count > 1 ? `ces ${lot.count} pièces` : 'cette pièce'}
