@@ -44,6 +44,7 @@ frappe.db.delete("Applicant Fee", {"applicant_id": SIEN})
 for champ, valeurs in (("source_name", ["in", frais + versements]), ("source_name", SIEN)):
     frappe.db.delete("Integration Log", {champ: valeurs})
 frappe.db.delete("Fee Tariff", {"program": SIEN})
+frappe.db.delete("Finance Parameter", {"parameter_key": ["like", "FINANCE.FEE.RF-G26-%"]})
 frappe.db.delete("UF Program Ref", {"program_code": SIEN})
 frappe.db.delete("UF Person", {"last_name": ["like", "Rf-g Liaison%"]})
 
