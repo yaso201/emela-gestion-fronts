@@ -131,7 +131,7 @@ test('la boîte des menues dépenses : l’administration demande, la direction 
   await retirerLesDemandes();
   const lue = async () => (await reglages()).petty;
   const avant = (await lue()).current.value;
-  const voulu = avant === '60000' ? '50000' : '60000';
+  const voulu = '60000';
   const admin = await ouvrir(browser, RH, 'admin', '/parametres');
   const demander = async (montant: string) => {
     await ligne(admin, 'boite')
@@ -166,4 +166,15 @@ test('la boîte des menues dépenses : l’administration demande, la direction 
     .click();
   await envoyer(direction, 'accorder_reglage');
   expect((await lue()).current).toMatchObject({ value: voulu, by: 'Rf-g Direction' });
+
+  // Rendue comme elle était : tresorerie.spec.ts la recharge de ce montant-là.
+  await appeler('admin', 'request_setting', {
+    parameter_key: 'PAYROLL.PETTY_CASH.AMOUNT',
+    parameter_value: avant,
+    effective_from: '',
+    source: 'Fin du parcours',
+  });
+  const { name, seen } = (await lue()).pending;
+  await appeler('direction', 'decide_setting', { name, decision: 'approve', seen });
+  expect((await lue()).current.value).toBe(avant);
 });

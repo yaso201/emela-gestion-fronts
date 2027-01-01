@@ -738,6 +738,7 @@ mouvements = frappe.get_all("Journal Entry Account", {"account": boite or "—"}
 for doctype, lien in (("GL Entry", "voucher_no"), ("Journal Entry Account", "parent"), ("File", "attached_to_name"), ("Journal Entry", "name")):
     frappe.db.delete(doctype, {lien: ["in", mouvements or ["—"]]})
 montant = {"parameter_key": "FINANCE.PETTY_CASH.AMOUNT"}
+frappe.db.set_value("Finance Parameter", montant, "parameter_value", "50000")  # un passage arrêté en route l’a changé
 if not frappe.db.exists("Finance Parameter", montant):
     boite_fixee = frappe.get_doc({"doctype": "Finance Parameter", **montant, "parameter_value": "50000", "effective_from": "2026-01-01", "is_active": 1, "description": "Essai"})
     boite_fixee.flags.two_people = True  # elle se fixe à deux : ici, l'accord est donné (MANDAT-G27)

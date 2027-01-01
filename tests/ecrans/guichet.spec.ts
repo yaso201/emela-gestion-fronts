@@ -80,6 +80,8 @@ test('au guichet : trouver, encaisser, donner le reçu, compter son tiroir ; un 
   await bloc.getByRole('button', { name: /^Encaisser/ }).click();
   const tiroir = page.getByRole('dialog', { name: 'Encaisser' });
   await tiroir.getByLabel('Montant reçu, en francs').fill('10 000');
+  await expect(tiroir.getByRole('radio')).toHaveCount(2); // espèces, chèque
+  await expect(tiroir.locator('[data-ailleurs]')).toContainText('À écrire à la comptabilité, avec la preuve');
   await tiroir.getByLabel('Espèces', { exact: true }).check();
   await tiroir.getByRole('button', { name: 'Relire avant d’encaisser' }).click();
   await tiroir.getByRole('button', { name: /^Encaisser / }).click();
@@ -135,7 +137,16 @@ test('les autres portes : la page renvoie, et le serveur refuse le geste forcé'
       });
       return { statut: r.status, texte: await r.text() };
     }, corps);
+  const frais = await page.locator('section[data-frais]').first().getAttribute('data-frais');
   for (const corps of [
+    {
+      geste: 'encaisser',
+      frais,
+      montant: '1000',
+      mode: 'Virement',
+      reference: 'RFG-GUICHET-VIR',
+      matricule: 'ETU-RFG-47',
+    },
     { geste: 'annuler_versement', versement, matricule: 'ETU-RFG-47', motif: 'Essai', cause: 'erreur' },
     { geste: 'vu_au_releve', versement, piece: 'Essai' },
     { geste: 'compter', mode: 'Menues dépenses', montant: '1000', jour: '2026-12-31' },
