@@ -127,6 +127,12 @@ const json = JSON.stringify;
                 <dd class="num">{francs(exercice.prepaid)}</dd>
               </div>
             )}
+            {exercice.revenue !== 0 && (
+              <div data-produits>
+                <dt>{exercice.revenue > 0 ? 'Produits ajoutés' : 'Produits retirés'}</dt>
+                <dd class="num">{francs(Math.abs(exercice.revenue))}</dd>
+              </div>
+            )}
             <div>
               <dt>{piece ? 'Effet' : 'Effet, tel que proposé'}</dt>
               <dd class="effet">{direResultat(exercice)}</dd>

@@ -50,7 +50,7 @@ const { fiche } = Astro.props;
             <b>{nommer(l.student_name, l.student_id)}</b>
             <small>
               {l.student_id} · {nomFrais(l.fee_category)}
-              {l.payer && ' · un tiers en paie une part'}
+              {l.payer && ' · la part d’un tiers'}
             </small>
           </span>
           <span class="combien num">
@@ -63,7 +63,11 @@ const { fiche } = Astro.props;
           </span>
           <a
             class="em-btn em-btn--secondary em-btn--sm"
-            href={`/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`}
+            href={
+              l.payer
+                ? `/scolarite/payeur?payeur=${encodeURIComponent(l.payer)}`
+                : `/scolarite/etudiant?matricule=${encodeURIComponent(l.student_id)}`
+            }
             aria-label={`Ouvrir le compte : ${nommer(l.student_name, l.student_id)}`}
           >
             Ouvrir le compte
