@@ -897,6 +897,29 @@ test('[C04] ce que nous avons déjà se dit avant : une dépense prélevée par 
   await attendreRefus(comptable, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
   expect([await juillet('6318'), await juillet('6052')]).toEqual([0, 7_000]); // comptée une fois
 
+  // Elle dit que c'est un autre argent. Qui valide lit la même question, et refuse l'explication au lieu de la valider.
+  await tiroir.getByRole('checkbox', { name: /c’est un autre argent/ }).check();
+  await tiroir.getByRole('button', { name: 'Écrire l’explication' }).click();
+  await attendreFait(comptable, /Explication écrite : 7.000.F/);
+  await chef.goto(`${RH}/comptabilite/banque`);
+  await ligneBanque(chef, 'PR-1')
+    .getByRole('button', { name: /^Valider/ })
+    .click();
+  const valider = chef.getByRole('dialog', { name: 'Valider cette explication' });
+  await valider.getByRole('checkbox', { name: /J’ai vu cette ligne/ }).check();
+  await valider.getByRole('button', { name: 'Valider', exact: true }).click();
+  await attendreRefus(chef, /Nous avons déjà ce montant : dépense à payer, RF-G24-Électricité RF-G24-E7/);
+  await expect(valider.getByRole('checkbox', { name: /c’est un autre argent/ })).not.toBeChecked();
+  await valider.getByRole('button', { name: 'Annuler' }).click();
+  await ligneBanque(chef, 'PR-1')
+    .getByRole('button', { name: /^Refuser/ })
+    .click();
+  const refuser = chef.getByRole('dialog', { name: 'Défaire cette explication' });
+  await refuser.getByLabel('Pourquoi').fill('RF-G24 c’est l’électricité');
+  await refuser.getByRole('button', { name: 'Défaire', exact: true }).click();
+  await attendreFait(chef, /de nouveau à expliquer : 7.000.F/);
+  expect([await juillet('6318'), await juillet('6052')]).toEqual([0, 7_000]);
+
   await chef.goto(`${RH}/comptabilite/depenses?vue=payees`);
   await depense(chef, 'RF-G24-Papeterie')
     .filter({ hasText: /8.000.F/ })

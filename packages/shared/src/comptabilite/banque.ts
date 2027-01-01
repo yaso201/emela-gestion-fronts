@@ -25,7 +25,7 @@ export type ExplicationEnAttente = {
   text: string;
   /** Les comptes d'en face, tels qu'ils sont écrits : le libellé peut dire autre chose. */
   against: string;
-  /** À renvoyer en validant : l'écriture changée depuis se relit d'abord. */
+  /** À renvoyer en validant, ou en reprenant : l'écriture changée depuis se relit d'abord. */
   read: string;
   by: string;
   day: string;
@@ -153,15 +153,20 @@ export const GESTES_BANQUE: Record<string, Geste> = {
         object: c.objet,
         account: c.objet === 'autre' ? c.autre : undefined,
         detail: c.precision,
-        confirmed: c.confirme ? 1 : 0,
+        confirmed: c.confirme ? c.vues : undefined,
       }),
   },
   valider_explication: {
     exige: ['ligne', 'reste', 'lu'],
-    faire: (c) => writeMethod(`${RAPPROCHER}.validate_explanation`, { ...ligne(c), read: c.lu }),
+    faire: (c) =>
+      writeMethod(`${RAPPROCHER}.validate_explanation`, {
+        ...ligne(c),
+        read: c.lu,
+        confirmed: c.confirme ? c.vues : undefined,
+      }),
   },
   reprendre_explication: {
-    exige: ['ligne', 'motif'],
-    faire: (c) => writeMethod(`${RAPPROCHER}.drop_explanation`, { line: c.ligne, reason: c.motif }),
+    exige: ['ligne', 'motif', 'lu'],
+    faire: (c) => writeMethod(`${RAPPROCHER}.drop_explanation`, { line: c.ligne, reason: c.motif, read: c.lu }),
   },
 };
