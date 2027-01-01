@@ -2,8 +2,8 @@
    La preuve d'un geste se lit toujours sur le serveur, par une session distincte. */
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import { expect, request } from '@playwright/test';
-import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
+import { expect, request, test } from '@playwright/test';
+import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from '@playwright/test';
 
 const env = process.env;
 export const ESS = env.EMELA_ESS_URL ?? 'http://127.0.0.1:4321';
@@ -78,9 +78,15 @@ export const motDePasse = (compte: Compte): string => {
   return secrets[compte];
 };
 
+/** Les sessions ouvertes, et leur parcours. Le suivant referme celles d'avant : trois cents onglets prenaient 12 Go, et la machine en tuait un. */
+const ouvertes: { contexte: BrowserContext; parcours: string }[] = [];
+
 /** Ouvre une application avec un compte, dans un contexte neuf. */
 export async function ouvrir(browser: Browser, application: string, compte: Compte, chemin = '/'): Promise<Page> {
+  const parcours = test.info().testId;
+  while (ouvertes.length && ouvertes[0].parcours !== parcours) await ouvertes.shift()!.contexte.close();
   const contexte = await browser.newContext();
+  ouvertes.push({ contexte, parcours });
   const page = await contexte.newPage();
   await page.goto(`${application}/connexion`);
   await page.locator('#usr').fill(adresse(compte));
