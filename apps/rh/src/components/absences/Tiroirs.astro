@@ -170,7 +170,11 @@ const route = '/api/absences/geste';
       >
         <Champ nom="montant" libelle="Montant reçu, en francs" chiffres />
         <Champ nom="recu_le" libelle="Reçu le" sorte="date" aide="Le jour où la banque l’a reçu." />
-        <Champ nom="reference" libelle="Référence" facultatif aide="Celle de la banque, ou celle de la CNSS." />
+        <Champ
+          nom="reference"
+          libelle="Référence"
+          aide="Celle de la banque, ou celle de la CNSS. Elle montre que le versement n’est pas saisi deux fois."
+        />
         <Piece libelle="Pièce" aide="L’avis de la banque ou le décompte de la CNSS. PDF ou photo, 5 Mo au plus." />
       </Tiroir>
       <Tiroir

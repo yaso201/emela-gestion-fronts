@@ -66,6 +66,40 @@ for (const depart of DEPARTS) {
   });
 }
 
+test('[G28] « Demandes à valider » : le premier clic relit, le second décide, et des jours recomptés restent à lire', async ({
+  browser,
+}) => {
+  const salarie = await ouvrir(browser, ESS, 'salarie', '/calendrier');
+  await demander(salarie, '2027-09-06', '2027-09-08');
+  await expect(salarie.locator('.hr-toast.ok')).toContainText('Demande de congé transmise');
+  const [posee] = await demandes('2027-09-06');
+
+  const page = await ouvrir(browser, RH, 'rh', '/demandes');
+  let envois = 0;
+  const phrase = 'Jours recomptés à l’accord, d’après le calendrier : 2 au lieu de 3.';
+  // La vraie réponse du serveur, et la phrase qu'il y joint quand un férié s'est ajouté depuis la demande.
+  await page.route('**/api/validations/conge', async (route) => {
+    envois += 1;
+    const reponse = await route.fetch();
+    await route.fulfill({ response: reponse, json: { ...(await reponse.json()), recounted: phrase } });
+  });
+  await page.locator(`[data-name="${posee.name}"][data-approve="true"]`).click();
+  const relire = page.getByRole('dialog', { name: 'Accorder cette demande' });
+  await expect(relire).toContainText('du 06/09/2027 au 08/09/2027, 3 j');
+  await expect(relire.locator('[data-envoyer]')).toHaveText('Approuver');
+  await relire.getByRole('button', { name: 'Revenir' }).click();
+  await expect(relire).toBeHidden();
+  expect(envois).toBe(0);
+  expect((await demandes('2027-09-06'))[0]).toMatchObject({ status: 'Open', docstatus: 0 });
+
+  await page.locator(`[data-name="${posee.name}"][data-approve="true"]`).click();
+  await relire.locator('[data-envoyer]').dblclick();
+  await expect(page.locator('main [data-suite]')).toHaveText(phrase);
+  await expect(page.locator(`[data-name="${posee.name}"]`)).toHaveCount(0);
+  expect(envois).toBe(1);
+  expect((await demandes('2027-09-06'))[0]).toMatchObject({ status: 'Approved', docstatus: 1 });
+});
+
 test('[P04] calendrier → décision : la demande est en base, le responsable refuse, le salarié le voit', async ({
   browser,
 }) => {
@@ -151,6 +185,10 @@ test('[P25] un congé à cheval sur deux années : une demande, une décision, u
   await salarie.goto(`${ESS}/conges`);
   await expect(salarie.locator(`[data-conge="${demande}"]`)).toContainText('5');
   await expect(salarie.locator(`[data-conge="${suite}"]`)).toHaveCount(0);
+  // G28 : une ligne aussi dans « Mes demandes », que l'accueil lit.
+  const entiere = 'Du 31/12/2026 au 04/01/2027 — 5 j';
+  await salarie.goto(`${ESS}/demandes`);
+  await expect(salarie.locator('tr[data-categorie="leave"]').filter({ hasText: entiere })).toHaveCount(1);
 
   const responsable = await ouvrir(browser, RH, 'responsable', '/validation');
   const ligne = responsable.locator(`[data-demande="${demande}"]`);

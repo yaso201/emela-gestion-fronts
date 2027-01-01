@@ -95,6 +95,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       const montant = t('montant').replace(/\s/g, '');
       if (!/^-?\d{1,12}$/.test(montant)) return manque('Écrivez le montant en francs entiers, sans point ni virgule.');
       if (geste === 'ecart' && !vu.reason) return manque('Dites pourquoi la CNSS ne versera pas ce reste.');
+      if (geste === 'versement' && !t('reference')) return manque('Écrivez la référence du versement.');
       if (geste === 'versement' && !lu.piece) return manque('Joignez l’avis de la banque ou le décompte de la CNSS.');
       await saisirVersement({
         ...vu,

@@ -22,6 +22,11 @@ import Tiroir from '../paiement/Tiroir.astro';
     ligne = (e.target as Element).closest<HTMLElement>('[data-act]') ?? ligne;
   };
   document.addEventListener('click', retenir, { capture: true });
+  // Un férié ajouté depuis la demande change le nombre de jours : la phrase du serveur reste en tête de page, à lire.
+  document.addEventListener('repondu', (e) => {
+    const { data } = (e as CustomEvent).detail;
+    if (data.recounted) data.suite = data.recounted;
+  });
   for (const tiroir of document.querySelectorAll<HTMLElement>('#t-accorder_demande, #t-refuser_demande'))
     tiroir.addEventListener('ouvert', () => {
       const envoi = tiroir.querySelector<HTMLElement>('[data-envoyer]')!;
