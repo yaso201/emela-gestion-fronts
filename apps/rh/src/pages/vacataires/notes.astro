@@ -14,7 +14,7 @@ import {
   getFacturesValidees,
   getMesRoles,
   getNotes,
-  getPieces,
+  getPiecesEnCours,
   jourFr,
   nomDuMois,
   PIECES,
@@ -33,10 +33,10 @@ try {
   [notes, roles] = await Promise.all([getNotes(), getMesRoles()]);
   const attendues = notes.filter(ouverte);
   const [lues, factures] = await Promise.all([
-    Promise.all(attendues.map(async (n) => [n.name, await getPieces(n.name)] as const)),
+    attendues.length ? getPiecesEnCours() : [],
     getFacturesValidees(attendues.map((n) => n.purchase_invoice).filter((f): f is string => Boolean(f))),
   ]);
-  pieces = Object.fromEntries(lues);
+  for (const piece of lues) (pieces[piece.fee_note] ??= []).push(piece);
   validees = factures;
 } catch (e) {
   refus =
