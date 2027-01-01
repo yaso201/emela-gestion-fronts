@@ -125,8 +125,12 @@ test('[A0] éteinte, elle se dit à la caisse et à la comptabilité ; deux pers
     nombre(await lot.locator('li').last().locator('small').textContent()),
     nombre(await bloc(chef).locator('[data-total]').textContent()),
   ];
-  const attendu = await chefAuServeur.lire(`${PONT}.read_catch_up`, { from_date: jour(), to_date: jour() });
-  expect([combien, somme]).toEqual([attendu.lot.count, attendu.lot.amount]);
+  const auGrandLivre = async () =>
+    (await chefAuServeur.liste('Journal Entry', { cheque_no: ['like', 'UF-%'], docstatus: 1 }, ['total_debit'])).reduce(
+      (total: number, e: { total_debit: number }) => total + e.total_debit,
+      0,
+    );
+  const ecritAvant = await auGrandLivre();
   await bloc(chef)
     .getByRole('button', { name: /^Écrire / })
     .click();
@@ -135,6 +139,7 @@ test('[A0] éteinte, elle se dit à la caisse et à la comptabilité ; deux pers
   await ecrire.getByRole('button', { name: 'Écrire', exact: true }).click();
   await attendreFait(chef, new RegExp(`${combien} pièces? écrites?`));
   expect((await ecritures()).map((e) => e.total_debit)).toEqual([12_000]);
+  expect(await auGrandLivre()).toBe(ecritAvant + somme); // la somme annoncée est celle qui s'est écrite, au franc
   const livre = await chefAuServeur.liste('GL Entry', { voucher_no: (await ecritures())[0].name, is_cancelled: 0 }, [
     'account',
     'debit',
