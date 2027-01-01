@@ -1,7 +1,7 @@
 """Ce que l'installation fait avant la première personne, et rien d'autre. Voir naitre.sh, qui appelle chaque étape.
 
-Aucun employeur, aucune banque, aucun salarié, aucun prix : c'est au parcours de les poser, à l'écran. Un seul administrateur, comme à
-l'étape 3 du jour du serveur ; son mot de passe, et ceux que chacun choisira, naissent ici au hasard, dans un fichier 600 hors dépôt."""
+Aucun employeur, aucune banque, aucun salarié, aucun prix : c'est au parcours de les poser, à l'écran. Un seul administrateur, et la clé
+du campus, comme à l'étape 3 du jour du serveur ; son mot de passe, et ceux que chacun choisira, naissent ici au hasard, dans un fichier 600 hors dépôt."""
 
 import json
 import os
@@ -12,8 +12,8 @@ from pathlib import Path
 etape, site, travail = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 assert site.startswith("vide-"), "un site « vide-… », et aucun autre"
 NOM = site.replace("-", "_")
-# Ceux qui entreront, dans l'ordre : le premier seul existe à la naissance.
-COMPTES = ("admin", "admin2", "direction", "drh", "gestpaie", "finance", "compta", "chefcompta", "caissiere", "salarie")
+# Ceux qui entreront : l'administrateur et la clé du campus existent à la naissance, comme au jour du serveur. Les autres, à l'écran.
+COMPTES = ("admin", "admin2", "direction", "drh", "gestpaie", "finance", "compta", "chefcompta", "caissiere", "salarie", "machine")
 
 
 def base(port, cache, file):
@@ -61,12 +61,12 @@ def premier():
         }).insert(ignore_permissions=True)  # fmt: skip
         frappe.flags.in_patch = False
         mots = {cle: f"Rf-{secrets.token_urlsafe(18)}-9z" for cle in COMPTES}
-        for cle in COMPTES[:1]:
+        for cle, nom, role in (("admin", "Administrateur", "System Manager"), ("machine", "Campus", "Integration Service")):
             adresse = f"rf-g-{cle}@exemple.test"
             frappe.flags.mute_emails = True
-            fiche = frappe.get_doc({"doctype": "User", "email": adresse, "first_name": "Rf-g", "last_name": "Administrateur", "send_welcome_email": 0})
+            fiche = frappe.get_doc({"doctype": "User", "email": adresse, "first_name": "Rf-g", "last_name": nom, "send_welcome_email": 0})
             fiche.insert(ignore_permissions=True)
-            fiche.add_roles("System Manager")
+            fiche.add_roles(role)
             update_password(adresse, mots[cle])
         frappe.db.commit()
         fichier = travail / "comptes.json"
