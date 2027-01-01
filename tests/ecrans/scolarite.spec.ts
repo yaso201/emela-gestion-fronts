@@ -636,20 +636,21 @@ test('à traiter : chaque ligne dit quoi faire, et son geste la règle', async (
   await expect(ligne('acompte')).toHaveCount(0);
 
   // Un virement écrit au guichet, que la banque n'a jamais montré : qui, quand, quel numéro. Une autre personne le voit au relevé.
-  await expect(ligne('banque')).toContainText(
+  const jamaisVu = (ou = page) => ligne('banque', ou).filter({ hasText: 'RFG-VIR-JAMAIS-VU' }); // un autre jeu d'essai a les siens, dès le lendemain
+  await expect(jamaisVu()).toContainText(
     /Rf-g Chef comptable l’a écrit au guichet il y a \d+ jours?, n° RFG-VIR-JAMAIS-VU/,
   );
   const auteur = await ouvrir(browser, RH, 'chefcompta', '/scolarite/a-traiter');
-  await expect(ligne('banque', auteur)).toContainText('C’est vous qui l’avez écrit');
-  await expect(ligne('banque', auteur).getByRole('button')).toHaveCount(0);
-  await ligne('banque').getByRole('button').click();
+  await expect(jamaisVu(auteur)).toContainText('C’est vous qui l’avez écrit');
+  await expect(jamaisVu(auteur).getByRole('button')).toHaveCount(0);
+  await jamaisVu().getByRole('button').click();
   const vu = page.getByRole('dialog', { name: 'Vu au relevé' });
   await expect(vu).toContainText(/25.000.F, n° RFG-VIR-JAMAIS-VU/);
   await vu.getByRole('button', { name: 'Je l’ai vu' }).click();
   await attendreRefus(page, /À remplir : Où l’avez-vous lu/);
   await vu.getByLabel('Où l’avez-vous lu ?').fill('Relevé du 30/12, ligne 4');
   await vu.getByRole('button', { name: 'Je l’ai vu' }).click();
-  await expect(ligne('banque')).toHaveCount(0);
+  await expect(jamaisVu()).toHaveCount(0);
 
   // Pas le bon étudiant : un responsable le détache ; il revient « à rattacher », et rien ne se rend.
   await auteur.goto(RH + compteDe('10'));
@@ -816,7 +817,7 @@ test('[S08] les retards : qui, combien, depuis quand, par programme et par éch�
   expect(nombre(await page.locator('[data-total] b').textContent())).toBe(lu.late_total);
   await expect(page.locator('[data-retard]')).toHaveCount(20);
   await page.getByRole('link', { name: 'Page suivante' }).click();
-  await expect(page.locator('[data-retard]')).toHaveCount(lu.count - 20);
+  await expect(page.locator('[data-retard]')).toHaveCount(Math.min(20, lu.count - 20)); // d'autres jeux d'essai ont leurs retards
   await page.getByLabel('Programme').selectOption('RFG');
   await page.getByLabel('Échéance du').selectOption('2026-11-30');
   await page.getByRole('button', { name: 'Filtrer' }).click();
