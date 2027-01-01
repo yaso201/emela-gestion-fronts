@@ -29,7 +29,8 @@ export function direObligation(o: Obligation): string {
       ? `${limite} : dans ${jours(o.days_left)}.`
       : `${limite} : c’est aujourd’hui.`;
   // Bloqué, rien n'est encore dû : le serveur ne compte pas de retard. La date, elle, passe quand même.
-  if (o.state === 'BLOCKED') return `${o.blocked.join('. ')}. ${limite}.`;
+  // Une raison du serveur peut finir par son propre point : il n'en faut jamais deux.
+  if (o.state === 'BLOCKED') return [...o.blocked, limite].map((r) => `${r.replace(/\.$/, '')}.`).join(' ');
   if (o.state === 'TO_CLAIM')
     return `Payé ${francs(o.paid)}, déclaré ${francs(o.declared)} : l’organisme doit ${francs(-o.due)}.`;
   if (o.state === 'TO_COMPLETE')

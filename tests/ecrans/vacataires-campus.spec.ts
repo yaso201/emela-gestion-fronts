@@ -57,13 +57,15 @@ async function liberer(): Promise<void> {
     });
   for (const e of await etats()) if (e.status === 'Certifie') await geste('reopen_service_state', e);
   const recues = await sous('rh', (b) => b.lire(`${API}.campus_hours_receiver.list_campus_sessions`, M));
-  const siennes = recues.filter((s: any) => s.person_id === PERSONNE && s.campus_status !== 'Annule');
+  const siennes = recues.filter(
+    (s: any) => (s.person_id === PERSONNE || s.reference.startsWith('RF-G11-')) && s.campus_status !== 'Annule',
+  );
   if (siennes.length)
     await deposer(
       siennes.map((s: any) =>
         cours(
           { ref: s.reference, jour: Number(s.session_date.slice(8)), de: s.start_time, a: s.end_time, faites: 0 },
-          { status: 'Annulé' },
+          { status: 'Annulé', person_id: s.person_id },
         ),
       ),
     );
@@ -194,6 +196,18 @@ test('[V11] le campus envoie les heures : la RH règle ce qui manque, le respons
   await reussi(rh, /Ce qui est signé reste/);
   await expect(ecart).toHaveCount(0);
   await expect(recue('3')).toContainText('Écart accepté : « Le cours a eu lieu : feuille signée »');
+  // G28 : une autre personne l'a fait. On garde ce qui est signé ; elle n'est pas payée, et la page continue de la nommer.
+  expect(
+    await deposer([cours({ ...trois, faites: 2 }, { person_id: 'PERS-90046', planned_person_id: PERSONNE })]),
+  ).toEqual(['replaced']);
+  await rh.reload();
+  await geste(rh, ecart.getByRole('button', { name: /^Garder ce qui est signé/ }), (t) =>
+    t.getByLabel('Pourquoi les garder ?').fill('La note est partie'),
+  );
+  await reussi(rh, /Ce qui est signé reste/);
+  await expect(recue('3').locator('[data-pas-paye]')).toContainText(
+    `n’est pas payé : les heures sont certifiées pour ${NOM}.`,
+  );
   await rh.goto(adresseEtat);
   await expect(rh.locator('[data-montant]')).toHaveText('59 000 F');
   expect(await etats()).toEqual([expect.objectContaining({ status: 'Certifie', total_amount: SIGNE })]);

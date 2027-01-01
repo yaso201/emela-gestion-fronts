@@ -4,7 +4,8 @@ import { expect, test } from '@playwright/test';
 import type { Compte } from './outils';
 import { ESS, RH, ouvrir } from './outils';
 
-const PANNE = /n['’]a pas répondu|Rechargez la page|Réessayez|Internal Server Error/;
+const PANNE =
+  /n['’]a pas répondu|Rechargez la page|Réessayez|Internal Server Error|Votre compte n’ouvre pas cette page/;
 const METIERS: [string, string, string, Compte[]][] = [
   [
     'RH et paie',
@@ -25,6 +26,8 @@ for (const [lieu, application, accueil, comptes] of METIERS)
         .locator('nav a[href^="/"]')
         .evaluateAll((a) => [...new Set(a.map((l) => l.getAttribute('href')!))]);
       expect(liens.length, 'son menu').toBeGreaterThan(1);
+      // La directrice RH valide et signe les courriers : son menu les lui montre (A-379).
+      if (compte === 'drh') expect(liens).toContain('/courriers');
       const faux: string[] = [];
       for (const lien of liens) {
         const r = await page.goto(application + lien, { waitUntil: 'domcontentloaded' });

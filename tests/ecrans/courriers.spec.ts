@@ -1,6 +1,6 @@
 /* Courriers : le brouillon se crée pour de bon. Le tiroir était posé dans la page : ouvert, il se rendait lui-même inerte. */
 import { expect, test } from '@playwright/test';
-import { Base, ouvrir, RH } from './outils';
+import { attendreRefus, Base, ouvrir, RH } from './outils';
 
 test.use({ actionTimeout: 10_000 });
 
@@ -17,7 +17,7 @@ test('un courrier se crée depuis son modèle, et « Annuler » ferme le tiroir'
 
   await page.getByRole('button', { name: /Nouveau courrier/ }).click();
   await tiroir.getByRole('button', { name: 'Créer le brouillon' }).click();
-  await expect(page.locator('.rh-toast')).toContainText('Modèle et salarié requis');
+  await attendreRefus(page, /Modèle et salarié requis/);
   await tiroir.locator('#lt-template').selectOption({ index: 1 });
   await tiroir.locator('#lt-employee').selectOption({ index: 1 });
   await tiroir.getByRole('button', { name: 'Créer le brouillon' }).click();

@@ -10,6 +10,7 @@ import Employeur from '../components/parametres/Employeur.astro';
 import FinExercice from '../components/parametres/FinExercice.astro';
 import Paiements from '../components/parametres/Paiements.astro';
 import Gestes from '../components/parametres/Gestes.astro';
+import { lireEcritures } from '@emela/shared/comptabilite';
 import Comptabilisation from '../components/parametres/Comptabilisation.astro';
 import GestesComptabilisation from '../components/parametres/GestesComptabilisation.astro';
 import {
@@ -27,7 +28,7 @@ const jourDe = (nom: string) => {
   return /^\d{4}-\d{2}-\d{2}$/.test(lu) ? lu : undefined;
 };
 // La direction n'y lit que ce qui se change à deux, la finance que la comptabilité des versements : les paramètres de la paie, le serveur les lui refuse, et la page s'ouvre quand même.
-const [params, reglages, employeur] = await Promise.all([
+const [params, reglages, employeur, ecritures] = await Promise.all([
   getPayrollParameters().catch((e) => {
     if ((e as { status?: number }).status === 403) return [];
     throw e;
@@ -35,6 +36,7 @@ const [params, reglages, employeur] = await Promise.all([
   getReglages().catch(() => 'panne' as const),
   // Rien pour qui ne la lit pas : le serveur décide.
   getEmployeur().catch((e) => ((e as { status?: number }).status === 403 ? null : ('panne' as const))),
+  lireEcritures().catch((e: unknown) => ({ refus: e })),
 ]);
 const valeur = (cle: string) => params.find((p) => p.key === cle)?.value ?? null;
 /** Paramètre structuré (JSON) du back, ou null s'il est absent ou illisible. */
@@ -303,11 +305,11 @@ const calendriers = await Promise.all([annee, annee + 1].map((an) => getCalendri
       <FinExercice lu={reglages} />
     </div>
     <div data-roles="admin gestion_sm dir finance" class="fin-exercice">
-      <Comptabilisation du={jourDe('du')} au={jourDe('au')} />
+      <Comptabilisation lu={ecritures} du={jourDe('du')} au={jourDe('au')} />
     </div>
   </main>
   <Gestes lu={reglages} employeur={employeur === 'panne' ? null : employeur} />
-  <GestesComptabilisation />
+  <GestesComptabilisation comptes={'refus' in ecritures ? [] : ecritures.accounts} />
   <script>
     import '../components/paiement/navigateur';
   </script>

@@ -320,6 +320,8 @@ export type Note = {
   reason: string | null;
   /** Le montant exact à écrire sur la facture normalisée, et d'où vient la retenue : à lire avant de déposer. */
   explains: string[];
+  /** Ce que le reçu de l'AIB devrait porter ; `null` tant que l'expert-comptable n'a pas donné le taux, ou si l'université retient. */
+  receipt_expected: number | null;
 };
 export type SortePiece = 'Facture normalisee' | 'Recu AIB';
 export type StatutPiece = 'Deposee' | 'Acceptee' | 'Refusee' | 'Remplacee' | 'Annulee';
@@ -379,6 +381,8 @@ export const getNotesSiPermis = (): Promise<Note[] | null> =>
     throw e;
   });
 export const getPieces = (note: string): Promise<Piece[]> => method(`${NOTES}.list_note_pieces`, { note });
+/** Celles de toutes les notes en cours, en une demande : chaque pièce dit la sienne. */
+export const getPiecesEnCours = (): Promise<Piece[]> => method(`${NOTES}.list_note_pieces`);
 /** Les factures que la finance a validées, parmi celles-ci. `null` : ce compte ne lit pas la comptabilité. */
 export async function getFacturesValidees(factures: string[]): Promise<Set<string> | null> {
   if (!factures.length) return new Set();

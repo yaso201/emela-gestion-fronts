@@ -81,7 +81,7 @@ def salarie(cle, nom, rang, *roles, responsable=None):
         reports_to=responsable,
         holiday_list=FERIES,
         # Coché, ce champ limite le compte à sa seule fiche : un gestionnaire RH ne verrait personne.
-        create_user_permission=0 if "HR User" in roles else 1,
+        create_user_permission=0 if {"HR User", "HR Manager"} & {*roles} else 1,
     ).name
 
 
@@ -478,7 +478,8 @@ compte("rolepayroll", "Payroll User", "Payroll User")
 compte("rolechef", "Accounts Manager", "Accounts Manager")
 
 # Cinq personnes tiennent cinq rôles, et personne n'en tient deux.
-compte("drh", "Direction RH", "HR Manager")
+# Reliée à son dossier, comme une vraie directrice RH : ERPNext lui ajoute alors « Employee », et « Courriers » s'ouvre (A-379).
+salarie("drh", "Direction RH", 90, "HR Manager", responsable=direction)
 compte("chefcompta", "Chef comptable", "Accounts User", "Accounts Manager")
 FILIERES = {}
 for cle, nom, rang in (("filiere", "Informatique", 40), ("filiere2", "Droit", 41)):

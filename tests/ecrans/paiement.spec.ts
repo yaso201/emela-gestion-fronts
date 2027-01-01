@@ -339,6 +339,14 @@ test('[P13] mobile money : la liste, sa référence, ses frais à part ; puis le
   expect((await compta.document('Journal Entry', frais.name)).total_debit).toBe(1500);
   await compta.fermer();
 
+  // C4 de l'année jouée : la page dit qu'il manque des espèces quand aucune caisse n'a la somme, et seulement alors.
+  const caissier = await Base.ouvrir('finance');
+  const caisses = await caissier.lire('university_finance.api.cash_moves.list_drawers', {});
+  const { groups } = await caissier.appeler(`${PAIEMENT}.get_net_payment_list`, { payroll_run: campagne });
+  await caissier.fermer();
+  const du = groups.find((g: any) => g.lines.some((l: any) => l.employee_name === 'Rf-g Especes')).due_total;
+  const suffit = caisses.some((c: any) => !c.closed && c.content >= du);
+  await expect(ecran.locator('main [data-sans-especes]')).toHaveCount(suffit ? 0 : 1);
   await ecran.getByRole('button', { name: 'Noter les espèces remises' }).click();
   await expect(tiroir(ecran).getByLabel('Référence de l’opération')).toBeHidden();
   await tiroir(ecran).getByRole('button', { name: 'Noter ce paiement' }).click();

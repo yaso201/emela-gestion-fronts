@@ -53,6 +53,16 @@ export async function resource<T = any[]>(
   filters: Record<string, unknown> | unknown[] = {},
   order_by = '',
 ): Promise<T> {
+  // Par lots : la liste voyage dans l'adresse, dont le serveur borne la longueur (4 094 caractères).
+  const longue = Object.entries(filters).find(([, f]) => Array.isArray(f) && f[0] === 'in' && f[1]?.length > 80);
+  if (longue && !order_by && !Array.isArray(filters)) {
+    const [champ, [, noms]] = longue as [string, [string, unknown[]]];
+    const lots = Array.from({ length: Math.ceil(noms.length / 80) }, (_, i) => noms.slice(i * 80, i * 80 + 80));
+    const lus = await Promise.all(
+      lots.map((lot) => resource<any[]>(doctype, fields, { ...filters, [champ]: ['in', lot] })),
+    );
+    return lus.flat() as T;
+  }
   const qs = new URLSearchParams({
     fields: JSON.stringify(fields),
     filters: JSON.stringify(filters),
@@ -80,14 +90,8 @@ export async function fiche<T>(doctype: string, name: string): Promise<T> {
 async function nomsDesSalaries(ids: string[]): Promise<Record<string, string>> {
   const uniques = [...new Set(ids.filter(Boolean))];
   if (!uniques.length) return {};
-  // Par lots : la liste voyage dans l'adresse, dont le serveur borne la longueur.
-  const lots = Array.from({ length: Math.ceil(uniques.length / 80) }, (_, i) => uniques.slice(i * 80, i * 80 + 80));
   try {
-    const rows = (
-      await Promise.all(
-        lots.map((lot) => resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', lot] })),
-      )
-    ).flat();
+    const rows = await resource<any[]>('Employee', ['name', 'employee_name'], { name: ['in', uniques] });
     return Object.fromEntries(rows.map((e) => [e.name, e.employee_name]));
   } catch {
     return {};
@@ -162,8 +166,8 @@ export const decideNoteDeFrais = (name: string, approve: boolean): Promise<Decis
 export const decideHeuresSup = (name: string, approve: boolean): Promise<DecisionResult> =>
   writeMethod(`${SELF}.decide_heures_sup`, { name, approve });
 
-/** Validation/refus d'une demande de congé (Leave Application HRMS). */
-export const decideConge = (name: string, approve: boolean): Promise<DecisionResult> =>
+/** Validation/refus d'une demande de congé. `recounted` : le calendrier a changé depuis la demande, et le serveur dit les jours recomptés. */
+export const decideConge = (name: string, approve: boolean): Promise<DecisionResult & { recounted?: string }> =>
   writeMethod(`${SELF}.decide_conge`, { name, approve });
 
 /** Rend au solde les jours devenus fériés après l'accord d'un congé. */

@@ -79,7 +79,7 @@ const METIERS = [
       comptes && (
         <Card title="Créer un compte" icon="i-users">
           <p class="ob-intro">La personne choisit son mot de passe en répondant à l’invitation.</p>
-          <div class="ob-form">
+          <div class="ob-form" data-zone-refus>
             <div class="em-field">
               <label class="em-field-label" for="ob-name">
                 Nom complet
@@ -194,29 +194,11 @@ const METIERS = [
         });
         var body = { email: v('ob-email'), full_name: v('ob-name'), roles: roles, employee: v('ob-emp') || undefined };
         if (!body.email || !body.full_name || roles.length === 0) {
-          rhToast('Il manque le nom, l’adresse, ou un métier.', false);
+          EmelaEnvoi.afficherRefus(btn, 'Il manque le nom, l’adresse, ou un métier.');
           return;
         }
-        btn.disabled = true;
-        try {
-          var res = await fetch('/api/onboarding', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
-          var data = await res.json().catch(function () {
-            return {};
-          });
-          if (res.ok) {
-            rhToast('Compte créé : ' + data.user, true);
-          } else {
-            rhToast(data.error || 'Le compte n’a pas été créé', false);
-          }
-        } catch (e) {
-          rhToast('Erreur réseau', false);
-        } finally {
-          btn.disabled = false;
-        }
+        var rep = await EmelaEnvoi.envoyer(btn, '/api/onboarding', body);
+        if (rep.ok) rhToast('Compte créé : ' + rep.data.user, true);
       });
     })();
   </script>

@@ -14,7 +14,7 @@ import {
   getFacturesValidees,
   getMesRoles,
   getNotes,
-  getPieces,
+  getPiecesEnCours,
   jourFr,
   nomDuMois,
   PIECES,
@@ -33,10 +33,10 @@ try {
   [notes, roles] = await Promise.all([getNotes(), getMesRoles()]);
   const attendues = notes.filter(ouverte);
   const [lues, factures] = await Promise.all([
-    Promise.all(attendues.map(async (n) => [n.name, await getPieces(n.name)] as const)),
+    attendues.length ? getPiecesEnCours() : [],
     getFacturesValidees(attendues.map((n) => n.purchase_invoice).filter((f): f is string => Boolean(f))),
   ]);
-  pieces = Object.fromEntries(lues);
+  for (const piece of lues) (pieces[piece.fee_note] ??= []).push(piece);
   validees = factures;
 } catch (e) {
   refus =
@@ -54,6 +54,17 @@ const demandees = (n: Note): SortePiece[] =>
 const vivante = (n: Note, sorte: SortePiece) =>
   pieces[n.name]?.find((p) => p.kind === sorte && ['Deposee', 'Acceptee'].includes(p.status));
 const refusee = (n: Note, sorte: SortePiece) => pieces[n.name]?.find((p) => p.kind === sorte && p.status === 'Refusee');
+/** « soit 10 % de la note » : sans taux réglé, c'est à la personne de comparer. */
+const part = (p: Piece, n: Note) =>
+  `soit ${((100 * p.amount) / n.montant).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} % de la note`;
+/** Ce que qui contrôle doit savoir avant d'accepter : les avis du serveur ; ou, sans taux réglé, que personne n'a comparé. */
+const aSavoir = (p: Piece, n: Note) =>
+  [
+    ...p.notices.map((a) => a.text),
+    ...(p.kind === 'Recu AIB' && n.receipt_expected === null
+      ? [`Ce reçu dit ${francs(p.amount)}, ${part(p, n)}. Aucun taux attendu n’est réglé : comparez vous-même.`]
+      : []),
+  ].join(' ');
 const validee = (n: Note) => Boolean(n.purchase_invoice && validees?.has(n.purchase_invoice));
 /** La prochaine chose à faire, et par qui. Une seule phrase par note. */
 const attend = (n: Note): string => {
@@ -143,7 +154,7 @@ const ROUTE = '/api/vacataires/geste';
                         {p ? (
                           <>
                             <small>
-                              {`N° ${p.number}${p.code ? `, code ${p.code}` : ''}, du ${jourFr(p.document_date)}, ${francs(p.amount)}`}
+                              {`N° ${p.number}${p.code ? `, code ${p.code}` : ''}, du ${jourFr(p.document_date)}, ${francs(p.amount)}${sorte === 'Recu AIB' ? `, ${part(p, n)}` : ''}`}
                             </small>
                             <a
                               href={`/api/vacataires/piece?note=${encodeURIComponent(n.name)}&piece=${encodeURIComponent(p.name)}`}
@@ -180,8 +191,9 @@ const ROUTE = '/api/vacataires/geste';
                               montant: francs(n.montant),
                               exact: n.explains[0],
                               retenue: n.explains[1],
+                              attendu: francs(n.receipt_expected ?? 0),
                             })}
-                            data-traits={sorte === 'Facture normalisee' ? 'facture' : ''}
+                            data-traits={sorte === 'Facture normalisee' ? 'facture' : n.receipt_expected ? 'recu' : ''}
                             data-sujet={`${nom} : ${n.beneficiaire_nom}, ${mois(n)}`}
                             aria-label={`${p ? 'Remplacer' : 'Déposer pour cette personne'} : ${nom}, ${n.beneficiaire_nom}`}
                           >
@@ -198,7 +210,7 @@ const ROUTE = '/api/vacataires/geste';
                               data-ouvre="accepter"
                               data-valeurs={json({ piece_nom: p.name })}
                               data-sujet={`${nom} n° ${p.number}, ${francs(p.amount)} : ${n.beneficiaire_nom}`}
-                              data-textes={json({ avis: p.notices.map((a) => a.text).join(' ') })}
+                              data-textes={json({ avis: aSavoir(p, n) })}
                               aria-label={`Accepter : ${nom}, ${n.beneficiaire_nom}`}
                             >
                               Accepter
@@ -308,6 +320,11 @@ const ROUTE = '/api/vacataires/geste';
             <b class="num" data-dit="montant" />
             <p data-dit="exact" />
             <p data-dit="retenue" />
+          </div>
+          <div class="exact" data-si="recu">
+            <span>Montant attendu sur le reçu de l’AIB</span>
+            <b class="num" data-dit="attendu" />
+            <p>Un autre montant s’enregistre, et la finance le voit signalé.</p>
           </div>
           <Champ nom="numero" libelle="Numéro imprimé sur la pièce" />
           <Champ

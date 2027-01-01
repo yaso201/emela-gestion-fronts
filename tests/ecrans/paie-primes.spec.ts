@@ -261,7 +261,7 @@ async function passerLe15(page: Page): Promise<void> {
   const jour = new Date();
   if (jour.getDate() >= 15) return;
   await page.locator('#dd-submit').click();
-  await expect(page.locator('.hr-toast')).toContainText(/Un acompte ne peut être demandé qu['’]à partir du 15 du mois/);
+  await attendreRefus(page, /Un acompte ne peut être demandé qu['’]à partir du 15 du mois/);
   expect(await base.liste('Acompte', { employee: paye, status: 'Demande' })).toEqual([]);
   const avant = new Date(jour.getFullYear(), jour.getMonth() - 1, 15, 12).toISOString().slice(0, 10);
   await page.route('**/api/requests/acompte', (route) =>
@@ -284,6 +284,11 @@ async function demanderPuisDecider(
   const [piece] = await base.liste(sorte.doctype, { employee: paye, status: ['in', ['Demande', 'Saisie']] });
   const rh = await ouvrir(browser, RH, 'rh', '/demandes');
   await rh.locator(`[data-act="${sorte.geste}"][data-name="${piece.name}"][data-approve="true"]`).click();
+  // Le premier clic relit la demande, et n'écrit rien (C3 de l'année jouée).
+  const relire = rh.getByRole('dialog', { name: 'Accorder cette demande' });
+  await expect(relire).toContainText('ne se reprend pas');
+  expect((await base.document(sorte.doctype, piece.name)).status).toMatch(/Demande|Saisie/);
+  await relire.locator('[data-envoyer]').click();
   await expect(rh.locator('.rh-toast.ok')).toContainText('Demande validée');
   return { salarie, piece: piece.name as string };
 }
@@ -320,7 +325,7 @@ test('[P05 heures] saisies par le salarié, décidées, puis payées sur son bul
       await page.locator('#dd-h-4148').fill('4');
       await page.locator('#dd-pyear').fill('27');
       await page.locator('#dd-submit').click();
-      await expect(page.locator('.hr-toast')).toContainText(/s['’]écrit sur 4 chiffres/); // la raison du serveur
+      await attendreRefus(page, /s['’]écrit sur 4 chiffres/); // la raison du serveur
       await page.locator('#dd-pyear').fill(prochain.period_year);
     },
   );

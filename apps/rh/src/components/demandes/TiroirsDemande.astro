@@ -1,0 +1,38 @@
+---
+import Tiroir from '../paiement/Tiroir.astro';
+
+// Relire une demande, puis décider. Le même tiroir sert à toutes ; la route et le mot du bouton viennent de la ligne (`Decider`).
+---
+
+<Tiroir geste="accorder_demande" titre="Accorder cette demande" bouton="Approuver">
+  <p class="tiroir-texte" data-dit="quoi"></p>
+  <p class="tiroir-texte" data-dit="suite"></p>
+  <p class="tiroir-texte">Cette décision ne se reprend pas depuis cette page.</p>
+</Tiroir>
+<Tiroir geste="refuser_demande" titre="Refuser cette demande" bouton="Refuser" defait>
+  <p class="tiroir-texte" data-dit="quoi"></p>
+  <p class="tiroir-texte">Cette décision ne se reprend pas depuis cette page.</p>
+</Tiroir>
+<script>
+  import '../paiement/navigateur';
+
+  let ligne: HTMLElement | null = null;
+  // Avant que le tiroir s'ouvre : il lit la ligne en s'ouvrant.
+  const retenir = (e: Event) => {
+    ligne = (e.target as Element).closest<HTMLElement>('[data-act]') ?? ligne;
+  };
+  document.addEventListener('click', retenir, { capture: true });
+  // Un férié ajouté depuis la demande change le nombre de jours : la phrase du serveur reste en tête de page, à lire.
+  document.addEventListener('repondu', (e) => {
+    const { data } = (e as CustomEvent).detail;
+    if (data.recounted) data.suite = data.recounted;
+  });
+  for (const tiroir of document.querySelectorAll<HTMLElement>('#t-accorder_demande, #t-refuser_demande'))
+    tiroir.addEventListener('ouvert', () => {
+      const envoi = tiroir.querySelector<HTMLElement>('[data-envoyer]')!;
+      const { type } = JSON.parse(tiroir.dataset.valeurs ?? '{}');
+      envoi.dataset.route = `/api/validations/${type}`;
+      envoi.dataset.fait = ligne?.dataset.fait ?? '';
+      envoi.textContent = ligne?.dataset.bouton ?? '';
+    });
+</script>

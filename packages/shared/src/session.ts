@@ -13,6 +13,8 @@ export interface SessionCtx {
   sid?: string;
   /** Profils RH de l'utilisateur (dérivés des vrais rôles back). App RH uniquement. */
   profiles?: string[];
+  /** Les rôles du serveur qui donnent ces profils : un profil en couvre plusieurs. */
+  roles?: string[];
   /** Nom affichable de l'utilisateur connecté (app RH). */
   fullName?: string;
   /** L'adresse du navigateur, donnée par l'hébergeur et non par la requête. */
@@ -27,6 +29,7 @@ export const getSid = (): string | undefined => sessionStore.getStore()?.sid;
 
 /** Profils RH de la requête courante (vide hors app RH ou non autorisé). */
 export const getProfiles = (): string[] => sessionStore.getStore()?.profiles ?? [];
+export const getRoles = (): string[] => sessionStore.getStore()?.roles ?? [];
 
 /** Nom affichable de l'utilisateur courant (app RH). */
 export const getFullName = (): string => sessionStore.getStore()?.fullName ?? '';
@@ -191,7 +194,7 @@ export async function frappeValidate(sid: string): Promise<boolean> {
  *  (allow_guest=False → 403 si sid invalide). null = session invalide. */
 export async function frappeProfile(
   sid: string,
-): Promise<{ profiles: string[]; is_rh: boolean; fullName: string } | null> {
+): Promise<{ profiles: string[]; roles: string[]; is_rh: boolean; fullName: string } | null> {
   try {
     const res = await fetch(`${ROOT}/api/method/benin_hr.api.cockpit.get_my_profile`, {
       headers: { Accept: 'application/json', ...authHeaders(sid) },
@@ -200,6 +203,7 @@ export async function frappeProfile(
     const m = (await res.json()).message;
     return {
       profiles: Array.isArray(m?.profiles) ? m.profiles : [],
+      roles: Array.isArray(m?.roles) ? m.roles : [],
       is_rh: Boolean(m?.is_rh),
       fullName: m?.full_name ?? '',
     };

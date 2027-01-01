@@ -260,19 +260,6 @@ const pending = requests.filter((r) => r.status === 'pending').length;
 
       // Dépôt réel (write-path) : acompte / note de frais / heures sup / attestation → POST /api/requests/<type>.
       // (Attestation : create_attestation + /api/requests/attestation opérationnels ; congé = drawer dédié dans /conges.)
-      async function post(url, body) {
-        var res = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        });
-        return {
-          ok: res.ok,
-          data: await res.json().catch(function () {
-            return {};
-          }),
-        };
-      }
       function amount() {
         return parseInt(val('dd-amt').replace(/[^0-9]/g, ''), 10);
       }
@@ -283,10 +270,14 @@ const pending = requests.filter((r) => r.status === 'pending').length;
           var v = sel.value,
             url,
             body;
+          // Un refus reste écrit dans le tiroir : en trois secondes, personne ne lit « à partir du 15 du mois ».
+          function refuser(texte) {
+            EmelaEnvoi.afficherRefus(submit, texte);
+          }
           if (v === 'acompte') {
             var a = amount();
             if (!a) {
-              hrToast('Indiquez un montant.', false);
+              refuser('Indiquez un montant.');
               return;
             }
             var now = new Date(),
@@ -302,7 +293,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
           } else if (v === 'frais') {
             var af = amount();
             if (!af) {
-              hrToast('Indiquez un montant.', false);
+              refuser('Indiquez un montant.');
               return;
             }
             url = '/api/requests/note-de-frais';
@@ -320,24 +311,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
                 if (body[k] != null) fd.set(k, body[k]);
               });
               fd.set('justificatif', fileEl.files[0]);
-              submit.disabled = true;
-              try {
-                var rf = await fetch(url, { method: 'POST', body: fd });
-                var df = await rf.json().catch(function () {
-                  return {};
-                });
-                if (rf.ok) {
-                  HrDrawer.close();
-                  EmelaEnvoi.annoncerEtRecharger('Demande déposée (reçu joint)');
-                } else {
-                  hrToast(df.error || 'Échec du dépôt', false);
-                }
-              } catch (_) {
-                hrToast('Erreur réseau', false);
-              } finally {
-                submit.disabled = false;
-              }
-              return;
+              body = fd;
             }
           } else if (v === 'heures') {
             function hv(id) {
@@ -354,7 +328,7 @@ const pending = requests.filter((r) => r.status === 'pending').length;
               return s + tranches[k];
             }, 0);
             if (totalH <= 0) {
-              hrToast('Indiquez au moins une heure.', false);
+              refuser('Indiquez au moins une heure.');
               return;
             }
             url = '/api/requests/heures-sup';
@@ -367,23 +341,11 @@ const pending = requests.filter((r) => r.status === 'pending').length;
             url = '/api/requests/attestation';
             body = { attestation_type: ATT[v], reason: val('dd-obj') };
           } else {
-            hrToast('Type de demande non pris en charge.', false);
+            refuser('Type de demande non pris en charge.');
             return;
           }
-          submit.disabled = true;
-          try {
-            var r = await post(url, body);
-            if (r.ok) {
-              HrDrawer.close();
-              EmelaEnvoi.annoncerEtRecharger('Demande déposée');
-            } else {
-              hrToast(r.data.error || 'Échec du dépôt', false);
-            }
-          } catch (e) {
-            hrToast('Erreur réseau', false);
-          } finally {
-            submit.disabled = false;
-          }
+          var rep = await EmelaEnvoi.envoyer(submit, url, body);
+          if (rep.ok) EmelaEnvoi.annoncerEtRecharger('Demande déposée');
         });
     })();
   </script>

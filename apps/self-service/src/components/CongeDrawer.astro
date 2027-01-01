@@ -9,7 +9,9 @@ import type { LeaveBalance } from '@emela/shared/types';
 interface Props {
   balances: LeaveBalance[];
 }
-const { balances } = Astro.props;
+// Un arrêt de travail ou une maternité ne se demande pas ici : le serveur le refuse, la RH les enregistre d'après le certificat.
+const PAS_ICI = ['Congé maladie', 'Congé maternité'];
+const balances = Astro.props.balances.filter((b) => !PAS_ICI.includes(b.id));
 const ouvert = balances.length > 0;
 ---
 
@@ -48,6 +50,10 @@ const ouvert = balances.length > 0;
             <input class="em-input" id="dc-to" type="date" />
           </div>
         </div>
+        <p style="font-size:var(--text-sm);color:var(--text-secondary);margin:0">
+          Pour un arrêt de travail ou une maternité, remettez votre certificat aux ressources humaines : ces jours ne
+          prennent pas sur vos congés.
+        </p>
         <div class="em-alert em-alert--info">
           <span class="em-alert-icon">
             <Icon name="i-clock" cls="ico-sm" />

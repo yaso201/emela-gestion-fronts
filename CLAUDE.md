@@ -38,7 +38,7 @@
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Apps / paquets           | `pnpm-workspace.yaml` : `@emela/self-service`, `@emela/rh`, `@emela/design-system`, `@emela/shared`                                                                                                                           |
 | Suites de tests          | CI (`.github/workflows/ci.yml`) : types, construction, mise en forme, `pnpm test:statique` · parcours d'écran : `pnpm test:ecrans`, sur un banc, jamais en CI                                                                 |
-| Baseline de référence    | 01/01/2027, troisième train (G19 à G27) : @MESURE@                                                                                                                                                                            |
+| Baseline de référence    | 01/01/2027, troisième train (G19 à G27) : `00ae8b1` avec le serveur `a4f62b1` : 304 parcours, 303 verts en un seul passage ; le 304e est un vrai défaut, corrigé au quatrième train. Carte : 77 étapes prouvées à l'écran     |
 | Dépendances inter-dépôts | appelle `emela-gestion-back` (`benin_hr.api.*` dont `cockpit`, `self_requests`, `courriers_rh`, `declarations`, `ess_facture` ; PDF ; `/api/resource/<Doctype>`) par `PUBLIC_FRAPPE_URL`                                      |
 | Pièges connus            | DEC-083 (paie en 4 étapes ; statuts sans accents) · DEC-014 (HRMS / benin_hr source de vérité ; le front ne calcule rien) · DEC-280 (vacataire : facture ESS, pas de bulletin) · DEC-082 (le salarié ne voit que son dossier) |
 
