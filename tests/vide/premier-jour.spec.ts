@@ -87,7 +87,7 @@ const GENS: Embauche[] = [
 const METIERS: Partial<Record<Compte, RegExp[]>> = {
   drh: [/^Gestionnaire RH/, /^Responsable RH/],
   gestpaie: [/^Prépare la paie/],
-  finance: [/^Valide et paie/],
+  finance: [/^Valide et paie/, /^Responsable comptable/], // un prix se relit à deux
   compta: [/^Comptable/],
   chefcompta: [/^Responsable comptable/],
   caissiere: [/^Tient la caisse du guichet/],
@@ -184,6 +184,25 @@ const geste = async (page: Page, nom: string, bouton?: RegExp): Promise<void> =>
   if (bouton) await page.getByRole('dialog').getByRole('button', { name: bouton }).click();
   await expect(page.locator(`[data-geste="${nom}"]`)).toHaveCount(0, { timeout: 60_000 }); // fait : le serveur a répondu
 };
+
+test('la direction : son compte s’ouvre une fois, par l’administrateur, et elle choisit son mot de passe', async ({
+  browser,
+}) => {
+  const admin = await chez(browser, 'admin', '/comptes');
+  await admin.getByRole('button', { name: 'Ouvrir le compte de la direction' }).click();
+  const t = tiroir(admin);
+  await t.getByLabel('Son prénom').fill('Rf-g');
+  await t.getByLabel('Son nom').fill('Direction');
+  await t.getByLabel('Son adresse professionnelle').fill(adresse('direction'));
+  await t.getByLabel('La même adresse, encore une fois').fill(adresse('direction'));
+  await t.getByLabel('Genre').selectOption({ label: 'Homme' });
+  await t.getByLabel('Date de naissance').fill('1970-01-01');
+  await t.getByLabel('Date d’entrée à l’université').fill(`${MOIS}-01`);
+  await envoyer(admin, 'direction');
+  await choisirSonMotDePasse(browser, 'direction');
+  await admin.reload();
+  await expect(admin.locator('[data-premiere-direction]')).toHaveCount(0);
+});
 
 test('ce que l’université est, et d’où son argent sort : écrit, demandé, accordé par la direction', async ({
   browser,
@@ -372,4 +391,113 @@ test('elle est payée : un ordre de virement, une liste MTN, les espèces', asyn
     ['Cash', true],
     ['Mobile Money', true],
   ]);
+});
+
+test('la comptabilité des versements s’allume : l’administration demande, la direction accorde', async ({
+  browser,
+}) => {
+  const bloc = (page: Page) => page.locator('[data-ecritures]');
+  const admin = await chez(browser, 'admin', '/parametres');
+  await expect(bloc(admin).locator('[data-etat]')).toHaveText('Éteinte');
+  await expect(bloc(admin).locator('[data-manque]')).toHaveCount(0);
+  await bloc(admin).getByRole('button', { name: 'Demander à l’allumer' }).click();
+  await tiroir(admin).getByLabel('D’après quoi ?').fill(AVIS);
+  await envoyer(admin, 'demander_ecritures');
+  await expect(bloc(admin).locator('[data-etat]')).toHaveText('Éteinte');
+  const direction = await chez(browser, 'direction', '/parametres');
+  await bloc(direction).getByRole('button', { name: 'Accorder' }).click();
+  await envoyer(direction, 'accorder_ecritures');
+  await expect(bloc(direction).locator('[data-etat]')).toHaveText('Allumée');
+});
+
+test('un programme, ses échéances, son prix ; le campus inscrit, le guichet encaisse, la comptabilité l’écrit', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const debut = maintenant.getMonth() >= 8 ? AN : AN - 1; // l'année commence en septembre
+  const annee = `${debut}-${debut + 1}`;
+  const chef = await chez(browser, 'chefcompta', '/scolarite/grille');
+  await chef.getByRole('button', { name: 'Ajouter un programme' }).click();
+  await tiroir(chef).getByLabel('Son nom').fill('Licence fictive');
+  await tiroir(chef).getByLabel('Son code').fill('FICTIF-L');
+  await envoyer(chef, 'ajouter_programme');
+  await chef.getByRole('button', { name: 'Ajouter un prix : Licence fictive' }).click();
+  await tiroir(chef).getByLabel('Année', { exact: true }).fill(annee);
+  await tiroir(chef).getByLabel('Droits d’inscription, en francs').fill('50 000');
+  await tiroir(chef).getByLabel('Scolarité de l’année, en francs').fill('600 000');
+  await tiroir(chef).getByLabel('À partir du').fill(`${debut}-09-01`);
+  await tiroir(chef).getByRole('button', { name: 'Ajouter la ligne' }).click();
+  await expect(tiroir(chef)).toHaveCount(0);
+  await chef.goto(`${RH}/scolarite/grille?annee=${annee}`);
+  await expect(chef.locator('[data-tarif]').filter({ hasText: 'Licence fictive' })).toBeVisible();
+  // Le logiciel livre les échéances de 2026-2027. Pour une autre année, deux personnes les posent.
+  const sansDates = await chef.locator('[data-sans-dates]').count();
+  if (sansDates) {
+    await chef.getByRole('button', { name: 'Poser les échéances' }).click();
+    for (const [rang, part, jour] of [
+      [1, '40', `${debut}-10-31`],
+      [2, '60', `${debut + 1}-02-28`],
+    ] as const) {
+      const echeance = tiroir(chef).getByRole('group', { name: `Échéance ${rang}` });
+      await echeance.getByLabel('Part, en %').fill(part);
+      await echeance.getByLabel('Au plus tard le').fill(jour);
+    }
+    await tiroir(chef).getByRole('button', { name: 'Proposer ces échéances' }).click();
+    await expect(tiroir(chef)).toHaveCount(0);
+    const autre = await chez(browser, 'finance', `/scolarite/grille-suivante?annee=${annee}`);
+    await autre.getByRole('button', { name: 'Tout activer' }).click();
+    await tiroir(autre).getByRole('button', { name: 'Tout activer' }).click();
+    await expect(tiroir(autre)).toHaveCount(0);
+  }
+  await chef.goto(`${RH}/scolarite/grille?annee=${annee}`);
+  const tarif = chef.locator('[data-tarif]').filter({ hasText: 'Licence fictive' });
+  await tarif.getByRole('button', { name: /^Activer/ }).click();
+  await tiroir(chef).getByRole('button', { name: 'Activer ce prix' }).click();
+  await expect(tarif).toContainText('En vigueur');
+
+  // Le campus inscrit : sa clé, et rien d'autre. La comptable écrit le nom d'après la pièce.
+  const campus = await Base.ouvrir('machine');
+  const rendu = await campus.appeler('university_finance.api.student_fees.create_student_fee', {
+    student_id: 'FICTIF-0001',
+    person_id: 'PERS-99001',
+    program: 'FICTIF-L',
+    academic_year: annee,
+    academic_level: 'L1',
+  });
+  await campus.fermer();
+  expect(rendu.status).toBe('success');
+  const compta = await chez(browser, 'compta', '/scolarite/etudiant?matricule=FICTIF-0001');
+  await compta.getByRole('button', { name: 'Écrire son nom' }).click();
+  await tiroir(compta).getByLabel('Nom', { exact: true }).fill('Essai');
+  await tiroir(compta).getByLabel('Prénoms').fill('Awa Rf-g');
+  await tiroir(compta).getByLabel('Date de naissance').fill('2007-03-04');
+  await tiroir(compta).getByLabel('Passeport').check();
+  await tiroir(compta).getByRole('button', { name: 'Enregistrer le nom' }).click();
+  await expect(tiroir(compta)).toHaveCount(0);
+
+  const caisse = await chez(browser, 'caissiere', '/scolarite');
+  await caisse.getByLabel('Matricule, nom ou téléphone').fill('awa rf-g');
+  await caisse.getByRole('button', { name: 'Chercher' }).click();
+  await caisse.getByRole('link', { name: /Ouvrir le compte : Awa/ }).click();
+  const scolarite = caisse.locator('section[data-frais]').filter({ hasText: `Scolarité ${annee}` });
+  await scolarite.getByRole('button', { name: /^Encaisser/ }).click();
+  await tiroir(caisse).getByLabel('Montant reçu, en francs').fill('240 000');
+  await tiroir(caisse).getByLabel('Espèces', { exact: true }).check();
+  await tiroir(caisse).getByRole('button', { name: 'Relire avant d’encaisser' }).click();
+  await tiroir(caisse)
+    .getByRole('button', { name: /^Encaisser / })
+    .click();
+  await expect(caisse.locator('[data-recu]')).toContainText(/Reçu REC-/);
+  const versement = (await caisse.locator('[data-recu]').getAttribute('data-recu'))!;
+  await expect(scolarite.locator('[data-somme="reste"]')).toContainText(/360\s000/);
+
+  // Au grand livre, le jour même : une écriture, de la caisse à la scolarité.
+  const livre = await Base.ouvrir('chefcompta');
+  const ecrites = await livre.liste('Journal Entry', { cheque_no: ['like', `%${versement}`], docstatus: 1 }, [
+    'name',
+    'total_debit',
+    'total_credit',
+  ]);
+  await livre.fermer();
+  expect(ecrites).toEqual([{ name: expect.any(String), total_debit: 240_000, total_credit: 240_000 }]);
 });
